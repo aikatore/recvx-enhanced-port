@@ -41,7 +41,7 @@ typedef Uint128 Sint128;
 
 /* the 16 KB scratchpad's host address (pc/src/ps2/memory.c): its EE address 0x70000000, or a free one when
    another program holds that; WORKBASE and SPR_ADDR read it */
-extern unsigned int ps2_spr_base;
+extern uint32_t ps2_spr_base;
 
 /* decomp function names that collide with libc symbols */
 #define index recvx_index
