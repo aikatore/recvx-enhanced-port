@@ -385,6 +385,7 @@ int main(int argc, char** argv)
     { extern void crash_init(const char*); crash_init(RECVX_VERSION); }   /* recvx-crash.log on a crash, with or without --log */
     if (log_path[0]) { extern void log_start(const char*); log_start(log_path); }
     host_log("recvx-enhanced-port " RECVX_VERSION "\n");
+    ps2_memory_report();   /* a moved scratchpad: where, and what holds its address */
     if (profile_path[0]) { extern void prof_open_csv(const char*); prof_open_csv(profile_path); }
 #ifndef _WIN32
     if (getenv("RECVX_WATCHDOG")) { signal(SIGALRM, watchdog); alarm((unsigned)atoi(getenv("RECVX_WATCHDOG"))); }

@@ -8,8 +8,8 @@
  * the EE's uncached / uncached-accelerated aliases (addr|0x20000000,
  * addr|0x30000000) are identities on every game object, and DMA tags can hold
  * plain 31-bit host addresses. The 16 KB scratchpad is mapped at its real EE
- * address, 0x70000000, because the platform code builds packets at literal
- * scratchpad addresses.
+ * address, 0x70000000, or, when another program holds that, at a free address the
+ * same rules hold for (spr_usable); the game reaches it through ps2_spr_base.
  */
 #ifdef _WIN32
 /* the PS2 kernel shim declares its own GetThreadId/CreateThread */
@@ -21,6 +21,7 @@
 #endif
 #include "ps2_platform.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #ifndef _WIN32
@@ -51,36 +52,108 @@ static int unprotect_cb(struct dl_phdr_info* info, size_t sz, void* data)
 }
 #endif
 
-/* The scratchpad's address is taken: name what holds it (on Windows usually a DLL another program
-   injects, an overlay or an antivirus), so the player knows what to close */
-static void spr_taken(void)
+uint32_t ps2_spr_base = PS2_SPR_EE;
+static char spr_who[512];   /* why the scratchpad moved: what holds 0x70000000 ("" unknown) */
+
+/* What holds the scratchpad's EE address: on Windows usually a DLL another program injects, an overlay
+   or an antivirus, so the player knows what to close */
+static void spr_owner(void)
 {
-    char who[512] = "";
 #ifdef _WIN32
     MEMORY_BASIC_INFORMATION mbi;
-    if (VirtualQuery((void*)(uintptr_t)PS2_SPR_BASE, &mbi, sizeof(mbi)) && mbi.Type == MEM_IMAGE)
-        GetModuleFileNameA((HMODULE)mbi.AllocationBase, who, sizeof(who));
+    if (VirtualQuery((void*)(uintptr_t)PS2_SPR_EE, &mbi, sizeof(mbi)) && mbi.Type == MEM_IMAGE)
+        GetModuleFileNameA((HMODULE)mbi.AllocationBase, spr_who, sizeof(spr_who));
 #else
     FILE* f = fopen("/proc/self/maps", "r");
     char line[600];
     unsigned long a, e;
     while (f && fgets(line, sizeof(line), f))
-        if (sscanf(line, "%lx-%lx", &a, &e) == 2 && a < PS2_SPR_BASE + PS2_SPR_SIZE && e > PS2_SPR_BASE) {
+        if (sscanf(line, "%lx-%lx", &a, &e) == 2 && a < PS2_SPR_EE + PS2_SPR_SIZE && e > PS2_SPR_EE) {
             char* p = strchr(line, '/');
-            if (p) { p[strcspn(p, "\n")] = 0; snprintf(who, sizeof(who), "%s", p); }
+            if (p) { p[strcspn(p, "\n")] = 0; snprintf(spr_who, sizeof(spr_who), "%s", p); }
             break;
         }
     if (f) fclose(f);
 #endif
-    if (who[0]) host_fatal("Cannot reserve game memory at 0x%08X: it is used by\n%s\n\nClose the program that adds it (an overlay or antivirus), or restart the computer.", PS2_SPR_BASE, who);
-    host_fatal("Cannot reserve game memory at 0x%08X. Restart the computer and try again.", PS2_SPR_BASE);
+}
+
+/* 16 KB at exactly a: read-write, or (guard) reserved without access. 0: something is there */
+static int spr_map(uint32_t a, int guard)
+{
+#ifdef _WIN32
+    void* p = VirtualAlloc((void*)(uintptr_t)a, PS2_SPR_SIZE, guard ? MEM_RESERVE : MEM_RESERVE | MEM_COMMIT, guard ? PAGE_NOACCESS : PAGE_READWRITE);
+    if (p && p != (void*)(uintptr_t)a) { VirtualFree(p, 0, MEM_RELEASE); p = NULL; }   /* (rounded down to 64 KB) */
+#else
+    void* p = mmap((void*)(uintptr_t)a, PS2_SPR_SIZE, guard ? PROT_NONE : PROT_READ | PROT_WRITE,
+                   MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE | (guard ? MAP_NORESERVE : 0), -1, 0);
+    if (p == MAP_FAILED) p = NULL;
+    else if (p != (void*)(uintptr_t)a) { munmap(p, PS2_SPR_SIZE); p = NULL; }   /* (a kernel before 4.17 takes it as a hint) */
+#endif
+    return p != NULL;
+}
+
+/* A scratchpad address the game's address handling keeps working with (docs/ARCHITECTURE.md "Data model
+   and memory"): 16 KB aligned (SPR_ADDR ORs the offset in; ps2_dma_ptr and the DMA chains keep addr & 0x3FFF),
+   not below 0x10000000 (ps2_dma_ptr: a physical address), not in the game's window 0x3xxxxxxx, and below
+   0x7FFF0000 as 0x70000000: its pointers stay positive 32-bit ints (int and 64-bit long casts, offsets) */
+static int spr_usable(uint32_t a)
+{
+    return !(a & (PS2_SPR_SIZE - 1)) && a >= 0x10000000u && a >> 28 != 3 && a <= 0x7FFF0000u - PS2_SPR_SIZE;
+}
+
+/* the scratchpad at a, if a is usable and free; its SPR-bit alias a | 0x80000000 (what `ptr | 0x80000000` makes
+   for the DMA) reserved, so no ps2_dma_alloc block, which ps2_dma_ptr checks first, can lie there */
+static int spr_place(uint32_t a)
+{
+    if (!spr_usable(a) || !spr_map(a, 0)) return 0;
+    spr_map(a | 0x80000000u, 1);   /* (taken: then by something that is not a DMA block) */
+    ps2_spr_base = a;
+    return 1;
+}
+
+/* the scratchpad: at 0x70000000, else the first free 64 KB step (Windows' allocation granularity) in
+   0x7xxxxxxx (where even the EE's address arithmetic is unchanged), then 0x4..0x6xxxxxxx, then 0x1..0x2xxxxxxx.
+   Test aids: RECVX_SPR_FORCE=any skips 0x70000000, =<address> takes exactly that one; RECVX_SPR_BLOCK[=bytes]
+   first takes 0x70000000 (no access, 64 KB) as an injected DLL would */
+static void spr_init(void)
+{
+    static const uint32_t from[] = { 0x70010000u, 0x40000000u, 0x10000000u }, to[] = { 0x7FFF0000u, 0x70000000u, 0x30000000u };
+    const char* force = getenv("RECVX_SPR_FORCE");
+    const char* block = getenv("RECVX_SPR_BLOCK");
+    if (block) {
+        uint32_t n = (uint32_t)strtoul(block, NULL, 0);
+        n = n ? (n + 0xFFFFu) & ~0xFFFFu : 0x10000u;
+#ifdef _WIN32
+        VirtualAlloc((void*)(uintptr_t)PS2_SPR_EE, n, MEM_RESERVE, PAGE_NOACCESS);
+#else
+        mmap((void*)(uintptr_t)PS2_SPR_EE, n, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE | MAP_NORESERVE, -1, 0);
+#endif
+    }
+    if (!force && spr_map(PS2_SPR_EE, 0)) return;
+    if (force) snprintf(spr_who, sizeof(spr_who), "RECVX_SPR_FORCE");
+    else spr_owner();
+    if (force && strcmp(force, "any")) {
+        uint32_t a = (uint32_t)strtoul(force, NULL, 0);
+        if (!spr_place(a)) host_fatal("RECVX_SPR_FORCE=%s: not a free scratchpad address.", force);
+        return;
+    }
+    for (int i = 0; i < 3; i++)
+        for (uint32_t a = from[i]; a < to[i]; a += 0x10000u)
+            if (spr_place(a)) return;
+    if (spr_who[0]) host_fatal("Cannot reserve game memory at 0x%08X: it is used by\n%s\n\nand no other place is free. Close the program that adds it (an overlay or antivirus), or restart the computer.", PS2_SPR_EE, spr_who);
+    host_fatal("Cannot reserve game memory (16 KB) at 0x%08X or anywhere else. Restart the computer and try again.", PS2_SPR_EE);
+}
+
+void ps2_memory_report(void)
+{
+    if (ps2_spr_base != PS2_SPR_EE)
+        host_log("scratchpad at 0x%08X: 0x%08X is used by %s\n", ps2_spr_base, PS2_SPR_EE, spr_who[0] ? spr_who : "a mapping without a name");
 }
 
 void ps2_memory_init(void)
 {
 #ifdef _WIN32
-    void* spr = VirtualAlloc((void*)(uintptr_t)PS2_SPR_BASE, PS2_SPR_SIZE, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
-    if (spr != (void*)(uintptr_t)PS2_SPR_BASE) spr_taken();
+    spr_init();
     {   /* the decomp writes into string literals: make the image's read-only data sections writable */
         uint8_t* base = (uint8_t*)GetModuleHandleA(NULL);
         IMAGE_NT_HEADERS* nt = (IMAGE_NT_HEADERS*)(base + ((IMAGE_DOS_HEADER*)base)->e_lfanew);
@@ -93,9 +166,7 @@ void ps2_memory_init(void)
         }
     }
 #else
-    void* spr = mmap((void*)(uintptr_t)PS2_SPR_BASE, PS2_SPR_SIZE, PROT_READ | PROT_WRITE,
-                     MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
-    if (spr != (void*)(uintptr_t)PS2_SPR_BASE) spr_taken();
+    spr_init();
     dl_iterate_phdr(unprotect_cb, NULL);
 #endif
     {
@@ -163,8 +234,8 @@ void* ps2_dma_alloc(int slot, uint32_t len)
 void* ps2_dma_ptr(uint32_t addr)
 {
     for (int i = 0; i < 4; i++) if (addr - dma_host[i].base < dma_host[i].len) return (void*)(uintptr_t)addr;
-    if (addr & 0x80000000u) return (void*)(uintptr_t)(PS2_SPR_BASE | (addr & (PS2_SPR_SIZE - 1)));
-    if ((addr & 0xF0000000u) == 0x70000000u) return (void*)(uintptr_t)(PS2_SPR_BASE | (addr & (PS2_SPR_SIZE - 1)));
+    if (addr & 0x80000000u) return (void*)(uintptr_t)(ps2_spr_base | (addr & (PS2_SPR_SIZE - 1)));   /* SPR bit */
+    if ((addr & 0xF0000000u) == PS2_SPR_EE) return (void*)(uintptr_t)(ps2_spr_base | (addr & (PS2_SPR_SIZE - 1)));   /* an EE scratchpad address */
     if (addr < 0x10000000u) addr |= 0x30000000u; /* physical address (masked with 0x0FFFFFFF) */
     return (void*)(uintptr_t)addr;
 }

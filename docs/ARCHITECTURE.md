@@ -63,9 +63,20 @@ Windows `-mno-ms-bitfields`.
   `#define long long long`.
 - **Address window**: the executable is linked at `0x30000000` (Linux `-Ttext-segment`, Windows
   `--image-base` with ASLR off), so the EE's uncached/accelerated aliases (`addr | 0x20000000`,
-  `addr | 0x30000000`) are identities and DMA tag addresses fit in 31 bits. The 16 KB scratchpad
-  is mapped at its real address, `0x70000000`, because the platform code builds packets at
-  literal scratchpad addresses.
+  `addr | 0x30000000`) are identities and DMA tag addresses fit in 31 bits.
+- **The scratchpad** (16 KB) is mapped at its EE address `0x70000000` when that is free. The game
+  reaches it through `ps2_spr_base` (`pc/src/ps2/memory.c`): `WORKBASE`, `SPR_ADDR` and the literal
+  packet addresses read it. DMA addresses with the SPR bit (`0xF0000000`, `ptr | 0x80000000`) and
+  `0x7xxxxxxx` ones resolve to it in `ps2_dma_ptr` by their low 14 bits. A `0x7000000n` written as
+  a DMA tag (ID 7, "end", and a count) is not an address and stays. When another program holds
+  `0x70000000` (on Windows a DLL an overlay or antivirus injects), the scratchpad goes to the
+  first free 64 KB step in `0x70010000..0x7FFF0000`, then `0x40000000..0x6FFFFFFF`, then
+  `0x10000000..0x2FFFFFFF`, and the log says where and what holds `0x70000000`. Every such address
+  keeps the rules the code relies on: 16 KB aligned (offsets are ORed in, `addr & 0x3FFF` kept),
+  not below `0x10000000` (`ps2_dma_ptr` reads that as physical), not in the window `0x3xxxxxxx`, and
+  below `0x7FFF0000` so its pointers stay positive 32-bit ints, as the original's (signed `int` casts,
+  64-bit `long`). Its SPR-bit alias (`base | 0x80000000`) is reserved, so no `ps2_dma_alloc` block
+  can lie there. Only when nothing can be mapped does the game stop ("Cannot reserve game memory").
 - **The window is 256 MB**: all static game memory (room arena, texture heap, spawn pool, ...)
   is the image's `.bss` and must end below `0x40000000`; `ps2/memory.c` checks this at start.
   Host allocations (SDL, OpenGL, caches) can live anywhere, and host data built into the executable
@@ -1338,6 +1349,8 @@ and game frames for game-state aids, as noted. Co-op test aids (`RECVX_COOP_*`,
 | `RECVX_EXIT_FRAME=n` | exit at presented frame n |
 | `RECVX_TEST_CRASH=stack\|null[:n]` | crash the game thread at frame hand-off n (default 100) with a stack overflow or a null write (the crash report) |
 | `RECVX_WATCHDOG=sec` | Linux: print a backtrace after sec seconds and exit |
+| `RECVX_SPR_FORCE=any` / `=address` | the scratchpad not at `0x70000000`: where a taken one would go / exactly there (stops if the address breaks a rule or is taken) |
+| `RECVX_SPR_BLOCK=1` / `=bytes` | take `0x70000000` (64 KB, or that many bytes) before the scratchpad is mapped, as an injected DLL would |
 | `RECVX_FAST_DEMO=1` | start the attract demo right away |
 | `RECVX_SKIP_MOVIES=1` | movies end after 30 game frames without decoding (repeatable test runs) |
 | `RECVX_SKIP_CINE=n` | skip every cutscene after n game frames, as its skip button |

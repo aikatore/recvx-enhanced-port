@@ -89,9 +89,8 @@ static void run_chain(int ch, uint32_t tadr, int tte)
             return;
         }
         /* keep SPR-relative addressing when the chain lives in the scratchpad */
-        if ((uint32_t)(uintptr_t)tag >= PS2_SPR_BASE && (uint32_t)(uintptr_t)tag < PS2_SPR_BASE + PS2_SPR_SIZE &&
-            id != TAG_NEXT && id != TAG_CALL)
-            tadr = PS2_SPR_BASE | (tadr & (PS2_SPR_SIZE - 1));
+        if ((uint32_t)(uintptr_t)tag - ps2_spr_base < PS2_SPR_SIZE && id != TAG_NEXT && id != TAG_CALL)
+            tadr = ps2_spr_base | (tadr & (PS2_SPR_SIZE - 1));
     }
     host_log("dma: runaway chain on channel %d\n", ch);
 }

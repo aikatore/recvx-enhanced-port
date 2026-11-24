@@ -662,6 +662,7 @@ is sent, nothing is stored apart from a skipped version (`update_skip` in `recvx
 | Problem | What to try |
 |---|---|
 | "cannot open game disc image" | check the path; only SLUS-20184 images work |
+| "Cannot reserve game memory" | another program (an overlay or antivirus) takes the game's memory: close it or restart the computer. The log's `scratchpad at ...` line only says the game used another place, which is fine |
 | No file selector (Linux) | install the desktop portal or `zenity`, or pass the image on the command line |
 | Linux: "GLIBC_2.xx not found" | glibc 2.34 or newer needed, or build it yourself (BUILDING.md) |
 | Linux: no window or sound, "cannot open shared object" | install the 32-bit OpenGL, X11/Wayland and audio libraries |
