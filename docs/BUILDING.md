@@ -211,6 +211,7 @@ and `package.sh dist` adds the 64-bit note to the release notes.
 | `RECVX_GLIBC_COMPAT` | `ON` (Linux) | run on glibc 2.34 and newer (see above) |
 | `RECVX_SERVER_STATIC` | `ON` (Linux) | link `recvx-server` statically |
 | `RECVX_LAYOUT_PAD` | `0` | test aid: bytes of padding before all code and data, for `pc/tools/layout_check.sh` (see [ARCHITECTURE.md](ARCHITECTURE.md#determinism)) |
+| `RECVX_PORTABLE_MATH` | `OFF` | test aid on x86: the plain C float functions and VU paths that non-x86 builds always use (`pc/src/host/pc_math.c`), for comparing them with the i686 build (see [ARCHITECTURE.md](ARCHITECTURE.md#determinism-across-architectures)) |
 | `MINGW_PREFIX` | `$MINGW_PREFIX` | mingw toolchain only: prefix of the cross compiler |
 
 ## Tests
@@ -222,6 +223,7 @@ ctest --test-dir build --output-on-failure
 | Test | What it checks |
 |---|---|
 | `vu` | static VU code and the hand-written fast paths against the VU interpreter |
+| `pc_math` | the plain C float functions (`pc_math.c`) against hashes of the i686 libm's results; runs under a cross build's emulator too |
 | `movies` | decodes every movie of the disc; skipped unless `RECVX_ISO=<image>` is set |
 | `bindings` | control bindings: defaults, rebinding, ini format, a virtual SDL gamepad |
 | `appear` | the "You appear as" model list |

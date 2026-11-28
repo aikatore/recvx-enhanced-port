@@ -121,8 +121,8 @@ static void binary(int f, int gen)
 
 /* the sound and movie code's doubles: snd_synth.c's pow(2, semitones / 12) over all its note pitches (n / 128
    semitones) and over every 977th pitch bend (P / 2^20), audio.c's ADX filter coefficients from cos over all cutoffs
-   at 12 rates, mpeg2.c's IDCT table. The bends are pm_exp2's own results: the i686 x87 differs from it in 0.026% of
-   them (f2xm1 is not correctly rounded; docs/ARCHITECTURE.md), the rest are the i686 libm's. */
+   at 12 rates, mpeg2.c's IDCT table. The bends are pm_exp2's own results (the i686 x87 differs from it in 2687 of all
+   1.07e9 bends: f2xm1 is not correctly rounded; docs/ARCHITECTURE.md), the rest are the i686 libm's. */
 static const double rates[] = { 8000, 11025, 16000, 22050, 24000, 32000, 44100, 48000, 96000, 37800, 18900, 44056 };
 static void sound(int f, int gen)
 {

@@ -1434,6 +1434,82 @@ one load and play on identically in the other (native files and Memory Card mode
 session (150 teleports through every stage but the Battle Game, extra enemies, Enemy Models from
 imports: stream and pictures). Windows builds are not run here.
 
+### Determinism across architectures
+
+The x86 builds compute floats the same way: SSE single and double precision, each operation rounded
+once (the i686 build too: `-msse2 -mfpmath=sse`, so `FLT_EVAL_METHOD` 0 and no x87 extended
+intermediates), the same libm results for what the game computes, and njAtan2b's x87 `fpatan` on x86-64
+and Windows too. An arm64 (or any non-x86) build has no x87, a libm of its own (glibc's aarch64 variants,
+Android's, Apple's) and other defaults. What can differ and what the port does about it:
+
+| Hazard | Can a non-x86 build differ? | Handling |
+|---|---|---|
+| libm float functions (`sinf`, `cosf`, `sincosf`, `tanf`, `asinf`, `acosf`, `atanf`, `atan2f`, `powf`) | yes: glibc's aarch64 `sinf`/`cosf` reduce with `round()` and fused multiply-adds, other C libraries have other algorithms (even x86-64 glibc's FMA variants give other `sinf` bits for 12 inputs, `cosf` for 22) | `pc/src/host/pc_math.c` (below), on every non-x86 build: `pc_math.h` (included by `pc_prelude.h` and the platform layer's game-side files) sends the names there |
+| njAtan2b (`ps2_NaMatrix.c`): the x87 `fpatan`, rounded to double, then float | yes: no x87 | `pm_atan2_x87`: the double-double value rounded to 64 bits, to double, to float |
+| the sound code's doubles: `pow(2, x)` (`snd_synth.c` pitches; glibc i386's is the x87's `f2xm1`, not correctly rounded), `cos` (`audio.c` ADX filter, `mpeg2.c` IDCT) | yes | `pm_exp2` (the x87 sequence: `f2xm1` to 64 bits, + 1 to 64 bits, scale, to double) and `pm_cos`: `PM_POW2`, `PM_COS` |
+| fused multiply-add | yes: GCC (`-ffp-contract=fast`, its GNU C default) and Clang fuse `a * b + c` where the target has FMA (every arm64) | `-ffp-contract=off` for the game, the platform layer, the tests and Dear ImGui (`RECVX_FP_FLAGS`); `pc_math.c` also has Clang's `STDC FP_CONTRACT OFF` |
+| x87 extended precision (i686) | (only i686 has it) | i686 compiles with `-msse2 -mfpmath=sse`; what is left of the x87 is inside the libm (above) and the ABI's float returns in `st(0)` (exact; a signalling NaN returned becomes quiet on i686 only) |
+| `char` signedness | yes: arm64's `char` is unsigned | `-fsigned-char` everywhere (`RECVX_FP_FLAGS`; x86's default) |
+| float -> int out of range or NaN | yes: x86's `cvttss2si` gives `INT32_MIN`, ARM's `fcvtzs` saturates (C leaves it undefined) | the VU's `FTOI` (`PM_FTOI`, `pm_ftoi`: x86's result). The game's 1104 conversions to `int`: UBSan's `float-cast-overflow` over the seven identity scenarios and the long session found none out of range, nor did the trap test below |
+| float -> unsigned of a negative value | yes: x86 wraps (`-2.0` -> `0xFFFFFFFE`), ARM's `fcvtzu` gives 0 | the title menus' flash (`FlushCount2` goes to -2), fades, effect alphas and fog colours: `PM_FTOU` / `PM_FTON` (the i686 build's results) at every float -> unsigned conversion of the game whose value is not non-negative by construction (all 129 listed from GCC's GIMPLE dumps); the render thread's (`stream.c`, `native.h`) convert non-negative values |
+| NaN results | yes: x86's default NaN is negative (`0xFFC00000`), ARM's positive; with two NaN operands the rules differ | `pc_math.c` returns x86's NaN bits. The game thread makes no NaN (the trap test below); the NaNs it meets come from memory (the eyes' data of `face_bh.c _fmCnkCalcEye`) and keep their own sign on both |
+| denormals, rounding | no: neither x86 (MXCSR) nor arm64 Linux/Android/iOS (FPCR) flushes denormals by default; round to nearest | nothing sets the FP environment |
+| shift counts out of range | no: x86 and ARM both take a variable count mod 32 (mod 64); UBSan finds five such shifts (`ps2_sg_sd.c`, `ps2_NaFog.c`, `mpeg2.c`), the same on both | none needed |
+| integer division by zero, `INT_MIN / -1` | only where x86 would trap (SIGFPE); ARM gives 0 / `INT_MIN` | none (x86 does not survive them) |
+| signed overflow | no | `-fwrapv` |
+| `rand()` | yes: Android's and Apple's C libraries have other generators | `recvx_rand` (glibc's generator, `stubs.c`) on every non-glibc C library, as on Windows |
+| `qsort` of equal elements | glibc 2.44's is a stable merge sort (also on arm64); Windows', Android's and Apple's are not | `pc_sort` (`pc_stable_sort`, glibc's order) where a comparator has ties: the median cut of imported textures, the voice plan, the voice list. The others order totally |
+| `fminf`/`fmaxf` | only for signalling NaNs: glibc i686's are IEEE `minNum`/`maxNum` (`-0 < +0`, a quiet NaN loses), as arm64's `fminnm`/`fmaxnm` | none |
+| `long`, `lroundf`, `lrintf` out of range | (as x86-64: 64-bit `long`) | the call sites clamp or are bounded |
+| struct layouts, padding, `memcmp` | no for the pinned layouts (AAPCS64 lays out these types as x86-64's SysV ABI) | `layout32.c` and the wire layouts' static asserts; `memcmp` of padding only decides whether to resend |
+
+**pc_math.c** has only IEEE double operations (each rounded once), integer arithmetic and tables, so every
+architecture computes the same bits:
+* `sinf`, `cosf`, `sincosf`, `powf`: glibc's algorithms (Arm's optimized-routines) operation for operation,
+  with their tables, in the variant glibc's x86 builds compile (no `TOINT_INTRINSICS`, no FMA). Their results
+  are not correctly rounded (`sinf` misses in 29.4 million of the 2^32 floats), so only the same operations
+  give them.
+* `tanf`, `asinf`, `acosf`, `atanf`, `atan2f`: glibc's are correctly rounded (CORE-MATH; i686's for every
+  float, `atan2f` with the exception below), so these compute the value in double-double (reduction by
+  2/pi's bits for `tanf`, tables of atan(k/64) and tan(j/64), series), relative error under 2^-100, and
+  round it once.
+* `pm_atan2_x87` rounds the same double-double atan2 as the x87 does.
+
+Proofs (job folder, not in the repository; the tools need MPFR):
+* every one-argument function over all 2^32 float bit patterns against the i686 libm (and MPFR): `sinf`,
+  `cosf`, both halves of `sincosf`, `tanf`, `asinf`, `acosf`, `atanf` give the i686 bits for all of them,
+  NaN bits included;
+* `atan2f`, `pm_atan2_x87`, `powf`: 1.6e9 pseudo-random pairs (random bits, the game's magnitudes, small
+  integers, nearly equal pairs, `powf`'s (frame, n) and (x, 2)) and the edge values crossed: `powf` and
+  `pm_atan2_x87` 0 differ, `atan2f` 1 (below; 0 of 1.6 million against MPFR). Beyond the samples:
+  `pm_atan2f` is correctly rounded unless atan2(y, x) lies within its double-double error (2^-100) of a
+  float's rounding boundary, which one expects of about 2^-11 of all 2^64 pairs together, i.e. of none;
+  `powf` is glibc's operation sequence, so it gives glibc's bits for any input;
+  `pm_atan2_x87` assumes that `fpatan` rounds correctly to 64 bits, which can matter only within 2^-63 of
+  a double midpoint next to a float midpoint (about 2^-38 of the inputs; njAtan2b is only `njMirror`'s);
+* `pm_exp2` over all of the sound driver's note pitches (n / 128 semitones, 116000) gives the i686 bits
+  (a correctly rounded 2^x would miss 35 of them: the x87 rounds twice); of all its pitch bends (bend times
+  range, 1.07e9) 2687 differ in the last bit, where the x87's `f2xm1` itself is not correctly rounded (a
+  pitch step changes only if `base * 2^x * 4096` lies within 2^-38 of an integer); `pm_cos` gives the same
+  ADX coefficients for all 65536 cutoffs at 12 rates and the same IDCT table.
+* ctest `pc_math` checks the functions against hashes of the i686 libm's results over 1.5 million inputs
+  each (1 million pairs), on any build; under a cross build's `CMAKE_CROSSCOMPILING_EMULATOR` too.
+
+**Test on x86**: `-DRECVX_PORTABLE_MATH=ON` builds the x86-64 (or i686) game with `pc_math.c` and the VU's
+plain C paths, as an arm64 build compiles them. Against the i686 build: identity_check's seven scenarios
+with either renderer, layout_check (legacy, new menu, emulated renderer) and screens_check (new, legacy,
+Memory Card mode) give 0 differences in stream, sound and pictures; ctest passes. With IEEE invalid
+operations trapping on its game thread from the first frame, it runs all seven scenarios and the long
+session (134 rooms) without one: no NaN made, no float -> int out of range, no ordered comparison of a
+NaN. (The default x86 build traps in `face_bh.c`'s VU code at once: the SSE clamp's `minps` signals on a NaN
+the eyes' data holds; the portable clamp tests bits.)
+
+Left over: glibc i686 compiles CORE-MATH's `atan2f` for the x87 (its code has x87 arithmetic, no SSE), and
+there its result is not always correctly rounded; one of 1.6e9 random pairs (`atan2f(-0x1.83c804p-1, 0x1.da1542p+1)`, 2^-54 from
+a float midpoint) gives i686 one bit off, where x86-64's glibc and `pm_atan2f` agree on the correct one.
+So in such hard cases arm64 matches the x86-64 build, not i686 (the game's angles are
+`(int)(10430.381f * atan2f(...))`: a one-bit change moves one only when it lies on an integer boundary).
+
 Retail bugs fixed because they made frames depend on the layout:
 
 | Where | What retail reads | Fix |

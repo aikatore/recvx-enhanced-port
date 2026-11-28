@@ -20,7 +20,7 @@ float pm_sinf(float x);
 float pm_cosf(float x);
 void  pm_sincosf(float x, float* s, float* c);
 float pm_powf(float x, float y);
-/* correctly rounded (glibc's are, from CORE-MATH) */
+/* correctly rounded (glibc's are, from CORE-MATH; i686's atan2f misses rare hard cases: pc_math.c) */
 float pm_tanf(float x);
 float pm_asinf(float x);
 float pm_acosf(float x);

@@ -9,14 +9,16 @@
  *     operation for operation with their tables (as glibc 2.44 ships them), in the variant glibc's x86 builds compile
  *     (no TOINT_INTRINSICS, no FMA). Their results are not correctly rounded, so only the same operations give them.
  *   tanf, asinf, acosf, atanf, atan2f: glibc's are correctly rounded (CORE-MATH), so these compute the exact value in
- *     double-double (relative error below 2^-100) and round it once: the same bits by definition.
+ *     double-double (relative error below 2^-100) and round it once: the same bits by definition. (glibc i686 compiles
+ *     CORE-MATH's atan2f with x87 intermediates: it misses a rare hard case, about 1 in 1.6e9 random pairs, where
+ *     x86-64's glibc and this agree on the correctly rounded value.)
  *   pm_atan2_x87: the x87 fpatan (njAtan2b, glibc i386's atan2): the double-double value rounded as fpatan rounds
  *     (to 64 bits), then to double, then to float.
  *   NaN results carry the bits the reference returns (x86's negative default NaN, the input's quieted).
  *
  * Proofs (pc/tests/test_pc_math.c and docs/ARCHITECTURE.md): exhaustive over all 2^32 floats for the one-argument
  * functions against the i686 libm; extensive random and edge sets for the two-argument ones.
- * The double-double constants (atan(k/64), tan(j/64), pi, 2/pi's bits) were computed with MPFR at 400 bits
+ * The double-double constants (atan(k/64), tan(j/64), 2^(j/64), pi, ln 2, 2/pi's bits) were computed with MPFR at 400 bits
  * (pc/tools/pc_math_consts.c).
  */
 #include "../../include/pc_math.h"
@@ -819,7 +821,8 @@ float pm_tanf(float x)
 
 /* pow(2, y) as glibc i386 computes it (the x87): n = round(y), f = y - n, f2xm1(f) = 2^f - 1 (to 64 bits), + 1 (to
    64 bits), fscale by n, stored as a double; 2^f - 1 in double-double. For |y| < 1000 (the sound driver's pitches:
-   |y| < 64). pc/tests/test_pc_math.c: equal to the i686 libm over all of the driver's inputs. */
+   |y| < 64). Equal to the i686 libm for all of the driver's note pitches; of its 1.07e9 pitch bends 2687 differ in the
+   last bit, where the x87's f2xm1 itself is not correctly rounded (docs/ARCHITECTURE.md). */
 double pm_exp2(double y)
 {
     if (!(y > -1000.0 && y < 1000.0)) return y != y ? y + y : y > 0 ? __builtin_inf() : 0.0;
