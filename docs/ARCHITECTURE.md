@@ -126,7 +126,20 @@ the process or come from the disc. Every form below compiles to the same code on
   (`ps2_NinjaCnk.c`, `ps2_Vu1Strip.c`, `ps2_Vu1Scissor2.c`, the water of `objitm.c` bhObj005)
   have 64-bit variants with host pointers.
 - **Frame stream tags** that pair a mesh with itself between frames are `PC_PTR_ID(p)`: the
-  pointer on i686, its halves folded on 64-bit.
+  pointer on i686, its halves folded on 64-bit. An effect's tag (`view_glue.c pc_effect_tag`)
+  starts a new life when its slot's `lkono`/`lkwkp` change; where the slot holds an `OR_WORK`
+  (effects 307-30C, 349), the 32-bit build reads those words out of the effect's own work (vertex
+  data: such an effect is never interpolated), and the 64-bit build reads the same words of it
+  (`fx_link`; the offsets pinned in `layout32.c`).
+- **Layout the 32-bit build reads past an object**: what the original reads beyond a variable is
+  given explicitly, as the i686 build's data has it, so every build reads the same:
+  `Ps2SetFogColor` (64-bit reads of the 32-bit fog colours: the next colour in FOGCOL's upper
+  bits), `Get3DSoundParameter`'s pan and volume tables (indices up to 71 and 510: zeros),
+  `njCnkCvVnPs2`'s lights 1-3 of a one-light lighting (the ambient colours or `NaCnkLightEm`
+  after it). `lq` ignores the low 4 address bits: the 32-bit builds have `NaCnkConstantMaterial`
+  and `NaCnkDefaultOne` 4 bytes past a boundary, so `vu1SetDiffuseMaterial` reads the float
+  before each as red (the MAP's constant-material rooms and marks); the 64-bit build builds that
+  quadword.
 - **Co-op**: a `BH_PWORK` goes over the wire (`EV_ESTATE`, a grab) in the 32-bit layout
   (`PW32_SIZE`, 1408 bytes), written and read run by run (`coop_own.c` `pw32_pack`/`pw32_unpack`):
   the fields the receiver takes, each run pointer-free, at its 32-bit offset; zeros elsewhere.
@@ -164,7 +177,11 @@ the process or come from the disc. Every form below compiles to the same code on
   writable at start, as the decomp writes into them.
 - **Floating point across builds**: the decomp's float math is the same on i686 and x86-64
   (SSE, no contraction), and so are glibc's float functions; its one double function, `atan2`
-  (`ps2_NaMatrix.c` njAtan2b), uses the x87 `fpatan` on x86-64 as glibc's i386 build does.
+  (`ps2_NaMatrix.c` njAtan2b), uses the x87 `fpatan` as glibc's i386 build does on every build
+  (inline on x86-64 and 32-bit Windows; `fpatan` does not depend on the x87 precision control,
+  which Windows threads start at 53 bits). Windows' float functions (`atan2f`, `asinf`, `sinf`,
+  ... from mingw-w64 over UCRT's doubles) are not glibc's: Windows builds can differ from Linux
+  builds in the last bit there.
 
 ## Threads and shared state
 
@@ -1379,6 +1396,12 @@ clock, and the sound driver's clock is the sample clock; run to run and between 
 all three are identical. `ENV="RECVX_NATIVE3D=0"` runs the emulated renderer. A stream difference names
 the first game frame; `RECVX_STREAM_HASH_DUMP=n,...` writes those frames' normalized events to
 `<file>.n` for a diff.
+
+**Across architectures**: the i686 build is the reference. A Linux x86-64 build gives the same frame
+stream, sound and pictures (in-between images too) in all seven scenarios of `identity_check.sh`
+with either renderer, the same `layout_check.sh` and `screens_check.sh` dumps, and saves written by
+one load and play on identically in the other (native files and Memory Card mode). Windows builds
+are not run here.
 
 Retail bugs fixed because they made frames depend on the layout:
 

@@ -2,8 +2,8 @@
 
 The game is built as a **32-bit (i686) executable**: the game's data and the decompiled code
 assume the PS2's 32-bit pointers (see [ARCHITECTURE.md](ARCHITECTURE.md#data-model-and-memory)).
-CMake refuses a 64-bit configuration unless asked for the work in progress (see
-[64-bit configuration](#64-bit-configuration)).
+CMake refuses a 64-bit configuration unless asked for the experimental 64-bit build (see
+[64-bit configuration](#64-bit-configuration)), which converts the disc's 32-bit formats on load.
 
 Only GCC is supported (Linux GCC with multilib, mingw-w64 GCC for Windows). Clang and MSVC lay
 out the decomp's data differently (32-byte array alignment, bitfields) and misrender.
@@ -106,17 +106,27 @@ clang-cl are not supported.
 
 ## 64-bit configuration
 
-Work in progress, not released yet. `-DRECVX_64BIT=ON` with a 64-bit compiler builds the platform
-layer (`recvx_platform`), the co-op server and the tests; the game (`recvx_game`, `recvx`) is left
-out of `all` while it is checked against the 32-bit build (`ninja -C build64 recvx` builds it;
-ARCHITECTURE.md "64-bit: pointers in the game's data").
+Experimental (Linux x86-64 and Windows x64). `-DRECVX_64BIT=ON` with a 64-bit compiler builds the
+same game as a 64-bit program, with the platform layer, the co-op server and the tests. It
+converts the disc's 32-bit formats on load and keeps no fixed address (ARCHITECTURE.md "64-bit:
+pointers in the game's data"). It plays as the 32-bit build does: the same pictures, frame stream
+and sound in every scenario of `identity_check.sh`, saves and co-op across both (ARCHITECTURE.md
+"Determinism", COOP.md "Mixed architectures").
 
 ```sh
 cmake -B build64 -G Ninja -DRECVX_64BIT=ON -DCMAKE_BUILD_TYPE=RelWithDebInfo     # Linux x86_64
 cmake -B build-win64 -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-x86_64.cmake -DRECVX_64BIT=ON \
       -DMINGW_PREFIX=/path/to/usr -DCMAKE_BUILD_TYPE=RelWithDebInfo              # Windows x64 (cross)
-ninja -C build64 && ctest --test-dir build64
+ninja -C build64 && ctest --test-dir build64                                     # the game is build64/pc/recvx
+ninja -C build-win64                                                             # build-win64/pc/recvx.exe
 ```
+
+Linux needs the 64-bit versions of the libraries listed under [Dependencies](#dependencies) (no
+multilib); the executable is a PIE and needs glibc 2.34 or newer like the 32-bit one
+(`objdump -T build64/pc/recvx | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1`). The Windows
+executable is relocatable (ASLR, high-entropy addresses) and imports the same system DLLs as the
+32-bit one; its crash report names where the image was loaded (`x86_64-w64-mingw32-addr2line` takes
+an address minus that plus `0x140000000`). On Linux the backtrace gives offsets into `recvx`.
 
 `pc/glue/layout32.c` pins the byte formats: the disc's 32-bit layouts of Ninja models, motions and
 texture lists and of the room file's header (`pc/include/pc_disc32.h`, which a 64-bit build converts
@@ -144,19 +154,20 @@ in `pc/server/Dockerfile`, a systemd user unit in `pc/server/recvx-server.servic
 
 ## Release packages
 
-`pc/tools/package.sh OUT_DIR [--linux build] [--windows build-win] [--server build-server]`
-packs finished builds into the release archives, named after the version in the top-level
-`CMakeLists.txt` (`project(recvx_pc VERSION ...)`):
+`pc/tools/package.sh OUT_DIR [--linux build] [--windows build-win] [--linux64 build64] [--windows64 build-win64]
+[--server build-server]` packs finished builds into the release archives, named after the version in the
+top-level `CMakeLists.txt` (`project(recvx_pc VERSION ...)`):
 
 | Archive | Contents |
 |---|---|
 | `recvx-enhanced-port-VER-linux-i686.tar.gz` | `recvx` (stripped), README, LICENSE, THIRD_PARTY_NOTICES, CHANGELOG, `docs/USER_GUIDE.md`, empty `mods/` and `mods/textures/` (each with a short README.txt) |
 | `recvx-enhanced-port-VER-windows-x86.zip` | `recvx.exe` (stripped), the same docs and folders |
+| `recvx-enhanced-port-VER-linux-x86_64.tar.gz`, `...-windows-x64.zip` | the experimental [64-bit builds](#64-bit-configuration), as above (`x86_64-w64-mingw32-strip`: `WIN64_STRIP` or `$MINGW_PREFIX/bin`) |
 | `recvx-server-VER-linux-x86_64.tar.gz` | `recvx-server` (static), `recvx-client`, example config, systemd unit, `docs/SERVER.md` |
-| `...-linux-i686-debug.tar.gz`, `...-windows-x86-debug.zip` | the unstripped binaries, for `addr2line` on crash-log addresses |
+| `...-linux-i686-debug.tar.gz`, `...-windows-x86-debug.zip` (and the 64-bit ones) | the unstripped binaries, for `addr2line` on crash-log addresses |
 
 It also writes `RELEASE_NOTES.md` (this version's CHANGELOG section, requirements and first start,
-the README's AI note) and `SHA256SUMS`. No disc image or game data goes into any archive.
+a note on the 64-bit builds when their archives are in `OUT_DIR`, the README's AI note) and `SHA256SUMS`. No disc image or game data goes into any archive.
 `recvx --version` and `recvx-server --version` print the version plus `git describe` as of the
 last CMake configure.
 
@@ -164,9 +175,9 @@ last CMake configure.
 
 `.github/workflows/build.yml` runs on pushes to `main`, pull requests, `v*` tags and by hand:
 `linux-i686` (Ubuntu 24.04, GCC 13 multilib and the `:i386` SDL backend libraries; build, tests,
-package), `windows-x86` (cross build with Ubuntu's `mingw-w64` POSIX-thread GCC; package), `x86_64`
-(the [64-bit configuration](#64-bit-configuration): Linux build and tests, Windows x64 build) and
-`server` (standalone build, `rdv_paths`/`rdv_nat`, package). A `v*` tag whose version matches
+package), `windows-x86` (cross build with Ubuntu's `mingw-w64` POSIX-thread GCC; package) and
+`server` (standalone build, `rdv_paths`/`rdv_nat`, package). The [64-bit builds](#64-bit-configuration)
+have no job yet (see below). A `v*` tag whose version matches
 `CMakeLists.txt` (`v0.1.0`, or `v0.1.0-rc1`) also creates a GitHub release with the archives,
 `SHA256SUMS` and the generated notes; `-rc` tags and 0.x versions are marked as pre-releases.
 
@@ -181,12 +192,28 @@ The CI Windows build is not identical to the documented local one (Arch's `mingw
 Both link statically, keep the image base `0x30000000` and the same flags; only system DLLs are
 imported. The game is tested with the UCRT build: report problems that only the release build shows.
 
+### Adding the 64-bit jobs
+
+The package step is ready (`--linux64`, `--windows64`); two jobs named `linux-x86_64_experimental`
+and `windows-x64_experimental` would be copies of `linux-i686` and `windows-x86` with these changes:
+
+| | `linux-x86_64_experimental` | `windows-x64_experimental` |
+|---|---|---|
+| packages | the `linux-i686` list without `gcc-multilib g++-multilib` and without the `:i386` suffixes (and no `dpkg --add-architecture`) | `g++-mingw-w64-x86-64-posix gcc-mingw-w64-x86-64-posix binutils-mingw-w64-x86-64 mingw-w64-x86-64-dev`; `update-alternatives` for `x86_64-w64-mingw32-gcc`/`-g++` |
+| configure | `cmake -B build -G Ninja -DRECVX_64BIT=ON -DCMAKE_BUILD_TYPE=RelWithDebInfo` | `cmake -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-x86_64.cmake -DRECVX_64BIT=ON -DMINGW_PREFIX=/usr -DCMAKE_BUILD_TYPE=RelWithDebInfo` |
+| build, test | `cmake --build build`, the glibc floor check, `ctest` as in `linux-i686` | `cmake --build build --target recvx` |
+| package | `pc/tools/package.sh dist --linux64 build` | `MINGW_PREFIX=/usr pc/tools/package.sh dist --windows64 build` |
+| artifact | `name: linux-x86_64_experimental`, `dist/*.tar.gz` | `name: windows-x64_experimental`, `dist/*.zip` |
+
+The release job takes every artifact (`merge-multiple`); listing the two jobs in its `needs` puts
+their archives into the release, and `package.sh dist` adds the 64-bit note to the release notes.
+
 ## CMake options
 
 | Option | Default | Meaning |
 |---|---|---|
 | `CMAKE_TOOLCHAIN_FILE` | none | `cmake/linux-i686.cmake` or `cmake/mingw-i686.cmake` (required for a 32-bit build on a 64-bit host); `cmake/mingw-x86_64.cmake` for the 64-bit configuration on Windows |
-| `RECVX_64BIT` | `OFF` | the [64-bit configuration](#64-bit-configuration) (work in progress: platform layer, server and tests, no game) |
+| `RECVX_64BIT` | `OFF` | the experimental [64-bit configuration](#64-bit-configuration) (the game, platform layer, server and tests) |
 | `CMAKE_BUILD_TYPE` | `RelWithDebInfo` | `Debug`, `Release`, `RelWithDebInfo`, `MinSizeRel` |
 | `RECVX_DECOMP_DIR` | `decomp` | path of the recvx-decomp checkout |
 | `RECVX_VENDORED_SDL` | `ON` | build SDL 3 from source and link it statically; `OFF` uses a system SDL3 (32-bit) package |

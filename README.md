@@ -57,6 +57,8 @@ native paths replace the expensive parts. The game reads your own disc image in 
 - **Linux**: an x86 PC; the game is a 32-bit (i686) program and needs glibc 2.34 or newer plus
   the 32-bit (multilib) OpenGL, X11/Wayland and audio libraries.
 - **Windows**: Windows 10 or later (32-bit executable, runs on 64-bit Windows).
+- Experimental 64-bit builds (Linux x86-64 without multilib, Windows x64) play the same game; see
+  [BUILDING.md](docs/BUILDING.md#64-bit-configuration) and the user guide's "Which build".
 - A GPU with OpenGL 3.3.
 
 ## Download

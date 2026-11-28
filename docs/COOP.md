@@ -1854,8 +1854,8 @@ record the room's scripts act on (a 47 peer would copy a zombie's `exp0` into th
 `Pose.rcase` inside protocol 22, the aim pitch in `Pose.pflg`'s spare bits inside protocol 23 (0 means "not
 sent", and receivers fall back; a receiver before the pitch reads `pflg & 6` only and keeps the straight pose).
 
-All structures are little-endian, packed as the compiler lays them out on x86 (pinned by
-`_Static_assert`s; a 64-bit build would be a different wire format).
+All structures are little-endian with the 32-bit build's layout, which the 64-bit builds keep (pinned by
+`_Static_assert`s at most 4-byte alignment; "Mixed architectures").
 
 ### Datagrams
 
@@ -2072,6 +2072,28 @@ needs its pointer fields in `keep` or `atr`). `pc/tools/coop_crossplay_check.sh 
 host this one, a zombie scene with grabs and a Tyrant handed over with its state; it fails on a crash or any pointer on
 the wire. With the protocol 62 changes taken out it fails: a zombie's parts (state words 0x588..0x590), the Tyrant's
 `ply_act` and effect table (0x638, 0x754) and its `ewP` (0x640, the relocated guest's `ene` 0x30bfc9a0: wrong on the host).
+
+### Mixed architectures
+
+The experimental 64-bit builds (Linux x86-64, Windows x64; BUILDING.md "64-bit configuration") play with
+the 32-bit ones of the same `COOP_VERSION`, either way round, direct or through a server's relay; the
+wire format is the same, nothing changed in the protocol:
+
+* The wire structs (`Pose`, `PoseExt`, `Event`, `AtrRec`, `CoopHello`, `EneSnap`) are pinned to 4-byte
+  alignment at most, so i686, x86-64, Win32 and Win64 lay them out alike (checked against the debug
+  info of all four builds); the rendezvous protocol and the server's handover state are written field
+  by field.
+* An enemy's state goes in the 32-bit `BH_PWORK` byte layout (`coop_own.c` pins its offsets); a 64-bit
+  build writes and reads it field by field, and its work (`exp0`) by `offsetof` of the 32-bit fields
+  (the Tyrant's `FW_WORK` in the hand-in check). Pointers never cross (protocol 62, above), so the
+  width of a pointer does not matter on the wire.
+* The game itself runs alike: the same frame stream, pictures and sound on Linux i686 and x86-64
+  (ARCHITECTURE.md "Determinism").
+
+`pc/tools/coop_crossplay_check.sh` takes the two builds as `RECVX_BIN` (host) and `RECVX_BIN2` (guest):
+with a 32-bit and a 64-bit build, both orders pass (the zombie grab across games, the Tyrant handed
+over with its state, no pointer on the wire). A 32-bit and a 64-bit `recvx-server` serve both kinds of
+client.
 
 ## Security
 

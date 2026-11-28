@@ -9,8 +9,22 @@ How to start the game, play it and change its settings, alone or in co-op. Docum
 - Your own disc image of *Resident Evil Code: Veronica X*, PS2, US release (**SLUS-20184**), as an
   `.iso` file. Other regions are not supported. The image is read in place, nothing is copied.
 - **Windows** 10 or later, or **Linux** with glibc 2.34 or newer and the 32-bit (multilib) OpenGL,
-  X11/Wayland and audio libraries.
+  X11/Wayland and audio libraries (the 64-bit Linux build needs the 64-bit ones; see
+  [Which build](#which-build)).
 - A graphics card with OpenGL 3.3.
+
+### Which build
+
+| Build | For |
+|---|---|
+| `windows-x86` (32-bit) | Windows; the tested build |
+| `linux-i686` (32-bit) | Linux with the 32-bit (multilib) libraries; the tested build |
+| `windows-x64`, `linux-x86_64` (64-bit, experimental, where a release has them) | the same game as a 64-bit program; on Linux it needs no 32-bit libraries (a Steam Deck or a distribution without multilib) |
+
+All builds play the same game. Saves, memory cards and settings work in any of them (copy the
+`save/` folder over). In co-op, 32-bit and 64-bit builds of the same
+version play together, on Windows and Linux alike. If a 64-bit build misbehaves where the 32-bit
+one does not, please report it with its `recvx.log`.
 
 ## First start
 
