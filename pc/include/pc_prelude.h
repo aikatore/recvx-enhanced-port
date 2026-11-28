@@ -290,6 +290,13 @@ int   pc_prs_decode(const unsigned char* s, uint32_t n, unsigned char* d, uint32
 int   pc_room_from_disc(const char* name, unsigned char* memp, unsigned char* endp, int err);   /* actor_glue.c */
 int   pc_test_read_hold(void);   /* cheat_glue.c: test aid RECVX_TEST_READ_HOLD, 1 = the room file is still being read */
 void  host_log(const char* fmt, ...);
+/* the sound driver, called directly (pc/src/ps2/sif.c, pc/src/audio/snd_iop.c; on the PS2 over SIF): its memory
+   by IOP address (an offset its protocol hands back and forth), a command buffer (server 0: commands, 1: state
+   queries) */
+int   iop_alloc(uint32_t size);
+void  iop_write(uint32_t iop_addr, const void* src, uint32_t size);
+void  iop_read(void* dst, uint32_t iop_addr, uint32_t size);
+int   iop_rpc_dispatch(unsigned int server, unsigned int fno, void* send, int ssize, void* receive, int rsize);
 void  pc_et_lp_clear(void);   /* room.c: sys->et_lp rows of model versions >= 16 */
 /* F2 enemy spawner (pc/glue/spawn_glue.c): its textures go with the room's / with everything */
 void  spawn_release(void);

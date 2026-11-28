@@ -21,7 +21,8 @@ game logic (decomp)  ->  Ninja/Shinobi on PS2 (decomp ps2_*.c)
                            |-- sceDmaSend/CHCR    -> pc/src/ps2/dma.c (chain walker)
                                  |-- VIF1 -> vif.c -> VU1 microcode (static C) -> XGKICK
                                  |-- GIF  -> gs/gs.c (PATH1/2/3) -> gs_gl.c (OpenGL)
-                           |-- libcdvd/libpad/libmc/SIF RPC -> host implementations
+                           |-- libcdvd/libpad/libmc -> host implementations
+                           |-- sound driver calls (SIF on the PS2) -> audio/snd_iop.c
 ```
 
 On top of that, native paths replace the hottest parts of the emulated pipeline (see
@@ -35,7 +36,7 @@ settings menus) hook into the game through small glue functions.
 | `decomp/` | the decomp as a submodule (fork, branch `pc-port`). PC changes are inside `#ifdef TARGET_PC` blocks: asm replacements, PS2-address idioms, hooks into the glue, and fixes of undefined behaviour, with the PS2 original kept under `#else` |
 | `pc/include/` | `pc_prelude.h` (force-included into every decomp file: host headers, `long` as 64-bit, declarations of all PC hooks), `pc_rules.h` (pure decisions of the hooks, checked by the ctest `rules`) and replacement SDK headers (`sdk/`) |
 | `pc/glue/` | PC code that needs the decomp's types: co-op, lobby, trade screen, third person, model swaps, cheats, enemy options and spawner, native renderer hooks, ENHANCED SETTINGS menu, mouse in menus, quick knife, reload button, native saves |
-| `pc/src/ps2/` | EE/IOP layer: kernel, DMA, VIF1, VU0/VU1 (static microcode and interpreter), libcdvd, libpad, libmc, SIF, the address window |
+| `pc/src/ps2/` | EE/IOP layer: kernel, DMA, VIF1, VU0/VU1 (static microcode and interpreter), libcdvd, libpad, libmc, the sound driver's memory (`sif.c`), the address window |
 | `pc/src/gs/` | GS emulation (GIF parser, register file, local memory), the OpenGL rasterizer, the frame stream, native textures, in-between frames |
 | `pc/src/audio/` | CRI ADX (ADXF/ADXT), SDL audio output, the TSNDDRV sound driver (high-level emulation) and its synthesizer |
 | `pc/src/movie/` | PSS demuxer, MPEG-2 decoder, movie player |
@@ -525,7 +526,7 @@ Rendering" off (`RECVX_NATIVE3D=0`) keeps the fully emulated renderer, the origi
 | asm2c output | 165 sites in 16 files run translated EE/VU0 asm on `g_vu0`, with 32-bit addresses (`EE_PTR`) |
 | GS register file and local memory | kept by design: the texture and CLUT formats, render targets by FBP, the HD-pack keys |
 | sprites, lines, points, full-screen operations (fades, copies, the 16-bit shadow) | the GS rules in `gs_gl.c` |
-| SIF | IOP memory as a 2 MB buffer; DMA from 32-bit EE addresses, RPCs dispatched synchronously |
+| SIF | gone: the decomp calls the sound driver directly (`iop_rpc_dispatch`, `iop_write` from host addresses, `iop_read`; `pc/src/ps2/sif.c`). The driver's memory keeps its IOP addresses (offsets its protocol passes back and forth) |
 | sound driver (`snd_iop.c`), synthesizer and sequencer (`snd_synth.c`), ADX (`adx.c`) | high-level emulation; the synth and ADX stay (they are the formats' decoders) |
 | libcdvd, libpad, kernel/vblank, libmc | kept: disc reads, the DS2 report as the bindings' format, the frame clock, Memory Card mode |
 

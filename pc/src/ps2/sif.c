@@ -1,7 +1,11 @@
 /*
- * SIF (EE <-> IOP) on the host. IOP memory is emulated as a 2 MB buffer; DMA
- * transfers copy into it, RPCs are dispatched synchronously to host
- * implementations of the IOP modules (sound driver: audio/snd_iop.c).
+ * The IOP side on the host: the sound driver's memory and its calls. On the PS2 the EE reached the
+ * driver over SIF (DMA into IOP memory, RPCs); here the decomp calls it directly (ps2_snddrv.c,
+ * ps2_sg_sd.c under TARGET_PC): iop_write copies sound data from its host address into the
+ * driver's memory, iop_rpc_dispatch runs a command buffer (audio/snd_iop.c), iop_read returns the
+ * status block. The driver's memory keeps its 2 MB of IOP addresses: they are offsets the driver's
+ * protocol hands back and forth (bank buffers, the status block, the address table), not host
+ * addresses.
  */
 #include "ps2_platform.h"
 #include <string.h>
@@ -16,56 +20,28 @@ void snd_iop_status(uint32_t iop_addr);
 
 void* iop_ptr(uint32_t iop_addr) { return &iop_ram[iop_addr & (IOP_RAM_SIZE - 1)]; }
 
+/* an IOP heap block (an IOP address; -1: none left) */
+int iop_alloc(uint32_t size)
+{
+    uint32_t a = (iop_heap_top + 63) & ~63u;
+    if (a + size > IOP_RAM_SIZE) { host_log("sif: IOP heap exhausted\n"); return -1; }
+    iop_heap_top = a + size;
+    return (int)a;
+}
+
+void iop_write(uint32_t iop_addr, const void* src, uint32_t size) { memcpy(iop_ptr(iop_addr), src, size); }
+
+void iop_read(void* dst, uint32_t iop_addr, uint32_t size)
+{
+    snd_iop_status(iop_addr);   /* the sound driver's status block: brought up to date */
+    memcpy(dst, iop_ptr(iop_addr), size);
+}
+
+/* the boot sequence (ps2_dummy.c) and the transfer waits (ps2_sg_sd.c): nothing to do */
 void sceSifInitRpc(u_int mode) { (void)mode; }
 int  sceSifRebootIop(const char* img) { (void)img; return 1; }
 int  sceSifSyncIop(void) { return 1; }
 int  sceSifInitIopHeap(void) { return 0; }
 int  sceSifLoadModule(const char* name, int args, const char* argp) { (void)args; (void)argp; host_log("sif: load module %s\n", name); return 0; }
 int  sceFsReset(void) { return 0; }
-
-void* sceSifAllocIopHeap(u_int size)
-{
-    uint32_t a = (iop_heap_top + 63) & ~63u;
-    if (a + size > IOP_RAM_SIZE) { host_log("sif: IOP heap exhausted\n"); return NULL; }
-    iop_heap_top = a + size;
-    return (void*)(uintptr_t)a;   /* IOP address */
-}
-int sceSifFreeIopHeap(void* addr) { (void)addr; return 0; }
-
-int sceSifBindRpc(sceSifClientData* cd, u_int command, u_int mode)
-{
-    (void)mode;
-    cd->command = command;
-    cd->serve = (struct _sif_serve_data*)(uintptr_t)(0x1000 + command); /* non-NULL: bound */
-    return 0;
-}
-
-int sceSifCallRpc(sceSifClientData* cd, u_int fno, u_int mode, void* send, int ssize, void* receive, int rsize,
-                  sceSifEndFunc end_func, void* end_para)
-{
-    (void)mode;
-    iop_rpc_dispatch(cd->command, fno, send, ssize, receive, rsize);
-    if (end_func) end_func(end_para);
-    return 0;
-}
-
-int sceSifCheckStatRpc(sceSifRpcData* cd) { (void)cd; return 0; }
-
-u_int sceSifSetDma(sceSifDmaData* sdd, int len)
-{
-    for (int i = 0; i < len; i++) {
-        /* EE -> IOP: data is an EE address, addr an IOP address */
-        memcpy(iop_ptr(sdd[i].addr), (void*)(uintptr_t)sdd[i].data, (size_t)sdd[i].size);
-    }
-    return 1;
-}
-u_int isceSifSetDma(sceSifDmaData* sdd, int len) { return sceSifSetDma(sdd, len); }
-int sceSifDmaStat(u_int id) { (void)id; return -1; /* completed */ }
-
-int sceSifGetOtherData(sceSifReceiveData* rd, void* src, void* dest, int size, u_int mode)
-{
-    (void)rd; (void)mode;
-    snd_iop_status((uint32_t)(uintptr_t)src);   /* the sound driver's status block: brought up to date */
-    memcpy(dest, iop_ptr((uint32_t)(uintptr_t)src), (size_t)size);
-    return 0;
-}
+int  sceSifDmaStat(u_int id) { (void)id; return -1; /* completed */ }

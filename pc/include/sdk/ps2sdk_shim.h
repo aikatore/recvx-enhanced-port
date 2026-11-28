@@ -200,23 +200,13 @@ typedef struct { u_int data, addr; int size, mode; } sceSifDmaData;
 typedef struct { sceSifRpcData rpcd; void* src; void* dest; int size; } sceSifReceiveData;
 #define SIF_RPCM_NOWAIT 0x01
 #define SIF_RPCM_NOWBDC 0x02
+/* (the types for the decomp's PS2 branches; on the PC the sound driver is called directly: pc_prelude.h iop_*) */
 void sceSifInitRpc(u_int mode);
-int  sceSifBindRpc(sceSifClientData* cd, u_int command, u_int mode);
-int  sceSifCallRpc(sceSifClientData* cd, u_int fno, u_int mode, void* send, int ssize, void* receive, int rsize, sceSifEndFunc end_func, void* end_para);
-int  sceSifCheckStatRpc(sceSifRpcData* cd);
-int  sceSifGetOtherData(sceSifReceiveData* rd, void* src, void* dest, int size, u_int mode);
-u_int sceSifSetDma(sceSifDmaData* sdd, int len);
-u_int isceSifSetDma(sceSifDmaData* sdd, int len);
 int  sceSifDmaStat(u_int id);
 int  sceSifInitIopHeap(void);
-void* sceSifAllocIopHeap(u_int size);
-int  sceSifFreeIopHeap(void* addr);
 int  sceSifLoadModule(const char* name, int args, const char* argp);
 int  sceSifRebootIop(const char* img);
 int  sceSifSyncIop(void);
-void sceSifSetRpcQueue(sceSifQueueData* qd, int thread_id);
-void sceSifRegisterRpc(sceSifServeData* sd, u_int command, sceSifRpcFunc func, void* buff, sceSifRpcFunc cfunc, void* cbuff, sceSifQueueData* qd);
-void sceSifRpcLoop(sceSifQueueData* qd);
 
 /* ---- libpad.h ---- */
 #define scePadDmaBufferMax 16

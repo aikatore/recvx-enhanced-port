@@ -21,7 +21,7 @@
 
 void* iop_ptr(uint32_t iop_addr);
 
-#define IOP_TABLE   0x1F0000u   /* 64-byte address table read with sceSifGetOtherData */
+#define IOP_TABLE   0x1F0000u   /* 64-byte address table the EE reads (iop_read) */
 #define IOP_STATUS  0x1E0000u   /* SND_STATUS block polled by the EE */
 #define IOP_HD_AREA 0x100000u
 #define IOP_SQ_AREA 0x140000u
@@ -168,7 +168,7 @@ static void exec_cmd(const uint8_t* c, int len)
     }
 }
 
-/* the EE reads the status block (sceSifGetOtherData): the driver's state as it is now */
+/* the EE reads the status block (iop_read): the driver's state as it is now */
 void snd_iop_status(uint32_t iop_addr)
 {
     if (iop_addr != IOP_STATUS || !initialised) return;
