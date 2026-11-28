@@ -85,7 +85,7 @@ static int press_key(int k)
     case TG_SHIFT: tg.lower ^= 1; CallSystemSe(0, 2); return 0;
     case TG_SPACE: put(' '); return 0;
     case TG_DEL: del(); CallSystemSe(0, 2); return 0;
-    case TG_PASTE: g_lobby_io.paste_req = 1; tg.pasting = 1; CallSystemSe(0, 3); return 0;
+    case TG_PASTE: __atomic_store_n(&g_lobby_io.paste_req, 1, __ATOMIC_RELEASE); tg.pasting = 1; CallSystemSe(0, 3); return 0;
     case TG_OK: return 1;
     }
     put(k);
@@ -161,13 +161,13 @@ int tg_run(int port)
     ui_device(press, mt.moved || mt.left || mt.right || g_lobby_io.head != g_lobby_io.tail);
     if (tg.pasting && __atomic_load_n(&g_lobby_io.paste_req, __ATOMIC_ACQUIRE) == 2) {
         tg.pasting = 0;
-        g_lobby_io.paste_req = 0;
+        __atomic_store_n(&g_lobby_io.paste_req, 0, __ATOMIC_RELEASE);
         for (const char* p = g_lobby_io.paste; *p && *p != '\n' && *p != '\r'; p++)
             if (tg_allowed(tg.kind, (unsigned char)*p) && (int)strlen(tg.buf) < tg.max) put((unsigned char)*p);
     }
     while (!r && g_lobby_io.tail != __atomic_load_n(&g_lobby_io.head, __ATOMIC_ACQUIRE)) {   /* the keyboard */
         int k = g_lobby_io.keys[g_lobby_io.tail & 63];
-        g_lobby_io.tail++;
+        lobby_key_done();
         if (k == LK_ENTER) r = 1;
         else if (k == LK_ESC) r = -1;
         else if (k == LK_BACK || k == LK_DEL) del();

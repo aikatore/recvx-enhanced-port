@@ -575,7 +575,7 @@ static void cheat_window(void)
     if (ImGui::Button(tr("Use Current Room"))) { c->tp_stg = c->stg; c->tp_rom = c->rom; c->tp_pos = c->pos; }
     ImGui::SameLine();
     if (ImGui::Button(tr("Go"))) __atomic_or_fetch(&c->request, CHEAT_TELEPORT, __ATOMIC_ACQ_REL);
-    if (c->result) ImGui::TextDisabled("%s", tr(c->result));
+    if (const char* r = __atomic_load_n(&c->result, __ATOMIC_ACQUIRE)) ImGui::TextDisabled("%s", tr(r));
     ImGui::End();
 }
 

@@ -189,7 +189,7 @@ int cast_list_input(const MouseTake* m, unsigned int press, unsigned int rept, u
     if (cl.cur > C_LIST + rows_n()) cl.cur = C_LIST + rows_n();   /* (the list got shorter) */
     while (g_lobby_io.tail != __atomic_load_n(&g_lobby_io.head, __ATOMIC_ACQUIRE)) {   /* lobby_io.c: list_on */
         int k = g_lobby_io.keys[g_lobby_io.tail & 63];
-        g_lobby_io.tail++;
+        lobby_key_done();
         if (k == LK_PGUP) to(cl.cur - page, 0);
         else if (k == LK_PGDN) to(cl.cur + page, 0);
         else if (k == LK_HOME) to(C_LIST, 0);

@@ -591,7 +591,7 @@ static void edit_input(unsigned int press, unsigned int rept, unsigned int ok, u
     while (g_lobby_io.tail != __atomic_load_n(&g_lobby_io.head, __ATOMIC_ACQUIRE)) {
         int k = g_lobby_io.keys[g_lobby_io.tail & 63];
         n = (int)strlen(bm.buf);
-        g_lobby_io.tail++;
+        lobby_key_done();
         if (k == LK_ENTER) { edit_end(1); return; }
         if (k == LK_ESC) { edit_end(0); return; }
         if (k == LK_BACK && bm.caret > 0) { memmove(bm.buf + bm.caret - 1, bm.buf + bm.caret, n - bm.caret + 1); bm.caret--; }
@@ -630,7 +630,7 @@ static void copy_string(void)
 {
     char m[192];
     snprintf(g_lobby_io.clip, sizeof(g_lobby_io.clip), "%s", bm.str);
-    g_lobby_io.clip_req = 1;   /* lobby_io.c sets the clipboard */
+    __atomic_store_n(&g_lobby_io.clip_req, 1, __ATOMIC_RELEASE);   /* lobby_io.c sets the clipboard */
     snprintf(m, sizeof(m), tr("Seed string copied: %s"), bm.str);
     say(m, 0);
     host_log("biorand menu: copied %s\n", bm.str);
@@ -683,7 +683,7 @@ static int activate(const Row* r)
     }
     case K_RANDPG: sub_open(1); return 0;
     case K_COPY: copy_string(); return 0;
-    case K_PASTE: g_lobby_io.paste_req = 1; bm.pasting = 1; return 0;
+    case K_PASTE: __atomic_store_n(&g_lobby_io.paste_req, 1, __ATOMIC_RELEASE); bm.pasting = 1; return 0;
     case K_GEN:
         look_mods();   /* (the free space now) */
         if (row_why(r)) refuse(row_why(r));
@@ -1197,7 +1197,7 @@ int pc_biorand_menu(void)
             snprintf(bm.str, sizeof(bm.str), "%s", hs);
             snprintf(bm.dig, sizeof(bm.dig), "%s", dig);
         }
-        g_lobby_io.paste_req = 0;
+        __atomic_store_n(&g_lobby_io.paste_req, 0, __ATOMIC_RELEASE);
         look_mods();
         bm.have = biorand_cli_present();
         if (bm.host) ask(A_HOST);
@@ -1208,7 +1208,7 @@ int pc_biorand_menu(void)
     if (bm.say_t > 0) bm.say_t--;
     if (bm.pasting && __atomic_load_n(&g_lobby_io.paste_req, __ATOMIC_ACQUIRE) == 2) {
         bm.pasting = 0;
-        g_lobby_io.paste_req = 0;
+        __atomic_store_n(&g_lobby_io.paste_req, 0, __ATOMIC_RELEASE);
         paste_end(g_lobby_io.paste);
     }
     g_lobby_io.list_on = bm.list;   /* (Page Up / Down, Home, End) */

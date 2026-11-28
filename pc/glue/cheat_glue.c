@@ -934,7 +934,7 @@ void cheat_frame(void)
         host_log("cheat: %s in %d/%d at (%.1f %.1f %.1f): %s (play %d st %08x cb %08x gm %08x ts %08x flg %x mode0 %d)\n", what[kind],
                  sys->stg_no, sys->rom_no, plp->px, plp->py, plp->pz, g_cheat.result, pc_in_play(plp, 0), sys->st_flg, sys->cb_flg, sys->gm_flg, sys->ts_flg, plp->flg, plp->mode0);
     }
-    if (req & CHEAT_SPAWN) g_cheat.result = spawn_enemy(g_cheat.spawn_idx);
+    if (req & CHEAT_SPAWN) __atomic_store_n(&g_cheat.result, spawn_enemy(g_cheat.spawn_idx), __ATOMIC_RELEASE);   /* (its text in a buffer: published) */
     if (req & CHEAT_TELEPORT) {
         /* the game's own door transition (door type 255 skips the animation), under the
            conditions the door trigger checks (hitchk.c) */

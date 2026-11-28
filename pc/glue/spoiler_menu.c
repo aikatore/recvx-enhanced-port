@@ -329,7 +329,7 @@ static void input(void)
     if (k || m->right || (press & (cancel | BTN_START))) { close_screen(); return; }
     while (g_lobby_io.tail != __atomic_load_n(&g_lobby_io.head, __ATOMIC_ACQUIRE)) {
         int key = g_lobby_io.keys[g_lobby_io.tail & 63];
-        g_lobby_io.tail++;
+        lobby_key_done();
         if (key == LK_PGUP) scroll_to(sm.top - VIS);
         else if (key == LK_PGDN) scroll_to(sm.top + VIS);
         else if (key == LK_HOME) scroll_to(0);

@@ -19,7 +19,7 @@ uint64_t gs_frame_count(void);
 static void push(int k)
 {
     unsigned int h = g_lobby_io.head;
-    if (h - g_lobby_io.tail >= 64) return;   /* full: the game thread is behind */
+    if (h - __atomic_load_n(&g_lobby_io.tail, __ATOMIC_ACQUIRE) >= 64) return;   /* full: the game thread is behind */
     g_lobby_io.keys[h & 63] = k;
     __atomic_store_n(&g_lobby_io.head, h + 1, __ATOMIC_RELEASE);
 }
@@ -103,11 +103,11 @@ void lobby_io_frame(void* window)
         if (on) SDL_StartTextInput((SDL_Window*)window); else SDL_StopTextInput((SDL_Window*)window);
         started = on;
     }
-    if (g_lobby_io.clip_req) {
+    if (__atomic_load_n(&g_lobby_io.clip_req, __ATOMIC_ACQUIRE)) {
         SDL_SetClipboardText(g_lobby_io.clip);
         g_lobby_io.clip_req = 0;
     }
-    if (g_lobby_io.paste_req == 1) {   /* (a longer text is cut; its reader then reports the wrong length) */
+    if (__atomic_load_n(&g_lobby_io.paste_req, __ATOMIC_ACQUIRE) == 1) {   /* (a longer text is cut; its reader then reports the wrong length) */
         char* t = SDL_GetClipboardText();
         SDL_snprintf(g_lobby_io.paste, sizeof(g_lobby_io.paste), "%s", t ? t : "");
         SDL_free(t);
