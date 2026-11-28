@@ -181,12 +181,13 @@ dependencies, each unpacked (`ar x`, then `data.tar.*`) into one folder, with `l
 `usr/lib` (the dynamic loader's path); for running the game
 also `libegl-mesa0`, `libgl1-mesa-dri`, `libgles2`, `libgbm1`.
 
-Use GCC. clang builds it (`-DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
+GCC or clang (`-DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
 -DCMAKE_C_COMPILER_TARGET=aarch64-linux-gnu -DCMAKE_CXX_COMPILER_TARGET=aarch64-linux-gnu
--DCMAKE_LINKER_TYPE=LLD`), but a clang build for arm64 differs from the x86 builds in frames 269
-to 301 of a new game (a texture's size; an x86-64 clang build does not). The likely cause: on arm64
-clang places arrays at their natural alignment, where GCC gives each one of 16 bytes or more at
-least 8.
+-DCMAKE_LINKER_TYPE=LLD`, the Android NDK's compiler): both give the x86 builds' frames and sound.
+The game's `lq`/`sq` ignore an address's low four bits, so the buffers they reach are declared
+16-byte aligned, as the PS2 and the x86 compilers place them; on arm64 GCC aligns arrays to 8 and
+clang to their element's alignment (clang builds before that drew a new game's first room in another
+order).
 
 ### Testing under qemu
 
@@ -229,8 +230,8 @@ cmake -B build-winarm64 -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-aarch64.cmak
 ninja -C build-winarm64                                               # build-winarm64/pc/recvx.exe
 ```
 
-It has not been run, and it is made with clang, which on arm64 misdraws on Linux (see above):
-expect the same until it is built with GCC. Its crash report names the image's load address like the x64 build's
+It has not been run; it is made with clang, whose Linux arm64 build gives the x86 builds' frames and
+sound (see above). Its crash report names the image's load address like the x64 build's
 (`aarch64-w64-mingw32-addr2line`).
 
 ## Co-op server only
