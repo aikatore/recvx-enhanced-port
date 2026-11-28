@@ -155,6 +155,8 @@ static void on_fatal(int sig, siginfo_t* si, void* uc)
     p = put_s(p, ", eip 0x"); p = put_u(p, (unsigned long)((ucontext_t*)uc)->uc_mcontext.gregs[REG_EIP], 16);
 #elif defined(__x86_64__)
     p = put_s(p, ", rip 0x"); p = put_u(p, (unsigned long)((ucontext_t*)uc)->uc_mcontext.gregs[REG_RIP], 16);
+#elif defined(__aarch64__)
+    p = put_s(p, ", pc 0x"); p = put_u(p, (unsigned long)((ucontext_t*)uc)->uc_mcontext.pc, 16);
 #else
     (void)uc;
 #endif
@@ -254,8 +256,18 @@ void log_start(const char* path)
    the Windows build keeps frame pointers (pc/CMakeLists.txt), so EBP (x64: RBP) is the frame chain */
 static void out_file(void* f, const char* p, size_t n) { fwrite(p, 1, n, (FILE*)f); }
 
-#ifdef _WIN64
+#if defined(_WIN64) && defined(__aarch64__)   /* FP (x29) is the frame chain, as RBP on x64 */
+#define CRASH_HEAD_ARCH "aarch64"
+#define CRASH_WIN "arm64"
+#define CRASH_FRAME(c) ((uint64_t*)(c)->Fp)
+#define CRASH_FMT "\nfatal exception 0x%08lX at 0x%016llX (sp 0x%016llX), frame chain:"
+#define CRASH_PC_SP(c) (unsigned long long)(c)->Pc, (unsigned long long)(c)->Sp
+#define CRASH_FMT_RET " 0x%016llX"
+#define CRASH_RET(x) (unsigned long long)(x)
+typedef uint64_t crash_word;
+#elif defined(_WIN64)
 #define CRASH_HEAD_ARCH "x86_64"
+#define CRASH_WIN "x64"
 #define CRASH_FRAME(c) ((uint64_t*)(c)->Rbp)
 #define CRASH_FMT "\nfatal exception 0x%08lX at 0x%016llX (rsp 0x%016llX), frame chain:"
 #define CRASH_PC_SP(c) (unsigned long long)(c)->Rip, (unsigned long long)(c)->Rsp
@@ -301,7 +313,7 @@ void crash_thread_init(void) {}   /* (the filter runs on the faulting thread) */
 void crash_init(const char* version)
 {
 #ifdef _WIN64   /* relocated anywhere (ASLR): an address minus the image's base plus 0x140000000 is what addr2line takes */
-    snprintf(crash_head, sizeof(crash_head), "recvx-enhanced-port %s crashed (Windows x64, image at 0x%llX; addresses - image + 0x140000000: "
+    snprintf(crash_head, sizeof(crash_head), "recvx-enhanced-port %s crashed (Windows " CRASH_WIN ", image at 0x%llX; addresses - image + 0x140000000: "
              CRASH_HEAD_ARCH "-w64-mingw32-addr2line -f -e recvx.exe)\n", version, (unsigned long long)(uintptr_t)GetModuleHandleW(NULL));
 #else
     snprintf(crash_head, sizeof(crash_head), "recvx-enhanced-port %s crashed (Windows; addresses: " CRASH_HEAD_ARCH "-w64-mingw32-addr2line -f -e recvx.exe)\n", version);

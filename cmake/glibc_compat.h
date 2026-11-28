@@ -1,9 +1,11 @@
 /* RECVX_GLIBC_COMPAT (Linux): force-included into every C/C++ file (also SDL, ImGui, ...) so the
    executable runs on older glibc. glibc 2.43 gave these math functions new symbol versions on
-   i386 and x86_64; bind them to their original ones (same functions for our use). The rest is in
+   i386 and x86_64 (arm64: none so far); bind them to their original ones (same functions for our use). The rest is in
    glibc_compat.c; docs/BUILDING.md "Running on older distributions (glibc)". */
-#ifdef __x86_64__
+#if defined(__x86_64__)
 #define GLIBC_COMPAT_BASE "GLIBC_2.2.5"
+#elif defined(__aarch64__)
+#define GLIBC_COMPAT_BASE "GLIBC_2.17"
 #else
 #define GLIBC_COMPAT_BASE "GLIBC_2.0"
 #endif

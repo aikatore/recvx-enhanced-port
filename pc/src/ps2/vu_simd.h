@@ -77,7 +77,7 @@ static inline V4 v4div(V4 a, V4 b)   /* the VU divide: b = +-0 -> +-FLT_MAX by t
 }
 static inline void v4transpose(V4* a, V4* b, V4* c, V4* d) { _MM_TRANSPOSE4_PS(*a, *b, *c, *d); }
 #else
-typedef VuVec V4;
+typedef VuVec V4;   /* (__builtin_signbit: mingw-w64's signbit macro says "long double", which the game's prelude turns into "long long double") */
 #define V4OP(name, expr) static inline V4 name(V4 a, V4 b) { V4 r; for (int c = 0; c < 4; c++) r.f[c] = vu_clampf(expr); (void)b; return r; }
 V4OP(v4mul, a.f[c] * b.f[c])
 V4OP(v4add, a.f[c] + b.f[c])
@@ -112,7 +112,7 @@ static inline uint32_t v4mac(V4 v, int m)
 {
     uint32_t r = 0;
     for (int c = 0; c < 4; c++)
-        if (vu_field_on(m, c)) r |= (v.f[c] == 0.0f ? 1u << (3 - c) : 0) | (signbit(v.f[c]) ? 1u << (7 - c) : 0);
+        if (vu_field_on(m, c)) r |= (v.f[c] == 0.0f ? 1u << (3 - c) : 0) | (__builtin_signbit(v.f[c]) ? 1u << (7 - c) : 0);
     return r;
 }
 static inline V4 v4zero(void) { return v4set1(0.0f); }
@@ -120,7 +120,7 @@ static inline V4 v4blend(V4 a, V4 b, int bits) { for (int c = 0; c < 4; c++) if 
 #define V4BITS(name, cond) static inline int name(V4 a, V4 b) { int r = 0; for (int c = 0; c < 4; c++) r |= (cond) << c; (void)b; return r; }
 V4BITS(v4gt_bits_, a.f[c] > b.f[c])
 V4BITS(v4lt_bits_, a.f[c] < b.f[c])
-V4BITS(v4neg_bits_, signbit(a.f[c]) != 0)
+V4BITS(v4neg_bits_, __builtin_signbit(a.f[c]) != 0)
 V4BITS(v4zero_bits_, a.f[c] == 0.0f)
 #undef V4BITS
 #define v4gt_bits(a, b) v4gt_bits_(a, b)
@@ -133,7 +133,7 @@ static inline V4 v4sqrt(V4 a) { for (int c = 0; c < 4; c++) a.f[c] = sqrtf(a.f[c
 static inline V4 v4div(V4 a, V4 b)
 {
     for (int c = 0; c < 4; c++)
-        a.f[c] = b.f[c] == 0.0f ? (signbit(a.f[c]) != signbit(b.f[c]) ? -FLT_MAX : FLT_MAX) : vu_clampf(a.f[c] / b.f[c]);
+        a.f[c] = b.f[c] == 0.0f ? (__builtin_signbit(a.f[c]) != __builtin_signbit(b.f[c]) ? -FLT_MAX : FLT_MAX) : vu_clampf(a.f[c] / b.f[c]);
     return a;
 }
 static inline void v4transpose(V4* a, V4* b, V4* c, V4* d)

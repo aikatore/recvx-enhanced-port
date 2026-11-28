@@ -15,6 +15,18 @@ if(RECVX_64BIT AND NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
     message(FATAL_ERROR "RECVX_64BIT needs a 64-bit compiler (Linux: no linux-i686 toolchain file; Windows: cmake/mingw-x86_64.cmake)")
 endif()
 
+# x86: SSE2 float math (IEEE single precision, no x87 extended intermediates) and the VU's SSE path.
+# Other targets (arm64, docs/BUILDING.md "arm64"): IEEE single precision anyway, the VU's plain C
+# path, and x86's (and the EE's) signed char.
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(i[3-6]86|x86_64|AMD64|amd64|x86)$")
+    set(RECVX_X86 ON)
+    set(RECVX_FP_FLAGS -msse2 -mfpmath=sse)
+else()
+    set(RECVX_X86 OFF)
+    set(RECVX_FP_FLAGS "")
+    add_compile_options(-fsigned-char)
+endif()
+
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE RelWithDebInfo CACHE STRING "Debug, Release, RelWithDebInfo, MinSizeRel" FORCE)   # not -O0
 endif()

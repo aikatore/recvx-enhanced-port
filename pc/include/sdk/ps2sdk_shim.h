@@ -285,6 +285,9 @@ int  SignalSema(int id);
 int  iSignalSema(int id);
 int  WaitSema(int id);
 int  PollSema(int id);
+#if defined(_WIN32) && defined(__clang__)
+#define GetThreadId ps2_GetThreadId   /* llvm-mingw's lld refuses the clash with kernel32's, which GNU ld lets the object win */
+#endif
 int  GetThreadId(void);
 int  ChangeThreadPriority(int tid, int prio);
 int  RotateThreadReadyQueue(int prio);

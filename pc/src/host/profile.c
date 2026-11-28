@@ -36,6 +36,8 @@ static void on_prof(int sig, siginfo_t* si, void* ctx)
     if (!thread_tag || (i = __atomic_fetch_add(&nsamples, 1, __ATOMIC_RELAXED)) >= MAX_SAMPLES) return;
 #if defined(__i386__)
     samples[i] = (uintptr_t)uc->uc_mcontext.gregs[REG_EIP];
+#elif defined(__aarch64__)
+    samples[i] = (uintptr_t)uc->uc_mcontext.pc;
 #else
     samples[i] = (uintptr_t)uc->uc_mcontext.gregs[REG_RIP];
 #endif

@@ -122,7 +122,7 @@ target_compile_options(recvx_game PRIVATE
     -fwrapv
     -fsigned-char             # EE char is signed
     -ffp-contract=off         # no FMA fusion: keep the PS2's operation order
-    -msse2 -mfpmath=sse       # IEEE single precision, no x87 extended intermediates
+    ${RECVX_FP_FLAGS}         # x86: IEEE single precision, no x87 extended intermediates
     -fno-tree-vectorize
     -ftrivial-auto-var-init=zero  # deterministic stand-in for MWCC's stale registers (docs/dev/uninitialized-locals.txt)
 )
@@ -175,7 +175,7 @@ target_include_directories(recvx_platform PRIVATE
 )
 target_compile_options(recvx_platform PRIVATE
     $<$<COMPILE_LANGUAGE:C>:-std=gnu11>
-    -fno-strict-aliasing -fwrapv -ffp-contract=off -msse2 -mfpmath=sse
+    -fno-strict-aliasing -fwrapv -ffp-contract=off ${RECVX_FP_FLAGS}
     -Wall -Wno-unused-function
 )
 target_link_libraries(recvx_platform PRIVATE SDL3::SDL3 imgui miniupnpc::miniupnpc natpmp monocypher zstd_dec)
@@ -217,6 +217,9 @@ endif()
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND RECVX_64BIT)
     # no window on 64-bit (docs/ARCHITECTURE.md "64-bit: pointers in the game's data"): a PIE anywhere
     target_link_options(recvx PRIVATE -static-libgcc -static-libstdc++)
+    if(NOT RECVX_X86)   # the read-only data in a segment of its own (binutils' default on x86 only): memory.c makes it writable
+        target_link_options(recvx PRIVATE -Wl,-z,separate-code)
+    endif()
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     # Place the image inside the PS2 address window (see docs/ARCHITECTURE.md, "Data model and memory").
     # Our texts' table (tr.c, section .trtab) right above the window: not game memory.
@@ -226,13 +229,13 @@ endif()
 
 # ---------------------------------------------------------------- tests
 add_executable(test_vu tests/test_vu.c src/ps2/vu.c)
-target_compile_options(test_vu PRIVATE -std=gnu11 -msse2 -mfpmath=sse -ffp-contract=off)
+target_compile_options(test_vu PRIVATE -std=gnu11 ${RECVX_FP_FLAGS} -ffp-contract=off)
 target_link_libraries(test_vu PRIVATE m)
 add_test(NAME vu COMMAND test_vu)
 # the same against the plain C (non-SSE) native paths, as an arm64 build would compile them
 add_executable(test_vu_portable tests/test_vu.c src/ps2/vu.c)
 target_compile_definitions(test_vu_portable PRIVATE RECVX_VU_PORTABLE)
-target_compile_options(test_vu_portable PRIVATE -std=gnu11 -msse2 -mfpmath=sse -ffp-contract=off)
+target_compile_options(test_vu_portable PRIVATE -std=gnu11 ${RECVX_FP_FLAGS} -ffp-contract=off)
 target_link_libraries(test_vu_portable PRIVATE m)
 add_test(NAME vu_portable COMMAND test_vu_portable)
 
@@ -295,13 +298,13 @@ add_test(NAME ntex COMMAND test_ntex)
 # GS memory (pc/src/gs/gs_mem.c): texture decodes and CLUT loads against per-pixel reads
 # (it #includes gs_mem.c: built with the game's flags for it, -O3 as above)
 add_executable(test_gsmem tests/test_gsmem.c)
-target_compile_options(test_gsmem PRIVATE -std=gnu11 -fno-strict-aliasing -fwrapv -ffp-contract=off -msse2 -mfpmath=sse -O3)
+target_compile_options(test_gsmem PRIVATE -std=gnu11 -fno-strict-aliasing -fwrapv -ffp-contract=off ${RECVX_FP_FLAGS} -O3)
 target_include_directories(test_gsmem PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include/sdk ${CMAKE_CURRENT_SOURCE_DIR}/src)
 add_test(NAME gsmem COMMAND test_gsmem)
 
 # SMAA's lookup textures computed at start (src/gs/smaa_tables.h): the bytes of SMAA's own tables
 add_executable(test_aa_tables tests/test_aa_tables.c)
-target_compile_options(test_aa_tables PRIVATE -std=gnu11 -msse2 -mfpmath=sse -ffp-contract=off)
+target_compile_options(test_aa_tables PRIVATE -std=gnu11 ${RECVX_FP_FLAGS} -ffp-contract=off)
 target_link_libraries(test_aa_tables PRIVATE m)
 add_test(NAME aa_tables COMMAND test_aa_tables)
 
