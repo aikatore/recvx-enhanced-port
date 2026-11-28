@@ -192,21 +192,12 @@ The CI Windows build is not identical to the documented local one (Arch's `mingw
 Both link statically, keep the image base `0x30000000` and the same flags; only system DLLs are
 imported. The game is tested with the UCRT build: report problems that only the release build shows.
 
-### Adding the 64-bit jobs
+### The 64-bit jobs
 
-The package step is ready (`--linux64`, `--windows64`); two jobs named `linux-x86_64_experimental`
-and `windows-x64_experimental` would be copies of `linux-i686` and `windows-x86` with these changes:
-
-| | `linux-x86_64_experimental` | `windows-x64_experimental` |
-|---|---|---|
-| packages | the `linux-i686` list without `gcc-multilib g++-multilib` and without the `:i386` suffixes (and no `dpkg --add-architecture`) | `g++-mingw-w64-x86-64-posix gcc-mingw-w64-x86-64-posix binutils-mingw-w64-x86-64 mingw-w64-x86-64-dev`; `update-alternatives` for `x86_64-w64-mingw32-gcc`/`-g++` |
-| configure | `cmake -B build -G Ninja -DRECVX_64BIT=ON -DCMAKE_BUILD_TYPE=RelWithDebInfo` | `cmake -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-x86_64.cmake -DRECVX_64BIT=ON -DMINGW_PREFIX=/usr -DCMAKE_BUILD_TYPE=RelWithDebInfo` |
-| build, test | `cmake --build build`, the glibc floor check, `ctest` as in `linux-i686` | `cmake --build build --target recvx` |
-| package | `pc/tools/package.sh dist --linux64 build` | `MINGW_PREFIX=/usr pc/tools/package.sh dist --windows64 build` |
-| artifact | `name: linux-x86_64_experimental`, `dist/*.tar.gz` | `name: windows-x64_experimental`, `dist/*.zip` |
-
-The release job takes every artifact (`merge-multiple`); listing the two jobs in its `needs` puts
-their archives into the release, and `package.sh dist` adds the 64-bit note to the release notes.
+`linux-x86_64_experimental` and `windows-x64_experimental` (`.github/workflows/build.yml`) are copies of
+`linux-i686` and `windows-x86` with the 64-bit packages, `-DRECVX_64BIT=ON` (Windows: `cmake/mingw-x86_64.cmake`)
+and `package.sh --linux64` / `--windows64`. The release job needs them, so a release carries their archives,
+and `package.sh dist` adds the 64-bit note to the release notes.
 
 ## CMake options
 

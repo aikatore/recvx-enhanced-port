@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### Changes
+
+- **64-bit builds (experimental)**: Linux x86-64 and Windows x64 builds next to the 32-bit ones. They play the same
+  game, share saves with the 32-bit builds, and 32-bit and 64-bit players can play co-op together.
+
+### Fixes
+
+- The game no longer refuses to start with "Cannot reserve game memory" when another program (an overlay or
+  antivirus) occupies its memory address.
+- **Linux**: sound plays through PipeWire or ALSA first, so it is no longer silent on desktops where SDL's PulseAudio
+  output stayed quiet.
+
 ## 0.8.1 (2026-11-24)
 
 ### Changes

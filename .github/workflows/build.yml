@@ -1,4 +1,4 @@
-# Builds Linux (i686), Windows (i686, mingw-w64 cross build) and the co-op server, runs the tests,
+# Builds Linux (i686), Windows (i686, mingw-w64 cross build), the experimental 64-bit Linux and Windows builds and the co-op server, runs the tests,
 # packages the release archives (pc/tools/package.sh) and, for a v* tag, publishes a GitHub release.
 name: build
 
@@ -115,6 +115,91 @@ jobs:
           path: dist/*.zip
           if-no-files-found: error
 
+  linux-x86_64_experimental:   # the experimental 64-bit build (docs/BUILDING.md "64-bit configuration")
+    runs-on: ubuntu-24.04
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 500M
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: Install dependencies
+        timeout-minutes: 10
+        run: |
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update
+          sudo apt-get install -y --no-install-recommends ninja-build ccache nftables \
+            libx11-dev libxext-dev libxcursor-dev libxi-dev libxfixes-dev \
+            libxrandr-dev libxss-dev libxtst-dev libxkbcommon-dev \
+            libwayland-dev libdecor-0-dev libgl-dev libegl-dev \
+            libasound2-dev libpipewire-0.3-dev libudev-dev libdbus-1-dev
+      - uses: actions/cache@v6
+        with:
+          path: .ccache
+          key: ccache-${{ github.job }}-${{ github.sha }}
+          restore-keys: ccache-${{ github.job }}-
+      - name: Configure
+        run: |
+          cmake -B build -G Ninja -DRECVX_64BIT=ON -DCMAKE_BUILD_TYPE=RelWithDebInfo | tee configure.log
+          for b in 'Video drivers:.*wayland' 'Video drivers:.*x11' 'Audio drivers:.*alsa' 'Audio drivers:.*pipewire'; do
+            grep -q "$b" configure.log || { echo "::error::SDL backend missing: $b"; exit 1; }
+          done
+      - name: Build
+        run: cmake --build build && ccache -s
+      - name: Check the glibc floor (2.34)
+        run: |
+          max=$(objdump -T build/pc/recvx | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -n 1)
+          echo "newest glibc symbol: $max"
+          [ "$(printf '%s\n' "$max" GLIBC_2.34 | sort -V | tail -n 1)" = GLIBC_2.34 ]
+      - name: Test
+        run: ctest --test-dir build --output-on-failure -j4 -E 'rdv_paths|rdv_nat|rdv_handover'
+      - name: Package
+        run: pc/tools/package.sh dist --linux64 build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux-x86_64_experimental
+          path: |
+            dist/*.tar.gz
+          if-no-files-found: error
+
+  windows-x64_experimental:   # the experimental 64-bit Windows build (docs/BUILDING.md "64-bit configuration")
+    runs-on: ubuntu-24.04
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 500M
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: Install dependencies
+        timeout-minutes: 10
+        run: |
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update
+          sudo apt-get install -y --no-install-recommends g++-mingw-w64-x86-64-posix gcc-mingw-w64-x86-64-posix \
+            binutils-mingw-w64-x86-64 mingw-w64-x86-64-dev ninja-build ccache zip
+          sudo update-alternatives --set x86_64-w64-mingw32-gcc /usr/bin/x86_64-w64-mingw32-gcc-posix
+          sudo update-alternatives --set x86_64-w64-mingw32-g++ /usr/bin/x86_64-w64-mingw32-g++-posix
+      - uses: actions/cache@v6
+        with:
+          path: .ccache
+          key: ccache-${{ github.job }}-${{ github.sha }}
+          restore-keys: ccache-${{ github.job }}-
+      - name: Configure
+        run: cmake -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-x86_64.cmake -DRECVX_64BIT=ON -DMINGW_PREFIX=/usr -DCMAKE_BUILD_TYPE=RelWithDebInfo
+      - name: Build
+        run: cmake --build build --target recvx && ccache -s
+      - name: Package
+        run: MINGW_PREFIX=/usr pc/tools/package.sh dist --windows64 build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-x64_experimental
+          path: dist/*.zip
+          if-no-files-found: error
+
   server:
     runs-on: ubuntu-24.04
     steps:
@@ -141,7 +226,7 @@ jobs:
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [linux-i686, windows-x86, server]
+    needs: [linux-i686, windows-x86, linux-x86_64_experimental, windows-x64_experimental, server]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
