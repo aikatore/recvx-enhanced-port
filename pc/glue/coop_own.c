@@ -11,10 +11,13 @@
    the client's snapshots, until the client hands it back with its state. Regular zombies
    (en01) only; other grabs on the proxy are cancelled as before. owned[i]: the client runs
    slot i (host: for the client; client: ourselves). */
-/* the wire carries these structs raw (the 32-bit game's layout; ene_fields' offsets): a 64-bit build
-   would be another wire format, and a set of 512 motions is room.c's 12288 bytes */
-_Static_assert(sizeof(BH_PWORK) == 1408 && ESTATE_SIZE <= 64 * (int)sizeof(((CoopXfer*)0)->have), "EV_ESTATE: BH_PWORK as the 32-bit game has it");
+/* the wire carries a BH_PWORK in the 32-bit game's layout on every build (PW32_SIZE, pw_runs below), and a set of 512
+   motions is room.c's 12288 bytes on i686 (512 MN_WORKs on every build) */
+_Static_assert(ESTATE_SIZE <= 64 * (int)sizeof(((CoopXfer*)0)->have), "EV_ESTATE: its transfer");
+#ifdef PC_ILP32
+_Static_assert(sizeof(BH_PWORK) == PW32_SIZE, "EV_ESTATE: BH_PWORK as the 32-bit game has it");
 _Static_assert(12288 / sizeof(MN_WORK) == COOP_MNW_MAX, "an enemy's motion set: 512 entries");
+#endif
 unsigned char owned[PC_ENE_SLOTS], owned_child[PC_ENE_SLOTS], estate[ESTATE_SIZE], estate_out[ESTATE_SIZE];   /* received / being sent */
 unsigned char estate_z[ESTATE_Z], estate_zin[ESTATE_Z];
 unsigned short estate_tid;       /* the transfer unpacked into estate[] (0 none) */
@@ -254,7 +257,9 @@ static int atr_dec(uint32_t w, ATR_WORK** out)   /* 1: *out set */
 }
 /* the Tyrant's action (FW_WORK 0x48 prgP, en19.c): its row of En19ActTbl + 1, 0 none; its code cannot be told from act_now */
 typedef struct { int label; unsigned char mtn_no, frm_no, hkn_lvl, hkn_cnt; float chg_rte; int flag; void* prgP; } TyAct;   /* en19.h EA_WORK */
-_Static_assert(sizeof(TyAct) == 0x14, "en19.h EA_WORK");
+#ifdef PC_ILP32
+_Static_assert(sizeof(TyAct) == 0x14, "en19.h EA_WORK");   /* (the same members on every build) */
+#endif
 extern TyAct En19ActTbl[50];
 static uint32_t ty_act_enc(void* f)
 {
@@ -286,7 +291,7 @@ typedef struct { unsigned char on, oflg[3], mode[4]; int ct0, ct3, azp; float p[
 static const unsigned char bw_parts[BW_LEGS] = { 10, 16, 22, 28, 7, 13, 19, 25 };   /* en03.c BrokenParts */
 static BH_PWORK* bw_leg(const BH_PWORK* ep, int k)
 {
-    BH_PWORK* l = ep->exp0 ? *(BH_PWORK**)(ep->exp0 + 0x80 + 4 * k) : NULL;
+    BH_PWORK* l = ep->exp0 ? PC_SLOT(BH_PWORK*, ep->exp0, 0x80 + 4 * k) : NULL;
     int s = ene_slot(l);
     return s < PC_ENE_SLOTS && (const char*)l == (const char*)&ene[s] && l->id == 31 && l->lkwkp == (const unsigned char*)ep && l->exp0 ? l : NULL;
 }
@@ -347,60 +352,80 @@ static void bw_unpack(BH_PWORK* ep, const unsigned char* in)
     }
 }
 _Static_assert(ESTATE_ENE + BW_LEGS * (int)sizeof(BwLeg) <= ESTATE_SIZE, "EV_ESTATE: a Black Widow with its legs");
+/* The sender's enemy state over ours, by an allowlist of BH_PWORK fields: the state the enemy's
+   code runs on - modes, position, angles, collision sizes, flags, motion state, counters, damage
+   and combo state (whole runs of plain values) - and its exp0 work behind the pointers it starts
+   with. Never taken: identity (id, type, model version and count), every pointer (models, motion
+   sets, links, work areas, matrices), the slot index, the link node, and the active/linked bits.
+   0 when the state is not plausible: nothing is changed then.
+   On the wire (EV_ESTATE) a BH_PWORK is PW32_SIZE bytes in the 32-bit game's layout, which every build keeps:
+   the allowlisted runs at their offsets there, everything else (pointers, matrices: protocol 56/62) zeros.
+   Each run is pointer-free, so it is the same bytes in a 64-bit build's own layout, at its own offset
+   (pw32_pack / pw32_unpack copy run by run); on i686 the offsets are the same and the image is the struct as it
+   is, masked. X(wire offset, first field, last field, length): the length is pinned on every build,
+   the offset on i686. The first two (flg, type) ene_unpack takes by themselves. */
+#define PW_RUNS(X) \
+    X(0x000, flg, flg, 0x4) \
+    X(0x006, type, type, 0x2) \
+    X(0x008, flr_no, flr_nob, 0x2)        /* floor */ \
+    X(0x00B, param, draw_tp, 0x89)        /* param, modes .. draw_tp (no id/type/mdlver/mdl_n) */ \
+    X(0x34C, shp_ct, lok_jno, 0x10)       /* shp_ct, clp_jno, lok_jno */ \
+    X(0x364, mtn_attr, mtn_md, 0x24)      /* motion state */ \
+    X(0x38C, axp, psh_idx, 0x10) \
+    X(0x3A0, mtn_chk, watr, 0x6C)         /* .. ct0-3, weapons, at_flg, hit capsule (no slot index) */ \
+    X(0x410, wax, src_no, 0x148)          /* angles, hp, damage, hit data, sounds */ \
+    X(0x55C, kdnidx, kdnidx, 0x4) \
+    X(0x564, comb_flg, Dummy2, 0x1C)      /* combo state, total damage (to the end) */
+#define PW_ROW(w, a, z, n) { w, offsetof(BH_PWORK, a), n },
+static const struct { unsigned short wire, native, len; } pw_runs[] = { PW_RUNS(PW_ROW) };
+#define PW_LEN(w, a, z, n) _Static_assert(offsetof(BH_PWORK, z) + sizeof(((BH_PWORK*)0)->z) - offsetof(BH_PWORK, a) == n && w + n <= PW32_SIZE, "EV_ESTATE: BH_PWORK run " #a);
+PW_RUNS(PW_LEN)
+#ifdef PC_ILP32
+#define PW_AT(w, a, z, n) _Static_assert(offsetof(BH_PWORK, a) == w, "EV_ESTATE: BH_PWORK run " #a " at its 32-bit offset");
+PW_RUNS(PW_AT)
+#endif
+#define PW_N (int)(sizeof(pw_runs) / sizeof(pw_runs[0]))
+static void pw32_pack(unsigned char* out, const BH_PWORK* p)   /* out: PW32_SIZE bytes */
+{
+    int k;
+    memset(out, 0, PW32_SIZE);
+    for (k = 0; k < PW_N; k++) memcpy(out + pw_runs[k].wire, (const char*)p + pw_runs[k].native, pw_runs[k].len);
+}
+static void pw32_unpack(BH_PWORK* p, const unsigned char* in, int from)   /* the runs from `from` on, over p */
+{
+    int k;
+    for (k = from; k < PW_N; k++) memcpy((char*)p + pw_runs[k].native, in + pw_runs[k].wire, pw_runs[k].len);
+}
+static void pw32_view(BH_PWORK* p, const unsigned char* in)   /* a wire image as a work to read: its runs, zeros elsewhere */
+{
+    memset(p, 0, sizeof(*p));
+    pw32_unpack(p, in, 0);
+}
 /* bytes of one enemy's state: its work and exp0; a zombie's goes with its upper half's after ESTATE_ENE (ESTATE_PLY), a Black
    Widow with its legs off (protocol 57) */
 int ene_len(const BH_PWORK* ep, int c)
 {
     const OwnType* t = own_type(ep);
-    return c < PC_ENE_SLOTS ? ESTATE_PLY : ep->id == 3 ? ESTATE_ENE + BW_LEGS * (int)sizeof(BwLeg) : (int)sizeof(BH_PWORK) + (t ? t->exp0 + (t->rmf ? 4 : 0) : 0);
+    return c < PC_ENE_SLOTS ? ESTATE_PLY : ep->id == 3 ? ESTATE_ENE + BW_LEGS * (int)sizeof(BwLeg) : PW32_SIZE + (t ? t->exp0 + (t->rmf ? 4 : 0) : 0);
 }
-static void ene_mask(unsigned char* w);
 static void ene_pack(BH_PWORK* ep, unsigned char* out)
 {
     const OwnType* t = own_type(ep);
-    unsigned char* x = out + sizeof(BH_PWORK);
+    unsigned char* x = out + PW32_SIZE;
     unsigned int k;
-    memcpy(out, ep, sizeof(BH_PWORK));
-    ene_mask(out);   /* (protocol 56: only what ene_unpack takes; the rest, pointers and matrices, goes as zeros, which pack away) */
+    pw32_pack(out, ep);   /* (protocol 56: only what ene_unpack takes; the rest, pointers and matrices, goes as zeros, which pack away) */
     memset(x, 0, ENE_EXP0);
     if (!ep->exp0 || !t) return;
     memcpy(x, ep->exp0, t->exp0);
     /* (protocol 62) what the receiver keeps as its own goes as zeros: its pointers are addresses of our process, which a
        Windows and a Linux build (or two builds) do not share - none goes on the wire (test aid RECVX_COOP_PTRSCAN) */
     for (k = 0; k < 6 && t->keep[k][1]; k++) memset(x + t->keep[k][0], 0, t->keep[k][1] - t->keep[k][0]);
-    for (k = 0; k < 3 && t->atr[k]; k++) { uint32_t w = atr_enc(*(ATR_WORK**)(ep->exp0 + t->atr[k])); memcpy(x + t->atr[k], &w, 4); }
-    if (ep->id == 19) { uint32_t w = ty_act_enc(*(void**)(ep->exp0 + 0x48)); memcpy(x + 0x48, &w, 4); }
+    for (k = 0; k < 3 && t->atr[k]; k++) { uint32_t w = atr_enc(PC_SLOT(ATR_WORK*, ep->exp0, t->atr[k])); memcpy(x + t->atr[k], &w, 4); }
+    if (ep->id == 19) { uint32_t w = ty_act_enc(PC_SLOT(void*, ep->exp0, 0x48)); memcpy(x + 0x48, &w, 4); }
     if (ep->id == 3) bw_pack(ep, out + ESTATE_ENE);
     if (t->rmf) { uint32_t w = sys->rm_flg & t->rmf; memcpy(x + t->exp0, &w, 4); }   /* (a boss: its bits of the room's flags) */
 }
 
-/* The sender's enemy state over ours, by an allowlist of BH_PWORK fields: the state the enemy's
-   code runs on - modes, position, angles, collision sizes, flags, motion state, counters, damage
-   and combo state (whole runs of plain values) - and its exp0 work behind the pointers it starts
-   with. Never taken: identity (id, type, model version and count), every pointer (models, motion
-   sets, links, work areas, matrices), the slot index, the link node, and the active/linked bits.
-   0 when the state is not plausible: nothing is changed then. */
-#define FLD(a, b) { offsetof(BH_PWORK, a), offsetof(BH_PWORK, b) }   /* [a, b) */
-static const struct { unsigned short from, to; } ene_fields[] = {
-    FLD(flr_no, mdlver), FLD(param, mdl_n),          /* floor; param, modes .. draw_tp (no id/type/mdlver/mdl_n) */
-    FLD(shp_ct, mnwP),                               /* shp_ct, clp_jno, lok_jno */
-    FLD(mtn_attr, mtn_tp),                           /* motion state */
-    FLD(axp, idx_ct), FLD(mtn_chk, cpcl),            /* .. ct0-3, weapons, at_flg, hit capsule (no slot index) */
-    FLD(wax, kdnp), FLD(kdnidx, dan_ap),             /* angles, hp, damage, hit data, sounds */
-    { offsetof(BH_PWORK, comb_flg), sizeof(BH_PWORK) },   /* combo state, total damage */
-};
-static void ene_mask(unsigned char* w)
-{
-    static unsigned char keep[sizeof(BH_PWORK)];
-    unsigned int k;
-    if (!keep[0]) {
-        memset(keep, 1, offsetof(BH_PWORK, id));   /* flg; type (ene_unpack takes them) */
-        memset(keep + offsetof(BH_PWORK, type), 1, sizeof(((BH_PWORK*)0)->type));
-        for (k = 0; k < sizeof(ene_fields) / sizeof(ene_fields[0]); k++) memset(keep + ene_fields[k].from, 1, ene_fields[k].to - ene_fields[k].from);
-    }
-    for (k = 0; k < sizeof(BH_PWORK); k++)
-        if (!keep[k]) w[k] = 0;
-}
 /* the modes (and type) the partner sends for an enemy of ours: within the tables its code calls through and indexes
    (coop_ene_modes_ok); `x0`: its exp0 as it will be (a zombie's upper half runs en01b's tables), NULL none */
 int ene_modes_ok(const BH_PWORK* ep, int type, const unsigned char* m, const unsigned char* x0)
@@ -426,13 +451,15 @@ int ene_modes_ok(const BH_PWORK* ep, int type, const unsigned char* m, const uns
 }
 int ene_unpack(BH_PWORK* ep, const unsigned char* in, int mdl, int mnw)
 {
-    const BH_PWORK* r = (const BH_PWORK*)in;
+    BH_PWORK rw;
+    const BH_PWORK* r = &rw;
     const MN_WORK* set = mnw >= 0 && mnw < COOP_MNW_MAX && ep->mnwPb ? ep->mnwPb + mnw : mnw == MNW_ROOM ? sys->rmthp : ep->mnwP;
     const OwnType* t = own_type(ep);
-    const unsigned char* x = in + sizeof(BH_PWORK);
+    const unsigned char* x = in + PW32_SIZE;
     ATR_WORK* a[3] = { 0 };
     uint32_t w;
     unsigned int k;
+    pw32_view(&rw, in);
     if (!finite3(r->px, r->py, r->pz) || !finite3(r->pxb, r->pyb, r->pzb) || r->hp < -10000 || r->hp > 100000 ||
         !ene_modes_ok(ep, r->type, &r->mode0, ep->exp0 && t ? x : NULL) || (mdl >= 0 && (mdl >= 16 || !ep->mdl[mdl].objP)) ||
         /* (no motion set: the baby spider's frm_no counts its model frames, mdl[frm_no + 2] of its mother's) */
@@ -444,15 +471,14 @@ int ene_unpack(BH_PWORK* ep, const unsigned char* in, int mdl, int mnw)
     }
     for (k = 0; ep->exp0 && t && k < 3 && t->atr[k]; k++) {   /* its collision records here, or it is kept as ours */
         memcpy(&w, x + t->atr[k], 4);
-        if (!atr_dec(w, &a[k])) a[k] = *(ATR_WORK**)(ep->exp0 + t->atr[k]);
+        if (!atr_dec(w, &a[k])) a[k] = PC_SLOT(ATR_WORK*, ep->exp0, t->atr[k]);
     }
     if (ep->id == 3 && ep->exp0 && t && !bw_legs_ok(ep, in + ESTATE_ENE)) return 0;
     if (ep->id == 19 && ep->exp0) {   /* the Tyrant: its action's code, and its claws' effects if it shows them (en19 Mv13/14) */
         memcpy(&w, x + 0x48, 4);
-        if (w > 50 || ((*(const int*)(x + 0x40) & 0x80000008) == 0x80000008 && !(*(void**)(ep->exp0 + 0x1DC) && *(void**)(ep->exp0 + 0x1E0)))) return 0;
+        if (w > 50 || ((*(const int*)(x + 0x40) & 0x80000008) == 0x80000008 && !(PC_SLOT(void*, ep->exp0, 0x1DC) && PC_SLOT(void*, ep->exp0, 0x1E0)))) return 0;
     }
-    for (k = 0; k < sizeof(ene_fields) / sizeof(ene_fields[0]); k++)
-        memcpy((char*)ep + ene_fields[k].from, in + ene_fields[k].from, ene_fields[k].to - ene_fields[k].from);
+    pw32_unpack(ep, in, 2);   /* (not flg, type) */
     ep->flg = (r->flg & ~0x81u) | (ep->flg & 0x81u);
     ep->type = r->type;   /* (its AI variant: a zombie crawls after a leg cut, a Cerberus or Bandersnatch woke up) */
     if (mdl >= 0) ep->mlwP = &ep->mdl[mdl];
@@ -462,8 +488,8 @@ int ene_unpack(BH_PWORK* ep, const unsigned char* in, int mdl, int mnw)
         unsigned int keep22 = *(unsigned int*)(ep->exp0 + 8) & 0x81000;
         for (k = 0; k < t->exp0 / 4u; k++)
             if (!own_kept(t, 4 * k) && !own_atr(t, 4 * k)) memcpy(ep->exp0 + 4 * k, x + 4 * k, 4);
-        for (k = 0; k < 3 && t->atr[k]; k++) *(ATR_WORK**)(ep->exp0 + t->atr[k]) = a[k];
-        if (ep->id == 19) { memcpy(&w, x + 0x48, 4); *(void**)(ep->exp0 + 0x48) = w ? En19ActTbl[w - 1].prgP : NULL; }
+        for (k = 0; k < 3 && t->atr[k]; k++) PC_SLOT(ATR_WORK*, ep->exp0, t->atr[k]) = a[k];
+        if (ep->id == 19) { memcpy(&w, x + 0x48, 4); PC_SLOT(void*, ep->exp0, 0x48) = w ? En19ActTbl[w - 1].prgP : NULL; }
         if (ep->id == 22) *(unsigned int*)(ep->exp0 + 8) = (*(unsigned int*)(ep->exp0 + 8) & ~0x81000u) | keep22;   /* (its light: ours) */
         if (t->rmf) { memcpy(&w, x + t->exp0, 4); sys->rm_flg = (sys->rm_flg & ~t->rmf) | (w & t->rmf); }
     }
@@ -472,7 +498,6 @@ int ene_unpack(BH_PWORK* ep, const unsigned char* in, int mdl, int mnw)
         for (k = 0; k < 4; k++) ep->mlwP->objP[7 + k].pos[0] = *(float*)(ep->exp0 + 4 * k);   /* (en09 MV00; a puppet never moved it) */
     return 1;
 }
-#undef FLD
 
 /* our grab state to the partner: the EV_ESTATE chunks of one transfer, whose id goes with EV_GRAB/UNGRAB/ENEOWN; n bytes of
    estate_out, packed (protocol 56) */
@@ -781,8 +806,7 @@ void grab_out(int i, BH_PWORK* ep)
     memset(estate_out, 0, sizeof(estate_out));
     ene_pack(ep, estate_out);
     if (c < PC_ENE_SLOTS) ene_pack(&ene[c], estate_out + ESTATE_ENE);
-    memcpy(estate_out + ESTATE_PLY, &ply2, sizeof(BH_PWORK));
-    ene_mask(estate_out + ESTATE_PLY);   /* (protocol 62: grab_in reads only allow-listed fields; the stand-in's pointers stay here) */
+    pw32_pack(estate_out + ESTATE_PLY, &ply2);   /* (protocol 62: grab_in reads only allow-listed fields; the stand-in's pointers stay here) */
     e.u.gr.tid = send_estate(ESTATE_SIZE);
     e.type = EV_GRAB;
     e.idx = i;
@@ -878,13 +902,15 @@ void grab_ease(BH_PWORK* ep)
    grab back and lets go. */
 void grab_in(const Event* e)
 {
-    const BH_PWORK* a = (const BH_PWORK*)(estate + ESTATE_PLY);
+    BH_PWORK aw;
+    const BH_PWORK* a = &aw;
     const MN_WORK* set;
     BH_PWORK* ep;
     float was_x, was_z;
     int i = e->idx, c, have = estate_take(e->u.gr.tid, ESTATE_SIZE);
     unsigned int x;
-    if (!have) memset(estate + ESTATE_PLY, 0, sizeof(BH_PWORK));   /* (no state: refused below) */
+    if (!have) memset(estate + ESTATE_PLY, 0, PW32_SIZE);   /* (no state: refused below) */
+    pw32_view(&aw, estate + ESTATE_PLY);
     /* late: our own copy of that enemy grabbed us meanwhile (its step ran here: the host left mid-attack and our game took
        over, or its snapshot of the grab's start). Before, refused: the enemy became the host's puppet frozen in its grab
        while our player played the grab with nobody holding it, and the failsafe saw that puppet as the holder. Our game

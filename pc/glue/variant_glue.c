@@ -381,7 +381,7 @@ static int headless(BH_PWORK* r)
 {
     BH_PWORK* part;
     if (!pc_head_blowoff_on() || r < ene || r >= ene + PC_ENE_SLOTS || r->id != 1 || (r->flg & 0x80) || !r->exp0 || *(int*)(r->exp0 + 0x78) != -1) return 0;
-    part = *(BH_PWORK**)(r->exp0 + 0x10);
+    part = PC_SLOT(BH_PWORK*, r->exp0, 0x10);
     return !(part >= ene && part < ene + PC_ENE_SLOTS && part->mode0 == 3);
 }
 

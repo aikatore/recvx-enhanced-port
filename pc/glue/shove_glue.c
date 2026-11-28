@@ -123,7 +123,7 @@ static int shove(BH_PWORK* ep, float cx, float cz)
             short b = (short)(((a + 0x8000) + 0x2000) & ~0x3FFF);   /* a ledge behind it: its fall (as the game) */
             ATR_WORK* hp = bhEne_CheckEventAtr(ep->flr_no, ep->px - 12.0f * njSin(b), ep->pz - 12.0f * njCos(b), 5, 12, 15);
             ep->mode2 = 11;
-            if (hp && b == (short)(-(hp->prm1 & 3) * 0x4000)) { *(ATR_WORK**)(ep->exp0 + 0x74) = hp; ep->mode2 = 12; a = b + 0x8000; }
+            if (hp && b == (short)(-(hp->prm1 & 3) * 0x4000)) { PC_SLOT(ATR_WORK*, ep->exp0, 0x74) = hp; ep->mode2 = 12; a = b + 0x8000; }
         }
         if (ep->flg & 0x20000000) { ep->flg &= ~0x4000000; ep->flg |= 0x10; }
         ep->mtn_md &= ~2;

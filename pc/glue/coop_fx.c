@@ -276,7 +276,7 @@ static void fx_send(O_WRK* op, BH_PWORK* owner, int player)
            game that ran her saw her blood */
         if (rl && (rl->refs & FXF_EXP1) && op->exp1 && own >= 0 && own < PC_ENE_SLOTS && owner->exp0)
             for (k = 0; k < FX_X1_MAX && !x1; k++)
-                if (*(unsigned char**)(owner->exp0 + 4 * k) == op->exp1) x1 = k + 1;
+                if (PC_SLOT(unsigned char*, owner->exp0, 4 * k) == op->exp1) x1 = k + 1;
         if (rl && (rl->refs & FXF_AO))
             for (k = 0; k < 3; k++) { float a = (&op->aox)[k]; e.u.fx.ao[k] = (int16_t)lrintf((a < -1 ? -1 : a > 1 ? 1 : a) * 16384); }
         e.u.fx.x1 = (uint8_t)x1;
@@ -338,7 +338,7 @@ static int fx_fire(Event* e, const O_WRK* op)   /* a fire (263) of our burning b
     for (i = 0; i < (int)sys->ewk_n && i < PC_ENE_SLOTS && !x1; i++)
         if ((ene[i].flg & 0x1) && ene[i].id == 12 && ene[i].exp0)
             for (k = 0; k < FX_X1_MAX && !x1; k++)
-                if (*(const O_WRK**)(ene[i].exp0 + 4 * k) == m) { x1 = k + 1; own = i; }
+                if (PC_SLOT(const O_WRK*, ene[i].exp0, 4 * k) == m) { x1 = k + 1; own = i; }
     if (!x1) return 0;
     memset(e, 0, sizeof(*e));
     e->type = EV_FX; e->stg = sys->stg_no; e->rom = sys->rom_no;
@@ -590,7 +590,7 @@ int apply_fx(const Event* e)
         (e->u.fx.id == 397 && (exp0 >= PC_ENE_SLOTS || ex->id != 15 || !ex->exp0)) ||   /* the en15 whose poison it is (its exp0 is read and written) */
         (e->u.fx.x1 && (owner >= PC_ENE_SLOTS || !own || own->id != 12 || !own->exp0))) return 1;   /* (protocol 57) Alexia 1's work: her fire manager */
     if (e->u.fx.x1) {   /* an eff[] entry of ours, alive */
-        x1p = *(O_WRK**)(own->exp0 + 4 * (e->u.fx.x1 - 1));
+        x1p = PC_SLOT(O_WRK*, own->exp0, 4 * (e->u.fx.x1 - 1));
         if (x1p < eff || x1p >= eff + 512 || (const char*)x1p != (const char*)&eff[x1p - eff] || !(x1p->flg & 0x1)) return 1;
     }
     memset(&ef, 0, sizeof(ef));

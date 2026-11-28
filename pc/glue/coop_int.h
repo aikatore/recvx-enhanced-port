@@ -68,9 +68,10 @@ extern NJS_POINT3 PlayerPos;            /* sdfunc.c: where CallPlayerVoice plays
 
 #define MAX_MTN (int)(sizeof(p2.plmth) / sizeof(MN_WORK))
 #define ENE_EXP0 0x204                  /* the largest exp0 sent (the Tyrant's FW_WORK, en19 bhEne19_Init; own_types) */
-#define ESTATE_ENE (int)(sizeof(BH_PWORK) + ENE_EXP0)
+#define PW32_SIZE 1408                  /* a BH_PWORK on the wire: the 32-bit game's layout, on every build (coop_own.c pw32_pack) */
+#define ESTATE_ENE (PW32_SIZE + ENE_EXP0)
 #define ESTATE_PLY (2 * ESTATE_ENE)
-#define ESTATE_SIZE (ESTATE_PLY + (int)sizeof(BH_PWORK))
+#define ESTATE_SIZE (ESTATE_PLY + PW32_SIZE)
 /* (protocol 56) EV_ESTATE carries them packed (coop_zpack: the zero words left out); the received transfer is unpacked into
    estate[] once, when an event that names it is applied (estate_take) */
 #define ESTATE_Z (2 + ESTATE_SIZE / 32 + 1 + ESTATE_SIZE)
