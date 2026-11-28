@@ -1669,9 +1669,10 @@ static int hin_state_ok(int k, int any)
         return m0 == 1 && m1 <= 3 && !(*(const unsigned short*)(x + 0x5A) & 1);
     case 19: {   /* Tyrant: waiting, walking or turning (br_mde0 NORMAL, br_mde1 0..2, act_now 0/4/8), no blow under way on its game's
                     player (ply_act.p_status), not in a hit frame (status 0x40) */
-        int act = *(const int*)(x + 0x50);
-        return m0 == 1 && !*(const int*)(x + 0xC4) && (unsigned int)*(const int*)(x + 0xC8) <= 2 && (act == 0 || act == 4 || act == 8) &&
-               !(*(const int*)(x + 0x88) & 1) && !(*(const int*)(x + 0x40) & 0x40) && ep->hp >= 0 && !(ep->flg & 0x2);
+        int act = *(const int*)(x + offsetof(FW_WORK, act_now));   /* (offsetof: a 64-bit build lays FW_WORK out otherwise) */
+        return m0 == 1 && !*(const int*)(x + offsetof(FW_WORK, br_mde0)) && (unsigned int)*(const int*)(x + offsetof(FW_WORK, br_mde1)) <= 2 &&
+               (act == 0 || act == 4 || act == 8) && !(*(const int*)(x + offsetof(FW_WORK, ply_act.p_status)) & 1) &&
+               !(*(const int*)(x + offsetof(FW_WORK, status)) & 0x40) && ep->hp >= 0 && !(ep->flg & 0x2);
     }
     case 21: return (m0 == 1 || dead) && !x[0x17];   /* albinoid infant: not holding its game's player */
     case 22: return m0 == 1 && m2 <= 2 && !(*(const int*)(x + 8) & 0x81000);   /* albinoid adult: no discharge, its light off */
