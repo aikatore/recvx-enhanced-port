@@ -10,116 +10,147 @@ Community Discordserver, thanks cristinathegamer056 for setting it up!
 
 [![build](https://github.com/aikatore/recvx-enhanced-port/actions/workflows/build.yml/badge.svg)](https://github.com/aikatore/recvx-enhanced-port/actions/workflows/build.yml)
 
-A native PC port of *Resident Evil Code: Veronica X* (PS2) for Linux and Windows, built from the
-community decompilation [recvx-decomp](https://github.com/AshfordFamily/recvx-decomp). The
-original game code and its PS2 platform layer are compiled for the PC; the PS2 hardware
-underneath (GS, VU, DMA, sound driver, disc, memory card, pad) is emulated at its boundaries, and
-native paths replace the expensive parts. The game reads your own disc image in place.
+A native PC port of *Resident Evil Code: Veronica X* (PS2) for Windows and Linux, built from the
+community decompilation [recvx-decomp](https://github.com/AshfordFamily/recvx-decomp). It plays the
+original game from your own disc image, with modern graphics options, new camera modes, randomizers,
+online co-op and much more, most of it optional.
 
 [![Resident Evil Code: Veronica X (PS2) | PC recompilation with online co-op and Third-Person](https://img.youtube.com/vi/0sW1BHgIMXs/maxresdefault.jpg)](https://www.youtube.com/watch?v=0sW1BHgIMXs)
 
 *Click the image to watch the video on YouTube.*
 
+## What you need
+
+- Your own disc image of *Resident Evil Code: Veronica X*, PS2, US release (**SLUS-20184**), as an
+  `.iso` file. Other regions don't work as the main game (their languages can be imported, see below).
+- **Windows** 10 or later, or **Linux** (x86) with glibc 2.34 or newer and the 32-bit (multilib)
+  OpenGL, X11/Wayland and audio libraries.
+- A graphics card with **OpenGL 3.3**.
+
+## Download and install
+
+Get the newest release from the [Releases](https://github.com/aikatore/recvx-enhanced-port/releases) page:
+
+| File | For |
+|---|---|
+| `recvx-enhanced-port-<version>-windows-x86.zip` | Windows: unpack anywhere and run `recvx.exe` |
+| `recvx-enhanced-port-<version>-linux-i686.tar.gz` | Linux: unpack and run `./recvx` |
+| `recvx-server-<version>-linux-x86_64.tar.gz` | optional: your own co-op server ([docs/SERVER.md](docs/SERVER.md)) |
+| `...-debug` archives | not needed for playing (they help us read crash logs) |
+
+Later versions can be installed from inside the game: the title screen offers them when they are
+out (**Check For Updates**; your saves and mods are never touched).
+
+## First start
+
+1. Run the game. A file selector asks for your disc image; pick the `.iso`. The game remembers it.
+   (You can also drop the `.iso` onto `recvx.exe` or start `recvx game.iso`.)
+2. The title menu has **NEW GAME**, **LOAD GAME**, **OPTION** (the settings), **EXTRA** (BioRand,
+   Battle Game, imports) and **MULTIPLAYER** (co-op).
+
+Everything is kept next to the program:
+
+| Folder / file | Contents |
+|---|---|
+| `save/recvx.ini` | settings and key bindings |
+| `save/saves/` | your saves, one file each |
+| `mods/` | mods, imports, BioRand games, HD texture packs (`mods/textures/`) |
+| `recvx-crash.log` | written when the game crashes |
+
+Hotkeys: **F1** settings window, **F2** cheats and tools, **F3** co-op window, **F5** camera
+(Fixed, Over Shoulder, First Person), **F8** BioRand spoiler log, **F9** import window, **F11**
+fullscreen. All keys and buttons can be changed.
+
 ## Features
 
-- **Enhanced renderer**: native 3D and textures on the GPU, widescreen (hor+, up to ultrawide),
-  internal resolution up to 8x, in-between frames up to the display's refresh rate while the game
-  logic stays at its original 30 FPS, a frame rate limit, optional PS2 motion trail.
-- **Online co-op for two players**: direct, automatic or server-relayed connections, a lobby in
-  the title menu, join codes and passwords, trading with item requests, shared or individual loot,
-  saved partner inventories, rejoin after a crash. Includes a small C rendezvous/relay server.
-- **Third-person mode** (optional): over-the-shoulder camera with mouse/keyboard controls, free
-  aim and two camera styles.
-- **Modern controls** (optional) for the fixed cameras: the stick walks where it points on screen,
-  as in the RE HD remasters, and keeps its direction through camera cuts.
-- **Model swaps**: play as other characters and creatures, with matching voices and cutscene
-  doubles.
-- **Enemy options**: extra enemies, rearranged placements, a seeded randomizer, and an enemy
-  spawner.
-- **BioRand**: randomized items, start inventories and doors from
-  [BioRand](https://github.com/biorand/classic) seeds, switched on at the title, in co-op too (see
-  [modding/README.md](docs/modding/README.md#randomizer-biorand)).
-- **Save files**: every save its own file, as many as you like, in the game's own save screens
-  without the memory card screens (the emulated memory card stays available).
-- **New menus**: OPTION opens SETTINGS, a PAUSE menu in game, GAME SETUP for a new game (the previous
-  OPTION / ENHANCED SETTINGS menus stay available with the Menu Style setting's Legacy), and an F1 overlay; full rebinding of keyboard,
-  mouse and gamepad; per-window input source for local co-op on one PC.
-- **Cheats and debug tools** (F2), co-op window (F3).
-- **HD texture packs**: PCSX2 HD texture packs for the game load as they come, from
-  `mods/textures/` (see [HD texture packs](#hd-texture-packs)).
-- **Mods**: replacement room files and archive entries from a `mods/` folder, plus tools to build
-  new rooms.
-- **Tooling** for determinism checks, rendering comparisons and profiling.
+**Graphics and camera**
+- Widescreen (up to ultrawide), internal resolution up to 8x, anti-aliasing, banding reduction.
+- Smooth Motion: in-between frames up to your monitor's refresh rate, while the game itself keeps
+  its original 30 FPS.
+- Three camera modes: the original fixed cameras, **Over Shoulder** (third person with free aim)
+  and **First Person**. Optional modern controls for the fixed cameras, and moving while aiming.
+- An optional HUD for health and ammo.
+- HD texture packs made for PCSX2 work as they come (none included):
+  [docs/USER_GUIDE.md](docs/USER_GUIDE.md#hd-texture-packs).
 
-## Requirements
+**Gameplay options and randomizers**
+- Options such as skipping door animations, fast loading, quick knife, weapon shortcuts, stacking
+  rifle ammo, free typewriter saves and extra item boxes and herbs.
+- **BioRand**: randomized items, start inventories and doors, generated in the game from a seed
+  (EXTRA > BIORAND), with a spoiler log.
+- **Enemies**: an enemy randomizer with your own rates, extra enemies, rearranged placements and
+  enemies shown as other models.
+- **Characters**: play as other characters and creatures, give the cutscenes a random cast, with
+  matching voice lines.
 
-- Your own disc image of *Resident Evil Code: Veronica X*, PS2 NTSC-U, **SLUS-20184** (`.iso`).
-- **Linux**: an x86 PC; the game is a 32-bit (i686) program and needs glibc 2.34 or newer plus
-  the 32-bit (multilib) OpenGL, X11/Wayland and audio libraries.
-- **Windows**: Windows 10 or later (32-bit executable, runs on 64-bit Windows).
-- A GPU with OpenGL 3.3.
+**Online co-op** for two players, see [Co-op](#co-op).
 
-## Download
+**Imports and mods** (from your own discs, nothing is included)
+- Characters from *Resident Evil Outbreak File #2* (PS2) and characters and monsters from
+  *Resident Evil: The Umbrella Chronicles* (Wii, `.rvz`), to play as and in the cutscene cast.
+- Steve with his Dreamcast hairstyle, from the Dreamcast release of *Code: Veronica*.
+- Replacement rooms and other game files from the `mods/` folder.
 
-Prebuilt Linux and Windows builds and the co-op server are on the
-[Releases](https://github.com/aikatore/recvx-enhanced-port/releases) page (no game data
-included). Unpack and run `recvx.exe` (Windows) or `./recvx` (Linux); see
-[docs/USER_GUIDE.md](docs/USER_GUIDE.md).
+**Languages**
+- Besides English: French, German, Spanish, Japanese, Russian, Turkish, Brazilian Portuguese,
+  Arabic, Korean and Italian, imported from your discs of the other releases and fan translations
+  (EXTRA > IMPORT or F9). Cutscene subtitles in any imported language. Our own menus are translated
+  too (by AI, so some texts may read oddly). Details: [docs/LANGUAGES.md](docs/LANGUAGES.md).
 
-## HD texture packs
+**Quality of life**
+- Reworked menus: settings with categories, search and help, GAME SETUP for a new game (presets,
+  BioRand, enemies, characters), a pause menu in game. **Menu Style: Legacy** brings back the
+  previous menus.
+- Full rebinding of keyboard, mouse and gamepad; button icons for Xbox, PlayStation, Switch or
+  keyboard.
+- Every save its own file, as many as you like (or the classic memory cards).
+- Cheats and tools (F2): infinite health and ammo, items, enemy spawner, teleport, save, load or
+  open the item box anywhere.
 
-HD texture packs made for the PCSX2 emulator (for SLUS-20184, the US release) work without
-conversion. None are included; use a pack you have.
+## Co-op
 
-1. Create a `textures` folder inside the `mods` folder, which sits next to the game (beside
-   `recvx.exe` / `recvx` and the `save` folder): `mods/textures/`.
-2. Put the pack in there as it comes. Any of these layouts works:
-   - `mods/textures/SLUS-20184/replacements/...` (the folder from PCSX2's `textures` directory)
-   - `mods/textures/replacements/...`
-   - `mods/textures/<pack name>/...`, or the `.dds` files themselves
-3. Start the game. The log says `hd textures: N replacements in <folder>`.
+Two players, each with their own copy of the game and the same version of the port, play the
+whole game together over the internet or a LAN; Windows and Linux players can play together. The
+host picks **MULTIPLAYER > HOST GAME** and sends the room code, the partner picks **JOIN GAME** and
+enters it. The game connects directly when it can and otherwise through the co-op server's relay;
+no port forwarding is needed in the default **Automatic** connection. More, including trading,
+shared loot and the rules: [docs/COOP.md](docs/COOP.md).
 
-**Several packs and load order:** put each pack in its own folder and number the folders, for
-example `mods/textures/1_addon/` and `mods/textures/2_base/`. When two packs replace the same
-texture, the one in the folder that comes first by name wins, so `1_...` overrides `2_...`.
+## Troubleshooting
 
-Settings (SETTINGS > GRAPHICS > TEXTURE PACK, or F1 / ENHANCED SETTINGS > DISPLAY): **HD Textures** turns packs on or off, **HD
-Menus** also uses redesigned menus, title and inventory (on), **HD Font** uses
-the pack's font (off). A pack in another folder: `hd_textures_dir = <path>` in `recvx.ini` or
-`--hd-textures <path>`. Details: [docs/USER_GUIDE.md](docs/USER_GUIDE.md#hd-texture-packs).
+| Problem | What to try |
+|---|---|
+| "cannot open game disc image" | check the path; only the US release (SLUS-20184) as `.iso` works |
+| "Cannot reserve game memory" | another program, usually an overlay or antivirus, holds memory the game needs: close it or restart the computer |
+| Linux: "GLIBC_2.xx not found", "cannot open shared object", no file selector | glibc 2.34 or newer and the 32-bit OpenGL, X11/Wayland and audio libraries are needed; without a desktop portal or `zenity`, pass the `.iso` on the command line |
+| No picture, or the game closes at once | the game needs OpenGL 3.3: update the graphics driver |
+| Low frame rate | lower Internal Resolution or turn off Smooth Motion; F1 > Performance shows where time goes |
 
-## Building from source
-
-```sh
-git clone --recursive https://github.com/aikatore/recvx-enhanced-port.git
-cd recvx-enhanced-port
-cmake -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/linux-i686.cmake -DCMAKE_BUILD_TYPE=RelWithDebInfo
-cmake --build build
-./build/pc/recvx
-```
-
-`--recursive` fetches the decompilation and its header submodules; the decomp's large compiler
-submodule is skipped by design (the PC build does not use it). On the first start a file
-selector asks for the disc image; the choice is remembered. The Windows build is cross-compiled
-with mingw-w64: see [docs/BUILDING.md](docs/BUILDING.md).
-
+More in [docs/USER_GUIDE.md](docs/USER_GUIDE.md#troubleshooting). If the game crashes, please
+attach `recvx-crash.log` to an [issue](https://github.com/aikatore/recvx-enhanced-port/issues) and
+say what you did before.
 
 ## Documentation
 
 | Document | For |
 |---|---|
-| [docs/USER_GUIDE.md](docs/USER_GUIDE.md) | players: first start, settings, controls, cheats, saves, troubleshooting |
-| [docs/COOP.md](docs/COOP.md) | players and developers: online and local co-op, protocol reference |
-| [docs/SERVER.md](docs/SERVER.md) | running the co-op rendezvous/relay server |
-| [docs/BUILDING.md](docs/BUILDING.md) | building on Linux and for Windows, CMake options, tests |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | developers: how the port works, renderer, determinism, test aids |
-| [docs/THIRDPERSON.md](docs/THIRDPERSON.md) | third-person mode internals |
-| [docs/ACTORS.md](docs/ACTORS.md) | models, skeletons, animation, model swaps |
-| [docs/ENEMIES.md](docs/ENEMIES.md) | enemy data, spawner, enemy options |
-| [docs/HD_PACK.md](docs/HD_PACK.md) | how PCSX2 HD texture packs are matched and loaded |
-| [docs/modding/](docs/modding/README.md) | room format and building custom rooms |
-| [CHANGELOG.md](CHANGELOG.md) | feature history |
-| [CONTRIBUTING.md](CONTRIBUTING.md) | how to contribute |
+| [docs/USER_GUIDE.md](docs/USER_GUIDE.md) | everything for players: settings, controls, saves, cheats, mods, updates |
+| [docs/MENUS.md](docs/MENUS.md) | the menus: SETTINGS, GAME SETUP, pause menu, Menu Style |
+| [docs/COOP.md](docs/COOP.md) | online and local co-op (Part 1 is for players) |
+| [docs/SERVER.md](docs/SERVER.md) | running your own co-op server |
+| [docs/THIRDPERSON.md](docs/THIRDPERSON.md) | the Over Shoulder and First Person cameras |
+| [docs/modding/README.md](docs/modding/README.md) | BioRand and mods, building custom rooms |
+| [docs/IMPORT_OUTBREAK.md](docs/IMPORT_OUTBREAK.md), [IMPORT_UMBRELLA.md](docs/IMPORT_UMBRELLA.md), [IMPORT_DREAMCAST.md](docs/IMPORT_DREAMCAST.md) | the imports from other games |
+| [CHANGELOG.md](CHANGELOG.md) | what changed in each version |
+
+For developers: [docs/BUILDING.md](docs/BUILDING.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md),
+[docs/ACTORS.md](docs/ACTORS.md), [docs/ENEMIES.md](docs/ENEMIES.md), [docs/HD_PACK.md](docs/HD_PACK.md),
+[CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Building from source
+
+The game builds with GCC on Linux, and for Windows with mingw-w64. Clone with `--recursive` and
+follow [docs/BUILDING.md](docs/BUILDING.md).
 
 ## Credits
 
