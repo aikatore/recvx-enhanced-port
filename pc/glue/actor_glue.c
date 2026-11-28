@@ -1156,9 +1156,9 @@ static int load_room_model(Disguise* d, const ActorModel* am, const char* path)
     unsigned char own[16] = { 0 };
 
     if (!find_in(am, path, &a)) return 0;
-    mofs = (int)((unsigned int)a.mdl & 63);   /* keep the data's alignment */
+    mofs = (int)((uintptr_t)a.mdl & 63);   /* keep the data's alignment */
     if (d >= &dg[ACTOR_ENEMY]) a.mtn = NULL, a.nlen = 0;   /* (posed from its source only) */
-    if (a.mtn) nofs = ((mofs + a.mlen + 63) & ~63) + (int)((unsigned int)a.mtn & 63);
+    if (a.mtn) nofs = ((mofs + a.mlen + 63) & ~63) + (int)((uintptr_t)a.mtn & 63);
     if (!keep_fit(d, mofs + a.mlen) || !keep_fit(d, nofs + a.nlen)) { host_log("actor: %s does not fit\n", am->name); return 0; }
 
     unload(d);

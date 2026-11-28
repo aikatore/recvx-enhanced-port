@@ -198,7 +198,7 @@ int spawn_texlist_kept(const NJS_TEXLIST* l)
 /* a copy at the source's alignment (mod 64) */
 static unsigned char* pool_copy(const unsigned char* src, int len)
 {
-    unsigned char* p = spawn_pool_alloc(len, (int)((unsigned int)src & 63));
+    unsigned char* p = spawn_pool_alloc(len, (int)((uintptr_t)src & 63));
     if (p) memcpy(p, src, len);
     return p;
 }

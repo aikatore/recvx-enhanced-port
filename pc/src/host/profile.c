@@ -10,7 +10,7 @@
 #define _GNU_SOURCE
 #include <pthread.h>
 #include <signal.h>
-#include <stdint.h>
+#include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
@@ -22,7 +22,7 @@
 #endif
 
 #define MAX_SAMPLES (1 << 20)
-static uint32_t* samples;      /* malloc'd only with RECVX_PROFILE: not in the PS2 address window */
+static uintptr_t* samples;      /* malloc'd only with RECVX_PROFILE: not in the PS2 address window */
 static char* sample_thread;
 static volatile unsigned nsamples;
 static const char* out_path;
@@ -35,9 +35,9 @@ static void on_prof(int sig, siginfo_t* si, void* ctx)
     (void)sig; (void)si;
     if (!thread_tag || (i = __atomic_fetch_add(&nsamples, 1, __ATOMIC_RELAXED)) >= MAX_SAMPLES) return;
 #if defined(__i386__)
-    samples[i] = (uint32_t)uc->uc_mcontext.gregs[REG_EIP];
+    samples[i] = (uintptr_t)uc->uc_mcontext.gregs[REG_EIP];
 #else
-    samples[i] = (uint32_t)uc->uc_mcontext.gregs[REG_RIP];
+    samples[i] = (uintptr_t)uc->uc_mcontext.gregs[REG_RIP];
 #endif
     sample_thread[i] = thread_tag;
 }
@@ -47,7 +47,7 @@ static void dump(void)
     FILE* f = fopen(out_path, "w");
     unsigned n_s = nsamples < MAX_SAMPLES ? nsamples : MAX_SAMPLES;
     if (!f) return;
-    for (unsigned i = 0; i < n_s; i++) fprintf(f, "%x %c\n", samples[i], sample_thread[i] ? sample_thread[i] : '?');
+    for (unsigned i = 0; i < n_s; i++) fprintf(f, "%" PRIxPTR " %c\n", samples[i], sample_thread[i] ? sample_thread[i] : '?');
     fclose(f);
     {   /* <file>.maps: which library a sample outside the executable fell in (profile.py) */
         char path[1024], buf[4096];

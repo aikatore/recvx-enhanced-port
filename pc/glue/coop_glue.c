@@ -4929,11 +4929,11 @@ static void send_frame(void)
             for (k = 0; sys && k < (int)sys->ewk_n && k < PC_ENE_SLOTS; k++) mine_n += (ene[k].flg & 0x81) == 0x1 && we_run(k);
             host_log("coop: p3 stats: on %d, we run %d enemies, handed over %u, taken %u, refused %u, given back leaving %u, taken back %u, "
                      "glitch avg %u ms (%u), windows %u: frames carried on %u, held %u, correction %.2f units, frames back %u, "
-                     "enemy steps run here %u at %.1f us, puppets %u at %.1f us, cpu %ld ms\n",
+                     "enemy steps run here %u at %.1f us, puppets %u at %.1f us, cpu %d ms\n",
                      shared_on(), mine_n, own_n[0], own_n[1], own_n[2], own_n[3], own_n[4], own_n[6] ? own_n[5] / own_n[6] : 0, own_n[6],
                      win_st[2], win_st[0], win_st[1], win_st[3] / 100.0, win_st[4],
                      step_cnt[0], step_cnt[0] ? step_ns[0] / 1000.0 / step_cnt[0] : 0.0, step_cnt[1], step_cnt[1] ? step_ns[1] / 1000.0 / step_cnt[1] : 0.0,
-                     (long)(clock() / (CLOCKS_PER_SEC / 1000)));
+                     (int)(clock() / (CLOCKS_PER_SEC / 1000)));
             memset(step_ns, 0, sizeof(step_ns)); memset(step_cnt, 0, sizeof(step_cnt)); memset(win_st, 0, sizeof(win_st));
         }
     }

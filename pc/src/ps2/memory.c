@@ -224,6 +224,9 @@ void* ps2_dma_alloc(int slot, uint32_t len)
     if (p == MAP_FAILED) p = NULL;
 #endif
     if (p && (uintptr_t)p < 0x40000000u) { dma_unmap(p, len); p = NULL; }   /* (it would read as a PS2 address) */
+#if UINTPTR_MAX > 0xFFFFFFFFu
+    if (p && (uintptr_t)p + len > 0x100000000u) { dma_unmap(p, len); p = NULL; }   /* (a DMA address has 32 bits) */
+#endif
     if (!p) return NULL;
     dma_host[slot].base = (uint32_t)(uintptr_t)p;
     dma_host[slot].len = len;

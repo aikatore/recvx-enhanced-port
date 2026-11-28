@@ -247,22 +247,39 @@ void log_start(const char* path)
 }
 #else
 /* fixed image base (no ASLR): addresses map to functions with i686-w64-mingw32-addr2line -f -e recvx.exe;
-   the Windows build keeps frame pointers (pc/CMakeLists.txt), so EBP is the frame chain */
+   the Windows build keeps frame pointers (pc/CMakeLists.txt), so EBP (x64: RBP) is the frame chain */
 static void out_file(void* f, const char* p, size_t n) { fwrite(p, 1, n, (FILE*)f); }
+
+#ifdef _WIN64
+#define CRASH_HEAD_ARCH "x86_64"
+#define CRASH_FRAME(c) ((uint64_t*)(c)->Rbp)
+#define CRASH_FMT "\nfatal exception 0x%08lX at 0x%016llX (rsp 0x%016llX), frame chain:"
+#define CRASH_PC_SP(c) (unsigned long long)(c)->Rip, (unsigned long long)(c)->Rsp
+#define CRASH_FMT_RET " 0x%016llX"
+#define CRASH_RET(x) (unsigned long long)(x)
+typedef uint64_t crash_word;
+#else
+#define CRASH_HEAD_ARCH "i686"
+#define CRASH_FRAME(c) ((uint32_t*)(c)->Ebp)
+#define CRASH_FMT "\nfatal exception 0x%08lX at 0x%08lX (esp 0x%08lX), frame chain:"
+#define CRASH_PC_SP(c) (unsigned long)(c)->Eip, (unsigned long)(c)->Esp
+#define CRASH_FMT_RET " 0x%08X"
+#define CRASH_RET(x) (x)
+typedef uint32_t crash_word;
+#endif
 
 static LONG WINAPI on_fatal(EXCEPTION_POINTERS* ep)
 {
     static LONG entered;
     const CONTEXT* c = ep->ContextRecord;
-    uint32_t* fp = (uint32_t*)c->Ebp;
+    crash_word* fp = CRASH_FRAME(c);
     char msg[512];
     int len;
     if (InterlockedExchange(&entered, 1)) for (;;) Sleep(INFINITE);   /* another thread is writing the report */
-    len = snprintf(msg, sizeof(msg), "\nfatal exception 0x%08lX at 0x%08lX (esp 0x%08lX), frame chain:",
-                       ep->ExceptionRecord->ExceptionCode, (unsigned long)c->Eip, (unsigned long)c->Esp);
+    len = snprintf(msg, sizeof(msg), CRASH_FMT, ep->ExceptionRecord->ExceptionCode, CRASH_PC_SP(c));
     FILE* f;
-    for (int i = 0; i < 32 && fp && !IsBadReadPtr(fp, 8) && len < (int)sizeof(msg) - 16; i++, fp = (uint32_t*)fp[0])
-        len += snprintf(msg + len, sizeof(msg) - len, " 0x%08X", fp[1]);
+    for (int i = 0; i < 32 && fp && !IsBadReadPtr(fp, 2 * sizeof(*fp)) && len < (int)sizeof(msg) - 16; i++, fp = (crash_word*)fp[0])
+        len += snprintf(msg + len, sizeof(msg) - len, CRASH_FMT_RET, CRASH_RET(fp[1]));
     fprintf(stderr, "%s\n", msg);
     fflush(stderr);
     if ((f = fopen(crash_path, "w"))) {
@@ -279,7 +296,7 @@ void crash_thread_init(void) {}   /* (the filter runs on the faulting thread) */
 /* main(), always: the crash report's handler */
 void crash_init(const char* version)
 {
-    snprintf(crash_head, sizeof(crash_head), "recvx-enhanced-port %s crashed (Windows; addresses: i686-w64-mingw32-addr2line -f -e recvx.exe)\n", version);
+    snprintf(crash_head, sizeof(crash_head), "recvx-enhanced-port %s crashed (Windows; addresses: " CRASH_HEAD_ARCH "-w64-mingw32-addr2line -f -e recvx.exe)\n", version);
     SetUnhandledExceptionFilter(on_fatal);
 }
 

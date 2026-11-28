@@ -171,7 +171,7 @@ void  pc_margin_next(int mode);   /* the next mesh is drawn only outside the 4:3
 int   pc_margin_reaches_43(const struct VU1_STRIP_BUF* v, int n);   /* such a mesh would cover the view (native_glue.c): left out */
 void  pc_effect_tag(const void* op);      /* effect.c: the following output is this effect (O_WRK*, NULL: none) */
 void  pc_effect_part(unsigned int n);     /* ... part n of it (a list it draws: particle stages, trail slots) */
-unsigned long long pc_effect_poly(void); /* ps2_dummy.c Ps2AddOT: STREAM_TAG_REG value for an effect polygon (0: none) */
+uint64_t pc_effect_poly(void); /* ps2_dummy.c Ps2AddOT: STREAM_TAG_REG value for an effect polygon (0: none) */
 /* online co-op (pc/glue/coop_glue.c, docs/COOP.md): the hooks are only called while coop_on */
 extern int coop_on;
 void  coop_control_remote(void);
