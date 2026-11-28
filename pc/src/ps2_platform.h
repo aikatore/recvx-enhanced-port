@@ -110,6 +110,7 @@ void* ps2_dma_alloc(int slot, uint32_t len);   /* host memory DMA reads, above t
 #if UINTPTR_MAX > 0xFFFFFFFFu
 uint32_t ps2_dma_addr(const void* p);           /* a host pointer's DMA address (pc_prelude.h PS2_DMA_ADDR) */
 int   ps2_dma_region(const void* p, uint32_t len);   /* memory the DMA reads gets DMA addresses (0: none left) */
+void  ps2_dma_thread_stack(void);                    /* ... the calling thread's stack (the game thread's) */
 #endif
 
 /* dma.c / vif.c / gs */

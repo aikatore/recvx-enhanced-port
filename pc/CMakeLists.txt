@@ -139,9 +139,9 @@ if(WIN32)
     # GCC (not MSVC) bitfield layout, as on Linux and the EE
     target_compile_options(recvx_game PRIVATE -mno-ms-bitfields)
 endif()
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT RECVX_64BIT)
     # the executable is non-PIE (fixed address window); position-independent code only costs
-    # get_pc_thunk calls on x86-32
+    # get_pc_thunk calls on x86-32. 64-bit: no window, the default PIE
     target_compile_options(recvx_game PRIVATE -fno-pie)
 endif()
 
@@ -179,7 +179,7 @@ target_compile_options(recvx_platform PRIVATE
     -Wall -Wno-unused-function
 )
 target_link_libraries(recvx_platform PRIVATE SDL3::SDL3 imgui miniupnpc::miniupnpc natpmp monocypher zstd_dec)
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT RECVX_64BIT)
     target_compile_options(recvx_platform PRIVATE -fno-pie)
 endif()
 if(WIN32)
@@ -202,8 +202,8 @@ add_executable(recvx ${LAYOUT_PAD_SRC} ${RECVX_RES} $<TARGET_OBJECTS:recvx_game>
                $<$<TARGET_EXISTS:glibc_compat>:$<TARGET_OBJECTS:glibc_compat>>)
 target_link_libraries(recvx PRIVATE imgui SDL3::SDL3 miniupnpc::miniupnpc natpmp monocypher zstd_dec m)
 if(RECVX_64BIT)
-    # the game keeps the EE's 32-bit pointers (docs/BUILDING.md "64-bit configuration"): built only when asked for
-    # (`ninja recvx_game` compiles it, e.g. for its warnings)
+    # the 64-bit game is work in progress (docs/BUILDING.md "64-bit configuration"): built only when asked for
+    # (`ninja recvx`)
     set_target_properties(recvx_game recvx PROPERTIES EXCLUDE_FROM_ALL ON)
 endif()
 if(WIN32)
@@ -212,10 +212,17 @@ if(WIN32)
     # Same address window as Linux: fixed image base, no ASLR relocation; large-address-aware
     # gives the 32-bit exe 4 GB on 64-bit Windows (Linux already uses addresses above 2 GB). -static: libstdc++,
     # libgcc and winpthread go into the exe, only system DLLs (UCRT, opengl32, ...) remain.
-    target_link_options(recvx PRIVATE -static -Wl,--image-base,0x30000000 -Wl,--disable-dynamicbase -Wl,--large-address-aware
-                        -Wl,--stack,8388608)
+    if(RECVX_64BIT)   # no window on 64-bit: a relocatable image anywhere
+        target_link_options(recvx PRIVATE -static -Wl,--stack,8388608)
+    else()
+        target_link_options(recvx PRIVATE -static -Wl,--image-base,0x30000000 -Wl,--disable-dynamicbase -Wl,--large-address-aware
+                            -Wl,--stack,8388608)
+    endif()
 endif()
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND RECVX_64BIT)
+    # no window on 64-bit (docs/ARCHITECTURE.md "64-bit: pointers in the game's data"): a PIE anywhere
+    target_link_options(recvx PRIVATE -static-libgcc -static-libstdc++)
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     # Place the image inside the PS2 address window (see docs/ARCHITECTURE.md, "Data model and memory").
     # Our texts' table (tr.c, section .trtab) right above the window: not game memory.
     target_link_options(recvx PRIVATE -no-pie -Wl,-Ttext-segment=0x30000000 -Wl,--section-start=.trtab=0x40000000 -static-libgcc -static-libstdc++)
@@ -270,7 +277,7 @@ add_executable(test_rules tests/test_rules.c)
 target_include_directories(test_rules PRIVATE $<TARGET_PROPERTY:recvx_game,INCLUDE_DIRECTORIES>)
 target_compile_options(test_rules PRIVATE $<TARGET_PROPERTY:recvx_game,COMPILE_OPTIONS>)
 target_link_libraries(test_rules PRIVATE m)
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT RECVX_64BIT)
     target_link_options(test_rules PRIVATE -no-pie)   # (the game's flags include -fno-pie)
 endif()
 add_test(NAME rules COMMAND test_rules)

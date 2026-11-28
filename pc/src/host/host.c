@@ -365,6 +365,9 @@ static int SDLCALL game_thread(void* ud)
     char* game_argv[] = { "cdrom0:\\SLUS_201.84;1", NULL };
     (void)ud;
     crash_thread_init();
+#if UINTPTR_MAX > 0xFFFFFFFFu
+    ps2_dma_thread_stack();   /* (packets in the game's locals) */
+#endif
     prof_thread(PROF_LOGIC);
     { extern void profile_thread(char); profile_thread('g'); }   /* RECVX_PROFILE */
     host_thread_priority();

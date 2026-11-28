@@ -28,6 +28,7 @@
 #include <sys/mman.h>
 #include <link.h>
 #include <unistd.h>
+#include <pthread.h>
 #endif
 
 Ps2FakeRegs ps2_regs;
@@ -41,13 +42,30 @@ static int unprotect_cb(struct dl_phdr_info* info, size_t sz, void* data)
     if (info->dlpi_name && info->dlpi_name[0]) return 0; /* main executable only */
     for (int i = 0; i < info->dlpi_phnum; i++) {
         const ElfW(Phdr)* ph = &info->dlpi_phdr[i];
+#if UINTPTR_MAX > 0xFFFFFFFFu   /* (64-bit, a PIE: the data with relocations, made read-only after them, too) */
+        if ((ph->p_type == PT_LOAD && !(ph->p_flags & PF_W) && !(ph->p_flags & PF_X)) || ph->p_type == PT_GNU_RELRO) {
+#else
         if (ph->p_type == PT_LOAD && !(ph->p_flags & PF_W) && !(ph->p_flags & PF_X)) {
+#endif
             uintptr_t page = (uintptr_t)sysconf(_SC_PAGESIZE);
             uintptr_t a = (info->dlpi_addr + ph->p_vaddr) & ~(page - 1);
             uintptr_t e = info->dlpi_addr + ph->p_vaddr + ph->p_memsz;
             if (mprotect((void*)a, e - a, PROT_READ | PROT_WRITE) != 0) perror("mprotect(rodata)");
         }
     }
+    return 1;
+}
+#endif
+
+#if UINTPTR_MAX > 0xFFFFFFFFu && !defined(_WIN32)
+static int dma_image_cb(struct dl_phdr_info* info, size_t sz, void* data)
+{
+    (void)sz; (void)data;
+    if (info->dlpi_name && info->dlpi_name[0]) return 0; /* main executable only */
+    for (int i = 0; i < info->dlpi_phnum; i++)
+        if (info->dlpi_phdr[i].p_type == PT_LOAD &&
+            !ps2_dma_region((void*)(info->dlpi_addr + info->dlpi_phdr[i].p_vaddr), (uint32_t)info->dlpi_phdr[i].p_memsz))
+            host_fatal("Cannot map game memory for the DMA.");
     return 1;
 }
 #endif
@@ -169,6 +187,7 @@ void ps2_memory_init(void)
     spr_init();
     dl_iterate_phdr(unprotect_cb, NULL);
 #endif
+#if UINTPTR_MAX == 0xFFFFFFFFu   /* 64-bit: no window (DMA addresses are handles: ps2_dma_addr) */
     {
         extern char ps2_window_probe;
         uintptr_t end = 0;
@@ -190,13 +209,52 @@ void ps2_memory_init(void)
         if (end > 0x40000000u)
             host_fatal("This game build exceeds its memory limit (0x%08X).", (unsigned)end);
     }
+#else
+    {   /* the image (its static game memory: the room arena, the heaps, the packet buffers) gets DMA addresses */
+#ifdef _WIN32
+        uint8_t* base = (uint8_t*)GetModuleHandleA(NULL);
+        IMAGE_NT_HEADERS* nt = (IMAGE_NT_HEADERS*)(base + ((IMAGE_DOS_HEADER*)base)->e_lfanew);
+        if (!ps2_dma_region(base, nt->OptionalHeader.SizeOfImage)) host_fatal("Cannot map game memory for the DMA.");
+#else
+        dl_iterate_phdr(dma_image_cb, NULL);
+#endif
+    }
+#endif
 }
 char ps2_window_probe;
 
+#if UINTPTR_MAX > 0xFFFFFFFFu
+/* the calling thread's stack gets DMA addresses (the game thread: packets built in locals) */
+void ps2_dma_thread_stack(void)
+{
+#ifdef _WIN32
+    MEMORY_BASIC_INFORMATION mbi;
+    NT_TIB* tib = (NT_TIB*)NtCurrentTeb();
+    if (!VirtualQuery(&mbi, &mbi, sizeof(mbi)) || !ps2_dma_region(mbi.AllocationBase, (uint32_t)((uintptr_t)tib->StackBase - (uintptr_t)mbi.AllocationBase)))
+        host_fatal("Cannot map the game thread's stack for the DMA.");
+#else
+    pthread_attr_t at;
+    void* lo;
+    size_t n;
+    if (pthread_getattr_np(pthread_self(), &at) || pthread_attr_getstack(&at, &lo, &n) || !ps2_dma_region(lo, (uint32_t)n))
+        host_fatal("Cannot map the game thread's stack for the DMA.");
+    pthread_attr_destroy(&at);
+#endif
+}
+#endif
+
 /* blocks of host memory outside the window that DMA reads (textures of our own: lang_glue.c), above the window
    (never a physical PS2 address below 0x10000000), which ps2_dma_ptr passes through as host pointers. One per
-   slot; a new one replaces the slot's last. */
+   slot; a new one replaces the slot's last. 64-bit: anywhere, slot k's DMA addresses are the handles
+   0x30000000 + k * 64 MB (DMA_BLK_EE). */
+#if UINTPTR_MAX == 0xFFFFFFFFu
 static struct { uint32_t base, len; } dma_host[4];
+#define DMA_BLK_HOST(i) ((void*)(uintptr_t)dma_host[i].base)
+#else
+static struct { uint32_t base, len; void* host; } dma_host[4];
+#define DMA_BLK_EE(i) (0x30000000u + ((uint32_t)(i) << 26))
+#define DMA_BLK_HOST(i) (dma_host[i].host)
+#endif
 static void dma_unmap(void* p, uint32_t len)
 {
 #ifdef _WIN32
@@ -213,22 +271,28 @@ void* ps2_dma_alloc(int slot, uint32_t len)
     if (dma_host[slot].base) {
         uint32_t n = dma_host[slot].len;
         dma_host[slot].len = 0;
-        dma_unmap((void*)(uintptr_t)dma_host[slot].base, n);
+        dma_unmap(DMA_BLK_HOST(slot), n);
         dma_host[slot].base = 0;
     }
     if (!len) return NULL;
+#if UINTPTR_MAX > 0xFFFFFFFFu
+    if (len > 1u << 26) return NULL;   /* (its handle range) */
+#endif
 #ifdef _WIN32
     p = VirtualAlloc(NULL, len, MEM_COMMIT | MEM_RESERVE | MEM_TOP_DOWN, PAGE_READWRITE);
 #else
     p = mmap(NULL, len, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
     if (p == MAP_FAILED) p = NULL;
 #endif
+#if UINTPTR_MAX == 0xFFFFFFFFu
     if (p && (uintptr_t)p < 0x40000000u) { dma_unmap(p, len); p = NULL; }   /* (it would read as a PS2 address) */
-#if UINTPTR_MAX > 0xFFFFFFFFu
-    if (p && (uintptr_t)p + len > 0x100000000u) { dma_unmap(p, len); p = NULL; }   /* (a DMA address has 32 bits) */
-#endif
     if (!p) return NULL;
     dma_host[slot].base = (uint32_t)(uintptr_t)p;
+#else
+    if (!p) return NULL;
+    dma_host[slot].base = DMA_BLK_EE(slot);
+    dma_host[slot].host = p;
+#endif
     dma_host[slot].len = len;
     return p;
 }
@@ -239,7 +303,11 @@ static void* dma_region_ptr(uint32_t addr);
 /* DMA MADR/TADR/ADDR field -> host pointer */
 void* ps2_dma_ptr(uint32_t addr)
 {
+#if UINTPTR_MAX == 0xFFFFFFFFu
     for (int i = 0; i < 4; i++) if (addr - dma_host[i].base < dma_host[i].len) return (void*)(uintptr_t)addr;
+#else
+    for (int i = 0; i < 4; i++) if (addr - dma_host[i].base < dma_host[i].len) return (char*)dma_host[i].host + (addr - dma_host[i].base);
+#endif
     if (addr & 0x80000000u) return (void*)(uintptr_t)(ps2_spr_base | (addr & (PS2_SPR_SIZE - 1)));   /* SPR bit */
     if ((addr & 0xF0000000u) == PS2_SPR_EE) return (void*)(uintptr_t)(ps2_spr_base | (addr & (PS2_SPR_SIZE - 1)));   /* an EE scratchpad address */
 #if UINTPTR_MAX > 0xFFFFFFFFu
@@ -248,8 +316,13 @@ void* ps2_dma_ptr(uint32_t addr)
         if (p) return p;
     }
 #endif
+#if UINTPTR_MAX == 0xFFFFFFFFu
     if (addr < 0x10000000u) addr |= 0x30000000u; /* physical address (masked with 0x0FFFFFFF) */
     return (void*)(uintptr_t)addr;
+#else
+    host_fatal("DMA address 0x%08X is not in any DMA region.", (unsigned)addr);
+    return NULL;
+#endif
 }
 
 #if UINTPTR_MAX > 0xFFFFFFFFu
@@ -285,27 +358,38 @@ uint32_t ps2_dma_addr(const void* p)
     for (int i = 0; i < dma_reg_n; i++)
         if (a - dma_reg[i].host < dma_reg[i].len) return dma_reg[i].ee + (uint32_t)(a - dma_reg[i].host);
     if (a - ps2_spr_base < PS2_SPR_SIZE) return PS2_SPR_EE | (uint32_t)(a & (PS2_SPR_SIZE - 1));
-    if (a <= 0xFFFFFFFFu) return (uint32_t)a;   /* a DMA block, or an EE address as a constant */
+    for (int i = 0; i < 4; i++)
+        if (a - (uintptr_t)dma_host[i].host < dma_host[i].len) return dma_host[i].base + (uint32_t)(a - (uintptr_t)dma_host[i].host);
+    if (a <= 0xFFFFFFFFu) return (uint32_t)a;   /* an EE address as a constant */
     host_fatal("DMA from memory without a DMA address (%p).", p);
     return 0;
 }
 
-/* PC_SLOT's cells (pc_prelude.h): the pointer kept in a 4-byte slot of an untyped work area, by the slot's address.
-   Open addressing, never shrinks; a cell whose area is freed or cleared is set to NULL by pc_slot_clear (its
-   allocator), so a later area at the same address starts with NULL pointers as the PS2's calloc'd work did.
-   The game thread only. ponytail: one fixed table of 64K cells (1 MB); grow it if a room ever fills it. */
+/* PC_SLOT's cells (pc_prelude.h): the pointer kept in a 4-byte slot of an untyped work area (or a texture name's
+   texaddr), by the slot's address. Open addressing; pc_slot_clear (the allocators of such areas, the model
+   conversions of disc64.c) removes the cells of what it clears, so a later area at the same address starts with NULL
+   pointers as the PS2's calloc'd work did, and the table holds the live cells only. A removed cell stays as a
+   tombstone (no other cell moves: a cell PC_SLOT handed out stays valid while an allocator runs in the same
+   expression) until pc_slot_compact, at a room change, rebuilds the table. The game thread only.
+   ponytail: one fixed table of 64K cells (1 MB); grow it if a room ever fills it. */
 #define SLOT_CELLS 65536u
+#define SLOT_TOMB ((const void*)1)
 static struct { const void* key; void* val; } slot_tab[SLOT_CELLS];
+static uint32_t slot_tombs;
 static uint32_t slot_hash(const void* k) { return (uint32_t)(((uintptr_t)k >> 2) * 0x9E3779B97F4A7C15ull >> 48) & (SLOT_CELLS - 1); }
 void** pc_slot_cell(const void* slot)
 {
-    uint32_t h = slot_hash(slot), n;
+    uint32_t h = slot_hash(slot), n, free_at = SLOT_CELLS;
     for (n = 0; n < SLOT_CELLS; n++, h = (h + 1) & (SLOT_CELLS - 1)) {
         if (slot_tab[h].key == slot) return &slot_tab[h].val;
-        if (!slot_tab[h].key) { slot_tab[h].key = slot; return &slot_tab[h].val; }
+        if (slot_tab[h].key == SLOT_TOMB) { if (free_at == SLOT_CELLS) free_at = h; continue; }
+        if (!slot_tab[h].key) { if (free_at == SLOT_CELLS) free_at = h; break; }
     }
-    host_fatal("Too many pointers in work areas.");
-    return NULL;
+    if (free_at == SLOT_CELLS) host_fatal("Too many pointers in work areas.");
+    if (slot_tab[free_at].key == SLOT_TOMB) slot_tombs--;
+    slot_tab[free_at].key = slot;
+    slot_tab[free_at].val = NULL;
+    return &slot_tab[free_at].val;
 }
 void pc_slot_clear(const void* p, size_t n)
 {
@@ -313,7 +397,18 @@ void pc_slot_clear(const void* p, size_t n)
     for (; a < (const char*)p + n; a += 4) {
         uint32_t h = slot_hash(a), k;
         for (k = 0; k < SLOT_CELLS && slot_tab[h].key; k++, h = (h + 1) & (SLOT_CELLS - 1))
-            if (slot_tab[h].key == a) { slot_tab[h].val = NULL; break; }
+            if (slot_tab[h].key == a) { slot_tab[h].key = SLOT_TOMB; slot_tab[h].val = NULL; slot_tombs++; break; }
     }
+}
+void pc_slot_compact(void)
+{
+    static struct { const void* key; void* val; } live[SLOT_CELLS];
+    uint32_t n = 0, i;
+    if (!slot_tombs) return;
+    for (i = 0; i < SLOT_CELLS; i++)
+        if (slot_tab[i].key && slot_tab[i].key != SLOT_TOMB) { live[n].key = slot_tab[i].key; live[n++].val = slot_tab[i].val; }
+    memset(slot_tab, 0, sizeof(slot_tab));
+    slot_tombs = 0;
+    for (i = 0; i < n; i++) *pc_slot_cell(live[i].key) = live[i].val;
 }
 #endif

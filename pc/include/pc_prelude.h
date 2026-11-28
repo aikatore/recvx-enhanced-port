@@ -60,6 +60,7 @@ extern uintptr_t ps2_spr_base;
 #else
 void** pc_slot_cell(const void* slot);
 void   pc_slot_clear(const void* p, size_t n);
+void   pc_slot_compact(void);   /* at a room change (disc64.c): the cleared cells' places free again */
 #define PC_SLOT(T, base, off) (*(T*)pc_slot_cell((const char*)(base) + (off)))
 #endif
 /* PC_PTR_ID(p): a pointer as a 32-bit identity (the frame stream's mesh and strip tags, which pair a mesh with itself
