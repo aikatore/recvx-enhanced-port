@@ -155,7 +155,13 @@ build itself:
 - SDL's NEON sample conversions round differently from its SSE2 and plain C ones: SDL is told not
   to use NEON (`SDL_CPU_FEATURE_MASK`);
 - on Linux the read-only data gets a segment of its own (`-z separate-code`, the x86 default), as
-  the game writes into it (`memory.c`).
+  the game writes into it (`memory.c`);
+- any page size of 4, 16 or 64 KB (Android's 16 KB, Asahi's 16 KB, some servers' 64 KB): the
+  segments are 64 KB aligned (the arm64 default `max-page-size` of GNU ld and lld), `memory.c` rounds
+  to the page size the system reports, the scratchpad's candidate places are 64 KB steps and every
+  other mapping is the system's choice. qemu-user cannot change its page size; under qemu a
+  preloaded shim that reports 16 or 64 KB pages and refuses unaligned `mmap`/`mprotect`/`munmap`
+  as such a kernel does gives the 4 KB run's frames and no refused call.
 
 ### Cross-build for Linux
 
