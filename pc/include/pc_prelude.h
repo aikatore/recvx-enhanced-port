@@ -62,6 +62,14 @@ void** pc_slot_cell(const void* slot);
 void   pc_slot_clear(const void* p, size_t n);
 #define PC_SLOT(T, base, off) (*(T*)pc_slot_cell((const char*)(base) + (off)))
 #endif
+/* PC_PTR_ID(p): a pointer as a 32-bit identity (the frame stream's mesh and strip tags, which pair a mesh with itself
+   between frames: view_glue.c). i686: the pointer; 64-bit: its halves folded, the low 4 bits (alignment, the
+   effect tag's bit 0) as they are. */
+#ifdef PC_ILP32
+#define PC_PTR_ID(p) ((uint32_t)(uintptr_t)(p))
+#else
+#define PC_PTR_ID(p) ((uint32_t)(uintptr_t)(p) ^ ((uint32_t)((uint64_t)(uintptr_t)(p) >> 32) & ~15u))
+#endif
 /* PS2_DMA_ADDR(p): a host pointer as a DMA address (MADR/TADR, a DMA tag's ADDR: 32 bits) for the emulated
    DMA/VIF/GIF path (RECVX_NATIVE3D=0 and what still goes through it); ps2_dma_ptr is the way back. i686: the
    pointer itself (all game memory lies in the window 0x30000000..0x40000000). 64-bit: a 32-bit handle into the

@@ -40,11 +40,11 @@ void pc_mesh_begin(const void* model)
 {
     if (pc_body_cut_near > 0.0f) actor_fp_cut_tag(model);   /* (its vertices: cut or kept) */
     if (!view_taken) take_view();   /* the first mesh of a frame: the camera it is drawn with */
-    pc_cur_mesh = (uint32_t)(uintptr_t)model; pc_cur_strip = 0; stream_tag(pc_cur_mesh);
+    pc_cur_mesh = PC_PTR_ID(model); pc_cur_strip = 0; stream_tag(pc_cur_mesh);
     pc_margin_mesh = margin_next; margin_next = 0;
 }
 void pc_mesh_end(void) { pc_cur_mesh = 0; pc_margin_mesh = 0; stream_tag(0); }
-void pc_mesh_strip(const void* strip) { pc_cur_strip = (uint32_t)(uintptr_t)strip; stream_strip(pc_cur_strip); }
+void pc_mesh_strip(const void* strip) { pc_cur_strip = PC_PTR_ID(strip); stream_strip(pc_cur_strip); }
 
 /* effect.c draw loops: the following output is this effect (O_WRK; NULL: none). The tag is odd
    (meshes are aligned pointers): its eff[] slot and that slot's life, which starts again when
@@ -60,7 +60,7 @@ void pc_effect_tag(const void* op)
     uint64_t now = stream_game_frames();
     if (!o || o < eff || o >= eff + 512) { pc_mesh_end(); return; }
     slot = (uint32_t)(o - eff);
-    s = ((uint32_t)o->id | (uint32_t)o->type << 16 | (uint32_t)o->lkono << 24) ^ (uint32_t)(uintptr_t)o->lkwkp;
+    s = ((uint32_t)o->id | (uint32_t)o->type << 16 | (uint32_t)o->lkono << 24) ^ PC_PTR_ID(o->lkwkp);
     if (sig[slot] != s || seen[slot] + 1 < now) life[slot]++;   /* seen == now: drawn twice this frame */
     sig[slot] = s; seen[slot] = now;
     pc_cur_mesh = 1u | slot << 1 | life[slot] << 10; pc_cur_strip = 0;
