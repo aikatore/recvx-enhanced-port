@@ -342,7 +342,7 @@ static void tex_set(NJS_TEXNAME* name, NJS_TEXMEMLIST* mem, void* tim)
     mem->texinfo.texsurface.pSurface = (Uint32*)tim;
     mem->texinfo.texsurface.nWidth = t->ImageWidth;
     mem->texinfo.texsurface.nHeight = t->ImageHeight;
-    name->texaddr = (Uint32)(uintptr_t)mem;
+    PC_SLOT(NJS_TEXMEMLIST*, &name->texaddr, 0) = mem;
     Ps2_current_texbreak = 1;   /* (the upload cache goes by address) */
 }
 

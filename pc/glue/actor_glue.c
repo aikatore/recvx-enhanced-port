@@ -44,6 +44,7 @@ void njRotateXYZ(NJS_MATRIX* m, Angle angx, Angle angy, Angle angz);
 #include "../src/import/impmodel.h"
 #include "../src/import/import.h"
 #include "../include/pc_parse.h"
+#include "../include/pc_disc32.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -973,11 +974,11 @@ static const unsigned char* end;        /* of the room file in `room` */
 static int room_ok(uint32_t n)
 {
     const RDT_WORK* hdr = (const RDT_WORK*)room;
-    const ROM_WORK* rw;
+    const ROM_WORK32* rw;
     const ETTY_WORK* recs;
     uint32_t i, k = 1, ene, cnt;
-    if (n < sizeof(RDT_WORK) || hdr->ver < 1.72f || !pc_range_ok(hdr->hed00, sizeof(ROM_WORK), n)) return 0;
-    rw = (const ROM_WORK*)(room + hdr->hed00);
+    if (n < sizeof(RDT_WORK) || hdr->ver < 1.72f || !pc_range_ok(hdr->hed00, sizeof(ROM_WORK32), n)) return 0;
+    rw = (const ROM_WORK32*)(room + hdr->hed00);
     ene = (uint32_t)rw->ene_n;
     if (!pc_range_ok((uint32_t)rw->enep, (uint64_t)ene * sizeof(ETTY_WORK), n) ||
         !pc_range_ok((uint32_t)rw->effp, (uint64_t)(uint32_t)rw->eff_n * sizeof(EF_WRK), n) ||
@@ -1082,7 +1083,7 @@ int pc_room_from_disc(const char* name, unsigned char* memp, unsigned char* endp
 static int find_in(const ActorModel* am, const char* path, ActorData* out)
 {
     RDT_WORK* hdr = (RDT_WORK*)room;
-    const ROM_WORK* rw;
+    const ROM_WORK32* rw;
     const ETTY_WORK* recs;
     const unsigned int* mdltab;
     const unsigned char* p;
@@ -1092,7 +1093,7 @@ static int find_in(const ActorModel* am, const char* path, ActorData* out)
     memset(out, 0, sizeof(*out));
     snprintf(name, sizeof(name), "RM_%04d.RDX", am->room);
     if (path ? !load_rdx_file(path) : !load_rdx(am->room)) return 0;
-    rw = (const ROM_WORK*)(room + hdr->hed00);
+    rw = (const ROM_WORK32*)(room + hdr->hed00);
     recs = (const ETTY_WORK*)(room + (unsigned int)rw->enep);
     n = rw->ene_n;
     if (am->rec >= n || recs[am->rec].id != am->id || recs[am->rec].mdlver != am->mdlver || !(recs[am->rec].flg & 0x1)) {
@@ -1127,12 +1128,12 @@ int actor_find(const ActorModel* am, ActorData* out) { return find_in(am, NULL, 
 const unsigned char* actor_fx_tex(int rm, int fx)
 {
     const RDT_WORK* hdr = (const RDT_WORK*)room;
-    const ROM_WORK* rw;
+    const ROM_WORK32* rw;
     const EF_WRK* e;
     const unsigned char* texdat;
     int ids[64], m = 0, i, j, k = -1, cnt;
     if (!load_rdx(rm)) return NULL;
-    rw = (const ROM_WORK*)(room + hdr->hed00);
+    rw = (const ROM_WORK32*)(room + hdr->hed00);
     e = (const EF_WRK*)(room + (unsigned int)rw->effp);
     for (i = 0; i < rw->eff_n && m < 64; i++)
         if ((e[i].id >= 30 && e[i].id < 100) || e[i].id >= 400) {

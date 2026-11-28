@@ -29,6 +29,7 @@
 #include "../src/host/placer.h"
 #include "../src/host/bindings.h"
 #include "../include/pc_parse.h"
+#include "../include/pc_disc32.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -81,7 +82,7 @@ static int ok_range(unsigned int off, unsigned int len) { return pc_range_ok(off
 static int chunk_len(unsigned int off)
 {
     const RDT_WORK* h = (const RDT_WORK*)rf;
-    const ROM_WORK* rw = (const ROM_WORK*)(rf + h->hed00);
+    const ROM_WORK32* rw = (const ROM_WORK32*)(rf + h->hed00);
     unsigned int best = (unsigned int)rlen, i, n, v;
     unsigned int heads[4] = { h->hed01, h->hed02, h->hed03, h->hed04 };
     for (i = 0; i < 4; i++) if (heads[i] > off && heads[i] < best) best = heads[i];
@@ -348,7 +349,7 @@ static int load_type(int t)
 {
     const PlacerDef* d = &placer_defs[t];
     const RDT_WORK* h;
-    const ROM_WORK* rw;
+    const ROM_WORK32* rw;
     const ETTY_WORK *ene, *obj, *itm;
     unsigned int mdltab, texn, ent[64];
 #define LIST(k) (ent[k] < texn ? rd32(rf + h->hed04 + 4 + 4 * ent[k]) : 0u)
@@ -361,8 +362,8 @@ static int load_type(int t)
     if (!(rf = actor_room_file(d->room, &rlen, &scratch, &scratch_cap))) goto fail;
     why = "bad room file";
     h = (const RDT_WORK*)rf;
-    if (!ok_range(h->hed00, sizeof(ROM_WORK))) goto fail;
-    rw = (const ROM_WORK*)(rf + h->hed00);
+    if (!ok_range(h->hed00, sizeof(ROM_WORK32))) goto fail;
+    rw = (const ROM_WORK32*)(rf + h->hed00);
     if (!ok_range((unsigned int)rw->enep, (unsigned int)rw->ene_n * sizeof(ETTY_WORK)) ||
         !ok_range((unsigned int)rw->objp, (unsigned int)rw->obj_n * sizeof(ETTY_WORK)) ||
         !ok_range((unsigned int)rw->itmp, (unsigned int)rw->itm_n * sizeof(ETTY_WORK)) || rw->obj_n > 64 || !ok_range(h->hed04, 4))
