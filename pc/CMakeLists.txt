@@ -246,6 +246,10 @@ find_package(Python3 COMPONENTS Interpreter)
 if(Python3_FOUND AND CMAKE_GENERATOR STREQUAL "Ninja")
     add_test(NAME decomp_declarations COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tools/decomp_warnings.py --declarations ${CMAKE_BINARY_DIR})
 endif()
+# asm2c's operand registers as C pointers (tools/asm2c_ptr.py)
+if(Python3_FOUND)
+    add_test(NAME asm2c_ptr COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tools/asm2c_ptr.py --selftest)
+endif()
 
 # control bindings (pc/src/input/bindings.c): defaults, rebinding, ini, a virtual SDL gamepad
 add_executable(test_bindings tests/test_bindings.c src/input/bindings.c src/input/weapons.c)

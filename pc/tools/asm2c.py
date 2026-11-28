@@ -22,7 +22,9 @@ Blocks the translator cannot handle (calls via jal, ABI registers that are
 not bound to C operands, COP0 waits, ...) abort with a message; those are
 translated by hand.
 """
-import re, sys
+import os, re, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import asm2c_ptr   # operand registers that are only base addresses become C pointers
 
 # ---------------------------------------------------------------- registers
 GPR_NAMES = ['zero', 'at', 'v0', 'v1', 'a0', 'a1', 'a2', 'a3',
@@ -796,7 +798,7 @@ def process(path, dump=False):
             else:
                 b = Block(kind, body, operands, ids, func, function_labels(src, start), ov.get('noreorder', False), function_float_params(src, start))
                 b.implicit_return = implicit_return_type(src, start, end)
-                c = b.render()
+                c = asm2c_ptr.convert_block(b.render(), {'converted': 0, 'kept': 0})
             ok += 1
         except (TranslateError, KeyError, IndexError, ValueError) as e:
             bad += 1

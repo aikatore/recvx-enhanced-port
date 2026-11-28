@@ -522,8 +522,8 @@ Rendering" off (`RECVX_NATIVE3D=0`) keeps the fully emulated renderer, the origi
 | `Ps2AddPrim3D`, `3DMod`, particles | asm2c projection, GS vertices, packets (no native branch) |
 | DMA chain walker (`dma.c`), VIF1 (`vif.c`) | walk every packet; with native 3D nothing goes to VIF1 (the per-mesh VU1 constants upload is skipped, `ps2_NinjaCnk.c`) |
 | VU1 microcode | runs only with "Hardware 3D Rendering" off |
-| VU0 programs | CALCPOINT is native C; CALC_COLOR, CLIP_VIEW_VOLUME_ALL, the INIT and WAVE programs run as static C generated from the microcode (`vu_static.inc`) |
-| asm2c output | 165 sites in 16 files run translated EE/VU0 asm on `g_vu0`, with 32-bit addresses (`EE_PTR`) |
+| VU0 programs | CALCPOINT is native C. The others run as static C generated from the microcode (`vu_static.inc`, with the pipeline's timing): with native 3D, per frame of the opening cutscene CLIP_VIEW_VOLUME_ALL about 117 calls, CALC_COLOR 57, INIT_CALC_COLOR 28, CALCPOINT_INIT and _END 22 each (WAVE in water rooms), together about 0.05 ms. Not hand-written yet: CLIP_VIEW_VOLUME_ALL calls a subroutine through an address in VU memory and reads the clip flags with their latency, CALC_COLOR dispatches per light; a C version has to reproduce that timing, and `RECVX_VU_CHECK` / ctest `vu` check it against the interpreter |
+| asm2c output | 165 sites in 16 files run translated EE/VU0 asm on `g_vu0`. Operand registers that are only base addresses are C pointers (`pc/tools/asm2c_ptr.py`, which `asm2c.py` applies too): 234 of them, and the code's 758 32-bit address idioms (`EE_PTR`, `(int32_t)(uintptr_t)`) are down to 117, in registers copied, combined or loaded from memory (`ps2_NinjaCnk.c`, `ps2_Vu1Strip.c`, `ps2_Vu1Scissor2.c`, `face_bh.c`, `njplus.c`, `objitm.c`, `ps2_dummy.c`, `ps2_NaMath.c`) |
 | GS register file and local memory | kept by design: the texture and CLUT formats, render targets by FBP, the HD-pack keys |
 | sprites, lines, points, full-screen operations (fades, copies, the 16-bit shadow) | the GS rules in `gs_gl.c` |
 | SIF | gone: the decomp calls the sound driver directly (`iop_rpc_dispatch`, `iop_write` from host addresses, `iop_read`; `pc/src/ps2/sif.c`). The driver's memory keeps its IOP addresses (offsets its protocol passes back and forth) |
@@ -1513,6 +1513,7 @@ and game frames for game-state aids, as noted. Co-op test aids (`RECVX_COOP_*`,
 | Tool | Purpose |
 |---|---|
 | `pc/tools/asm2c.py`, `vsm2inc.py` | EE/VU0 inline asm to C; VU microcode listings to decoded tables |
+| `pc/tools/asm2c_ptr.py` | asm2c output: operand registers that are only base addresses as C pointers (ctest `asm2c_ptr`) |
 | `pc/tools/layout_check.sh` | determinism check (above) |
 | `pc/tools/identity_check.sh` | render and audio identity of two builds: stream hash per frame, audio sample for sample, frames (above) |
 | `pc/tools/compare_native.sh`, `compare_frames.py` | compare native and emulated rendering, frame dumps |

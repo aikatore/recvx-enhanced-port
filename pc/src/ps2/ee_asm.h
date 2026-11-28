@@ -39,9 +39,28 @@ static inline float    ee_u2f(uint32_t u) { float f; memcpy(&f, &u, 4); return f
 #define EE_SD(a, v) (*(uint64_t*)EE_PTR(a) = (uint64_t)(v))
 #define EE_SWF(a, v) (*(float*)EE_PTR(a) = (v))
 
+/* the same accesses at a host pointer: operand registers that are only base addresses are C
+   pointers in the translated code (pc/tools/asm2c_ptr.py) */
+#define EE_LBP(p)  ((int64_t)*(int8_t*)(p))
+#define EE_LBUP(p) ((int64_t)*(uint8_t*)(p))
+#define EE_LHP(p)  ((int64_t)*(int16_t*)(p))
+#define EE_LHUP(p) ((int64_t)*(uint16_t*)(p))
+#define EE_LWP(p)  ((int64_t)*(int32_t*)(p))
+#define EE_LWUP(p) ((int64_t)*(uint32_t*)(p))
+#define EE_LDP(p)  (*(uint64_t*)(p))
+#define EE_LWFP(p) (*(float*)(p))
+#define EE_SBP(p, v) (*(uint8_t*)(p) = (uint8_t)(v))
+#define EE_SHP(p, v) (*(uint16_t*)(p) = (uint16_t)(v))
+#define EE_SWP(p, v) (*(uint32_t*)(p) = (uint32_t)(v))
+#define EE_SDP(p, v) (*(uint64_t*)(p) = (uint64_t)(v))
+#define EE_SWFP(p, v) (*(float*)(p) = (v))
+#define EE_ALIGN(p, n) ((void*)((uintptr_t)(p) & ~(uintptr_t)((n) - 1)))
+
 /* lq/sq ignore the low 4 address bits */
 static inline void ee_lq(ee_reg* r, uint32_t a) { memcpy(r, EE_PTR(a & ~15u), 16); }
 static inline void ee_sq(uint32_t a, const ee_reg* r) { memcpy(EE_PTR(a & ~15u), r, 16); }
+static inline void ee_lqp(ee_reg* r, const void* p) { memcpy(r, EE_ALIGN(p, 16), 16); }
+static inline void ee_sqp(void* p, const ee_reg* r) { memcpy(EE_ALIGN(p, 16), r, 16); }
 
 /* little-endian unaligned doubleword load/store halves */
 static inline uint64_t ee_ldl(uint64_t rt, uint32_t a)
@@ -65,6 +84,30 @@ static inline void ee_sdl(uint32_t a, uint64_t rt)
 static inline void ee_sdr(uint32_t a, uint64_t rt)
 {
     uint32_t sh = a & 7; uint64_t* p = (uint64_t*)EE_PTR(a & ~7u);
+    uint64_t keep = sh == 0 ? 0 : (~0ull >> ((8 - sh) * 8));
+    *p = (*p & keep) | (rt << (sh * 8));
+}
+static inline uint64_t ee_ldlp(uint64_t rt, const void* a)
+{
+    uint32_t sh = (uintptr_t)a & 7; uint64_t mem = *(const uint64_t*)EE_ALIGN(a, 8);
+    uint64_t keep = sh == 7 ? 0 : (~0ull >> ((sh + 1) * 8));
+    return (rt & keep) | (mem << ((7 - sh) * 8));
+}
+static inline uint64_t ee_ldrp(uint64_t rt, const void* a)
+{
+    uint32_t sh = (uintptr_t)a & 7; uint64_t mem = *(const uint64_t*)EE_ALIGN(a, 8);
+    uint64_t keep = sh == 0 ? 0 : (~0ull << ((8 - sh) * 8));
+    return (rt & keep) | (mem >> (sh * 8));
+}
+static inline void ee_sdlp(void* a, uint64_t rt)
+{
+    uint32_t sh = (uintptr_t)a & 7; uint64_t* p = (uint64_t*)EE_ALIGN(a, 8);
+    uint64_t keep = sh == 7 ? 0 : (~0ull << ((sh + 1) * 8));
+    *p = (*p & keep) | (rt >> ((7 - sh) * 8));
+}
+static inline void ee_sdrp(void* a, uint64_t rt)
+{
+    uint32_t sh = (uintptr_t)a & 7; uint64_t* p = (uint64_t*)EE_ALIGN(a, 8);
     uint64_t keep = sh == 0 ? 0 : (~0ull >> ((8 - sh) * 8));
     *p = (*p & keep) | (rt << (sh * 8));
 }
