@@ -6,7 +6,8 @@ CMake refuses a 64-bit configuration unless asked for the experimental 64-bit bu
 [64-bit configuration](#64-bit-configuration)), which converts the disc's 32-bit formats on load.
 
 Only GCC is supported (Linux GCC with multilib, mingw-w64 GCC for Windows). Clang and MSVC lay
-out the decomp's data differently (32-byte array alignment, bitfields) and misrender.
+out the decomp's data differently (32-byte array alignment, bitfields) and misrender. (The
+experimental [Windows on Arm](#windows-on-arm) build is made with clang.)
 
 ## Getting the sources
 
@@ -138,6 +139,100 @@ To count what is left, compile the game's files again with the decomp's `-w` tak
 `-Wpointer-to-int-cast -Wint-to-pointer-cast` added (from `build64/compile_commands.json`, with
 `-DCMAKE_EXPORT_COMPILE_COMMANDS=ON`): each warning is a pointer kept in, or made from, a 32-bit int.
 
+## arm64
+
+Experimental, the [64-bit configuration](#64-bit-configuration) for 64-bit ARM: Linux (built and
+run under qemu-user, see below) and Windows on Arm (built only, never run). Natively on an arm64
+Linux machine nothing special is needed (`cmake -B build-arm64 -G Ninja -DRECVX_64BIT=ON`, the
+64-bit packages of [Dependencies](#dependencies)). The game itself is the one of the x86 builds;
+what the processors do differently is handled where it matters ([ARCHITECTURE.md](ARCHITECTURE.md#determinism-across-architectures):
+the float functions, fused multiply-adds, `char`, float conversions). The
+build itself:
+
+- no SSE: `-msse2 -mfpmath=sse` are x86 only, the VU code takes its plain C path
+  (`RECVX_VU_PORTABLE`, as ctest `vu_portable` checks) and the float functions come from
+  `pc_math.c`;
+- SDL's NEON sample conversions round differently from its SSE2 and plain C ones: SDL is told not
+  to use NEON (`SDL_CPU_FEATURE_MASK`);
+- on Linux the read-only data gets a segment of its own (`-z separate-code`, the x86 default), as
+  the game writes into it (`memory.c`).
+
+### Cross-build for Linux
+
+`cmake/linux-aarch64.cmake` takes a GCC cross compiler (`aarch64-linux-gnu-gcc` by default,
+`-DAARCH64_PREFIX=` for another) and, unless the arm64 libraries are installed as Debian/Ubuntu
+`:arm64` packages, a sysroot with the Debian layout (`-DCMAKE_SYSROOT=`). It builds a PIE, as on
+x86-64.
+
+```sh
+# Debian / Ubuntu: gcc-aarch64-linux-gnu g++-aarch64-linux-gnu, and after dpkg --add-architecture arm64
+# the :arm64 variants of the -dev packages under Dependencies (libc6-dev, X11, Wayland, Mesa, ALSA, ...)
+cmake -B build-arm64 -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/linux-aarch64.cmake -DRECVX_64BIT=ON
+ninja -C build-arm64                                                  # build-arm64/pc/recvx
+
+# elsewhere, e.g. Arm GNU Toolchain (aarch64-none-linux-gnu) and a Debian arm64 sysroot
+cmake -B build-arm64 -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/linux-aarch64.cmake -DRECVX_64BIT=ON \
+      -DAARCH64_PREFIX=aarch64-none-linux-gnu- -DCMAKE_SYSROOT=/path/to/sysroot
+```
+
+A sysroot without root rights: the arm64 `.deb` packages of `libc6-dev`, `libgcc-14-dev`,
+`libstdc++-14-dev` and the `-dev` packages of [Dependencies](#dependencies) with their
+dependencies, each unpacked (`ar x`, then `data.tar.*`) into one folder, with `lib` a link to
+`usr/lib` (the dynamic loader's path); for running the game
+also `libegl-mesa0`, `libgl1-mesa-dri`, `libgles2`, `libgbm1`.
+
+Use GCC. clang builds it (`-DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
+-DCMAKE_C_COMPILER_TARGET=aarch64-linux-gnu -DCMAKE_CXX_COMPILER_TARGET=aarch64-linux-gnu
+-DCMAKE_LINKER_TYPE=LLD`), but a clang build for arm64 differs from the x86 builds in frames 269
+to 301 of a new game (a texture's size; an x86-64 clang build does not). The likely cause: on arm64
+clang places arrays at their natural alignment, where GCC gives each one of 16 bytes or more at
+least 8.
+
+### Testing under qemu
+
+With `qemu-aarch64` (qemu-user, the static build; no binfmt needed) on the `PATH` the toolchain
+file makes it ctest's emulator (`qemu-aarch64 -L <sysroot>`), so `ctest --test-dir build-arm64`
+runs the arm64 tests. Under qemu 10.0 `net` fails (qemu does not pass `SO_TIMESTAMPNS` on) and
+`rdv_fuzz` stops in LeakSanitizer (`ASAN_OPTIONS=detect_leaks=0` runs it); `rdv_paths`,
+`rdv_handover` and `rdv_nat` start the server and client by path, so they need binfmt or, in a
+folder of their own, wrapper scripts named `recvx-server` and `recvx-client` that keep their path
+as the process name (`exec -a "$0" qemu-aarch64 -L <sysroot> <binary> "$@"`: `rdv_handover` finds
+the server by it), passed to `pc/server/test_*.sh`.
+
+The game runs headless under qemu with software OpenGL (Mesa's llvmpipe from the sysroot), about
+2 frames a second:
+
+```sh
+LIBGL_ALWAYS_SOFTWARE=1 SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy \
+  qemu-aarch64 -L /path/to/sysroot build-arm64/pc/recvx <disc image> --skip-intro --size 640x480
+```
+
+Mesa may try a GPU it finds in `/dev/dri` (through qemu); hiding it helps (`unshare -rm sh -c
+'mount -t tmpfs none /dev/dri; exec ...'`). `pc/tools/identity_check.sh` takes a script that runs
+the game this way as either binary; the scripted runs count frames, so the speed does not matter.
+
+Measured on x86-64 Linux with Arm GNU Toolchain 15.2, a Debian 13 arm64 sysroot (Mesa 25.0.7) and
+qemu 10.0.13: in all seven scenarios of `identity_check.sh` the arm64 build's frame stream and
+sound are the i686 build's, frame for frame and sample for sample, on the native path and with
+`RECVX_NATIVE3D=0`; co-op between an arm64 and an i686 or x86-64 game sends no pointer. Pictures of
+3D scenes differ by a few levels: llvmpipe draws the same stream differently on arm64 and x86-64
+(and on x86-64 between Mesa versions), so pictures compare only on one OpenGL implementation.
+
+### Windows on Arm
+
+`cmake/mingw-aarch64.cmake` builds with [llvm-mingw](https://github.com/mstorsjo/llvm-mingw)
+(clang and lld: there is no mingw-w64 GCC for arm64 here):
+
+```sh
+cmake -B build-winarm64 -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-aarch64.cmake -DRECVX_64BIT=ON \
+      -DLLVM_MINGW=/path/to/llvm-mingw -DCMAKE_BUILD_TYPE=RelWithDebInfo
+ninja -C build-winarm64                                               # build-winarm64/pc/recvx.exe
+```
+
+It has not been run, and it is made with clang, which on arm64 misdraws on Linux (see above):
+expect the same until it is built with GCC. Its crash report names the image's load address like the x64 build's
+(`aarch64-w64-mingw32-addr2line`).
+
 ## Co-op server only
 
 `recvx-server` (see [SERVER.md](SERVER.md)) has no game, SDL or disc dependencies and can be
@@ -203,7 +298,7 @@ and `package.sh dist` adds the 64-bit note to the release notes.
 
 | Option | Default | Meaning |
 |---|---|---|
-| `CMAKE_TOOLCHAIN_FILE` | none | `cmake/linux-i686.cmake` or `cmake/mingw-i686.cmake` (required for a 32-bit build on a 64-bit host); `cmake/mingw-x86_64.cmake` for the 64-bit configuration on Windows |
+| `CMAKE_TOOLCHAIN_FILE` | none | `cmake/linux-i686.cmake` or `cmake/mingw-i686.cmake` (required for a 32-bit build on a 64-bit host); `cmake/mingw-x86_64.cmake` for the 64-bit configuration on Windows; `cmake/linux-aarch64.cmake`, `cmake/mingw-aarch64.cmake` for [arm64](#arm64) |
 | `RECVX_64BIT` | `OFF` | the experimental [64-bit configuration](#64-bit-configuration) (the game, platform layer, server and tests) |
 | `CMAKE_BUILD_TYPE` | `RelWithDebInfo` | `Debug`, `Release`, `RelWithDebInfo`, `MinSizeRel` |
 | `RECVX_DECOMP_DIR` | `decomp` | path of the recvx-decomp checkout |
@@ -213,6 +308,8 @@ and `package.sh dist` adds the 64-bit note to the release notes.
 | `RECVX_LAYOUT_PAD` | `0` | test aid: bytes of padding before all code and data, for `pc/tools/layout_check.sh` (see [ARCHITECTURE.md](ARCHITECTURE.md#determinism)) |
 | `RECVX_PORTABLE_MATH` | `OFF` | test aid on x86: the plain C float functions and VU paths that non-x86 builds always use (`pc/src/host/pc_math.c`), for comparing them with the i686 build (see [ARCHITECTURE.md](ARCHITECTURE.md#determinism-across-architectures)) |
 | `MINGW_PREFIX` | `$MINGW_PREFIX` | mingw toolchain only: prefix of the cross compiler |
+| `AARCH64_PREFIX` | `aarch64-linux-gnu-` | `linux-aarch64.cmake` only: prefix of the cross compiler |
+| `LLVM_MINGW` | `$LLVM_MINGW` | `mingw-aarch64.cmake` only: the llvm-mingw folder |
 
 ## Tests
 

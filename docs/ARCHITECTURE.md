@@ -1457,6 +1457,7 @@ Android's, Apple's) and other defaults. What can differ and what the port does a
 | shift counts out of range | no: x86 and ARM both take a variable count mod 32 (mod 64); UBSan finds five such shifts (`ps2_sg_sd.c`, `ps2_NaFog.c`, `mpeg2.c`), the same on both | none needed |
 | integer division by zero, `INT_MIN / -1` | only where x86 would trap (SIGFPE); ARM gives 0 / `INT_MIN` | none (x86 does not survive them) |
 | signed overflow | no | `-fwrapv` |
+| SDL's sample format conversions | yes: its NEON float -> 16-bit conversion truncates, its SSE2 and plain C ones round to nearest (a third of the music's samples 1 off) | `SDL_CPU_FEATURE_MASK=-neon` on ARM (`host.c`): the plain C ones |
 | `rand()` | yes: Android's and Apple's C libraries have other generators | `recvx_rand` (glibc's generator, `stubs.c`) on every non-glibc C library, as on Windows |
 | `qsort` of equal elements | glibc 2.44's is a stable merge sort (also on arm64); Windows', Android's and Apple's are not | `pc_sort` (`pc_stable_sort`, glibc's order) where a comparator has ties: the median cut of imported textures, the voice plan, the voice list. The others order totally |
 | `fminf`/`fmaxf` | only for signalling NaNs: glibc i686's are IEEE `minNum`/`maxNum` (`-0 < +0`, a quiet NaN loses), as arm64's `fminnm`/`fmaxnm` | none |
