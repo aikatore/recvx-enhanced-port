@@ -26,7 +26,7 @@ static int held(int row, int sc) { memset(keys, 0, sizeof(keys)); if (sc) keys[s
 static void report(int a, int b) { memset(keys, 0, sizeof(keys)); keys[a] = keys[b] = 1; keys[0] = 0; bind_combo_frame(1, keys, 0); }
 static int now(int row) { return bind_held(row, BIND_KB, keys, 0); }
 
-static void key_ev(int sc, int down) { SDL_Event e = { 0 }; e.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP; e.key.scancode = (SDL_Scancode)sc; bind_latch_event(&e); }
+static void key_ev(int sc, int down) { SDL_Event e; SDL_zero(e); e.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP; e.key.scancode = (SDL_Scancode)sc; bind_latch_event(&e); }
 
 int main(void)
 {
@@ -59,7 +59,8 @@ int main(void)
     CHECK(bind_get(B_TPS_FIRE, BIND_KB, 0) == BIND_MOUSE + SDL_BUTTON_LEFT);
     for (int r = 0; r < B_COUNT; r++) CHECK(!bind_conflict(r, BIND_KB) && !bind_conflict(r, BIND_PAD));
     {   /* a mouse button captured for a game row (F1, ENHANCED SETTINGS) plays it (fixed cameras: pad.c passes the buttons) */
-        SDL_Event e = { 0 };
+        SDL_Event e;
+        SDL_zero(e);   /* (= { 0 } sets only a union's first member since GCC 15: repeat, down, ... were stack garbage on arm64) */
         bind_capture_start(BIND_KB);
         SDL_Delay(260);   /* not the click that started the capture */
         e.type = SDL_EVENT_MOUSE_BUTTON_DOWN; e.button.button = SDL_BUTTON_RIGHT;
