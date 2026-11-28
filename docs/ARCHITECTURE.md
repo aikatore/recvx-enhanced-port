@@ -235,10 +235,12 @@ headless.
   passed homogeneously, exact to the VU0 `CALCPOINT` formulas, and the GPU projects. Triangles
   are clipped against near/far on the render thread, as the VU1 `SCISSOR` program does.
 - **Ordering-table primitives**: the CPU strip functions (`ps2_Vu1Strip.c`) and the general
-  builder `Ps2AddPrim` (2D polygons, effects, particles) produce native records too. Their GS
-  packets keep the render state but carry, instead of vertices, a write of the record number to
-  GS register 0x7F (`NATIVE_MARKER_REG`), so each record is drawn exactly where the GS would have
-  drawn it in the sorted order. Sprites, lines, points and the full-screen operations of
+  builder `Ps2AddPrim` (2D polygons, effects, particles) produce native records too. Each record
+  goes into the frame stream (`native_emit`) exactly where the GS would have drawn its packet in
+  the sorted order: at once after the packet's TEST write, or from its ordering-table entry
+  (which keeps the record's number) after the entry's texture and ALPHA writes. The packets keep
+  their size (the vertices' place holds placeholder writes to `NATIVE_MARKER_REG`, never sent), so
+  the ordering table fills as before. Sprites, lines, points and the full-screen operations of
   `ps2_dummy.c` (fades, copies) still take the GS path.
 - **Native textures** (`pc/glue/texture_glue.c`, `gs/textures.c`): the game re-uploads the
   whole TIM2 to its single GS texture slot on every switch. Each TIM2 content is recorded once as
@@ -518,7 +520,7 @@ Rendering" off (`RECVX_NATIVE3D=0`) keeps the fully emulated renderer, the origi
 
 | Part | Today |
 |---|---|
-| Ninja/Shinobi PS2 layer (`ps2_*.c`) | chunk strips, CPU strips, 2D prims, textures and StoreRenderTex are native records, but they still travel as GIF packets (marker register 0x7F) through the ordering table, `dma.c` and `gs.c` |
+| Ninja/Shinobi PS2 layer (`ps2_*.c`) | chunk strips, CPU strips, 2D prims, textures and StoreRenderTex are native records, handed to the frame stream directly (`native_emit`) in the ordering table's order; the render state around them (texture, ALPHA, TEST) is still GS register writes |
 | `Ps2AddPrim3D`, `3DMod`, particles | asm2c projection, GS vertices, packets (no native branch) |
 | DMA chain walker (`dma.c`), VIF1 (`vif.c`) | the ordering table no longer goes through it: its chain holds entry numbers instead of addresses and `ps2_dummy.c` (`pc_ot_send`) hands it to the GIF in the DMA's order; the scratchpad packets, texture uploads, the shadow and movie chains still do (with host addresses). With native 3D nothing goes to VIF1 (the per-mesh VU1 constants upload is skipped, `ps2_NinjaCnk.c`) |
 | VU1 microcode | runs only with "Hardware 3D Rendering" off |

@@ -293,12 +293,12 @@ uint32_t native_defer(unsigned int prim, const NativeVertex* v, int n, uint32_t 
     return (uint32_t)ndef++;
 }
 
-/* GS write of NATIVE_MARKER_REG: emit the deferred strip here (0xFFFFFFFF: padding) */
-void native_marker(uint64_t v)
+/* the deferred strip h into the stream here (ps2_dummy.c, where the GS would have drawn its packet) */
+void native_emit(uint32_t h)
 {
     const Deferred* d;
-    if ((uint32_t)v >= ndef) return;
-    d = &deferred[(uint32_t)v];
+    if (h >= ndef) return;
+    d = &deferred[h];
     if (d->raw) {
         Frame* f;
         uint32_t len = d->n * (uint32_t)sizeof(NativeRawVertex);

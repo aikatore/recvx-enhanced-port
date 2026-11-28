@@ -50,18 +50,18 @@ static inline int native_clip_plane(const NativeVertex* in, int n, NativeVertex*
 /* game thread: triangles with GS PRIM bits (type 3 list, 4 strip, 5 fan; TME/FGE/ABE/IIP/
    FST/CTXT); see NativeVertex.cull */
 void native_strip(unsigned int prim, const NativeVertex* v, int n);
-/* game thread: a strip drawn later from GS data (ordering-table entries, see
-   ps2_dummy.c Ps2AddPrim3DEx): the record is stored and a write of the returned number to
-   GS register NATIVE_MARKER_REG takes the place of its vertices in the GS packet, so it is
-   emitted exactly where the GS would have drawn it. mesh/strip: identity for interpolation
-   (0: draw within the current mesh tag). */
+/* game thread: a strip drawn later (ordering-table entries, see ps2_dummy.c Ps2AddPrim3DEx):
+   the record is stored, and ps2_dummy.c hands the returned number to native_emit exactly where
+   the GS would have drawn its packet (at once, or from the ordering table in its order).
+   mesh/strip: identity for interpolation (0: draw within the current mesh tag).
+   NATIVE_MARKER_REG: the placeholder register of the packet ps2_dummy.c still builds (never sent). */
 #define NATIVE_MARKER_REG 0x7F
 /* GS register write that follows an ordering-table entry drawn by the GS path inside an effect
    (ps2_dummy.c Ps2AddOT): the primitive group just drawn is the effect's (low 32 bits: its
    tag, high: the polygon's number in it), for frame interpolation (stream_tag_last) */
 #define STREAM_TAG_REG 0x7E
 uint32_t native_defer(unsigned int prim, const NativeVertex* v, int n, uint32_t mesh, uint32_t strip);
-void     native_marker(uint64_t v);
+void     native_emit(uint32_t h);
 /* Points, lines and sprites (and anything else the GS would draw from its registers): the
    values the GS registers would receive, drawn by the same vertex kick logic (gs.c
    gs_draw_raw), so sprites keep the renderer's GS semantics (e.g. widescreen fills). */
