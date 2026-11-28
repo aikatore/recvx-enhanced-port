@@ -42,6 +42,8 @@ typedef Uint128 Sint128;
 /* the 16 KB scratchpad's host address (pc/src/ps2/memory.c): its EE address 0x70000000, or a free one when
    another program holds that; WORKBASE and SPR_ADDR read it */
 extern uint32_t ps2_spr_base;
+/* the GIF (pc/src/gs/gs.c): what the DMA delivers to channel 2, for chains the game sends without the DMA */
+void ps2_gif_transfer(int path, const uint32_t* data, uint32_t qwc);
 
 /* decomp function names that collide with libc symbols */
 #define index recvx_index
