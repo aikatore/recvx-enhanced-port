@@ -40,8 +40,40 @@ typedef Uint128 Sint128;
 #define __int128 Uint128
 
 /* the 16 KB scratchpad's host address (pc/src/ps2/memory.c): its EE address 0x70000000, or a free one when
-   another program holds that; WORKBASE and SPR_ADDR read it */
-extern uint32_t ps2_spr_base;
+   another program holds that; WORKBASE and SPR_ADDR read it (a host address: pointer-wide; below 2 GB on every build) */
+extern uintptr_t ps2_spr_base;
+
+/* 64-bit preparation (docs/ARCHITECTURE.md "64-bit: pointers in the game's data"): forms that compile to the same
+   code on i686 and keep a pointer whole on a 64-bit build. PC_ILP32: pointers are 32-bit (i686 Linux and Windows). */
+#if UINTPTR_MAX == 0xFFFFFFFFu
+#define PC_ILP32 1
+#endif
+/* PC_SLOT(T, base, off): the pointer of type T that an untyped work area keeps at byte offset off (an enemy's
+   exp0..exp3 work, ...), as an lvalue. i686: the 4-byte slot itself, as on the PS2. 64-bit: the slot's
+   pointer-wide cell in a side table keyed by the slot's address (pc/src/ps2/memory.c pc_slot_cell); the area's
+   other bytes keep their 32-bit layout, so its ints and floats and the co-op wire image of it stay where they are.
+   Every access to such a slot goes through PC_SLOT (a NULL test too), and whatever allocates or clears such an area
+   clears its cells (pc_slot_clear). */
+#ifdef PC_ILP32
+#define PC_SLOT(T, base, off) (*(T*)((char*)(base) + (off)))
+#define pc_slot_clear(p, n) ((void)0)
+#else
+void** pc_slot_cell(const void* slot);
+void   pc_slot_clear(const void* p, size_t n);
+#define PC_SLOT(T, base, off) (*(T*)pc_slot_cell((const char*)(base) + (off)))
+#endif
+/* PS2_DMA_ADDR(p): a host pointer as a DMA address (MADR/TADR, a DMA tag's ADDR: 32 bits) for the emulated
+   DMA/VIF/GIF path (RECVX_NATIVE3D=0 and what still goes through it); ps2_dma_ptr is the way back. i686: the
+   pointer itself (all game memory lies in the window 0x30000000..0x40000000). 64-bit: a 32-bit handle into the
+   regions memory.c registers (ps2_dma_addr). EE addresses as constants (the scratchpad 0x70000000, the SPR bit
+   0x80000000, 0xF0000000) are DMA addresses already: they go as they are. */
+void* ps2_dma_ptr(uint32_t addr);
+#ifdef PC_ILP32
+#define PS2_DMA_ADDR(p) ((uint32_t)(uintptr_t)(p))
+#else
+uint32_t ps2_dma_addr(const void* p);
+#define PS2_DMA_ADDR(p) ps2_dma_addr(p)
+#endif
 /* the GIF (pc/src/gs/gs.c): what the DMA delivers to channel 2, for chains the game sends without the DMA */
 void ps2_gif_transfer(int path, const uint32_t* data, uint32_t qwc);
 void pc_send_end(const void* tags);   /* a chain of one END tag (ps2_loadtim2.c) */

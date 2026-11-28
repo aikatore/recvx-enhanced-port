@@ -102,11 +102,15 @@ uint64_t ps2_vblank_count(void);
 /* memory.c */
 #define PS2_SPR_EE   0x70000000u   /* the scratchpad's EE address: mapped there unless that is taken */
 #define PS2_SPR_SIZE 0x4000u
-extern uint32_t ps2_spr_base;     /* where it is mapped (16 KB aligned; docs/ARCHITECTURE.md "Data model and memory") */
+extern uintptr_t ps2_spr_base;    /* where it is mapped (16 KB aligned; docs/ARCHITECTURE.md "Data model and memory") */
 void  ps2_memory_init(void);
 void  ps2_memory_report(void);   /* logs a moved scratchpad (after the log is open) */
 void* ps2_dma_ptr(uint32_t addr);
 void* ps2_dma_alloc(int slot, uint32_t len);   /* host memory DMA reads, above the window (slot 0..3, replaces its last; 0: none) */
+#if UINTPTR_MAX > 0xFFFFFFFFu
+uint32_t ps2_dma_addr(const void* p);           /* a host pointer's DMA address (pc_prelude.h PS2_DMA_ADDR) */
+int   ps2_dma_region(const void* p, uint32_t len);   /* memory the DMA reads gets DMA addresses (0: none left) */
+#endif
 
 /* dma.c / vif.c / gs */
 void ps2_vif1_transfer(const uint32_t* data, uint32_t qwc);

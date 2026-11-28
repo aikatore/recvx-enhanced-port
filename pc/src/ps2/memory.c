@@ -52,7 +52,7 @@ static int unprotect_cb(struct dl_phdr_info* info, size_t sz, void* data)
 }
 #endif
 
-uint32_t ps2_spr_base = PS2_SPR_EE;
+uintptr_t ps2_spr_base = PS2_SPR_EE;
 static char spr_who[512];   /* why the scratchpad moved: what holds 0x70000000 ("" unknown) */
 
 /* What holds the scratchpad's EE address: on Windows usually a DLL another program injects, an overlay
@@ -147,7 +147,7 @@ static void spr_init(void)
 void ps2_memory_report(void)
 {
     if (ps2_spr_base != PS2_SPR_EE)
-        host_log("scratchpad at 0x%08X: 0x%08X is used by %s\n", ps2_spr_base, PS2_SPR_EE, spr_who[0] ? spr_who : "a mapping without a name");
+        host_log("scratchpad at 0x%08X: 0x%08X is used by %s\n", (unsigned)ps2_spr_base, PS2_SPR_EE, spr_who[0] ? spr_who : "a mapping without a name");
 }
 
 void ps2_memory_init(void)
@@ -233,12 +233,87 @@ void* ps2_dma_alloc(int slot, uint32_t len)
     return p;
 }
 
+#if UINTPTR_MAX > 0xFFFFFFFFu
+static void* dma_region_ptr(uint32_t addr);
+#endif
 /* DMA MADR/TADR/ADDR field -> host pointer */
 void* ps2_dma_ptr(uint32_t addr)
 {
     for (int i = 0; i < 4; i++) if (addr - dma_host[i].base < dma_host[i].len) return (void*)(uintptr_t)addr;
     if (addr & 0x80000000u) return (void*)(uintptr_t)(ps2_spr_base | (addr & (PS2_SPR_SIZE - 1)));   /* SPR bit */
     if ((addr & 0xF0000000u) == PS2_SPR_EE) return (void*)(uintptr_t)(ps2_spr_base | (addr & (PS2_SPR_SIZE - 1)));   /* an EE scratchpad address */
+#if UINTPTR_MAX > 0xFFFFFFFFu
+    {   /* a handle of ps2_dma_addr */
+        void* p = dma_region_ptr(addr);
+        if (p) return p;
+    }
+#endif
     if (addr < 0x10000000u) addr |= 0x30000000u; /* physical address (masked with 0x0FFFFFFF) */
     return (void*)(uintptr_t)addr;
 }
+
+#if UINTPTR_MAX > 0xFFFFFFFFu
+/* 64-bit (docs/ARCHITECTURE.md "64-bit: pointers in the game's data"). Built, not yet run: the 64-bit game does not
+   link before M3.
+   DMA addresses: a DMA tag has 32 bits for an address, the emulated path (RECVX_NATIVE3D=0) walks chains of them.
+   There is no address window on 64-bit, so a host pointer the game hands the DMA (PS2_DMA_ADDR) becomes a handle:
+   the regions registered here (the image's data, the heaps, the game thread's stack: ps2_dma_region) get handle
+   ranges from 0x10000000 up, 16-byte steps kept (a quadword's address is a quadword's handle). The scratchpad
+   (below 2 GB on every build) and the ps2_dma_alloc blocks (below 4 GB) are their own handles; an EE address
+   given as a constant (0x70000000, the SPR bit) is one already. */
+static struct { uintptr_t host; uint32_t len, ee; } dma_reg[16];
+static int dma_reg_n;
+static uint32_t dma_reg_next = 0x10000000u;
+int ps2_dma_region(const void* p, uint32_t len)   /* 0: no handle range left */
+{
+    uint32_t a = dma_reg_next + ((uint32_t)(uintptr_t)p & 15u);
+    if (dma_reg_n == 16 || (uint64_t)a + len > 0x30000000u) return 0;   /* (0x3xxxxxxx and up: physical aliases, the scratchpad) */
+    dma_reg[dma_reg_n].host = (uintptr_t)p; dma_reg[dma_reg_n].len = len; dma_reg[dma_reg_n].ee = a;
+    dma_reg_n++;
+    dma_reg_next = (a + len + 15u) & ~15u;
+    return 1;
+}
+static void* dma_region_ptr(uint32_t addr)
+{
+    for (int i = 0; i < dma_reg_n; i++)
+        if (addr - dma_reg[i].ee < dma_reg[i].len) return (void*)(dma_reg[i].host + (addr - dma_reg[i].ee));
+    return NULL;
+}
+uint32_t ps2_dma_addr(const void* p)
+{
+    uintptr_t a = (uintptr_t)p;
+    for (int i = 0; i < dma_reg_n; i++)
+        if (a - dma_reg[i].host < dma_reg[i].len) return dma_reg[i].ee + (uint32_t)(a - dma_reg[i].host);
+    if (a - ps2_spr_base < PS2_SPR_SIZE) return PS2_SPR_EE | (uint32_t)(a & (PS2_SPR_SIZE - 1));
+    if (a <= 0xFFFFFFFFu) return (uint32_t)a;   /* a DMA block, or an EE address as a constant */
+    host_fatal("DMA from memory without a DMA address (%p).", p);
+    return 0;
+}
+
+/* PC_SLOT's cells (pc_prelude.h): the pointer kept in a 4-byte slot of an untyped work area, by the slot's address.
+   Open addressing, never shrinks; a cell whose area is freed or cleared is set to NULL by pc_slot_clear (its
+   allocator), so a later area at the same address starts with NULL pointers as the PS2's calloc'd work did.
+   The game thread only. ponytail: one fixed table of 64K cells (1 MB); grow it if a room ever fills it. */
+#define SLOT_CELLS 65536u
+static struct { const void* key; void* val; } slot_tab[SLOT_CELLS];
+static uint32_t slot_hash(const void* k) { return (uint32_t)(((uintptr_t)k >> 2) * 0x9E3779B97F4A7C15ull >> 48) & (SLOT_CELLS - 1); }
+void** pc_slot_cell(const void* slot)
+{
+    uint32_t h = slot_hash(slot), n;
+    for (n = 0; n < SLOT_CELLS; n++, h = (h + 1) & (SLOT_CELLS - 1)) {
+        if (slot_tab[h].key == slot) return &slot_tab[h].val;
+        if (!slot_tab[h].key) { slot_tab[h].key = slot; return &slot_tab[h].val; }
+    }
+    host_fatal("Too many pointers in work areas.");
+    return NULL;
+}
+void pc_slot_clear(const void* p, size_t n)
+{
+    const char* a = (const char*)((uintptr_t)p & ~(uintptr_t)3);
+    for (; a < (const char*)p + n; a += 4) {
+        uint32_t h = slot_hash(a), k;
+        for (k = 0; k < SLOT_CELLS && slot_tab[h].key; k++, h = (h + 1) & (SLOT_CELLS - 1))
+            if (slot_tab[h].key == a) { slot_tab[h].val = NULL; break; }
+    }
+}
+#endif
