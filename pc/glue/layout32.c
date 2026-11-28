@@ -57,3 +57,16 @@ PIN(offsetof(SYS_WORK, save_end) - offsetof(SYS_WORK, version) == 0x834, "SYS_WO
 PIN(sizeof(SYS_WORK) - offsetof(SYS_WORK, tk_flg) == 175260, "system.c clears SYS_WORK from tk_flg (175260 on the PS2)");
 PIN(sizeof(O_WRK) * 32 == 39936, "objitm.c bhInitObjItm clears the object and item works (39936 on the PS2)");
 #endif
+#ifdef PC_ILP32
+/* the words an effect slot's signature reads as lkono and lkwkp when the slot holds an OR_WORK (view_glue.c fx_link) */
+#include "../../decomp/include/ps2/veronica/prog/effsub3.h"
+#define FREE4(T, f) (offsetof(OR_WORK, free4) + offsetof(T, f))
+PIN(offsetof(O_WRK, lkwkp) == offsetof(O_WRK, lkono) + 4 && offsetof(OR_WORK, func) == offsetof(O_WRK, func)
+    && offsetof(O_WRK, lkono) == FREE4(R07_WORK, VtxBufS) + 14 * sizeof(NJS_POINT3)
+    && offsetof(O_WRK, lkono) == FREE4(R08_WORK, VtxBuf) + 0x88
+    && offsetof(O_WRK, lkono) == FREE4(R09_WORK, RapTex) + 3 * sizeof(rap_tex_typ) + offsetof(rap_tex_typ, dsp_wrk) + 0x2C
+    && offsetof(O_WRK, lkono) == FREE4(R49_WORK, free) + 0x250
+    && offsetof(OR_WORK, free4) + sizeof(R0A_WORK) <= offsetof(O_WRK, lkono) && offsetof(OR_WORK, free4) + sizeof(R0B_WORK) <= offsetof(O_WRK, lkono)
+    && offsetof(OR_WORK, free4) + sizeof(R0_WK) <= offsetof(O_WRK, lkono), "an OR_WORK's words at lkono, lkwkp");
+#undef FREE4
+#endif

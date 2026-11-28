@@ -205,6 +205,55 @@ int bhMlbBinRealize(void* bin_datP, ML_WORK* mlwP)
 int bhBscBinRealize(NJS_MODEL* mdlP, uintptr_t dat_off) { (void)mdlP; (void)dat_off; host_fatal("bhBscBinRealize alone"); return 0; }
 int bhCnkBinRealize(NJS_CNK_MODEL* mdlP, uintptr_t dat_off) { (void)mdlP; (void)dat_off; host_fatal("bhCnkBinRealize alone"); return 0; }
 
+/* Objects past a model's array (Motion.c MTN_POS, MTN_ANG: a motion with more objects than its model): the 32-bit
+   build sets them in the model file's bytes after its object array, at its 32-bit stride, and reads there what it
+   relocated in place - so does this one. Of those bytes the converted models hold copies of their centre and radius:
+   pc_obj_past_sync (bhSetMotion, after each motion) copies what the past objects' position and angle words cover of
+   them. A model's vertex and polygon chunks are read from the file bytes on every build. */
+static struct { ML_WORK* mlwP; int hi; } past[8];
+static int npast;
+void pc_obj_past_sync(void);
+static unsigned char* obj32(const ML_WORK* mlwP)
+{
+    unsigned char* hed = mlwP->datP;
+    return hed + ((unsigned short*)hed)[2] + ((int*)hed)[3];
+}
+float* pc_obj_past(ML_WORK* mlwP, int k, int ang)
+{
+    NJS_CNK_OBJECT32* o = (NJS_CNK_OBJECT32*)obj32(mlwP) + k;
+    int i;
+    for (i = 0; i < npast && past[i].mlwP != mlwP; i++) {}
+    if (i == npast) {
+        if (npast == 8) pc_obj_past_sync();   /* (makes room) */
+        i = npast++;
+        past[i].mlwP = mlwP; past[i].hi = k;
+    }
+    if (k > past[i].hi) past[i].hi = k;
+    return ang ? (float*)o->ang : o->pos;
+}
+void pc_obj_past_sync(void)
+{
+    for (int i = 0; i < npast; i++) {
+        ML_WORK* mlwP = past[i].mlwP;
+        const NJS_CNK_OBJECT32* so = (const NJS_CNK_OBJECT32*)obj32(mlwP);
+        const unsigned char* dat = (const unsigned char*)mlwP->datP + ((unsigned short*)mlwP->datP)[2];
+        if (!(mlwP->flg & 0x80)) continue;   /* (basic models: none such) */
+        for (unsigned int n = 0; n < mlwP->obj_num; n++) {
+            const unsigned char* m = so[n].model == 0xFFFFFFFFu ? NULL : dat + so[n].model;
+            unsigned char* d = mlwP->objP[n].model ? (unsigned char*)&mlwP->objP[n].model->center : NULL;
+            if (!m || !d) continue;
+            for (int k = mlwP->obj_num; k <= past[i].hi; k++) {   /* the past objects' position and angle words */
+                const unsigned char *lo = (const unsigned char*)so[k].pos, *hi = (const unsigned char*)(so[k].ang + 3);
+                const unsigned char *a = m + offsetof(NJS_CNK_MODEL32, center), *b = m + sizeof(NJS_CNK_MODEL32);
+                if (lo > a) a = lo;
+                if (hi < b) b = hi;
+                if (a < b) memcpy(d + (a - (m + offsetof(NJS_CNK_MODEL32, center))), a, (size_t)(b - a));
+            }
+        }
+    }
+    npast = 0;
+}
+
 /* ---------------------------------------------------------------- MNB (binfunc.c bhMnbBinRealize) */
 int bhMnbBinRealize(void* bin_datP, MN_WORK* mnwP)
 {

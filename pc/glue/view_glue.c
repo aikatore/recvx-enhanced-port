@@ -51,6 +51,28 @@ void pc_mesh_strip(const void* strip) { pc_cur_strip = PC_PTR_ID(strip); stream_
    the slot holds another effect or skipped a frame, so the renderer pairs an effect only with
    itself in the previous frame. Its polygons are numbered as strips (native_glue.c), or carry
    the tag after their vertices when drawn from the ordering table (ps2_dummy.c Ps2AddOT). */
+#ifndef PC_ILP32
+#include "../../decomp/include/ps2/veronica/prog/effsub3.h"
+/* The two words the slot's signature takes as lkono and lkwkp, as the 32-bit build reads them: there they are the
+   words at O_WRK 0x2E8 and 0x2EC. Effects 307-30C and 349 keep an OR_WORK in their slot (effsub3.c bhSetRapEff), their
+   own work in its free4, so those words are part of it: vertices for 307, 308 and 309 (which change every frame, so
+   these effects start a new life every frame and are not interpolated), nothing for the smaller works (the slot's
+   cleared bytes). The 64-bit O_WRK has other fields at those offsets, so it reads the same part of the work, and both
+   builds pair the same effects (the offsets: layout32.c). */
+static void fx_link(const O_WRK* o, uint32_t w[2])
+{
+    const char *f = (const char*)((const OR_WORK*)o)->free4, *q;
+    switch (o->id) {
+    case 307: q = (const char*)&((const R07_WORK*)f)->VtxBufS[14]; break;
+    case 308: q = (const char*)((const R08_WORK*)f)->VtxBuf + 0x88; break;
+    case 309: q = (const char*)&((const R09_WORK*)f)->RapTex[3].dsp_wrk + 0x2C; break;
+    case 349: q = (const char*)((const R49_WORK*)f)->free + 0x250; break;
+    case 310: case 311: case 312: w[0] = w[1] = 0; return;
+    default: w[0] = (uint32_t)o->lkono; w[1] = PC_PTR_ID(o->lkwkp); return;
+    }
+    memcpy(w, q, 8);
+}
+#endif
 void pc_effect_tag(const void* op)
 {
     static uint32_t life[512], sig[512];
@@ -60,7 +82,15 @@ void pc_effect_tag(const void* op)
     uint64_t now = stream_game_frames();
     if (!o || o < eff || o >= eff + 512) { pc_mesh_end(); return; }
     slot = (uint32_t)(o - eff);
+#ifdef PC_ILP32
     s = ((uint32_t)o->id | (uint32_t)o->type << 16 | (uint32_t)o->lkono << 24) ^ PC_PTR_ID(o->lkwkp);
+#else
+    {
+        uint32_t w[2];
+        fx_link(o, w);
+        s = ((uint32_t)o->id | (uint32_t)o->type << 16 | w[0] << 24) ^ w[1];
+    }
+#endif
     if (sig[slot] != s || seen[slot] + 1 < now) life[slot]++;   /* seen == now: drawn twice this frame */
     sig[slot] = s; seen[slot] = now;
     pc_cur_mesh = 1u | slot << 1 | life[slot] << 10; pc_cur_strip = 0;

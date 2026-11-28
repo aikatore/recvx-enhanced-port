@@ -32,7 +32,11 @@
 static char last[LAST_N][LAST_W];
 static SDL_AtomicInt last_n;
 static const char crash_path[] = "recvx-crash.log";
+#ifdef _WIN64
+static char crash_head[256];
+#else
 static char crash_head[128];
+#endif
 
 /* host.c host_log: every message, also with --quiet (best effort across threads: each takes a slot of its own);
    IPv4 addresses masked, so the report can be posted publicly (pc/src/net/net.c); the co-op server's name kept */
@@ -246,7 +250,7 @@ void log_start(const char* path)
     host_log("log: writing %s\n", path);
 }
 #else
-/* fixed image base (no ASLR): addresses map to functions with i686-w64-mingw32-addr2line -f -e recvx.exe;
+/* 32-bit: fixed image base (no ASLR): addresses map to functions with i686-w64-mingw32-addr2line -f -e recvx.exe;
    the Windows build keeps frame pointers (pc/CMakeLists.txt), so EBP (x64: RBP) is the frame chain */
 static void out_file(void* f, const char* p, size_t n) { fwrite(p, 1, n, (FILE*)f); }
 
@@ -296,7 +300,12 @@ void crash_thread_init(void) {}   /* (the filter runs on the faulting thread) */
 /* main(), always: the crash report's handler */
 void crash_init(const char* version)
 {
+#ifdef _WIN64   /* relocated anywhere (ASLR): an address minus the image's base plus 0x140000000 is what addr2line takes */
+    snprintf(crash_head, sizeof(crash_head), "recvx-enhanced-port %s crashed (Windows x64, image at 0x%llX; addresses - image + 0x140000000: "
+             CRASH_HEAD_ARCH "-w64-mingw32-addr2line -f -e recvx.exe)\n", version, (unsigned long long)(uintptr_t)GetModuleHandleW(NULL));
+#else
     snprintf(crash_head, sizeof(crash_head), "recvx-enhanced-port %s crashed (Windows; addresses: " CRASH_HEAD_ARCH "-w64-mingw32-addr2line -f -e recvx.exe)\n", version);
+#endif
     SetUnhandledExceptionFilter(on_fatal);
 }
 
