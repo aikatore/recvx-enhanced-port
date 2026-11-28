@@ -186,7 +186,7 @@ static void frame(float x0, float y0, float x1, float y1, float t, unsigned int 
 
 static void text_c(float cx, float y, const char* s, float sc, unsigned int argb) { pc_ui_text(cx - pc_ui_text_w(s, sc) / 2, y, s, sc, argb); }
 
-static unsigned int pulse(unsigned int rgb) { return ((unsigned int)AdvWork.FlushCount2 / 2 + 128) << 24 | rgb; }
+static unsigned int pulse(unsigned int rgb) { return (PC_F2U(AdvWork.FlushCount2) / 2 + 128) << 24 | rgb; }
 
 /* the cells a mark covers (a two-slot item: both), 0 when none */
 static int span(int side, int cell, const signed char* w, int* a, int* b)

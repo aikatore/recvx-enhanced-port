@@ -156,7 +156,7 @@ static int rtl;
 static float mx(float x, float w) { return rtl ? 640 - x - w : x; }
 static void text_m(float x, float y, const char* s, float sc, unsigned int col) { pc_ui_text(mx(x, pc_ui_text_w(s, sc)), y, s, sc, col); }
 static void rect_m(float x0, float y0, float x1, float y1, unsigned int col, float z) { pc_ui_rect(mx(x0, x1 - x0), y0, mx(x0, x1 - x0) + x1 - x0, y1, col, z); }
-static unsigned int pulse(void) { return ((unsigned int)AdvWork.FlushCount2 + 255) << 24 | 0xFFFFFF; }
+static unsigned int pulse(void) { return (PC_F2U(AdvWork.FlushCount2) + 255) << 24 | 0xFFFFFF; }
 static void text_fit(float x, float y, const char* s, float sc, float w, unsigned int col)
 {
     float tw = pc_ui_text_w(s, sc), k = tw > w ? w / tw : 1.0f;

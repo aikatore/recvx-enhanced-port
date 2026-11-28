@@ -351,7 +351,7 @@ void pc_title_plates(int cursor, int n, float fade, int flag)
         unsigned int alpha = fade, col = 0x7F7F7F;
         int id = ex.on ? -1 - ex.row[i] : ap->ModeCommandId[i];
         float y = ex.on ? ex_row_y(i) : title_row_y(i, n), sc = ex.on ? 1.0f : title_row_sc(n);
-        if (i == (ex.on ? ex.cur : cursor)) { alpha += (unsigned int)ap->FlushCount2; col = ap->FontBaseColor; }
+        if (i == (ex.on ? ex.cur : cursor)) { alpha += PC_F2U(ap->FlushCount2); col = ap->FontBaseColor; }
         alpha <<= 24;
         if (flag == 0) alpha = 0xFF000000;
         if (id == TITLE_MP) mp_word(320.0f, y, alpha | col, fade, sc);
