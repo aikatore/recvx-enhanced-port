@@ -3,6 +3,7 @@
  * (own_give/own_take/own_apply/own_frame), hits on enemies the other game runs (hit_send/hit_apply, defer), the guest's
  * hand-in and kills (hin_*, gone_*). Moved out of coop_glue.c; the shared state is in coop_int.h. */
 #include "coop_int.h"
+#include "../../decomp/include/ps2/veronica/prog/en19.h"   /* FW_WORK: the Tyrant's work goes field by field */
 
 
 /* Grabs (M7). A host enemy that grabs the proxy hands the grab to the client: its state (and
@@ -396,6 +397,26 @@ static void pw32_unpack(BH_PWORK* p, const unsigned char* in, int from)   /* the
     int k;
     for (k = from; k < PW_N; k++) memcpy((char*)p + pw_runs[k].native, in + pw_runs[k].wire, pw_runs[k].len);
 }
+/* the Tyrant's exp0 (en19 FW_WORK, a typed struct with pointers) on the wire: 0x204 bytes in the 32-bit layout, its plain
+   runs; prgP (0x48) goes as its En19ActTbl row, the rest (own_types' keep: b_prgP, ply_act and ewP, e0aP .. clw2P, cam_clrP)
+   as zeros. Same pins as PW_RUNS. */
+#define FW_RUNS(X) \
+    X(0x000, mtx_bak, act_flg, 0x48) \
+    X(0x04C, act_frm, b_act_flg, 0x1C) \
+    X(0x06C, b_act_frm, dummy, 0x1C) \
+    X(0x0C4, br_mde0, cnt_tmp, 0x110) \
+    X(0x1E4, mode0_bak, mode0_bak, 0x4) \
+    X(0x1EC, br_mde0_bak, Dummy, 0x18)
+#define FW_ROW(w, a, z, n) { w, offsetof(FW_WORK, a), n },
+static const struct { unsigned short wire, native, len; } fw_runs[] = { FW_RUNS(FW_ROW) };
+#define FW_LEN(w, a, z, n) _Static_assert(offsetof(FW_WORK, z) + sizeof(((FW_WORK*)0)->z) - offsetof(FW_WORK, a) == n && w + n <= ENE_EXP0, "EV_ESTATE: FW_WORK run " #a);
+FW_RUNS(FW_LEN)
+#ifdef PC_ILP32
+#define FW_AT(w, a, z, n) _Static_assert(offsetof(FW_WORK, a) == w, "EV_ESTATE: FW_WORK run " #a " at its 32-bit offset");
+FW_RUNS(FW_AT)
+_Static_assert(sizeof(FW_WORK) == ENE_EXP0, "EV_ESTATE: FW_WORK as the 32-bit game has it");
+#endif
+#define FW_N (int)(sizeof(fw_runs) / sizeof(fw_runs[0]))
 static void pw32_view(BH_PWORK* p, const unsigned char* in)   /* a wire image as a work to read: its runs, zeros elsewhere */
 {
     memset(p, 0, sizeof(*p));
@@ -416,12 +437,14 @@ static void ene_pack(BH_PWORK* ep, unsigned char* out)
     pw32_pack(out, ep);   /* (protocol 56: only what ene_unpack takes; the rest, pointers and matrices, goes as zeros, which pack away) */
     memset(x, 0, ENE_EXP0);
     if (!ep->exp0 || !t) return;
-    memcpy(x, ep->exp0, t->exp0);
+    if (ep->id == 19)
+        for (k = 0; k < FW_N; k++) memcpy(x + fw_runs[k].wire, ep->exp0 + fw_runs[k].native, fw_runs[k].len);
+    else memcpy(x, ep->exp0, t->exp0);
     /* (protocol 62) what the receiver keeps as its own goes as zeros: its pointers are addresses of our process, which a
        Windows and a Linux build (or two builds) do not share - none goes on the wire (test aid RECVX_COOP_PTRSCAN) */
     for (k = 0; k < 6 && t->keep[k][1]; k++) memset(x + t->keep[k][0], 0, t->keep[k][1] - t->keep[k][0]);
     for (k = 0; k < 3 && t->atr[k]; k++) { uint32_t w = atr_enc(PC_SLOT(ATR_WORK*, ep->exp0, t->atr[k])); memcpy(x + t->atr[k], &w, 4); }
-    if (ep->id == 19) { uint32_t w = ty_act_enc(PC_SLOT(void*, ep->exp0, 0x48)); memcpy(x + 0x48, &w, 4); }
+    if (ep->id == 19) { uint32_t w = ty_act_enc((void*)((FW_WORK*)ep->exp0)->prgP); memcpy(x + 0x48, &w, 4); }
     if (ep->id == 3) bw_pack(ep, out + ESTATE_ENE);
     if (t->rmf) { uint32_t w = sys->rm_flg & t->rmf; memcpy(x + t->exp0, &w, 4); }   /* (a boss: its bits of the room's flags) */
 }
@@ -476,7 +499,7 @@ int ene_unpack(BH_PWORK* ep, const unsigned char* in, int mdl, int mnw)
     if (ep->id == 3 && ep->exp0 && t && !bw_legs_ok(ep, in + ESTATE_ENE)) return 0;
     if (ep->id == 19 && ep->exp0) {   /* the Tyrant: its action's code, and its claws' effects if it shows them (en19 Mv13/14) */
         memcpy(&w, x + 0x48, 4);
-        if (w > 50 || ((*(const int*)(x + 0x40) & 0x80000008) == 0x80000008 && !(PC_SLOT(void*, ep->exp0, 0x1DC) && PC_SLOT(void*, ep->exp0, 0x1E0)))) return 0;
+        if (w > 50 || ((*(const int*)(x + 0x40) & 0x80000008) == 0x80000008 && !(((FW_WORK*)ep->exp0)->clw0P && ((FW_WORK*)ep->exp0)->clw2P))) return 0;
     }
     pw32_unpack(ep, in, 2);   /* (not flg, type) */
     ep->flg = (r->flg & ~0x81u) | (ep->flg & 0x81u);
@@ -486,10 +509,13 @@ int ene_unpack(BH_PWORK* ep, const unsigned char* in, int mdl, int mnw)
     if (!ep->exp0 || !t) return 1;
     {
         unsigned int keep22 = *(unsigned int*)(ep->exp0 + 8) & 0x81000;
-        for (k = 0; k < t->exp0 / 4u; k++)
-            if (!own_kept(t, 4 * k) && !own_atr(t, 4 * k)) memcpy(ep->exp0 + 4 * k, x + 4 * k, 4);
+        if (ep->id == 19)
+            for (k = 0; k < FW_N; k++) memcpy(ep->exp0 + fw_runs[k].native, x + fw_runs[k].wire, fw_runs[k].len);
+        else
+            for (k = 0; k < t->exp0 / 4u; k++)
+                if (!own_kept(t, 4 * k) && !own_atr(t, 4 * k)) memcpy(ep->exp0 + 4 * k, x + 4 * k, 4);
         for (k = 0; k < 3 && t->atr[k]; k++) PC_SLOT(ATR_WORK*, ep->exp0, t->atr[k]) = a[k];
-        if (ep->id == 19) { memcpy(&w, x + 0x48, 4); PC_SLOT(void*, ep->exp0, 0x48) = w ? En19ActTbl[w - 1].prgP : NULL; }
+        if (ep->id == 19) { memcpy(&w, x + 0x48, 4); ((FW_WORK*)ep->exp0)->prgP = w ? (void (*)(BH_PWORK*, en19_freework*, int))En19ActTbl[w - 1].prgP : NULL; }
         if (ep->id == 22) *(unsigned int*)(ep->exp0 + 8) = (*(unsigned int*)(ep->exp0 + 8) & ~0x81000u) | keep22;   /* (its light: ours) */
         if (t->rmf) { memcpy(&w, x + t->exp0, 4); sys->rm_flg = (sys->rm_flg & ~t->rmf) | (w & t->rmf); }
     }
