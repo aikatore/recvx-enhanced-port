@@ -1443,14 +1443,17 @@ imports: stream and pictures). Windows builds are not run here.
 
 The x86 builds compute floats the same way: SSE single and double precision, each operation rounded
 once (the i686 build too: `-msse2 -mfpmath=sse`, so `FLT_EVAL_METHOD` 0 and no x87 extended
-intermediates), the same libm results for what the game computes, and njAtan2b's x87 `fpatan` on x86-64
-and Windows too. An arm64 (or any non-x86) build has no x87, a libm of its own (glibc's aarch64 variants,
-Android's, Apple's) and other defaults. What can differ and what the port does about it:
+intermediates). No build uses its C library's float functions: every one, x86 and arm64, Linux and
+Windows, computes them with `pc_math.c` (below), which gives the Linux i686 build's results (glibc
+i386's). Windows builds before that took the UCRT's (and x86-64 glibc builds some of x86-64 glibc's):
+their game results now match the Linux builds' where those functions differed. An arm64 (or any
+non-x86) build has no x87, a libm of its own (glibc's aarch64 variants, Android's, Apple's) and other
+defaults. What can differ and what the port does about it:
 
 | Hazard | Can a non-x86 build differ? | Handling |
 |---|---|---|
-| libm float functions (`sinf`, `cosf`, `sincosf`, `tanf`, `asinf`, `acosf`, `atanf`, `atan2f`, `powf`) | yes: glibc's aarch64 `sinf`/`cosf` reduce with `round()` and fused multiply-adds, other C libraries have other algorithms (even x86-64 glibc's FMA variants give other `sinf` bits for 12 inputs, `cosf` for 22) | `pc/src/host/pc_math.c` (below), on every non-x86 build: `pc_math.h` (included by `pc_prelude.h` and the platform layer's game-side files) sends the names there |
-| njAtan2b (`ps2_NaMatrix.c`): the x87 `fpatan`, rounded to double, then float | yes: no x87 | `pm_atan2_x87`: the double-double value rounded to 64 bits, to double, to float |
+| libm float functions (`sinf`, `cosf`, `sincosf`, `tanf`, `asinf`, `acosf`, `atanf`, `atan2f`, `powf`) | yes: glibc's aarch64 `sinf`/`cosf` reduce with `round()` and fused multiply-adds, other C libraries have other algorithms (even x86-64 glibc's FMA variants give other `sinf` bits for 12 inputs, `cosf` for 22) | `pc/src/host/pc_math.c` (below), on every build: `pc_math.h` (included by `pc_prelude.h` and the platform layer's game-side files) sends the names there |
+| njAtan2b (`ps2_NaMatrix.c`): the x87 `fpatan`, rounded to double, then float | yes: no x87 (and x86-64 glibc's and the UCRT's `atan2` round otherwise) | `pm_atan2_x87` on every build: the double-double value rounded to 64 bits, to double, to float |
 | the sound code's doubles: `pow(2, x)` (`snd_synth.c` pitches; glibc i386's is the x87's `f2xm1`, not correctly rounded), `cos` (`audio.c` ADX filter, `mpeg2.c` IDCT) | yes | `pm_exp2` (the x87 sequence: `f2xm1` to 64 bits, + 1 to 64 bits, scale, to double) and `pm_cos`: `PM_POW2`, `PM_COS` |
 | fused multiply-add | yes: GCC (`-ffp-contract=fast`, its GNU C default) and Clang fuse `a * b + c` where the target has FMA (every arm64) | `-ffp-contract=off` for the game, the platform layer, the tests and Dear ImGui (`RECVX_FP_FLAGS`); `pc_math.c` also has Clang's `STDC FP_CONTRACT OFF` |
 | x87 extended precision (i686) | (only i686 has it) | i686 compiles with `-msse2 -mfpmath=sse`; what is left of the x87 is inside the libm (above) and the ABI's float returns in `st(0)` (exact; a signalling NaN returned becomes quiet on i686 only) |
@@ -1501,8 +1504,9 @@ Proofs (job folder, not in the repository; the tools need MPFR):
 * ctest `pc_math` checks the functions against hashes of the i686 libm's results over 1.5 million inputs
   each (1 million pairs), on any build; under a cross build's `CMAKE_CROSSCOMPILING_EMULATOR` too.
 
-**Test on x86**: `-DRECVX_PORTABLE_MATH=ON` builds the x86-64 (or i686) game with `pc_math.c` and the VU's
-plain C paths, as an arm64 build compiles them. Against the i686 build: identity_check's seven scenarios
+**Test on x86**: `-DRECVX_VU_PORTABLE=ON` builds the x86-64 (or i686) game with the VU's plain C paths
+(the float functions are `pc_math.c`'s on every build). Measured before `pc_math.c` was every build's,
+with it and the plain C VU on x86-64 against the i686 build with its libm: identity_check's seven scenarios
 with either renderer, layout_check (legacy, new menu, emulated renderer) and screens_check (new, legacy,
 Memory Card mode) give 0 differences in stream, sound and pictures; ctest passes. With IEEE invalid
 operations trapping on its game thread from the first frame, it runs all seven scenarios and the long
@@ -1512,9 +1516,11 @@ the eyes' data holds; the portable clamp tests bits.)
 
 Left over: glibc i686 compiles CORE-MATH's `atan2f` for the x87 (its code has x87 arithmetic, no SSE), and
 there its result is not always correctly rounded; one of 1.6e9 random pairs (`atan2f(-0x1.83c804p-1, 0x1.da1542p+1)`, 2^-54 from
-a float midpoint) gives i686 one bit off, where x86-64's glibc and `pm_atan2f` agree on the correct one.
-So in such hard cases arm64 matches the x86-64 build, not i686 (the game's angles are
-`(int)(10430.381f * atan2f(...))`: a one-bit change moves one only when it lies on an integer boundary).
+a float midpoint) gave i686's libm one bit off, where x86-64's glibc and `pm_atan2f` agree on the correct one;
+since every build takes `pm_atan2f`, all builds (i686 too) give the correctly rounded one there (the game's
+angles are `(int)(10430.381f * atan2f(...))`: a one-bit change moves one only when it lies on an integer
+boundary). The other residual: `pm_exp2` differs from the x87 in 2687 of the 1.07e9 possible pitch bends
+(above), now on every build alike.
 
 Retail bugs fixed because they made frames depend on the layout:
 

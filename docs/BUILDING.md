@@ -150,8 +150,8 @@ the float functions, fused multiply-adds, `char`, float conversions). The
 build itself:
 
 - no SSE: `-msse2 -mfpmath=sse` are x86 only, the VU code takes its NEON path (ctest `vu`; the
-  plain C one with `RECVX_VU_PORTABLE`, ctest `vu_portable`) and the float functions come from
-  `pc_math.c`;
+  plain C one with `RECVX_VU_PORTABLE`, ctest `vu_portable`); the float functions come from
+  `pc_math.c`, as on every build;
 - SDL's NEON sample conversions round differently from its SSE2 and plain C ones: SDL is told not
   to use NEON (`SDL_CPU_FEATURE_MASK`);
 - on Linux the read-only data gets a segment of its own (`-z separate-code`, the x86 default), as
@@ -314,7 +314,7 @@ and `package.sh dist` adds the 64-bit note to the release notes.
 | `RECVX_GLIBC_COMPAT` | `ON` (Linux) | run on glibc 2.34 and newer (see above) |
 | `RECVX_SERVER_STATIC` | `ON` (Linux) | link `recvx-server` statically |
 | `RECVX_LAYOUT_PAD` | `0` | test aid: bytes of padding before all code and data, for `pc/tools/layout_check.sh` (see [ARCHITECTURE.md](ARCHITECTURE.md#determinism)) |
-| `RECVX_PORTABLE_MATH` | `OFF` | test aid on x86: the plain C float functions and VU paths that non-x86 builds always use (`pc/src/host/pc_math.c`), for comparing them with the i686 build (see [ARCHITECTURE.md](ARCHITECTURE.md#determinism-across-architectures)) |
+| `RECVX_VU_PORTABLE` | `OFF` | test aid: the VU's plain C path in place of SSE2 (x86) or NEON (arm64), for comparing it with the i686 build (see [ARCHITECTURE.md](ARCHITECTURE.md#determinism-across-architectures)) |
 | `MINGW_PREFIX` | `$MINGW_PREFIX` | mingw toolchain only: prefix of the cross compiler |
 | `AARCH64_PREFIX` | `aarch64-linux-gnu-` | `linux-aarch64.cmake` only: prefix of the cross compiler |
 | `LLVM_MINGW` | `$LLVM_MINGW` | `mingw-aarch64.cmake` only: the llvm-mingw folder |
