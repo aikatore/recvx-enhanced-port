@@ -12,6 +12,7 @@
 #include "snd.h"
 #include <SDL3/SDL.h>
 #include <math.h>
+#include "../../include/pc_math.h"   /* non-x86: the reference build's float results (docs/ARCHITECTURE.md) */
 #include <stdio.h>
 #include <string.h>
 
@@ -248,7 +249,7 @@ static int adx_open(AdxVoice* v, FILE* f, uint64_t base, uint32_t size)
     v->total = be32(hdr + 12);
     {
         double cutoff = be16(hdr + 16), a, b, c;
-        a = M_SQRT2 - cos(2.0 * M_PI * cutoff / v->rate);
+        a = M_SQRT2 - PM_COS(2.0 * M_PI * cutoff / v->rate);
         b = M_SQRT2 - 1.0;
         c = (a - sqrt((a + b) * (a - b))) / b;
         v->coef1 = (int16_t)(c * 8192.0);

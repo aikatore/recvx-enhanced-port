@@ -7,9 +7,9 @@
 /* libc symbol the decomp calls under its EE name (see pc_prelude.h) */
 char* recvx_index(const char* s, int c) { return strchr(s, c); }
 
-#ifdef _WIN32
+#if defined(_WIN32) || !defined(__GLIBC__)
 /* glibc's rand()/srand() (TYPE_3 additive feedback generator, random_r.c) for the Windows
-   build, see pc_prelude.h. Single game thread: no lock. */
+   build and other C libraries, see pc_prelude.h. Single game thread: no lock. */
 int recvx_rand(void);
 static int32_t rand_st[31], *rand_f, *rand_b;
 void recvx_srand(unsigned seed)

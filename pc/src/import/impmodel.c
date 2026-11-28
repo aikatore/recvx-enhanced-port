@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "../../include/pc_math.h"   /* pc_sort: equal elements in the same order with every C library */
 
 /* ---------------------------------------------------------------- growing buffers */
 typedef struct Buf { unsigned char* p; size_t n, cap; int bad; } Buf;
@@ -227,7 +228,7 @@ unsigned char* imp_tim2_from_rgba(const unsigned char* rgba, int w, int h, int* 
         }
         if (bb < 0) break;
         split_ch = bc;
-        qsort(u + lo[bb], (size_t)(hi[bb] - lo[bb]), sizeof(Col), ch_cmp);
+        pc_sort(u + lo[bb], (size_t)(hi[bb] - lo[bb]), sizeof(Col), ch_cmp);   /* (ties: colours with the same channel, kept in order) */
         uint32_t tot = 0, acc = 0;
         for (int i = lo[bb]; i < hi[bb]; i++) tot += u[i].n;
         int m = lo[bb] + 1;

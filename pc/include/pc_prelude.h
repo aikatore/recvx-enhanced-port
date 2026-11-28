@@ -24,6 +24,7 @@
 #include <ctype.h>
 #include <errno.h>
 #include <assert.h>
+#include "pc_math.h"   /* non-x86: the libm's float functions with the reference build's results */
 
 /* CRI xpt: pre-empt the EE-only mode(TI) typedefs. */
 #define _TYPEDEF_Uint64
@@ -91,9 +92,10 @@ void pc_gif_regs(const void* gif, unsigned int qwc);
 
 /* decomp function names that collide with libc symbols */
 #define index recvx_index
-#ifdef _WIN32
+#if defined(_WIN32) || !defined(__GLIBC__)
 /* The game assumes RAND_MAX 0x7fffffff (macros.h: njRandom() = -rand() / 2^31); UCRT's is
-   0x7fff. Use glibc's generator instead: same range and the same sequence as the Linux build. */
+   0x7fff. Use glibc's generator instead: same range and the same sequence as the Linux build
+   (also for the other C libraries: Android's, Apple's have generators of their own). */
 int recvx_rand(void);
 void recvx_srand(unsigned seed);
 #define rand recvx_rand

@@ -14,6 +14,7 @@
 #include "../../include/pc_parse.h"
 #include <SDL3/SDL.h>
 #include <math.h>
+#include "../../include/pc_math.h"   /* non-x86: the reference build's float results (docs/ARCHITECTURE.md) */
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>

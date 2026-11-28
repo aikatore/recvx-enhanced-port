@@ -2,6 +2,7 @@
    pc/glue/modern_glue.c */
 #include "../host/modern.h"
 #include <math.h>
+#include "../../include/pc_math.h"   /* non-x86: the reference build's float results (docs/ARCHITECTURE.md) */
 
 int g_modern_on = MODERN_COMBINED;   /* first-start default; recvx.ini overrides (config.c) */
 

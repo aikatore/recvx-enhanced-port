@@ -839,7 +839,7 @@ static int plan_make(const EnemyOpts* o)
     voice_parts();   /* (file_ms) */
     plan.n = 0; plan_said.n = 0;
     if (room_each(plan_room, (void*)o) <= 0) return -1;
-    qsort(plan.l, (size_t)plan.n, sizeof(PlanLine), plan_cmp);
+    pc_sort(plan.l, (size_t)plan.n, sizeof(PlanLine), plan_cmp);   /* (pc_math.h: equal elements in the same order with every C library) */
     for (i = 0; i < plan.n; i++) {
         PlanLine* p = &plan.l[i];
         const VoiceOnAt* v = &p->v;
@@ -984,7 +984,7 @@ static void plan_want(const EnemyOpts* o)
     if (!(q = calloc((size_t)n + 1, sizeof *q))) return;
     for (i = 0, n = 0; i < plan.n; i++)
         if (plan.l[i].chose && plan.l[i].v.own >= 2) q[n++] = (PlanPick){ plan.l[i].room, plan.l[i].v.ofs, plan.l[i].v.vid, plan.l[i].chr, plan.l[i].ch.l };
-    qsort(q, (size_t)n, sizeof *q, pick_cmp);
+    pc_sort(q, (size_t)n, sizeof *q, pick_cmp);
     free(picks); picks = q; picks_n = n; picks_key = key;
     plan_path(path, sizeof path);
     if (pc_save_file(path, "wb", plan_fill, &key)) host_log("voices: cannot write %s\n", path);

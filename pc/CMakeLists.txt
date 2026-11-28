@@ -7,6 +7,22 @@
 #   recvx          : the executable.
 
 set(DECOMP ${RECVX_DECOMP_DIR})
+# Floating point and char as on the reference build (Linux i686) on every architecture (docs/ARCHITECTURE.md
+# "Determinism across architectures"): no fused multiply-add (GCC and Clang fuse a * b + c where the target has FMA,
+# e.g. arm64), char signed (arm64's is unsigned); on x86 SSE arithmetic, not the x87's extended precision.
+# Non-x86 targets compute the libm's float functions with pc/src/host/pc_math.c (pc_math.h); RECVX_PORTABLE_MATH
+# does that on x86 too (a test of those paths: identity_check against the i686 build).
+include(CheckSymbolExists)
+check_symbol_exists(__i386__ "" RECVX_X86_32)
+check_symbol_exists(__x86_64__ "" RECVX_X86_64)
+set(RECVX_FP_FLAGS -ffp-contract=off -fsigned-char)
+if(RECVX_X86_32 OR RECVX_X86_64)
+    list(APPEND RECVX_FP_FLAGS -msse2 -mfpmath=sse)
+endif()
+option(RECVX_PORTABLE_MATH "x86 too: pc_math.c in place of the libm's float functions, the VU's plain C paths (test)" OFF)
+if(RECVX_PORTABLE_MATH)
+    add_compile_definitions(RECVX_PORTABLE_MATH RECVX_VU_PORTABLE)
+endif()
 add_compile_definitions(_FILE_OFFSET_BITS=64)   # disc images over 2 GB (cdvd.c fseeko); mingw-w64 honours it too
 if(WIN32)
     # the crash log walks the EBP frame chain (host/log.c); measured on Linux: +1..5% game logic
@@ -41,6 +57,7 @@ add_library(imgui STATIC
     ${imgui_SOURCE_DIR}/backends/imgui_impl_sdl3.cpp ${imgui_SOURCE_DIR}/backends/imgui_impl_opengl3.cpp)
 target_include_directories(imgui PUBLIC ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends)
 target_link_libraries(imgui PUBLIC SDL3::SDL3)
+target_compile_options(imgui PRIVATE -ffp-contract=off)   # (the menus' layout as on x86)
 
 # Co-op host port mapping (src/net/portmap.c): miniupnpc (UPnP IGD) and libnatpmp (NAT-PMP),
 # both BSD, static, Winsock on Windows.
@@ -68,6 +85,9 @@ target_compile_definitions(zstd_dec PRIVATE ZSTD_DISABLE_ASM ZSTD_LEGACY_SUPPORT
 # Co-op server (pc/server: recvx-server) and Monocypher, which the game shares for the
 # end-to-end encryption of server sessions (src/net/rdv_proto.c)
 add_subdirectory(server)
+
+# everything from here on (the game, the platform layer, the tests): RECVX_FP_FLAGS
+add_compile_options(${RECVX_FP_FLAGS})
 
 # ---------------------------------------------------------------- headers
 # The Katana SDK headers are included with inconsistent case (SG_MWPLY.H vs
@@ -120,9 +140,7 @@ target_compile_options(recvx_game PRIVATE
     -std=gnu11
     -fno-strict-aliasing
     -fwrapv
-    -fsigned-char             # EE char is signed
-    -ffp-contract=off         # no FMA fusion: keep the PS2's operation order
-    -msse2 -mfpmath=sse       # IEEE single precision, no x87 extended intermediates
+    ${RECVX_FP_FLAGS}         # EE char is signed; no FMA fusion: the PS2's operation order; x86: IEEE single precision, no x87 extended intermediates
     -fno-tree-vectorize
     -ftrivial-auto-var-init=zero  # deterministic stand-in for MWCC's stale registers (docs/dev/uninitialized-locals.txt)
 )
@@ -175,7 +193,7 @@ target_include_directories(recvx_platform PRIVATE
 )
 target_compile_options(recvx_platform PRIVATE
     $<$<COMPILE_LANGUAGE:C>:-std=gnu11>
-    -fno-strict-aliasing -fwrapv -ffp-contract=off -msse2 -mfpmath=sse
+    -fno-strict-aliasing -fwrapv ${RECVX_FP_FLAGS}
     -Wall -Wno-unused-function
 )
 target_link_libraries(recvx_platform PRIVATE SDL3::SDL3 imgui miniupnpc::miniupnpc natpmp monocypher zstd_dec)
@@ -226,18 +244,26 @@ endif()
 
 # ---------------------------------------------------------------- tests
 add_executable(test_vu tests/test_vu.c src/ps2/vu.c)
-target_compile_options(test_vu PRIVATE -std=gnu11 -msse2 -mfpmath=sse -ffp-contract=off)
+target_compile_options(test_vu PRIVATE -std=gnu11 ${RECVX_FP_FLAGS})
 target_link_libraries(test_vu PRIVATE m)
 add_test(NAME vu COMMAND test_vu)
 # the same against the plain C (non-SSE) native paths, as an arm64 build would compile them
 add_executable(test_vu_portable tests/test_vu.c src/ps2/vu.c)
 target_compile_definitions(test_vu_portable PRIVATE RECVX_VU_PORTABLE)
-target_compile_options(test_vu_portable PRIVATE -std=gnu11 -msse2 -mfpmath=sse -ffp-contract=off)
+target_compile_options(test_vu_portable PRIVATE -std=gnu11 ${RECVX_FP_FLAGS})
 target_link_libraries(test_vu_portable PRIVATE m)
 add_test(NAME vu_portable COMMAND test_vu_portable)
 
+# pc/src/host/pc_math.c, the libm's float functions in plain C: the i686 libm's bits on any architecture
+# (docs/ARCHITECTURE.md "Determinism across architectures"; also run under the CMAKE_CROSSCOMPILING_EMULATOR)
+add_executable(test_pc_math tests/test_pc_math.c src/host/pc_math.c)
+target_include_directories(test_pc_math PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_compile_options(test_pc_math PRIVATE -std=gnu11 -fno-builtin)
+target_link_libraries(test_pc_math PRIVATE m)
+add_test(NAME pc_math COMMAND test_pc_math)
+
 # decodes every movie on the disc (needs RECVX_ISO; skipped otherwise)
-add_executable(test_movies tests/test_movies.c src/movie/mpeg2.c src/movie/pss.c)
+add_executable(test_movies tests/test_movies.c src/movie/mpeg2.c src/movie/pss.c src/host/pc_math.c)
 target_compile_options(test_movies PRIVATE -std=gnu11 -O2)
 target_link_libraries(test_movies PRIVATE m)
 add_test(NAME movies COMMAND test_movies)
@@ -260,7 +286,7 @@ target_link_libraries(test_bindings PRIVATE SDL3::SDL3)
 add_test(NAME bindings COMMAND test_bindings)
 
 # modern controls' direction math (pc/src/input/modern.c): camera + stick -> angle, the cut hold
-add_executable(test_modern tests/test_modern.c src/input/modern.c)
+add_executable(test_modern tests/test_modern.c src/input/modern.c src/host/pc_math.c)
 target_compile_options(test_modern PRIVATE -std=gnu11)
 target_link_libraries(test_modern PRIVATE m)
 add_test(NAME modern COMMAND test_modern)
@@ -295,13 +321,13 @@ add_test(NAME ntex COMMAND test_ntex)
 # GS memory (pc/src/gs/gs_mem.c): texture decodes and CLUT loads against per-pixel reads
 # (it #includes gs_mem.c: built with the game's flags for it, -O3 as above)
 add_executable(test_gsmem tests/test_gsmem.c)
-target_compile_options(test_gsmem PRIVATE -std=gnu11 -fno-strict-aliasing -fwrapv -ffp-contract=off -msse2 -mfpmath=sse -O3)
+target_compile_options(test_gsmem PRIVATE -std=gnu11 -fno-strict-aliasing -fwrapv ${RECVX_FP_FLAGS} -O3)
 target_include_directories(test_gsmem PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include/sdk ${CMAKE_CURRENT_SOURCE_DIR}/src)
 add_test(NAME gsmem COMMAND test_gsmem)
 
 # SMAA's lookup textures computed at start (src/gs/smaa_tables.h): the bytes of SMAA's own tables
 add_executable(test_aa_tables tests/test_aa_tables.c)
-target_compile_options(test_aa_tables PRIVATE -std=gnu11 -msse2 -mfpmath=sse -ffp-contract=off)
+target_compile_options(test_aa_tables PRIVATE -std=gnu11 ${RECVX_FP_FLAGS})
 target_link_libraries(test_aa_tables PRIVATE m)
 add_test(NAME aa_tables COMMAND test_aa_tables)
 
@@ -310,7 +336,7 @@ add_executable(test_appear tests/test_appear.c src/host/actors.c)
 add_test(NAME appear COMMAND test_appear)
 
 # imports (src/import): SLD, TIM2, the glTF and .cvxm writers on a synthetic model
-add_executable(test_import tests/test_import.c src/import/impmodel.c src/import/gdrom.c src/import/dc.c src/import/ob2.c src/import/uc.c src/import/uc_voice.c src/import/rvz.c src/import/import.c src/import/lang.c src/host/glyphs.c src/host/actors.c src/host/fileio.c src/host/parse.c)
+add_executable(test_import tests/test_import.c src/import/impmodel.c src/import/gdrom.c src/import/dc.c src/import/ob2.c src/import/uc.c src/import/uc_voice.c src/import/rvz.c src/import/import.c src/import/lang.c src/host/glyphs.c src/host/actors.c src/host/fileio.c src/host/parse.c src/host/pc_math.c)
 target_link_libraries(test_import PRIVATE SDL3::SDL3 zstd_dec m)
 add_test(NAME import COMMAND test_import ${CMAKE_CURRENT_BINARY_DIR})
 
@@ -333,7 +359,7 @@ add_test(NAME variants COMMAND test_variants)
 # "Enemy Models" (pc/src/host/enemymdl.c): categories, choices, picks, recvx.ini keys
 add_executable(test_emodel tests/test_emodel.c src/host/enemymdl.c src/host/actors.c)
 add_test(NAME emodel COMMAND test_emodel)
-add_executable(test_cast tests/test_cast.c src/host/cast.c src/host/actors.c src/host/voices.c src/net/coop_proto.c src/net/rdv_proto.c)
+add_executable(test_cast tests/test_cast.c src/host/cast.c src/host/actors.c src/host/voices.c src/net/coop_proto.c src/net/rdv_proto.c src/host/pc_math.c)
 target_link_libraries(test_cast PRIVATE monocypher m)
 add_test(NAME cast COMMAND test_cast)
 # pc/tools/voice_curation.py (the voice tool's JSON -> voice_curation.inc) on a made-up file: flags, groups (lines said as one)
@@ -351,7 +377,7 @@ if(Python3_FOUND)
     add_test(NAME menu_tr COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_menu_tr.py ${CMAKE_CURRENT_SOURCE_DIR})
 endif()
 # the --dev object placer's file (pc/src/host/placer.c): written and read back
-add_executable(test_placer tests/test_placer.c src/host/placer.c src/host/extras.c src/host/fileio.c)
+add_executable(test_placer tests/test_placer.c src/host/placer.c src/host/extras.c src/host/fileio.c src/host/pc_math.c)
 target_link_libraries(test_placer PRIVATE m)
 add_test(NAME placer COMMAND test_placer ${CMAKE_CURRENT_BINARY_DIR})
 # the --dev cutscene log's list (pc/src/host/devcine.c): repeats, the oldest dropped, clear, text and export; the scene list's room reading

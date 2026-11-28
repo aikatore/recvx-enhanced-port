@@ -91,7 +91,7 @@ static inline V4 v4sel(V4 dst, V4 r, int m) { for (int c = 0; c < 4; c++) if (vu
 static inline V4 v4ld(const VuVec* v) { return *v; }
 static inline void v4st(VuVec* v, V4 x) { *v = x; }
 static inline V4 v4set1(float f) { V4 r = { { f, f, f, f } }; return r; }
-static inline V4 v4ftoi(V4 a, float k) { for (int c = 0; c < 4; c++) a.i[c] = (int32_t)(a.f[c] * k); return a; }
+static inline V4 v4ftoi(V4 a, float k) { for (int c = 0; c < 4; c++) a.i[c] = pm_ftoi(a.f[c] * k); return a; }   /* cvttps2dq's result out of range */
 static inline V4 v4itof(V4 a, float k) { for (int c = 0; c < 4; c++) a.f[c] = vu_clampf((float)a.i[c] / k); return a; }
 static inline V4 v4bc(V4 v, int c) { return v4set1(v.f[c]); }
 #define V4BC(v, c) v4bc((v), (c))
