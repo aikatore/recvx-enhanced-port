@@ -86,6 +86,8 @@ uint32_t ps2_dma_addr(const void* p);
 /* the GIF (pc/src/gs/gs.c): what the DMA delivers to channel 2, for chains the game sends without the DMA */
 void ps2_gif_transfer(int path, const uint32_t* data, uint32_t qwc);
 void pc_send_end(const void* tags);   /* a chain of one END tag (ps2_loadtim2.c) */
+void pc_send_regs(const void* tags);  /* ... on the native path: its register writes, no DMA, no GIF */
+void pc_gif_regs(const void* gif, unsigned int qwc);
 
 /* decomp function names that collide with libc symbols */
 #define index recvx_index
