@@ -387,8 +387,11 @@ headless.
   `mods/textures` is checked against the original once and then bound in its place, in the same
   UV space. Three loader threads read and check the files; the render thread uploads a few ms of
   them per frame, and waits for them only under a screen fade (`Frame.fade`, a room's fade-in).
-- Still emulated: the GS register/state model, GS memory (render-to-texture, CLUTs, non-native
-  textures), render targets, VIF/DMA for the remaining packets.
+- Still emulated: the GS register/state model on the render thread (the render state the stream's
+  register writes set, the GS vertex kick and drawing rules), GS memory (render-to-texture, CLUTs,
+  non-native textures), render targets, and the GIF for image uploads (textures, CLUTs, the movie
+  frame). With native 3D the game thread builds no GS packet that the DMA chain walker or the GIF
+  parser decodes for drawing (counted over the identity scenarios and a session of 134 rooms).
 
 ### Enhanced mode: in-between frames
 
@@ -637,7 +640,7 @@ Rendering" off (`RECVX_NATIVE3D=0`) keeps the fully emulated renderer, the origi
 
 | Part | Today |
 |---|---|
-| Ninja/Shinobi PS2 layer (`ps2_*.c`) | chunk strips, CPU strips, 2D prims, textures and StoreRenderTex are native records, handed to the frame stream directly (`native_emit`) in the ordering table's order; the render state around them (texture, ALPHA, TEST) is still GS register writes |
+| Ninja/Shinobi PS2 layer (`ps2_*.c`) | chunk strips, CPU strips, 2D prims, `Ps2AddPrim3D`'s primitives, textures and StoreRenderTex are native records, handed to the frame stream directly (`native_emit`) in the ordering table's order; the render state around them (texture, ALPHA, TEST, render targets) is GS register writes, handed to the stream as such (no packet decoding with native 3D) |
 | `Ps2AddPrim3D`, `3DMod`, particles | with native 3D: native records of the vertices (`NATIVE_RAW_GS`), into the stream as the GS register writes the packet made (the in-between images blend those); the asm2c projection stays (game logic: its VU0 state); "Hardware 3D Rendering" off: GS packets |
 | DMA chain walker (`dma.c`), VIF1 (`vif.c`) | the ordering table no longer goes through it: its chain holds entry numbers instead of addresses and `ps2_dummy.c` (`pc_ot_send`) hands it to the GIF in the DMA's order; so are the texture and CLUT uploads (`LoadToVram`, `Send_1024_Clut_data`: no image address in a tag) and the one-tag chains of the shadow and the movie frame (`pc_send_end`). Still walked by it: the VU microcode uploads at start and, with "Hardware 3D Rendering" off, the scratchpad packets (EE address `0xF0000000`; with native 3D they are register writes, `pc_send_regs`) and the emulated renderer's VIF1 packets. With native 3D nothing goes to VIF1 (the per-mesh VU1 constants upload is skipped, `ps2_NinjaCnk.c`) |
 | VU1 microcode | runs only with "Hardware 3D Rendering" off |
