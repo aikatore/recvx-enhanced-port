@@ -787,7 +787,7 @@ static uint64_t project(const NativeVertex* nv)
     long x, y;
     if (nv->w <= 0.0f) return NO_POS;
     iw = 16.0f / nv->w;
-    x = (long)(nv->x * iw); y = (long)(nv->y * iw);
+    x = (int32_t)(nv->x * iw); y = (int32_t)(nv->y * iw);   /* (32 bits, as i686 converts: out of range is 0x80000000 there, clamped to 0) */
     x = x < 0 ? 0 : x > 0xFFFF ? 0xFFFF : x; y = y < 0 ? 0 : y > 0xFFFF ? 0xFFFF : y;
     return (uint64_t)x | ((uint64_t)y << 16);
 }
