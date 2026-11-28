@@ -83,7 +83,7 @@ typedef struct Disguise {
     BH_PWORK w;                         /* the display actor */
     int model, fail, tex_gone, posed, mapped;   /* mapped: the last pose came from the source's skeleton */
     int face;                           /* faces in its face mask (face_init; 0 none): lip sync mirrored from the double */
-    int lip, lip_max;                   /* the double's lip data (a line) and its highest phoneme */
+    intptr_t lip; int lip_max;          /* the double's lip data (a line) and its highest phoneme */
     float lids[2];                      /* the eyelid muscles last put on our face (face_step) */
     signed char src_hand[2];            /* the last pose's source hand nodes (right, left; -1 none) */
     signed char src_head[2];            /* and its neck and head nodes (-1 none) */
@@ -2240,7 +2240,7 @@ static void face_init(Disguise* d, int idx)
    stayed still */
 static int bank_still(const Disguise* d, int b)
 {
-    const PARAM_WORK* t = (const PARAM_WORK*)((const int*)d->w.exp0)[267] + b * 6;
+    const PARAM_WORK* t = (const PARAM_WORK*)PC_SLOT(intptr_t, d->w.exp0, 267 * 4) + b * 6;   /* (the mask work's face table, face.c) */
     for (int f = 0; f < 6; f++) {
         if (*(const int*)&t[f].jawang) return 0;   /* (an angle, as fmCnkSetParamLip reads it) */
         for (int k = 12; k < 26; k++) if (t[f].muscle[k] != t[0].muscle[k]) return 0;
@@ -2258,12 +2258,12 @@ static void face_step(Disguise* d, const BH_PWORK* ep)
     if (!ep->mskp || !s || !ep->exp2) return;
     e[0] = (e[0] & ~0x4) | (s[0] & 0x4);    /* lip sync running */
     e[4] = s[4];                            /* the phoneme bank (bhLipSet): 6 faces each */
-    e[268] = s[268];                        /* the lip data (bhSetLip) */
+    PC_SLOT(intptr_t, e, 268 * 4) = PC_SLOT(intptr_t, s, 268 * 4);   /* the lip data (bhSetLip; face.c: a pointer slot) */
     *(LIP_WORK*)d->w.exp2 = *(const LIP_WORK*)ep->exp2;
-    if (e[268] && e[268] != d->lip) {   /* a new line: its highest phoneme (pairs phoneme, time; 0xFF ends) */
-        const unsigned char* p = (const unsigned char*)e[268];
+    if (PC_SLOT(intptr_t, e, 268 * 4) && PC_SLOT(intptr_t, e, 268 * 4) != d->lip) {   /* a new line: its highest phoneme (pairs phoneme, time; 0xFF ends) */
+        const unsigned char* p = (const unsigned char*)PC_SLOT(intptr_t, e, 268 * 4);
         int k;
-        d->lip = e[268];
+        d->lip = PC_SLOT(intptr_t, e, 268 * 4);
         for (d->lip_max = k = 0; k < 4096 && p[k] != 0xFF; k += 2) if (p[k] > d->lip_max) d->lip_max = p[k];
     }
     if (e[4] < 0 || e[4] * 6 + d->lip_max >= d->face || bank_still(d, e[4])) e[4] = 0;   /* a bank past our face table or still: our first */

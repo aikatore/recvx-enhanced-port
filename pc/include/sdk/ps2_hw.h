@@ -265,13 +265,13 @@ void ps2_wait_vblank(void);
 #define DGET_GIF_STAT()   (ps2_regs.gif_stat)
 #define DGET_IPU_CTRL()   (ps2_regs.ipu_ctrl)
 #define DGET_IPU_BP()     (ps2_regs.ipu_bp)
-#define DPUT_D2_TADR(v)   (ps2_regs.dma_tadr[2] = (uint32_t)(uintptr_t)(v))
+#define DPUT_D2_TADR(v)   (ps2_regs.dma_tadr[2] = PS2_DMA_ADDR(v))   /* v: a host pointer or an EE address as a pointer (pc_prelude.h) */
 #define DPUT_D2_CHCR(v)   ps2_dma_put_chcr(2, (uint32_t)(v))
 
 /* libdma: the channel pointer selects the destination (VIF1 / GIF / ...) */
 struct _sceDmaChan;
 void sceDmaReset(int mode);
-int  sceDmaSend(void* chan, void* tag);
+int  sceDmaSend(void* chan, void* tag);   /* tag, addr: DMA addresses as pointers (game code: PS2_DMA_ADDR of a host pointer) */
 int  sceDmaSendN(void* chan, void* addr, int qwc);
 int  sceDmaSync(void* chan, int mode, int timeout);
 void* sceDmaGetChan(int id);

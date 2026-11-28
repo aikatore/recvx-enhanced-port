@@ -191,7 +191,7 @@ int spawn_pool_owns(const void* p) { return (const unsigned char*)p >= pool && (
 int spawn_texlist_kept(const NJS_TEXLIST* l)
 {
     for (int i = 0; i < tl_n; i++)
-        if (l->nbTexture && tl[i].nbTexture == l->nbTexture && tl[i].textures[0].texaddr == l->textures[0].texaddr) return 1;
+        if (l->nbTexture && tl[i].nbTexture == l->nbTexture && PC_SLOT(void*, &tl[i].textures[0].texaddr, 0) == PC_SLOT(void*, &l->textures[0].texaddr, 0)) return 1;
     return 0;
 }
 
@@ -210,8 +210,8 @@ static int room_tex_push(void)
     const NJS_TEXLIST* t = rom->mdl.texP;
     int i, n = 0;
     for (i = 0; t && i < (int)t->nbTexture; i++) {
-        const NJS_TEXMEMLIST* m = (const NJS_TEXMEMLIST*)t->textures[i].texaddr;
-        if ((unsigned int)m < (unsigned int)Ps2_tex_info || (unsigned int)m >= (unsigned int)(Ps2_tex_info + Ps2_texmemlist_num) || !m->texinfo.texsurface.TextureSize)
+        const NJS_TEXMEMLIST* m = PC_SLOT(const NJS_TEXMEMLIST*, &t->textures[i].texaddr, 0);
+        if ((uintptr_t)m < (uintptr_t)Ps2_tex_info || (uintptr_t)m >= (uintptr_t)(Ps2_tex_info + Ps2_texmemlist_num) || !m->texinfo.texsurface.TextureSize)
             return (int)sys->rdtsz - (int)((const RDT_WORK*)sys->rdtp)->hed04;
         n += m->texinfo.texsurface.TextureSize;
     }
@@ -305,7 +305,7 @@ static void fx_load(const ActorModel* am, int variant)
     sys->ef_tn[fx] = sys->ef_ct;
     sys->ef_ct += n;
     sys->ef_tlist.nbTexture = sys->ef_ct;
-    sys->ef_pbkb[fx] = *(unsigned char*)(sys->ef_tlist.textures[sys->ef_tn[fx]].texaddr + 4);
+    sys->ef_pbkb[fx] = *(unsigned char*)&PC_SLOT(NJS_TEXMEMLIST*, &sys->ef_tlist.textures[sys->ef_tn[fx]].texaddr, 0)->bank;
     host_log("spawn: type %d: effect texture %d from RM_%04d (%d textures)\n", am->id, fx, am->room, n);
 }
 

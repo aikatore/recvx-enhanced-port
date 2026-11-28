@@ -428,7 +428,7 @@ static const char* mouth_add(int sp, int vid, const unsigned char* lip, int sure
     if (!actor_talks(who)) return "its model has no mouth";
     if (!ep->mskp || !ep->exp0 || !ep->exp2) return "the record has no face";
     if (((int*)ep->exp0)[0] & 0x4) return "its mouth moves already";
-    ((int*)ep->exp0)[268] = (int)(uintptr_t)lip;   /* (bhSetLip's) */
+    PC_SLOT(intptr_t, ep->exp0, 268 * 4) = (intptr_t)lip;   /* (bhSetLip's) */
     ((LIP_WORK*)ep->exp2)->flag = 0;
     ((int*)ep->exp0)[0] |= 0x4;   /* (LipStart's: bhControlMask plays the entry) */
     vl.mouth = sp + 1; vl.mroom = room_file_now(); vl.mexp = ep->exp0; vl.mlip = lip;
@@ -757,7 +757,7 @@ int pc_voice_on(int vid, int kind, int rec, const unsigned char* next, int* ptid
     vl.snd = 1; vl.hush[sp] = 1;
     vl.gnext = lc && lc->next != 0xFFFF ? lc->next : -1; vl.gpt = VOICE_PT + l->disc - 1;   /* (a group: its parts in order, pc_voice_tick) */
     if (before && lips && ene[sp].exp0 && ene[sp].exp2) {   /* (the LipSet ran already: its lips now, afresh) */
-        ((int*)ene[sp].exp0)[268] = (int)(uintptr_t)lips;
+        PC_SLOT(intptr_t, ene[sp].exp0, 268 * 4) = (intptr_t)lips;
         ((LIP_WORK*)ene[sp].exp2)->flag = 0;
         vl.lip = NULL;
     }
@@ -1052,7 +1052,7 @@ void pc_voice_lip(BH_PWORK* pp, int rec)
     if (vl.mouth && rec == vl.mouth - 1 && !vl.part) mouth_stop();   /* (the script's own lips for that record: they start afresh) */
     if (pp >= ene && pp < ene + RECS) vl.hush[pp - ene] = vl.on == 1;   /* (in the original's time: its lips; later another line's) */
     if (vl.on != 1 || !vl.lip || rec != vl.rec || !pp->exp0 || !pp->exp2) return;
-    ((int*)pp->exp0)[268] = (int)(uintptr_t)vl.lip;   /* (bhSetLip's: the entry LipStart plays) */
+    PC_SLOT(intptr_t, pp->exp0, 268 * 4) = (intptr_t)vl.lip;   /* (bhSetLip's: the entry LipStart plays) */
     if (getenv("RECVX_CAST_TRACE")) host_log("voices: record %d moves its mouth with the inserted line's lips (bank %d)\n", rec, ((int*)pp->exp0)[4]);
     vl.lip = NULL;
 }
