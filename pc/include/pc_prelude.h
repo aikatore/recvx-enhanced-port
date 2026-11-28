@@ -479,6 +479,8 @@ int   pc_scoped(int wpn);   /* the weapon aims through its scope (not with "Aim 
 #define u_long ps2_u_long
 #ifdef __SSE2__
 #include <emmintrin.h>   /* for vu_simd.h (vu0.h), which game files include after the define below */
+#elif defined(__ARM_NEON) && defined(__aarch64__)
+#include <arm_neon.h>
 #endif
 
 /* EE data model: long is 64-bit. Must come after every host header. */

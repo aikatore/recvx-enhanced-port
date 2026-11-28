@@ -681,8 +681,13 @@ resulting VU state:
 - Macro mode: `vu_upper` (`vu0.h`) is inline; at the asm2c call sites all its arguments are
   constants, so each COP2 op folds to a few vector instructions. The strip clip test of
   `njCnkCsUvh/Uvn` (`vu_strip_clip`) is the same ops in one loop.
-- The four-lane layer (`vu_simd.h`) is SSE2, or plain C with the same results
-  (`RECVX_VU_PORTABLE`, any non-x86 build).
+- The four-lane layer (`vu_simd.h`) is SSE2 (x86), NEON (arm64), or plain C with the same
+  results (`RECVX_VU_PORTABLE`, any other build). arm64's vector unit follows the FPCR as its
+  scalar one does (Linux and Android start threads with neither flush-to-zero nor default
+  NaN; AArch32's NEON had both), so each lane is the C operation; where an instruction's own
+  rule differs, the C one is built: MAX/MINI compare and select (`fmax`/`fmin` return NaN and
+  order -0 below +0), FTOI gives `INT32_MIN` out of range as `cvttps2dq` does (`fcvtzs`
+  saturates), the clamp tests the bits.
 
 `CALCPOINT_INIT`, `CALCPOINT_END` and `INIT_CALC_COLOR` are native too (`calcpoint_init_fast`,
 `calcpoint_end_fast`, `init_calc_color_fast`: stores, loads and constants, and one and three
@@ -697,7 +702,7 @@ and compares the whole VU state (and the run's outputs); `RECVX_VU_INTERP=1` run
 microprograms (CALCPOINT runs too) through the interpreter. `pc/tests/test_vu.c` (ctest `vu`,
 `vu_portable`) compares CALCPOINT, the runs and every macro op (op, field mask, broadcast,
 overlapping registers) against the interpreter on random states with overflow, denormal,
-zero, -0, Inf and NaN inputs, in SSE2, AVX and plain C. With two NaN operands of ADD or MUL,
+zero, -0, Inf and NaN inputs, in SSE2, AVX, NEON and plain C. With two NaN operands of ADD or MUL,
 which NaN (and so which clamped sign) survives depends on the compiler's operand order, in the
 interpreter too; the PS2 has no NaN, and the tests use negative NaNs.
 

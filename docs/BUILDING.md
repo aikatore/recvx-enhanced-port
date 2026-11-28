@@ -149,8 +149,8 @@ what the processors do differently is handled where it matters ([ARCHITECTURE.md
 the float functions, fused multiply-adds, `char`, float conversions). The
 build itself:
 
-- no SSE: `-msse2 -mfpmath=sse` are x86 only, the VU code takes its plain C path
-  (`RECVX_VU_PORTABLE`, as ctest `vu_portable` checks) and the float functions come from
+- no SSE: `-msse2 -mfpmath=sse` are x86 only, the VU code takes its NEON path (ctest `vu`; the
+  plain C one with `RECVX_VU_PORTABLE`, ctest `vu_portable`) and the float functions come from
   `pc_math.c`;
 - SDL's NEON sample conversions round differently from its SSE2 and plain C ones: SDL is told not
   to use NEON (`SDL_CPU_FEATURE_MASK`);
