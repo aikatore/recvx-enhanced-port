@@ -2,11 +2,17 @@ cmake_minimum_required(VERSION 3.20)
 project(recvx_pc VERSION 0.8.1 LANGUAGES C CXX)   # the release version (pc/server reads it from here too)
 include(cmake/version.cmake)
 
-# The decomp's data files and code assume the EE's 32-bit pointers. Phase 1
-# targets x86-32; a 64-bit build needs the 32-bit-window memory model first.
-if(NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
+# The decomp's data files and code assume the EE's 32-bit pointers: the game is built as 32-bit.
+# RECVX_64BIT (work in progress, docs/BUILDING.md "64-bit configuration") builds what is 64-bit
+# clean already: the platform layer, the server and the tests; the game (recvx_game, recvx) only on request.
+option(RECVX_64BIT "64-bit configuration (work in progress: no playable game yet)" OFF)
+if(NOT CMAKE_SIZEOF_VOID_P EQUAL 4 AND NOT RECVX_64BIT)
     message(FATAL_ERROR "recvx_pc must currently be built as 32-bit. "
-                        "Linux: -DCMAKE_TOOLCHAIN_FILE=cmake/linux-i686.cmake; Windows: -A Win32")
+                        "Linux: -DCMAKE_TOOLCHAIN_FILE=cmake/linux-i686.cmake; Windows: -A Win32 "
+                        "(-DRECVX_64BIT=ON: the 64-bit work in progress, no playable game)")
+endif()
+if(RECVX_64BIT AND NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
+    message(FATAL_ERROR "RECVX_64BIT needs a 64-bit compiler (Linux: no linux-i686 toolchain file; Windows: cmake/mingw-x86_64.cmake)")
 endif()
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)

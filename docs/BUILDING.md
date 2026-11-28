@@ -2,7 +2,8 @@
 
 The game is built as a **32-bit (i686) executable**: the game's data and the decompiled code
 assume the PS2's 32-bit pointers (see [ARCHITECTURE.md](ARCHITECTURE.md#data-model-and-memory)).
-CMake refuses a 64-bit configuration.
+CMake refuses a 64-bit configuration unless asked for the work in progress (see
+[64-bit configuration](#64-bit-configuration)).
 
 Only GCC is supported (Linux GCC with multilib, mingw-w64 GCC for Windows). Clang and MSVC lay
 out the decomp's data differently (32-byte array alignment, bitfields) and misrender.
@@ -103,6 +104,27 @@ The Windows build is tested under Wine; reports from real Windows machines are w
 Not tested. A native MSYS2 MINGW32 GCC toolchain may work with the same CMake files; MSVC and
 clang-cl are not supported.
 
+## 64-bit configuration
+
+Work in progress, with no playable game yet. `-DRECVX_64BIT=ON` with a 64-bit compiler builds what is
+64-bit clean already: the platform layer (`recvx_platform`), the co-op server and the tests. The
+game (`recvx_game`, `recvx`) is left out of `all` because its data still has the PS2's 32-bit
+pointer slots (ARCHITECTURE.md "Data model and memory").
+
+```sh
+cmake -B build64 -G Ninja -DRECVX_64BIT=ON -DCMAKE_BUILD_TYPE=RelWithDebInfo     # Linux x86_64
+cmake -B build-win64 -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-x86_64.cmake -DRECVX_64BIT=ON \
+      -DMINGW_PREFIX=/path/to/usr -DCMAKE_BUILD_TYPE=RelWithDebInfo              # Windows x64 (cross)
+ninja -C build64 && ctest --test-dir build64
+```
+
+`ninja -C build64 recvx_game` compiles the game as well and stops at the layout checks. `pc/glue/layout32.c`
+pins the byte formats the 32-bit game reads in place: Ninja models, motions and texture lists, the
+room file header, the save region and the sizes the code takes as literals. `pc/glue/coop_own.c` pins
+the enemy state co-op sends. Each check that fails on 64-bit is a format that still needs its
+32-bit layout there, or a conversion when it is loaded. The 32-bit build must keep passing all of
+them.
+
 ## Co-op server only
 
 `recvx-server` (see [SERVER.md](SERVER.md)) has no game, SDL or disc dependencies and can be
@@ -139,7 +161,8 @@ last CMake configure.
 
 `.github/workflows/build.yml` runs on pushes to `main`, pull requests, `v*` tags and by hand:
 `linux-i686` (Ubuntu 24.04, GCC 13 multilib and the `:i386` SDL backend libraries; build, tests,
-package), `windows-x86` (cross build with Ubuntu's `mingw-w64` POSIX-thread GCC; package) and
+package), `windows-x86` (cross build with Ubuntu's `mingw-w64` POSIX-thread GCC; package), `x86_64`
+(the [64-bit configuration](#64-bit-configuration): Linux build and tests, Windows x64 build) and
 `server` (standalone build, `rdv_paths`/`rdv_nat`, package). A `v*` tag whose version matches
 `CMakeLists.txt` (`v0.1.0`, or `v0.1.0-rc1`) also creates a GitHub release with the archives,
 `SHA256SUMS` and the generated notes; `-rc` tags and 0.x versions are marked as pre-releases.
@@ -159,7 +182,8 @@ imported. The game is tested with the UCRT build: report problems that only the 
 
 | Option | Default | Meaning |
 |---|---|---|
-| `CMAKE_TOOLCHAIN_FILE` | none | `cmake/linux-i686.cmake` or `cmake/mingw-i686.cmake` (required for a 32-bit build on a 64-bit host) |
+| `CMAKE_TOOLCHAIN_FILE` | none | `cmake/linux-i686.cmake` or `cmake/mingw-i686.cmake` (required for a 32-bit build on a 64-bit host); `cmake/mingw-x86_64.cmake` for the 64-bit configuration on Windows |
+| `RECVX_64BIT` | `OFF` | the [64-bit configuration](#64-bit-configuration) (work in progress: platform layer, server and tests, no game) |
 | `CMAKE_BUILD_TYPE` | `RelWithDebInfo` | `Debug`, `Release`, `RelWithDebInfo`, `MinSizeRel` |
 | `RECVX_DECOMP_DIR` | `decomp` | path of the recvx-decomp checkout |
 | `RECVX_VENDORED_SDL` | `ON` | build SDL 3 from source and link it statically; `OFF` uses a system SDL3 (32-bit) package |

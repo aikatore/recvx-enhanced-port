@@ -201,6 +201,11 @@ endif()
 add_executable(recvx ${LAYOUT_PAD_SRC} ${RECVX_RES} $<TARGET_OBJECTS:recvx_game> $<TARGET_OBJECTS:recvx_platform>
                $<$<TARGET_EXISTS:glibc_compat>:$<TARGET_OBJECTS:glibc_compat>>)
 target_link_libraries(recvx PRIVATE imgui SDL3::SDL3 miniupnpc::miniupnpc natpmp monocypher zstd_dec m)
+if(RECVX_64BIT)
+    # the game keeps the EE's 32-bit pointers (docs/BUILDING.md "64-bit configuration"): built only when asked for
+    # (`ninja recvx_game` compiles it, e.g. for its warnings)
+    set_target_properties(recvx_game recvx PROPERTIES EXCLUDE_FROM_ALL ON)
+endif()
 if(WIN32)
     target_link_libraries(recvx PRIVATE ws2_32 pthread shell32 dwmapi)   # co-op UDP (src/net); clock_gettime (winpthreads); borderless corners (settings.c)
     target_link_libraries(recvx PRIVATE winhttp)   # the BioRand CLI download (src/net/biorand_dl.c), a system DLL
@@ -328,12 +333,14 @@ add_test(NAME cast COMMAND test_cast)
 # pc/tools/voice_curation.py (the voice tool's JSON -> voice_curation.inc) on a made-up file: flags, groups (lines said as one)
 if(Python3_FOUND)
     add_test(NAME voice_curation COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_voice_curation.py)
+    if(NOT RECVX_64BIT)
     # recvx --voice-plan (cast_glue.c voice_plan_export): refused without a disc; with RECVX_ISO the JSON's shape (skipped otherwise)
     add_test(NAME voice_plan COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_voice_plan.py $<TARGET_FILE:recvx>)
     set_tests_properties(voice_plan PROPERTIES SKIP_RETURN_CODE 77)
     # ... against the game itself: a few scenes run headless with the cast and the voice lines on, each line as the plan has it
     add_test(NAME voice_plan_game COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_voice_plan_game.py $<TARGET_FILE:recvx>)
     set_tests_properties(voice_plan_game PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 1200)
+    endif()
     # the new menu (src/host/menu_layout.c): every row it shows has a help line
     add_test(NAME menu_help COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_menu_help.py ${CMAKE_CURRENT_SOURCE_DIR})
     # ... and every text it shows is translated into every language (src/host/tr_table.inc)
