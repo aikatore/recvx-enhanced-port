@@ -261,7 +261,7 @@ pad only to the focused window: turn Steam Input off for the game.
 | F2 | cheats and tools |
 | F3 | co-op window |
 | F5 | the next camera: Fixed, Over Shoulder, First Person |
-| F8 | the BioRand spoiler log (with `--dev`, in a BioRand game) |
+| F8 | the BioRand spoiler log (in a BioRand game) |
 | F9 | the import window (models and languages from other discs) |
 | F11 | windowed / fullscreen |
 | Page Up; F or Page Down | fly up / down (noclip cheat) |
