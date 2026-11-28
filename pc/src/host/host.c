@@ -423,6 +423,11 @@ int main(int argc, char** argv)
        release builds have no PulseAudio backend (build.yml). SDL_AUDIO_DRIVER still chooses */
     SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "pipewire,alsa,pulseaudio");
 #endif
+#if defined(__aarch64__) || defined(__arm__)
+    /* SDL's NEON sample conversions truncate where its SSE2 and plain C ones round (float to 16 bits: the sound came
+       out 1 off the x86 builds' in a third of the samples): the plain C ones */
+    SDL_SetHint(SDL_HINT_CPU_FEATURE_MASK, "-neon");
+#endif
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD))
         host_fatal("Cannot start the game: %s", SDL_GetError());
     bind_apply_source();   /* Gamepad only: gamepads also in the background */
