@@ -271,3 +271,25 @@ uint32_t pc_native_prim_raw(unsigned int prim, const unsigned int* dp, int n, in
         return native_defer_raw(prim | (clip_3d_on ? NATIVE_RAW_3D : 0), v, n, deferred ? pc_cur_mesh : 0, pc_cur_strip++);
     return native_defer_raw(prim | (clip_3d_on ? NATIVE_RAW_3D : 0), v, n, tag, tag ? 0 : NATIVE_NO_STRIP);
 }
+
+/* Ps2AddPrim3D, Ps2AddPrim3DMod (ps2_dummy.c): the n vertices their VU0 code made, three qwords
+   each as the GS takes them in PACKED mode (ST: S T Q; RGBA; XYZF2 after FTOI4, with ADC in bit 15
+   of the last word), as a record of those register values (NATIVE_RAW_GS: the stream gets the
+   packet's register writes). The floats keep their bits. */
+#include <string.h>
+uint32_t pc_native_prim_gs(unsigned int prim, const unsigned int* q, int n)
+{
+    static NativeRawVertex v[512];   /* (a packet fills at most the 16 KB scratchpad: 340 vertices) */
+    if (n > 512) n = 512;
+    for (int i = 0; i < n; i++, q += 12) {
+        NativeRawVertex* o = &v[i];
+        memset(o, 0, sizeof(*o));
+        memcpy(&o->s, &q[0], 4); memcpy(&o->t, &q[1], 4); memcpy(&o->q, &q[2], 4);
+        o->r = (uint8_t)q[4]; o->g = (uint8_t)q[5]; o->b = (uint8_t)q[6]; o->a = (uint8_t)q[7];
+        o->x = (uint16_t)q[8]; o->y = (uint16_t)q[9];
+        o->z = (q[10] >> 4) & 0xFFFFFF;
+        o->f = (uint8_t)(q[11] >> 4);
+        o->adc = (q[11] >> 15) & 1;
+    }
+    return native_defer_raw(prim | NATIVE_RAW_GS, v, n, 0, NATIVE_NO_STRIP);
+}

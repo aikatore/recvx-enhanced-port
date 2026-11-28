@@ -339,8 +339,18 @@ headless.
   the sorted order: at once after the packet's TEST write, or from its ordering-table entry
   (which keeps the record's number) after the entry's texture and ALPHA writes. The packets keep
   their size (the vertices' place holds placeholder writes to `NATIVE_MARKER_REG`, never sent), so
-  the ordering table fills as before. Sprites, lines, points and the full-screen operations of
-  `ps2_dummy.c` (fades, copies) still take the GS path.
+  the ordering table fills as before.
+- **The original's GS packet primitives**: `Ps2AddPrim3D` (the Ninja 3D lines, points, polygons
+  and particles: `njDrawLine3D`, `njDrawPolygon3D`, `ps2_NinjaPtcl.c`) and `Ps2AddPrim3DMod` (the
+  shadow's triangles) run their VU0 code as before and hand its vertices (the PACKED ST, RGBA and
+  XYZF2 qwords the GS takes) to `pc_native_prim_gs` as a native record instead of a packet; the
+  packet stays in the scratchpad, so an ordering-table entry fills the table as before. The record
+  (`NATIVE_RAW_GS`) goes into the stream as the register writes the GIF made of the packet (PRIM,
+  then ST, RGBAQ, XYZF2/XYZF3 per vertex; an effect polygon's tag after it), because the render
+  thread groups those writes into primitive groups and the in-between images blend them per
+  vertex in homogeneous space; a raw record (`EV_RAW`) is blended in screen space, which would
+  change the in-between images of moving particles. So the stream is the same bytes as through
+  the GIF, without the DMA chain and the GIF parser.
 - **Native textures** (`pc/glue/texture_glue.c`, `gs/textures.c`): the game re-uploads the
   whole TIM2 to its single GS texture slot on every switch. Each TIM2 content is recorded once as
   a definition and bound on switches. CLUT uploads are executed for real; image uploads are
@@ -620,7 +630,7 @@ Rendering" off (`RECVX_NATIVE3D=0`) keeps the fully emulated renderer, the origi
 | Part | Today |
 |---|---|
 | Ninja/Shinobi PS2 layer (`ps2_*.c`) | chunk strips, CPU strips, 2D prims, textures and StoreRenderTex are native records, handed to the frame stream directly (`native_emit`) in the ordering table's order; the render state around them (texture, ALPHA, TEST) is still GS register writes |
-| `Ps2AddPrim3D`, `3DMod`, particles | asm2c projection, GS vertices, packets (no native branch) |
+| `Ps2AddPrim3D`, `3DMod`, particles | with native 3D: native records of the vertices (`NATIVE_RAW_GS`), into the stream as the GS register writes the packet made (the in-between images blend those); the asm2c projection stays (game logic: its VU0 state); "Hardware 3D Rendering" off: GS packets |
 | DMA chain walker (`dma.c`), VIF1 (`vif.c`) | the ordering table no longer goes through it: its chain holds entry numbers instead of addresses and `ps2_dummy.c` (`pc_ot_send`) hands it to the GIF in the DMA's order; so are the texture and CLUT uploads (`LoadToVram`, `Send_1024_Clut_data`: no image address in a tag) and the one-tag chains of the shadow and the movie frame (`pc_send_end`). Still walked by it: the scratchpad packets (EE address `0xF0000000`), the VU microcode uploads at start and the emulated renderer's VIF1 packets. With native 3D nothing goes to VIF1 (the per-mesh VU1 constants upload is skipped, `ps2_NinjaCnk.c`) |
 | VU1 microcode | runs only with "Hardware 3D Rendering" off |
 | VU0 programs | CALCPOINT is native C. The others run as static C generated from the microcode (`vu_static.inc`, with the pipeline's timing): with native 3D, per frame of the opening cutscene CLIP_VIEW_VOLUME_ALL about 117 calls, CALC_COLOR 57, INIT_CALC_COLOR 28, CALCPOINT_INIT and _END 22 each (WAVE in water rooms), together about 0.05 ms. Not hand-written yet: CLIP_VIEW_VOLUME_ALL calls a subroutine through an address in VU memory and reads the clip flags with their latency, CALC_COLOR dispatches per light; a C version has to reproduce that timing, and `RECVX_VU_CHECK` / ctest `vu` check it against the interpreter |

@@ -120,6 +120,9 @@ unsigned int pc_native_prim(unsigned int prim, const unsigned int* dp, int n, in
 unsigned int pc_native_prim_raw(unsigned int prim, const unsigned int* dp, int n, int clip_3d_on, int deferred, float* last_sz);
 void  Ps2AddPrim3DExNative(unsigned long long prim, void* dp, unsigned int num, int mode);   /* 0 Ex, 1 Ex1P, 2 ExI */
 void  native_emit(uint32_t h);   /* a deferred record (pc_native_prim*) into the frame stream here (gs/native.h) */
+unsigned int pc_native_prim_gs(unsigned int prim, const unsigned int* q, int n);   /* Ps2AddPrim3D's vertices as a record (native_glue.c) */
+void  native_tag_last(uint32_t h, uint64_t tag);
+void  gs_write_reg(int reg, uint64_t value);   /* a GS register write into the frame stream (gs/gs.h) */
 #define NATIVE_MARKER_REG 0x7F
 #define STREAM_TAG_REG 0x7E   /* gs/native.h */
 /* native textures (pc/glue/texture_glue.c) */

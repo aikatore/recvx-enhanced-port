@@ -268,7 +268,7 @@ static void native_draw(unsigned int prim, const NativeVertex* v, int n, long ev
 }
 
 /* deferred native strips (game thread), valid until the frame is submitted */
-typedef struct { unsigned int prim; uint32_t first, n, mesh, strip; int raw; } Deferred;
+typedef struct { unsigned int prim; uint32_t first, n, mesh, strip; int raw; uint64_t tag_last; } Deferred;
 static Deferred* deferred; static size_t ndef, cdef;
 static NativeVertex* defv; static size_t ndefv, cdefv;
 static NativeRawVertex* defr; static size_t ndefr, cdefr;
@@ -278,7 +278,7 @@ uint32_t native_defer_raw(unsigned int prim, const NativeRawVertex* v, int n, ui
     GROW(defr, ndefr, cdefr, (size_t)n);
     memcpy(defr + ndefr, v, (size_t)n * sizeof(*v));
     GROW(deferred, ndef, cdef, 1);
-    deferred[ndef] = (Deferred){ prim, (uint32_t)ndefr, (uint32_t)n, mesh, strip, 1 };
+    deferred[ndef] = (Deferred){ prim, (uint32_t)ndefr, (uint32_t)n, mesh, strip, 1, 0 };
     ndefr += (size_t)n;
     return (uint32_t)ndef++;
 }
@@ -288,10 +288,12 @@ uint32_t native_defer(unsigned int prim, const NativeVertex* v, int n, uint32_t 
     GROW(defv, ndefv, cdefv, (size_t)n);
     memcpy(defv + ndefv, v, (size_t)n * sizeof(*v));
     GROW(deferred, ndef, cdef, 1);
-    deferred[ndef] = (Deferred){ prim, (uint32_t)ndefv, (uint32_t)n, mesh, strip, 0 };
+    deferred[ndef] = (Deferred){ prim, (uint32_t)ndefv, (uint32_t)n, mesh, strip, 0, 0 };
     ndefv += (size_t)n;
     return (uint32_t)ndef++;
 }
+
+void native_tag_last(uint32_t h, uint64_t tag) { if (h < ndef) deferred[h].tag_last = tag; }
 
 /* the deferred strip h into the stream here (ps2_dummy.c, where the GS would have drawn its packet) */
 void native_emit(uint32_t h)
@@ -299,6 +301,11 @@ void native_emit(uint32_t h)
     const Deferred* d;
     if (h >= ndef) return;
     d = &deferred[h];
+    if (d->raw && (d->prim & NATIVE_RAW_GS)) {
+        gs_raw_regs(d->prim, defr + d->first, (int)d->n);
+        if (d->tag_last) stream_tag_last((uint32_t)d->tag_last, (uint32_t)(d->tag_last >> 32));
+        return;
+    }
     if (d->raw) {
         Frame* f;
         uint32_t len = d->n * (uint32_t)sizeof(NativeRawVertex);

@@ -78,6 +78,15 @@ uint32_t native_defer_raw(unsigned int prim, const NativeRawVertex* v, int n, ui
 #define NATIVE_NO_STRIP 0xFFFFFFFFu
 #define NATIVE_RAW_3D 0x800     /* prim: drawn in 3D (particles), not 2D (stream.c aa_split; gs_draw_raw ignores it) */
 void     gs_draw_raw(unsigned int prim, const NativeRawVertex* v, int n);
+/* prim: a record of the original's GS packet primitives (Ps2AddPrim3D, its particles, lines, points
+   and polygons, and the shadow's triangles): the stream gets it as the register writes that packet
+   made (PRIM, then ST, RGBAQ and XYZF2, XYZF3 with ADC, per vertex), so the render thread draws,
+   groups and blends it in the in-between images exactly as the GS path did. Points of the vertex
+   record: s, t, q (ST, RGBAQ.Q), r g b a, x y z f, adc; u, v unused. */
+#define NATIVE_RAW_GS 0x1000
+void     gs_raw_regs(unsigned int prim, const NativeRawVertex* v, int n);   /* game thread: those writes */
+void     native_tag_last(uint32_t h, uint64_t tag);   /* deferred record h is an effect's polygon (pc_effect_poly):
+                                                         stream_tag_last after it, as the packet's STREAM_TAG_REG write */
 
 /* render thread: draw n vertices (triangle list) with the current GS context; ev >= 0: the
    executed frame's strip of that stream event, kept for its replays (gs_draw_native_cached) */

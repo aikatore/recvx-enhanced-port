@@ -82,6 +82,24 @@ void gs_draw_raw(unsigned int prim, const NativeRawVertex* in, int n)
     }
 }
 
+static float gif_q = 1.0f;   /* Q of the last packed ST (GIF parser state, game thread) */
+
+/* NATIVE_RAW_GS records: the writes the GIF made of the packet's PRIM (PRE) and PACKED ST, RGBAQ,
+   XYZF2 per vertex (packed_write), RGBAQ's Q from the vertex's ST as there */
+void gs_raw_regs(unsigned int prim, const NativeRawVertex* in, int n)
+{
+    gs_write_reg(0x00, prim & 0x7FF);
+    for (int i = 0; i < n; i++) {
+        const NativeRawVertex* p = &in[i];
+        uint32_t s, t, q;
+        memcpy(&s, &p->s, 4); memcpy(&t, &p->t, 4); memcpy(&q, &p->q, 4);
+        memcpy(&gif_q, &q, 4);
+        gs_write_reg(0x02, s | (uint64_t)t << 32);
+        gs_write_reg(0x01, p->r | (uint32_t)p->g << 8 | (uint32_t)p->b << 16 | (uint64_t)p->a << 24 | (uint64_t)q << 32);
+        gs_write_reg(p->adc ? 0x0c : 0x04, p->x | (uint32_t)p->y << 16 | (uint64_t)(p->z & 0xFFFFFF) << 32 | (uint64_t)p->f << 56);
+    }
+}
+
 static void vertex_kick(uint32_t x, uint32_t y, uint32_t z, uint32_t f, int draw)
 {
     int type = gs.prim & 7;
@@ -228,7 +246,6 @@ void gs_exec_reg(int reg, uint64_t v)
 
 /* ---------------- GIF ---------------- */
 
-static float gif_q = 1.0f;   /* Q of the last packed ST (parser state, game thread) */
 
 static void packed_write(int reg, const uint32_t* q)
 {
