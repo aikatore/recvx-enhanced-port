@@ -58,8 +58,9 @@ Windows `-mno-ms-bitfields`.
 ## Data model and memory
 
 - **32-bit build.** Disc data contains 32-bit pointers that are relocated in place, and the
-  platform code stores host pointers in 32-bit DMA tag fields. A 64-bit build would need those
-  structures to keep 32-bit pointer slots; it is not planned before the 32-bit port is complete.
+  emulated renderer's DMA chains hold 32-bit addresses. The 64-bit work (`-DRECVX_64BIT=ON`, no
+  playable game yet) keeps native pointers in memory and 32-bit layouts only at the byte
+  boundaries: [64-bit: pointers in the game's data](#64-bit-pointers-in-the-games-data).
 - **EE `long` is 64-bit**: `pc_prelude.h` includes the host headers, then
   `#define long long long`.
 - **Address window**: the executable is linked at `0x30000000` (Linux `-Ttext-segment`, Windows
@@ -88,6 +89,49 @@ Windows `-mno-ms-bitfields`.
 - File paths are UTF-8 everywhere (`pc_fopen` in `host/fileio.c` uses `_wfopen` on Windows; the
   Windows build rebuilds `argv` from the UTF-16 command line). Settings are saved by writing a
   temporary file and renaming it over the old one.
+
+### 64-bit: pointers in the game's data
+
+The 64-bit work keeps native pointers in memory and the 32-bit layouts only where bytes leave
+the process or come from the disc. Every form below compiles to the same code on i686
+(`PC_ILP32`), checked object for object against the build before it.
+
+- **Casts**: pointers go to and from integers as `intptr_t`/`uintptr_t` (the same types as `int`
+  and `unsigned int` on i686). The decomp's `long` is 64-bit on every build (`pc_prelude.h`), so
+  Win64's 32-bit `long` does not reach it; the host code's `long`s hold file offsets and counts only.
+- **Pointers in untyped work areas** (an enemy's `exp0..exp3` work, read by byte offset):
+  `PC_SLOT(T, base, off)` is the pointer as an lvalue. On i686 it is the 4-byte slot. On 64-bit
+  it is the slot's cell in a side table keyed by the slot's address (`memory.c`
+  `pc_slot_cell`), so the area's other bytes, its ints and floats at their offsets, and its co-op
+  image keep the 32-bit layout. Every access to a pointer slot goes through `PC_SLOT`, a NULL
+  test too, and the allocators of such areas (`bhEne_CallocWork`, `bhGetFreeMemory`) clear the
+  cells of what they hand out (`pc_slot_clear`), as the PS2's zeroed work had NULL pointers.
+  A slot the original read as an int stays one: `PC_SLOT(intptr_t, base, off)` (a pointer-typed
+  read can change GCC's code on i686). A copy of a whole area (`memcpy`) does not carry the
+  cells. The same accessor holds the other 4-byte pointer slots of the game's data:
+  `NJS_TEXNAME.texaddr` (`PC_SLOT(NJS_TEXMEMLIST*, &tn->texaddr, 0)`) and the sound driver's
+  `SDS_MEMBLK.m_Member[1]`.
+- **The scratchpad base** `ps2_spr_base` is a `uintptr_t`; the scratchpad stays below 2 GB on
+  every build.
+- **The emulated renderer's DMA addresses**: a DMA tag holds 32 bits. `PS2_DMA_ADDR(p)` turns a
+  host pointer into one and `ps2_dma_ptr` back. On i686 it is the pointer (the window). On 64-bit
+  it is a handle into the regions registered with `ps2_dma_region` (handle ranges from
+  `0x10000000` up, quadword offsets kept); the scratchpad and the `ps2_dma_alloc` blocks are
+  their own handles, and EE addresses given as constants (`0x70000000`, the SPR bit) are DMA
+  addresses already. So "Hardware 3D Rendering" off can stay a choice on 64-bit.
+- **Frame stream tags** that pair a mesh with itself between frames are `PC_PTR_ID(p)`: the
+  pointer on i686, its halves folded on 64-bit.
+- **Co-op**: a `BH_PWORK` goes over the wire (`EV_ESTATE`, a grab) in the 32-bit layout
+  (`PW32_SIZE`, 1408 bytes), written and read run by run (`coop_own.c` `pw32_pack`/`pw32_unpack`):
+  the fields the receiver takes, each run pointer-free, at its 32-bit offset; zeros elsewhere.
+  The runs' lengths are pinned on every build and their offsets on i686, where the image is the
+  same bytes as before. An enemy's `exp0` image is its bytes as they are (the slot layout is the
+  32-bit one); its pointer slots go as zeros or as encoded table indices (`own_types`). The
+  Tyrant's work is a typed struct (`FW_WORK`) and goes by its plain runs the same way (`fw_runs`).
+- **Saves** are pointer-free and the same bytes on every build (`layout32.c` pins them).
+- **Disc formats** (Ninja models, motions and texture lists, the room file's `ROM_WORK`,
+  `CUT_WORK`, `EVT_WORK`) keep 4-byte pointer slots that are relocated in place. A 64-bit build
+  converts them on load (the next milestone); `layout32.c` pins the 32-bit layouts until then.
 
 ## Threads and shared state
 

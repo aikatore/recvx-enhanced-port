@@ -120,10 +120,15 @@ ninja -C build64 && ctest --test-dir build64
 
 `ninja -C build64 recvx_game` compiles the game as well and stops at the layout checks. `pc/glue/layout32.c`
 pins the byte formats the 32-bit game reads in place: Ninja models, motions and texture lists, the
-room file header, the save region and the sizes the code takes as literals. `pc/glue/coop_own.c` pins
-the enemy state co-op sends. Each check that fails on 64-bit is a format that still needs its
-32-bit layout there, or a conversion when it is loaded. The 32-bit build must keep passing all of
-them.
+room file header, the save region and the sizes the code takes as literals. Each check that fails on
+64-bit is a format that still needs its 32-bit layout there, or a conversion when it is loaded. The
+32-bit build must keep passing all of them. `pc/glue/coop_own.c` pins the 32-bit layout co-op sends
+an enemy's state in, which a 64-bit build writes field by field (ARCHITECTURE.md "64-bit: pointers
+in the game's data").
+
+To count what is left, compile the game's files again with the decomp's `-w` taken out and
+`-Wpointer-to-int-cast -Wint-to-pointer-cast` added (from `build64/compile_commands.json`, with
+`-DCMAKE_EXPORT_COMPILE_COMMANDS=ON`): each warning is a pointer kept in, or made from, a 32-bit int.
 
 ## Co-op server only
 
