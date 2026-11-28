@@ -118,6 +118,12 @@ int main(void)
             }
             vu0_callms(VU0_ADDR_VU0_CALCPOINT_END);
         }
+        for (int k = 0; k < 2000; k++) {   /* INIT_CALC_COLOR (vu.c init_calc_color_fast): any mode in vi01, any leftover state */
+            for (int r = 1; r < 32; r++) for (int c = 0; c < 4; c++) g_vu0.vf[r].f[c] = RF(-50, 50);
+            for (int r = 1; r < 16; r++) g_vu0.vi[r] = (uint16_t)RND();
+            g_vu0.vi[1] = (uint16_t)(k & 1 ? RND() % 11 : RND());
+            vu0_callms(VU0_ADDR_VU0_INIT_CALC_COLOR);
+        }
         CHECK(vu_check_mismatches() == 0, "CALCPOINT native path: %ld calls differ from the interpreter", vu_check_mismatches());
 #undef RF
 #undef ODD

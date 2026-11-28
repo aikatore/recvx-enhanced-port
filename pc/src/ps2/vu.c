@@ -660,6 +660,54 @@ static void calcpoint_fast(VuState* s)
 #undef r27
     v4st(&s->acc, acc);
 }
+
+/* VU0_CALCPOINT_INIT (vsm/ps2_vu0.vsm, once per node): saves vf04-vf14, vf17 and vf24-vf31 to
+   VU memory, takes the lights from it (vf24-vf26 positions, vf12/vf13 ranges, vf27, vi10 the
+   light bits) and sets the loop constants; one FMAC op (MULz.xy vf17, its MAC flags are the
+   program's last). Nothing waits on a result, so the timing changes no value. */
+static void calcpoint_init_fast(VuState* s)
+{
+    V4 t;
+    for (int r = 4; r <= 14; r++) s->mem[64 + r - 4] = s->vf[r];
+    s->mem[49] = s->vf[17];
+    for (int r = 24; r <= 31; r++) s->mem[56 + r - 24] = s->vf[r];
+    t = v4mul(LD(17), V4BC(LD(23), 2));                        /* MULz.xy vf17, vf17, vf23z */
+    ST(17, v4sel(LD(17), t, VU_X | VU_Y));
+    s->mac = v4mac(t, VU_X | VU_Y);
+    s->vf[24] = s->mem[64]; s->vf[25] = s->mem[65]; s->vf[26] = s->mem[66];
+    s->vf[12] = s->mem[68]; s->vf[13] = s->mem[69]; s->vf[27] = s->mem[70];
+    s->vi[10] = (uint16_t)s->mem[67].u[0];                     /* ILW.x */
+    s->vi[4] = 16; s->vi[5] = 32; s->vi[6] = 64; s->vi[7] = 128; s->vi[8] = 8; s->vi[9] = 240;
+    s->mem[71].u[3] = 0;                                       /* ISW.w vi00 */
+    s->vi[11] = 63;                                            /* (in the [E] delay slot) */
+}
+
+/* VU0_CALCPOINT_END: restores vf17 and vf24-vf27 (no FMAC op: the MAC flags stay) */
+static void calcpoint_end_fast(VuState* s)
+{
+    s->vf[17] = s->mem[49];
+    for (int r = 24; r <= 27; r++) s->vf[r] = s->mem[56 + r - 24];
+}
+
+/* VU0_INIT_CALC_COLOR (once per model before its CALC_COLORs): the table of the vertex colour
+   routines at 176.., the chosen one (vi01 the mode) to 187, vf15/vf18/vf19 = (0, 0, 0, 1) by
+   three MULw (the last one's MAC flags) */
+static void init_calc_color_fast(VuState* s)
+{
+    static const uint16_t sub[11] = { VU0_ADDR_vu0GetVertexColor, VU0_ADDR_vu0GetVertexColorCM, VU0_ADDR_vu0GetVertexColorIgnore,
+                                      VU0_ADDR_vu0GetVertexColorDif, VU0_ADDR_vu0GetVertexColorDifAmb, VU0_ADDR_vu0GetVertexColorDifSpe1,
+                                      VU0_ADDR_vu0GetVertexColorDifSpe2, VU0_ADDR_vu0GetVertexColorDifSpe3, VU0_ADDR_vu0GetVertexColorDifSpe1Amb,
+                                      VU0_ADDR_vu0GetVertexColorDifSpe2Amb, VU0_ADDR_vu0GetVertexColorDifSpe3Amb };
+    const uint32_t mm = s->mem_mask;
+    V4 t = v4mul(LD(0), V4BC(LD(0), 3));                       /* MULw.xyzw vfNN, vf00, vf00w */
+    s->vi[13] = 176;
+    for (int k = 0; k < 11; k++) { s->vi[2 + k] = sub[k]; s->mem[176 + k].u[0] = sub[k]; }   /* IADDIU, ISW.x */
+    ST(15, t); ST(18, t); ST(19, t);
+    s->mac = v4mac(t, VU_XYZW);
+    s->vi[1] = (uint16_t)(s->vi[1] + 176);
+    s->vi[1] = (uint16_t)s->mem[s->vi[1] & mm].u[0];         /* ILW.x vi01, 0(vi01) */
+    s->mem[187].u[0] = s->vi[1];                               /* ISW.x */
+}
 #undef LD
 #undef LM
 #undef ST
@@ -733,10 +781,16 @@ void vu0_callms(int addr)
     if (!g_vu0.mem_mask) g_vu0.mem_mask = 0xFF;
     /* ~100 ns: not timed (the clock reads cost as much), so it counts as game logic */
     if (addr == VU0_ADDR_VU0_CALCPOINT && !vu_check() && !use_interp()) { calcpoint_fast(&g_vu0); return; }
+    if (addr == VU0_ADDR_VU0_CALCPOINT_INIT && !vu_check() && !use_interp()) { calcpoint_init_fast(&g_vu0); return; }
+    if (addr == VU0_ADDR_VU0_CALCPOINT_END && !vu_check() && !use_interp()) { calcpoint_end_fast(&g_vu0); return; }
+    if (addr == VU0_ADDR_VU0_INIT_CALC_COLOR && !vu_check() && !use_interp()) { init_calc_color_fast(&g_vu0); return; }
     prof_push(PROF_VU0);   /* (the time: --profile) */
     if (vu_check()) { vu_ref = g_vu0; vu_micro_run_k(&vu_ref, vu0_micro_code, VU0_MICRO_COUNT, addr, 0, 1); }
     if (use_interp()) vu_micro_run(&g_vu0, vu0_micro_code, VU0_MICRO_COUNT, addr, 0);
     else if (addr == VU0_ADDR_VU0_CALCPOINT) calcpoint_fast(&g_vu0);
+    else if (addr == VU0_ADDR_VU0_CALCPOINT_INIT) calcpoint_init_fast(&g_vu0);
+    else if (addr == VU0_ADDR_VU0_CALCPOINT_END) calcpoint_end_fast(&g_vu0);
+    else if (addr == VU0_ADDR_VU0_INIT_CALC_COLOR) init_calc_color_fast(&g_vu0);
     else vu0_static_run(&g_vu0, addr);
     if (vu_check()) check_against(&g_vu0, 0, addr);
     prof_pop();
