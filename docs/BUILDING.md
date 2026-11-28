@@ -106,10 +106,10 @@ clang-cl are not supported.
 
 ## 64-bit configuration
 
-Work in progress, with no playable game yet. `-DRECVX_64BIT=ON` with a 64-bit compiler builds what is
-64-bit clean already: the platform layer (`recvx_platform`), the co-op server and the tests. The
-game (`recvx_game`, `recvx`) is left out of `all` because its data still has the PS2's 32-bit
-pointer slots (ARCHITECTURE.md "Data model and memory").
+Work in progress, not released yet. `-DRECVX_64BIT=ON` with a 64-bit compiler builds the platform
+layer (`recvx_platform`), the co-op server and the tests; the game (`recvx_game`, `recvx`) is left
+out of `all` while it is checked against the 32-bit build (`ninja -C build64 recvx` builds it;
+ARCHITECTURE.md "64-bit: pointers in the game's data").
 
 ```sh
 cmake -B build64 -G Ninja -DRECVX_64BIT=ON -DCMAKE_BUILD_TYPE=RelWithDebInfo     # Linux x86_64
@@ -118,13 +118,11 @@ cmake -B build-win64 -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-x86_64.cmake -D
 ninja -C build64 && ctest --test-dir build64
 ```
 
-`ninja -C build64 recvx_game` compiles the game as well and stops at the layout checks. `pc/glue/layout32.c`
-pins the byte formats the 32-bit game reads in place: Ninja models, motions and texture lists, the
-room file header, the save region and the sizes the code takes as literals. Each check that fails on
-64-bit is a format that still needs its 32-bit layout there, or a conversion when it is loaded. The
-32-bit build must keep passing all of them. `pc/glue/coop_own.c` pins the 32-bit layout co-op sends
-an enemy's state in, which a 64-bit build writes field by field (ARCHITECTURE.md "64-bit: pointers
-in the game's data").
+`pc/glue/layout32.c` pins the byte formats: the disc's 32-bit layouts of Ninja models, motions and
+texture lists and of the room file's header (`pc/include/pc_disc32.h`, which a 64-bit build converts
+on load), the tables read in place, the save region and the sizes the code takes as literals.
+`pc/glue/coop_own.c` pins the 32-bit layout co-op sends an enemy's state in, which a 64-bit build
+writes field by field (ARCHITECTURE.md "64-bit: pointers in the game's data").
 
 To count what is left, compile the game's files again with the decomp's `-w` taken out and
 `-Wpointer-to-int-cast -Wint-to-pointer-cast` added (from `build64/compile_commands.json`, with

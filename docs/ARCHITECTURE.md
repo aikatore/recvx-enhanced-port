@@ -58,12 +58,13 @@ Windows `-mno-ms-bitfields`.
 ## Data model and memory
 
 - **32-bit build.** Disc data contains 32-bit pointers that are relocated in place, and the
-  emulated renderer's DMA chains hold 32-bit addresses. The 64-bit work (`-DRECVX_64BIT=ON`, no
-  playable game yet) keeps native pointers in memory and 32-bit layouts only at the byte
+  emulated renderer's DMA chains hold 32-bit addresses. The 64-bit work (`-DRECVX_64BIT=ON`, not
+  released yet) keeps native pointers in memory and 32-bit layouts only at the byte
   boundaries: [64-bit: pointers in the game's data](#64-bit-pointers-in-the-games-data).
 - **EE `long` is 64-bit**: `pc_prelude.h` includes the host headers, then
   `#define long long long`.
-- **Address window**: the executable is linked at `0x30000000` (Linux `-Ttext-segment`, Windows
+- **Address window** (32-bit build; a 64-bit build has none: a relocatable image anywhere, see
+  below): the executable is linked at `0x30000000` (Linux `-Ttext-segment`, Windows
   `--image-base` with ASLR off), so the EE's uncached/accelerated aliases (`addr | 0x20000000`,
   `addr | 0x30000000`) are identities and DMA tag addresses fit in 31 bits.
 - **The scratchpad** (16 KB) is mapped at its EE address `0x70000000` when that is free. The game
@@ -116,9 +117,14 @@ the process or come from the disc. Every form below compiles to the same code on
 - **The emulated renderer's DMA addresses**: a DMA tag holds 32 bits. `PS2_DMA_ADDR(p)` turns a
   host pointer into one and `ps2_dma_ptr` back. On i686 it is the pointer (the window). On 64-bit
   it is a handle into the regions registered with `ps2_dma_region` (handle ranges from
-  `0x10000000` up, quadword offsets kept); the scratchpad and the `ps2_dma_alloc` blocks are
-  their own handles, and EE addresses given as constants (`0x70000000`, the SPR bit) are DMA
-  addresses already. So "Hardware 3D Rendering" off can stay a choice on 64-bit.
+  `0x10000000` up, quadword offsets kept): the executable's segments (its static game memory:
+  the room arena, the heaps, the packet buffers) and the game thread's stack. The scratchpad
+  is `0x70000000`, the four `ps2_dma_alloc` blocks (anywhere in memory) have the handles
+  `0x30000000 + k * 64 MB`, and EE addresses given as constants (`0x70000000`, the SPR bit) are
+  DMA addresses already. So "Hardware 3D Rendering" off stays a choice on 64-bit. The emulated
+  renderer's inline-asm translations that carried addresses in 32-bit registers
+  (`ps2_NinjaCnk.c`, `ps2_Vu1Strip.c`, `ps2_Vu1Scissor2.c`, the water of `objitm.c` bhObj005)
+  have 64-bit variants with host pointers.
 - **Frame stream tags** that pair a mesh with itself between frames are `PC_PTR_ID(p)`: the
   pointer on i686, its halves folded on 64-bit.
 - **Co-op**: a `BH_PWORK` goes over the wire (`EV_ESTATE`, a grab) in the 32-bit layout
@@ -129,9 +135,36 @@ the process or come from the disc. Every form below compiles to the same code on
   32-bit one); its pointer slots go as zeros or as encoded table indices (`own_types`). The
   Tyrant's work is a typed struct (`FW_WORK`) and goes by its plain runs the same way (`fw_runs`).
 - **Saves** are pointer-free and the same bytes on every build (`layout32.c` pins them).
-- **Disc formats** (Ninja models, motions and texture lists, the room file's `ROM_WORK`,
-  `CUT_WORK`, `EVT_WORK`) keep 4-byte pointer slots that are relocated in place. A 64-bit build
-  converts them on load (the next milestone); `layout32.c` pins the 32-bit layouts until then.
+- **Disc formats**: their 32-bit layouts are `pc/include/pc_disc32.h`, pinned on every build by
+  `layout32.c`; the 32-bit build relocates them in place. A 64-bit build converts them on load
+  (`pc/glue/disc64.c`):
+  - Ninja models, texture lists and motions (`bhMlbBinRealize`, `bhMnbBinRealize`, which every
+    disc and import path goes through): the objects, models, meshsets, the texture list and
+    names, and a motion's key pointer table become one native block; vertex, polygon and key
+    data stay in the disc's bytes. A block lives as long as the bytes it was made from: a later
+    realize whose source overlaps them frees it, and one from the same address with the same
+    size (the same file read there again) writes over it, so pointers into it stay valid as
+    relocated bytes did. A texture name's `texaddr` keeps the disc's word until the texture is
+    loaded (`PC_SLOT` then). Motion.c's guard for reads one key past an array looks at the
+    disc's key table (`pc_mnb_md2`), where those reads land.
+  - The room file's header (`ROM_WORK`): its offsets become pointers, its cut table a native
+    one (`CUT_WORK.cuttp`). `EVT_WORK`'s words stay offsets. The light and event camera tables
+    (`LGT_WORK`, `CAM_KEYF_WORK`) are read in place: their pointer fields are never used and are
+    32-bit integers on 64-bit.
+  - A texture's TIM2 header carries the texture heap's list (`ADMIN`, 24 bytes): on 64-bit its
+    pointers are 32-bit offsets from an anchor in the executable's data
+    (`ps2_NaTextureFunction.c` `ADM`/`ADM_SET`).
+  - In-place pointer tables of the disc's data keep their indices on 64-bit and the reader adds
+    the base: a face's vertex table (`face_bh.c`), the water's height per vertex (`objitm.c`).
+- **The `PC_SLOT` side table** removes the cells of what `pc_slot_clear` clears (tombstones, so
+  no cell moves while an allocator runs inside a `PC_SLOT` assignment) and is rebuilt at each
+  room change (`pc_slot_compact`).
+- **No fixed address on 64-bit**: the Linux build is a PIE, the Windows build relocatable. The
+  string literals and the data the loader makes read-only after relocating it (RELRO) are made
+  writable at start, as the decomp writes into them.
+- **Floating point across builds**: the decomp's float math is the same on i686 and x86-64
+  (SSE, no contraction), and so are glibc's float functions; its one double function, `atan2`
+  (`ps2_NaMatrix.c` njAtan2b), uses the x87 `fpatan` on x86-64 as glibc's i386 build does.
 
 ## Threads and shared state
 

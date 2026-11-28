@@ -258,10 +258,19 @@ void ptr_scan(const void* p, int n, const char* what, int idx)
     uint32_t lo = (uint32_t)(uintptr_t)__executable_start, w;
     int k;
     if (on < 0) on = getenv("RECVX_COOP_PTRSCAN") && atoi(getenv("RECVX_COOP_PTRSCAN"));
+#if UINTPTR_MAX > 0xFFFFFFFFu   /* 64-bit: a pointer's low word, then its high word */
+    uint32_t hi = (uint32_t)((uint64_t)(uintptr_t)__executable_start >> 32), w2;
+    for (k = 0; on && k + 8 <= n; k += 4) {
+        memcpy(&w, (const char*)p + k, 4);
+        memcpy(&w2, (const char*)p + k + 4, 4);
+        if (w - lo < (16u << 20) && w2 == hi) host_log("coop: test: pointer on the wire: %s (slot %d) word 0x%X = 0x%08X%08X\n", what, idx, k, w2, w);
+    }
+#else
     for (k = 0; on && k + 4 <= n; k += 4) {
         memcpy(&w, (const char*)p + k, 4);
         if (w - lo < (16u << 20)) host_log("coop: test: pointer on the wire: %s (slot %d) word 0x%X = 0x%08X\n", what, idx, k, w);
     }
+#endif
 #else
     (void)p; (void)n; (void)what; (void)idx;
 #endif
