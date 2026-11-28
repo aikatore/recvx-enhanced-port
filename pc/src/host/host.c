@@ -417,6 +417,12 @@ int main(int argc, char** argv)
     }
     update_start();   /* the newest version for the title, on a thread of its own (net/update.h) */
 
+#ifdef __linux__
+    /* PipeWire, then ALSA (on PulseAudio systems through ALSA's pulse plugin), and SDL's PulseAudio backend last:
+       through it a build that has the backend opened the device but played nothing on a PipeWire desktop; the
+       release builds have no PulseAudio backend (build.yml). SDL_AUDIO_DRIVER still chooses */
+    SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "pipewire,alsa,pulseaudio");
+#endif
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD))
         host_fatal("Cannot start the game: %s", SDL_GetError());
     bind_apply_source();   /* Gamepad only: gamepads also in the background */
