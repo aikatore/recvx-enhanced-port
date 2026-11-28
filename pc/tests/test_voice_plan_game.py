@@ -6,7 +6,7 @@
 # before it: one session plays a scene, another one, the first again, then a third (another order than the single runs), and
 # every play of a scene must say the same as the others and as the plan. Skipped (77) without RECVX_ISO. About six minutes.
 import json, os, re, subprocess, sys, tempfile
-recvx = sys.argv[1]
+recvx = sys.argv[1:]   # (a cross build: the emulator first)
 iso = os.environ.get("RECVX_ISO")
 if not iso or not os.path.exists(iso): print("voice_plan_game: no RECVX_ISO, skipped"); sys.exit(77)
 SEED = 70671
@@ -50,7 +50,7 @@ with tempfile.TemporaryDirectory() as tmp:
     base.pop("RECVX_ISO", None)
     d = save("plan")
     plan_path = os.path.join(d, "plan.json")
-    r = subprocess.run([recvx, iso, "--save-dir", os.path.join(d, "save"), "--voice-plan", str(SEED), "--out", plan_path],
+    r = subprocess.run([*recvx, iso, "--save-dir", os.path.join(d, "save"), "--voice-plan", str(SEED), "--out", plan_path],
                        env=dict(base, RECVX_MODS=os.path.join(d, "mods")), capture_output=True, timeout=300)
     assert r.returncode == 0, r.stdout[-2000:]
     plan = json.load(open(plan_path))
@@ -60,7 +60,7 @@ with tempfile.TemporaryDirectory() as tmp:
         d = save(name)
         env = dict(base, RECVX_MODS=os.path.join(d, "mods"), RECVX_SKIP_MOVIES="1", RECVX_INPUT=NEWGAME, RECVX_EXIT_FRAME=str(frames),
                    RECVX_INF_HEALTH="1", RECVX_CAST_TRACE="1", RECVX_TEST_SCENE=scenes)
-        runs.append((name, d, subprocess.Popen([recvx, iso, "--skip-intro", "--size", "320x240", "--dev", "--save-dir", os.path.join(d, "save"),
+        runs.append((name, d, subprocess.Popen([*recvx, iso, "--skip-intro", "--size", "320x240", "--dev", "--save-dir", os.path.join(d, "save"),
                                                 "--log=" + os.path.join(d, "log.txt")], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)))
     by = {}
     for s in plan["scenes"]:

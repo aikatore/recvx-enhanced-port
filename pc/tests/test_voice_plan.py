@@ -2,7 +2,7 @@
 # disc image it refuses cleanly (exit 2, nothing written); with RECVX_ISO: the JSON's shape (the voice tool reads exactly
 # this), every line once, the same file twice, the save folder untouched. Skipped (77) without RECVX_ISO.
 import json, os, subprocess, sys, tempfile
-recvx = sys.argv[1]
+recvx = sys.argv[1:]   # (a cross build: the emulator first)
 KINDS = {"line", "grunt", "quiet", "enemy", "original", "group_silent"}
 
 def run(tmp, iso, seed, out, ini=""):
@@ -11,7 +11,7 @@ def run(tmp, iso, seed, out, ini=""):
     open(os.path.join(save, "recvx.ini"), "w").write(ini)
     env = dict(os.environ, SDL_VIDEO_DRIVER="offscreen", SDL_AUDIO_DRIVER="dummy", RECVX_UPDATE_CHECK="0", RECVX_MODS=os.path.join(tmp, "mods"))
     env.pop("RECVX_ISO", None)
-    r = subprocess.run([recvx, iso, "--save-dir", save, "--voice-plan", str(seed), "--out", out], env=env, capture_output=True, timeout=300)
+    r = subprocess.run([*recvx, iso, "--save-dir", save, "--voice-plan", str(seed), "--out", out], env=env, capture_output=True, timeout=300)
     assert sorted(os.listdir(save)) == ["recvx.ini"] and open(os.path.join(save, "recvx.ini")).read() == ini, os.listdir(save)   # (nothing written there)
     return r.returncode
 
