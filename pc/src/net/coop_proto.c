@@ -14,6 +14,10 @@ _Static_assert(sizeof(Event) == 96, "wire: Event");
 _Static_assert(sizeof(AtrRec) == 36, "wire: AtrRec (ATR_WORK)");
 _Static_assert(sizeof(CoopHello) == sizeof(Pose), "wire: CoopHello (a build before protocol 28 must see a datagram of a Pose's size to report the version)");
 _Static_assert(COOP_CODE_LEN == RDV_CODE_LEN,"join codes are made and read as room codes (rdv_code_from, rdv_code_norm)");
+/* no member aligned to 8 (an int64, a double, a pointer): their layouts are then the same on every ABI (i686 Linux aligns
+   8-byte members to 4 in a struct, x86-64 and Windows to 8), so i686, x86-64, Win32 and Win64 builds play together */
+_Static_assert(_Alignof(Pose) <= 4 && _Alignof(PoseExt) <= 4 && _Alignof(Event) <= 4 && _Alignof(AtrRec) <= 4 &&
+               _Alignof(CoopHello) <= 4 && _Alignof(EneSnap) <= 4, "wire: 4-byte alignment at most");
 
 static int fin(float f) { return isfinite(f) && fabsf(f) < 1e7f; }
 static int fins(const float* f, int n) { while (n--) if (!fin(*f++)) return 0; return 1; }

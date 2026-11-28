@@ -21,6 +21,8 @@ typedef struct Header {
     uint32_t sum;           /* byte sum of the header before this field */
 } Header;
 _Static_assert(sizeof(Header) == SAVE_HEADER_BYTES, "header size");
+_Static_assert(offsetof(Header, written) == 32 && offsetof(Header, sum) == SAVE_HEADER_BYTES - 4,
+               "header layout: the int64 8-aligned on every ABI (i686 Linux aligns it to 4 in a struct)");
 
 static SDL_SpinLock lock;   /* writers: the game thread's saves, the main thread's F1 import */
 
