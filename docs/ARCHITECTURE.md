@@ -520,7 +520,7 @@ Rendering" off (`RECVX_NATIVE3D=0`) keeps the fully emulated renderer, the origi
 |---|---|
 | Ninja/Shinobi PS2 layer (`ps2_*.c`) | chunk strips, CPU strips, 2D prims, textures and StoreRenderTex are native records, but they still travel as GIF packets (marker register 0x7F) through the ordering table, `dma.c` and `gs.c` |
 | `Ps2AddPrim3D`, `3DMod`, particles | asm2c projection, GS vertices, packets (no native branch) |
-| DMA chain walker (`dma.c`), VIF1 (`vif.c`) | walk every packet; with native 3D the only VIF1 work is a 16-qword constants upload per mesh that no program reads |
+| DMA chain walker (`dma.c`), VIF1 (`vif.c`) | walk every packet; with native 3D nothing goes to VIF1 (the per-mesh VU1 constants upload is skipped, `ps2_NinjaCnk.c`) |
 | VU1 microcode | runs only with "Hardware 3D Rendering" off |
 | VU0 programs | CALCPOINT is native C; CALC_COLOR, CLIP_VIEW_VOLUME_ALL, the INIT and WAVE programs run as static C generated from the microcode (`vu_static.inc`) |
 | asm2c output | 165 sites in 16 files run translated EE/VU0 asm on `g_vu0`, with 32-bit addresses (`EE_PTR`) |
