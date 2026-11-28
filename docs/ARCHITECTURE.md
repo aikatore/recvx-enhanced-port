@@ -142,7 +142,9 @@ the process or come from the disc. Every form below compiles to the same code on
   quadword. A motion with more objects than its model (en88 in 3/21) sets objects past the
   model's array: the 32-bit build in the model file's bytes after it (the next model's centre,
   radius and vertex chunk), the 64-bit build there too (`disc64.c pc_obj_past`, `Motion.c
-  MTN_POS`/`MTN_ANG`), with the centre and radius passed on to the converted models.
+  MTN_POS`/`MTN_ANG`), with the centre and radius passed on to the converted models. The
+  retail reads past static tables found by a long ASan/UBSan session are given the same way
+  ([Determinism](#determinism), the table of retail reads).
 - **Co-op**: a `BH_PWORK` goes over the wire (`EV_ESTATE`, a grab) in the 32-bit layout
   (`PW32_SIZE`, 1408 bytes), written and read run by run (`coop_own.c` `pw32_pack`/`pw32_unpack`):
   the fields the receiver takes, each run pointer-free, at its 32-bit offset; zeros elsewhere.
@@ -1413,6 +1415,22 @@ Retail bugs fixed because they made frames depend on the layout:
 |---|---|---|
 | `Motion.c` (`bhSetMotion`, `bhGetObjMotion`) | a motion change at `bhGetFrameNum(...) * 65536` starts one past the last key, so the blend reads one key past each array, and after the last array the motion's table of key pointers (heap addresses) | an array whose past-the-end read would hit the pointer table is swapped for the duration of the read for a copy ending in its first key; every other read stays as retail |
 | `ps2_NaGraphics3D.c Ps2SetPlane` | copies a pointer parameter plus 12 stale stack bytes as the plane's point; the near-plane cone of `njDrawLine3D` (particle lines, search light, laser sight) went through stack addresses read as floats | the point is the camera point (0, 0, -dist) the planes are meant to pass through |
+
+Retail reads past static data, made explicit with the value the i686 build reads (its layout
+then no longer matters, and the 64-bit build reads the same). Found by a long ASan/UBSan run of
+the 64-bit build (150 rooms of every stage, extra enemies) and traced on i686 for the indices
+reached:
+
+| Where | What retail reads | Pinned |
+|---|---|---|
+| `adxwrap.c SetVolumeAdx2` | `AdxVolTbl[-Volume]`: an ADX fade that overshoots above 0 (the voice slot entering 2/3: +2 to +30 in 15 frames) reads before the table | the bytes before it in i686 `.data`: 0 (full volume) for 1-12, then `ADX_STREAM_BUFF_OFFSET`, padding and the end of `SaveLoadMessage` (live: a language's messages are what is read; +27-30 are -25.5 dB and -0.1 dB for a few frames). Below -127, i686 reads `cf_prm`'s string pointers: the table's last value (silent) |
+| `effsub1.c bhEff122` | its UV table by `mode1`; 3 in 4/2 (one past the 3 entries) | the table has the 10 entries after it in i686 `.data` (padding: a zero UV rectangle, then `bhEff121`'s table) |
+| `effsub5.c bhDrawWeaponEffect2` | its UV table `[2][6]` as rows of 9: the third animation frame reads 3 entries past its row (of row 0 row 1's first: the courtyard 0/3) | read as one row; past row 1 the bytes i686 has after it (`akpal`, then pointers of `pEff225UvInfoTop`), with their bits |
+| `en05.c bhEne05_WaterEffect` (Hunter, Sweeper in water) | `WaterEffectTbl`'s counts exceed 5 of its splash tables by 1 or 2 entries | the tables have the entries i686 has after each (the next table's first entries, or padding: a splash at frame 0) |
+| `en06.c bhEne06_Init` (Moth) | 14 children, `BrokenParts` has 12: children 12 and 13 read the 2 bytes after it, the low bytes of a switch table's code address in i686 `.rodata` (-96 and 109 there; other builds and code changes read others) | the two values, so the children's matrix pointers are `owP[-96]` and `owP[109]` of the moth's model as in i686 (outside its object array; never read or written in the long run: a guard page there stayed untouched) |
+| `njplus.c npCalcMorphing` | `np.mxp[128][1]`, `[2]` | the members after the array: `np.buff2`, `np.bp2` (the same on every build) |
+| `ps2_sg_sd.c sdBankDownload` (shot bank) | `se_info[port_num]` of every shot work: port 6 reads `midi_info`, a free work's port 255 510 bytes past the status (other variables); only a work of the bank being loaded counts | the bank tested first, so only those ports are read, as halfwords of the status |
+| `en01.c` (fire) | the address of `en01_fire_tbl[-1]`, never read | taken after the test |
 
 **Real time by design** (as on the PS2, which runs these off the display and sound hardware):
 movies play by vblank count, pulled to the sound's position (`RECVX_SKIP_MOVIES` counts game

@@ -131,7 +131,7 @@ static int step(void)
         used = mpeg2_decode_frame(mv.dec, mv.es, mv.es_len, done);
         dt = SDL_GetTicksNS() - t0 - mv.wait_ns;
         mv.wait_ns = 0;
-        memmove(mv.es, mv.es + used, mv.es_len - used);
+        if (used) memmove(mv.es, mv.es + used, mv.es_len - used);   /* (es is NULL before the first data) */
         mv.es_len -= used;
         SDL_LockMutex(mv.m);
         if ((unsigned)mv.produced != before) { mv.dec_ns += dt; if (dt > mv.dec_max_ns) mv.dec_max_ns = dt; }

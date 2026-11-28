@@ -1092,7 +1092,7 @@ static void idx_build(const Frame* p, const uint32_t* order)
     if (cap_cand != cc) cand = xrealloc(cand, cap_cand * sizeof(*cand));
     memset(ihead[0], 0, ihash * sizeof(*ihead[0]));
     memset(ihead[1], 0, ihash * sizeof(*ihead[1]));
-    memset(stamp, 0, p->nin * sizeof(*stamp));
+    if (p->nin) memset(stamp, 0, p->nin * sizeof(*stamp));   /* (NULL while no frame had an instance) */
     for (size_t m = 0; m < p->nin; m++) {
         const Inst* a = &p->in[order[m]];
         uint32_t* head = ihead[a->ng > IDX_SMALL];
@@ -1153,7 +1153,7 @@ int stream_match(const Frame* p, const Frame* c)
         prev_q = xrealloc(prev_q, cap_prev * sizeof(*prev_q));
         has_prev = xrealloc(has_prev, cap_prev);
     }
-    memset(has_prev, 0, c->nvx);
+    if (c->nvx) memset(has_prev, 0, c->nvx);
     if (c->nev > cap_nat) { cap_nat = c->nev * 2; nat_prev = xrealloc(nat_prev, cap_nat * sizeof(*nat_prev)); }
     for (size_t i = 0; i < c->nev; i++) nat_prev[i] = -1;
     if (p->nin > cap_order) {
@@ -1163,8 +1163,7 @@ int stream_match(const Frame* p, const Frame* c)
     }
     for (size_t i = 0; i < p->nin; i++) order[i] = (uint32_t)i;
     sort_frame = p;
-    qsort(order, p->nin, sizeof(*order), by_mesh);
-    memset(used, 0, p->nin);
+    if (p->nin) { qsort(order, p->nin, sizeof(*order), by_mesh); memset(used, 0, p->nin); }
     idx_build(p, order);
 
     for (size_t i = 0; i < c->nin; i++) {
