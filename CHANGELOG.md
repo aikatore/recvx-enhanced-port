@@ -11,8 +11,6 @@
 
 - The game no longer refuses to start with "Cannot reserve game memory" when another program (an overlay or
   antivirus) occupies its memory address.
-- **Linux**: sound plays through PipeWire or ALSA first, so it is no longer silent on desktops where SDL's PulseAudio
-  output stayed quiet.
 
 ## 0.8.1 (2026-11-24)
 
