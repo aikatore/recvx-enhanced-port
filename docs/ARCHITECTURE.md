@@ -506,6 +506,29 @@ full-resolution taps cost 15-20 ms at 4x).
 `glGetError` is read only every 64th executed frame (reading it after every flush made the
 render thread wait for the driver's GL thread).
 
+## What is still emulated
+
+The PS2 plumbing is being replaced by plain calls step by step (the 64-bit plan's milestone M1), each
+step checked against the build before it: `pc/tools/identity_check.sh` (stream hash per frame, audio
+sample for sample, frames; [Determinism](#determinism)), `layout_check.sh` (legacy and new menus,
+native and emulated renderer), `screens_check.sh`, the ctests and the co-op checks. "Hardware 3D
+Rendering" off (`RECVX_NATIVE3D=0`) keeps the fully emulated renderer, the original's look and the
+`compare_native.sh` oracle; its path stays as it is.
+
+| Part | Today |
+|---|---|
+| Ninja/Shinobi PS2 layer (`ps2_*.c`) | chunk strips, CPU strips, 2D prims, textures and StoreRenderTex are native records, but they still travel as GIF packets (marker register 0x7F) through the ordering table, `dma.c` and `gs.c` |
+| `Ps2AddPrim3D`, `3DMod`, particles | asm2c projection, GS vertices, packets (no native branch) |
+| DMA chain walker (`dma.c`), VIF1 (`vif.c`) | walk every packet; with native 3D the only VIF1 work is a 16-qword constants upload per mesh that no program reads |
+| VU1 microcode | runs only with "Hardware 3D Rendering" off |
+| VU0 programs | CALCPOINT is native C; CALC_COLOR, CLIP_VIEW_VOLUME_ALL, the INIT and WAVE programs run as static C generated from the microcode (`vu_static.inc`) |
+| asm2c output | 165 sites in 16 files run translated EE/VU0 asm on `g_vu0`, with 32-bit addresses (`EE_PTR`) |
+| GS register file and local memory | kept by design: the texture and CLUT formats, render targets by FBP, the HD-pack keys |
+| sprites, lines, points, full-screen operations (fades, copies, the 16-bit shadow) | the GS rules in `gs_gl.c` |
+| SIF | IOP memory as a 2 MB buffer; DMA from 32-bit EE addresses, RPCs dispatched synchronously |
+| sound driver (`snd_iop.c`), synthesizer and sequencer (`snd_synth.c`), ADX (`adx.c`) | high-level emulation; the synth and ADX stay (they are the formats' decoders) |
+| libcdvd, libpad, kernel/vblank, libmc | kept: disc reads, the DS2 report as the bindings' format, the frame clock, Memory Card mode |
+
 ## VU emulation
 
 VU microcode is not rewritten by hand: the decomp's `vsm/*.vsm` listings are converted to
@@ -1262,6 +1285,20 @@ status 1 on any difference. For a second layout configure another build tree wit
 binary twice. `INI="key = value"` adds lines to the runs' `recvx.ini` (e.g. `save_system = 1`).
 It needs the disc image and a GPU, so it is not a ctest.
 
+**Identity of two builds** (the de-emulation steps, [What is still emulated](#what-is-still-emulated)):
+`pc/tools/identity_check.sh BIN_A BIN_B OUT [ISO]` runs scripted scenarios in both binaries (the new
+game's opening cutscene with its voices and music; layout_check's run in 0/6 with shots and zombies;
+the door from 0/6 to 0/7; the rain and fire of the courtyard 0/3 with a full-screen distortion) and
+compares three records per scenario: the frame stream's hash per game frame (`RECVX_STREAM_HASH`, all
+the render thread gets: events, pool, camera; mesh and strip tags by order of appearance, so it does
+not depend on the layout), the audio mix sample for sample (`RECVX_AUDIO_DUMP`) and every 10th frame
+as a BMP. The audio dump makes the mix in step with the game: the streams are not bound to the output
+device but pulled at each vblank (48000 / 59.94 samples), vblanks come one per wait instead of by the
+clock, and the sound driver's clock is the sample clock; run to run and between layouts (`-DRECVX_LAYOUT_PAD`)
+all three are identical. `ENV="RECVX_NATIVE3D=0"` runs the emulated renderer. A stream difference names
+the first game frame; `RECVX_STREAM_HASH_DUMP=n,...` writes those frames' normalized events to
+`<file>.n` for a diff.
+
 Retail bugs fixed because they made frames depend on the layout:
 
 | Where | What retail reads | Fix |
@@ -1446,6 +1483,7 @@ and game frames for game-state aids, as noted. Co-op test aids (`RECVX_COOP_*`,
 | `RECVX_GPU_TIME=2` | also a timestamp and a samples-passed query at every pass boundary (each GS draw, copy, filter, present), one `gpupass:` line per executed frame / in-between / frame image: GPU ms and million pixels written per kind of pass (3D opaque/blended, GS-path draws reading a render target, textured, flat, clears, the final-image copy, replay start copies, captures, reloads, AA, present, overlay). The queries cost time per draw: the totals are only roughly comparable with `=1` |
 | `RECVX_TRACE_NTEX=1` | log native texture binds, misses and render-texture captures |
 | `RECVX_TRACE_DMA=1` | log GIF DMA chain tags |
+| `RECVX_STREAM_HASH=file`, `RECVX_STREAM_HASH_DUMP=n,...` | one line per submitted frame: event, pool, native and raw vertex counts and an XXH3 of everything the render thread gets (tags by order of appearance, an upload by the bytes its transfer takes); the dump list writes frame n's events to `file.n` (`pc/tools/identity_check.sh`) |
 | `RECVX_VU_CHECK=1`, `RECVX_VU_INTERP=1` | compare the static and native VU code with the interpreter on every call / use the interpreter |
 | `RECVX_VU_AVX=0` | the CALCPOINT run kernel in SSE2 instead of AVX |
 | `RECVX_DUMP_CALCPOINT=n`, `RECVX_DUMP_VU1=n` | dump VU0/VU1 state at the n-th call |
@@ -1457,6 +1495,7 @@ and game frames for game-state aids, as noted. Co-op test aids (`RECVX_COOP_*`,
 | Variable | Effect |
 |---|---|
 | `RECVX_TRACE_TASKS=1` | game task (`sys->tk_flg`) changes |
+| `RECVX_AUDIO_DUMP=file` | the audio mix as raw s16 stereo 48 kHz, in step with the game: streams pulled per vblank, vblanks one per wait (no clock), the sound driver on the sample clock (`audio.c`; `pc/tools/identity_check.sh`) |
 | `RECVX_TRACE_SND=1` | sound driver commands, key-ons, dropped requests (bank not loaded, no such program or block), stolen voices and notes released before they sounded (key-ons print from the audio thread) |
 | `RECVX_TRACE_MC=1` | memory card commands and results |
 | `RECVX_PAD_TRACE=1` | DS2 buttons of the pad report when they change |
@@ -1474,6 +1513,7 @@ and game frames for game-state aids, as noted. Co-op test aids (`RECVX_COOP_*`,
 |---|---|
 | `pc/tools/asm2c.py`, `vsm2inc.py` | EE/VU0 inline asm to C; VU microcode listings to decoded tables |
 | `pc/tools/layout_check.sh` | determinism check (above) |
+| `pc/tools/identity_check.sh` | render and audio identity of two builds: stream hash per frame, audio sample for sample, frames (above) |
 | `pc/tools/compare_native.sh`, `compare_frames.py` | compare native and emulated rendering, frame dumps |
 | `pc/tools/profile.py` | summarise sampling profiles |
 | `pc/tools/decomp_warnings.py` | regenerate the lists in [dev/](dev/missing-returns.txt) |

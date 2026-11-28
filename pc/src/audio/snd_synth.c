@@ -16,6 +16,7 @@
  */
 #include "../ps2_platform.h"
 #include "snd.h"
+#include "audio.h"
 #include <SDL3/SDL.h>
 #include <math.h>
 #include <stdio.h>
@@ -405,7 +406,7 @@ void snd_synth_post(const uint8_t* c, int len)
 {
     if (!stream) { snd_synth_command(c, len); return; }
     if (q_w - q_r == QLEN) snd_synth_flush();   /* the mixer is not pulling: run them now */
-    q[q_w % QLEN].t = SDL_GetTicksNS();
+    q[q_w % QLEN].t = audio_clock_ns();
     q[q_w % QLEN].len = (uint8_t)len;
     memcpy(q[q_w % QLEN].c, c, (size_t)len);
     q_w++;
@@ -416,7 +417,7 @@ static void SDLCALL mix(void* ud, SDL_AudioStream* s, int additional, int total)
     float acc[512 * 2], fx[2][512 * 2];
     int16_t out[512 * 2];
     int frames = additional / 4 > 0 ? additional / 4 : 1;
-    uint64_t now = SDL_GetTicksNS(), from = now - (uint64_t)frames * 1000000000u / OUT_RATE;
+    uint64_t now = audio_clock_ns(), from = now - (uint64_t)frames * 1000000000u / OUT_RATE;
     (void)ud; (void)total;
     if (mix_prev_ns && mix_prev_ns < now && now - mix_prev_ns < 1000000000u) from = mix_prev_ns;
     mix_prev_ns = now;
@@ -461,7 +462,7 @@ void snd_synth_init(SDL_AudioDeviceID dev)
     stream = SDL_CreateAudioStream(&spec, &spec);
     if (!stream) return;
     SDL_SetAudioStreamGetCallback(stream, mix, NULL);
-    SDL_BindAudioStream(dev, stream);
+    audio_bind(stream);
 }
 
 /* ---------------------------------------------------------------- TQ layer */

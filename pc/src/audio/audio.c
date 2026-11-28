@@ -47,10 +47,75 @@ static SDL_Mutex* lock;
 static uint32_t be32(const uint8_t* p) { return ((uint32_t)p[0] << 24) | (p[1] << 16) | (p[2] << 8) | p[3]; }
 static uint16_t be16(const uint8_t* p) { return (uint16_t)((p[0] << 8) | p[1]); }
 
+/*
+ * RECVX_AUDIO_DUMP=file (a test aid): the output mix as raw s16 stereo 48 kHz, made in step with the
+ * game instead of the output device. The streams are not bound to the device; at every vblank the
+ * game thread pulls exactly that vblank's samples (48000 / 59.94 Hz: 800.8 on average) from each and
+ * writes their sum. kernel.c delivers vblanks virtually then (one per wait, none by the clock), and
+ * the sound driver's clock (snd_synth.c) is this sample clock: two builds that send the same driver
+ * commands and streams in the same frames give the same file, sample for sample
+ * (pc/tools/identity_check.sh). The decoders, the resampling and the gains are the ones that play.
+ */
+#define DUMP_MAX (MAX_VOICES + 2)
+static FILE* dump;
+static int dump_on = -1;
+static SDL_AudioStream* dump_bound[DUMP_MAX];
+static uint64_t dump_vblanks, dump_samples;
+
+int audio_dumping(void)
+{
+    if (dump_on < 0) {
+        const char* p = SDL_getenv("RECVX_AUDIO_DUMP");
+        dump_on = p && *p && (dump = fopen(p, "wb")) != NULL;
+    }
+    return dump_on;
+}
+uint64_t audio_clock_ns(void) { return audio_dumping() ? dump_samples * 1000000000ull / 48000 : SDL_GetTicksNS(); }
+
+void audio_bind(SDL_AudioStream* s)
+{
+    if (!audio_dumping()) { SDL_BindAudioStream(dev, s); return; }
+    SDL_LockMutex(lock);
+    for (int i = 0; i < DUMP_MAX; i++) if (!dump_bound[i]) { dump_bound[i] = s; break; }
+    SDL_UnlockMutex(lock);
+}
+void audio_unbind(SDL_AudioStream* s)
+{
+    if (!audio_dumping()) { SDL_UnbindAudioStream(s); return; }
+    SDL_LockMutex(lock);
+    for (int i = 0; i < DUMP_MAX; i++) if (dump_bound[i] == s) dump_bound[i] = NULL;
+    SDL_UnlockMutex(lock);
+}
+
+/* game thread (kernel.c deliver_vblank) */
+void audio_dump_vblank(void)
+{
+    static float acc[1024 * 2];
+    static int16_t buf[1024 * 2];
+    uint64_t due;
+    int n;
+    if (!audio_dumping()) return;
+    due = ++dump_vblanks * 4004 / 5;   /* 48000 * 1001 / 60000 per vblank */
+    n = (int)(due - dump_samples);
+    dump_samples = due;                /* the clock at the end of this pull (snd_synth.c mix) */
+    memset(acc, 0, sizeof(float) * (size_t)n * 2);
+    SDL_LockMutex(lock);
+    for (int i = 0; i < DUMP_MAX; i++) {
+        int got;
+        if (!dump_bound[i]) continue;
+        got = SDL_GetAudioStreamData(dump_bound[i], buf, n * 4) / 2;
+        for (int k = 0; k < got; k++) acc[k] += buf[k];
+    }
+    SDL_UnlockMutex(lock);
+    for (int k = 0; k < n * 2; k++) buf[k] = (int16_t)(acc[k] > 32767 ? 32767 : acc[k] < -32768 ? -32768 : acc[k]);
+    fwrite(buf, 4, (size_t)n, dump);
+}
+
 void audio_init(void)
 {
     SDL_AudioSpec spec = { SDL_AUDIO_S16, 2, 48000 };
     lock = SDL_CreateMutex();   /* before the game thread starts */
+    audio_dumping();
     dev = SDL_OpenAudioDevice(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec);
     if (!dev) host_log("audio: cannot open output device: %s (continuing silently)\n", SDL_GetError());
     snd_synth_init(dev);
@@ -84,7 +149,7 @@ int audio_movie_queued(void) { return movie_stream ? SDL_GetAudioStreamQueued(mo
 void audio_movie_pause(int paused)
 {
     if (!movie_stream) return;
-    if (paused) SDL_UnbindAudioStream(movie_stream); else SDL_BindAudioStream(dev, movie_stream);
+    if (paused) audio_unbind(movie_stream); else audio_bind(movie_stream);
 }
 void audio_movie_volume(float gain)
 {
@@ -102,7 +167,7 @@ void audio_movie_close(void)
     movie_stream = NULL;
     SDL_UnlockMutex(lock);
     if (!s) return;
-    SDL_UnbindAudioStream(s);
+    audio_unbind(s);
     SDL_DestroyAudioStream(s);
 }
 
@@ -249,7 +314,7 @@ int audio_stream_start_adx(const char* path, uint64_t base, uint32_t size, int v
     SDL_SetAudioStreamGain(v->stream, gain_of(vol_cdb));
     v->used = 1;
     SDL_UnlockMutex(lock);
-    SDL_BindAudioStream(dev, v->stream);
+    audio_bind(v->stream);
     return id;
 }
 
@@ -260,7 +325,7 @@ void audio_stream_stop(int id)
     SDL_LockMutex(lock);
     v->used = 0;   /* unpublished: the main thread no longer touches it */
     SDL_UnlockMutex(lock);
-    SDL_UnbindAudioStream(v->stream);
+    audio_unbind(v->stream);
     SDL_DestroyAudioStream(v->stream);
     fclose(v->f);
 }

@@ -26,6 +26,9 @@
 #include "../host/prof.h"
 #include "../ps2_platform.h"
 #include <SDL3/SDL.h>
+#define XXH_INLINE_ALL
+#include <xxhash.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -321,12 +324,100 @@ static const NativeRawVertex* raw_verts(const Frame* f, uint32_t ev) { return (c
 
 void stream_disp(uint32_t fbp, uint32_t fbw, uint32_t psm) { push_ev(EV_DISP, 0, 0, fbp | ((uint64_t)fbw << 16) | ((uint64_t)psm << 32)); }
 
+/* RECVX_STREAM_HASH=file: one line per submitted frame (and partial frame before a download) with its
+   event and pool counts and an XXH3 of everything the render thread gets: the events, the pool
+   (vertex records without their padding), the scene, camera, point and fade. Mesh, strip and effect
+   tags are host addresses (view_glue.c), so they enter as their order of first appearance in the
+   frame, and a download as its length: the hash does not depend on the binary's layout. Emitter
+   changes are checked with it frame by frame, without the GPU (pc/tools/identity_check.sh). */
+static FILE* hash_out;
+static uint64_t hash_n;
+static uint32_t tag_key[1 << 16], tag_val[1 << 16], tag_gen[1 << 16], tag_cur, tag_next;
+static uint32_t tag_id(uint32_t v)
+{
+    uint32_t h = (v * 2654435761u) >> 16;
+    if (!v) return 0;
+    for (;; h = (h + 1) & 0xFFFF) {
+        if (tag_gen[h] != tag_cur) { tag_gen[h] = tag_cur; tag_key[h] = v; return tag_val[h] = ++tag_next; }
+        if (tag_key[h] == v) return tag_val[h];
+    }
+}
+static uint64_t pool_hash(const uint8_t* p, uint32_t n, size_t stride, size_t used)
+{
+    XXH3_state_t st;
+    XXH3_64bits_reset(&st);
+    for (uint32_t k = 0; k < n; k++) XXH3_64bits_update(&st, p + k * stride, used);
+    return XXH3_64bits_digest(&st);
+}
+static void hash_frame(const Frame* f)
+{
+    static XXH3_state_t st;
+    static const char* dump_list;
+    static int dump_init;
+    size_t nraw = 0, nnat = 0;
+    static uint64_t bitblt, trxreg, xfer;   /* the GS transfer state, carried from frame to frame */
+    FILE* dump = NULL;
+    if (!dump_init) { dump_init = 1; dump_list = SDL_getenv("RECVX_STREAM_HASH_DUMP"); }
+    if (dump_list && !f->partial) {   /* RECVX_STREAM_HASH_DUMP=n,n,...: frame n's normalized events to <file>.n */
+        char key[32], name[1100];
+        snprintf(key, sizeof key, ",%llu,", (unsigned long long)hash_n);
+        snprintf(name, sizeof name, ",%s,", dump_list);
+        if (strstr(name, key)) { snprintf(name, sizeof name, "%s.%llu", SDL_getenv("RECVX_STREAM_HASH"), (unsigned long long)hash_n); dump = fopen(name, "w"); }
+    }
+    tag_cur++; tag_next = 0;
+    if (tag_cur == 0) { memset(tag_gen, 0, sizeof(tag_gen)); tag_cur = 1; }
+    XXH3_64bits_reset(&st);
+    /* an image upload counts by the bytes the transfer takes (TRXREG at the DPSM's bits); the
+       GS ignores the rest of its last GIF packet, which can hold any memory (gs_mem.c gs_exec_upload) */
+    for (size_t i = 0; i < f->nev; i++) {
+        const Ev* e = &f->ev[i];
+        uint64_t w[4] = { e->kind | (uint64_t)e->reg << 8, e->len, e->v, 0 };
+        const uint8_t* p = f->pool + (e->kind == EV_IMAGE || e->kind == EV_NATIVE || e->kind == EV_RAW ? (uint32_t)e->v : 0);
+        switch (e->kind) {
+        case EV_TAG: case EV_STRIP: w[2] = tag_id((uint32_t)e->v); break;
+        case EV_TAGLAST: w[1] = tag_id(e->len); w[2] = tag_id((uint32_t)e->v); break;
+        case EV_DOWNLOAD: w[2] = 0; break;
+        case EV_REG:
+            if (e->reg == 0x50) bitblt = e->v;
+            else if (e->reg == 0x52) trxreg = e->v;
+            else if (e->reg == 0x53) {
+                uint32_t psm = (bitblt >> 56) & 0x3F, bits = psm == PSMCT32 || psm == PSMZ32 ? 32 : psm == PSMCT24 || psm == PSMZ24 ? 24 :
+                    psm == PSMCT16 || psm == PSMCT16S || psm == PSMZ16 || psm == PSMZ16S ? 16 : psm == PSMT8 || psm == PSMT8H ? 8 : 4;
+                xfer = (e->v & 3) ? 0 : ((trxreg & 0xFFF) * ((trxreg >> 32) & 0xFFF) * bits + 7) / 8;
+            }
+            break;
+        case EV_IMAGE: w[1] = e->len < xfer ? e->len : xfer; xfer -= w[1]; w[3] = pool_hash(p, 1, 0, w[1]); w[2] = 0; break;
+        case EV_NATIVE: w[3] = pool_hash(p, e->len, sizeof(NativeVertex), offsetof(NativeVertex, cull) + 1); w[2] >>= 32; nnat += e->len; break;
+        case EV_RAW: w[3] = pool_hash(p, e->len, sizeof(NativeRawVertex), offsetof(NativeRawVertex, adc) + 1); w[2] >>= 32; nraw += e->len; break;
+        }
+        XXH3_64bits_update(&st, w, sizeof(w));
+        if (dump) fprintf(dump, "%zu %d %02x %u %llx %016llx\n", i, e->kind, e->reg, (unsigned)w[1], (unsigned long long)w[2], (unsigned long long)w[3]);
+    }
+    XXH3_64bits_update(&st, &f->scene, sizeof(f->scene));
+    XXH3_64bits_update(&st, f->view, sizeof(f->view));
+    XXH3_64bits_update(&st, f->cam, sizeof(f->cam));
+    XXH3_64bits_update(&st, f->pt, sizeof(f->pt));
+    XXH3_64bits_update(&st, &f->pt_flags, sizeof(f->pt_flags));
+    XXH3_64bits_update(&st, &f->fade, sizeof(f->fade));
+    if (dump) { fprintf(dump, "scene %llx fade %d pt_flags %d\n", (unsigned long long)f->scene, f->fade, f->pt_flags); fclose(dump); }
+    fprintf(hash_out, "%llu%s ev %zu pool %zu native %zu raw %zu %016llx\n", (unsigned long long)hash_n, f->partial ? " partial" : "",
+            f->nev, f->npool, nnat, nraw, (unsigned long long)XXH3_64bits_digest(&st));
+    if (!f->partial) hash_n++;
+}
+
 static void submit(int partial)
 {
     extern int pc_frame_fade(void);
+    static int hash_on = -1;
     Frame* f = recording();
     f->partial = partial;
     f->fade = pc_frame_fade();
+    if (hash_on < 0) {
+        const char* p = SDL_getenv("RECVX_STREAM_HASH");
+        hash_on = p && *p && (hash_out = fopen(p, "w")) != NULL;
+        if (hash_on) setvbuf(hash_out, NULL, _IOLBF, 0);
+    }
+    if (hash_on) hash_frame(f);
     rec = NULL;
     prof_push(PROF_QUEUE);
     SDL_LockMutex(mtx);

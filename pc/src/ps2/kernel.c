@@ -56,9 +56,13 @@ static void raise_intc(int cause)
         if (intc[cause].fn[i]) intc[cause].fn[i](cause);
 }
 
+void audio_dump_vblank(void);
+int audio_dumping(void);
+
 static void deliver_vblank(void)
 {
     vblank_counter++;
+    audio_dump_vblank();   /* RECVX_AUDIO_DUMP: this vblank's samples */
     ps2_regs.t0_count += 525 / 2; /* T0 counts H-blanks in the game's setup; approximate per field */
     raise_intc(INTC_VBLANK_S);
     raise_intc(INTC_VBLANK_E);
@@ -67,7 +71,9 @@ static void deliver_vblank(void)
 /* Deliver every VBLANK whose time has passed. Called from platform entry points. */
 void ps2_poll_interrupts(void)
 {
-    uint64_t now = SDL_GetTicksNS();
+    uint64_t now;
+    if (audio_dumping()) return;   /* virtual vblanks: ps2_wait_vblank delivers them */
+    now = SDL_GetTicksNS();
     if (!next_vblank_ns) next_vblank_ns = now + NTSC_VBLANK_NS;
     /* after long stalls (loading, debugger) do not replay a burst of interrupts */
     if (now > next_vblank_ns + 8 * NTSC_VBLANK_NS) next_vblank_ns = now;
@@ -81,6 +87,7 @@ void ps2_poll_interrupts(void)
 void ps2_wait_vblank(void)
 {
     uint64_t target;
+    if (audio_dumping()) { deliver_vblank(); return; }   /* RECVX_AUDIO_DUMP: one vblank per wait, no clock */
     prof_push(PROF_WAIT);
     if (!next_vblank_ns) next_vblank_ns = SDL_GetTicksNS() + NTSC_VBLANK_NS;
     target = next_vblank_ns;

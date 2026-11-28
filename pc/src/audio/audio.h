@@ -4,6 +4,13 @@
 #include <stdint.h>
 
 void     audio_init(void);
+/* RECVX_AUDIO_DUMP (audio.c): the mix in step with the game's vblanks */
+struct SDL_AudioStream;
+int      audio_dumping(void);
+uint64_t audio_clock_ns(void);       /* the sound driver's clock: SDL's, or the dump's sample clock */
+void     audio_bind(struct SDL_AudioStream* s);     /* to the output device (or the dump) */
+void     audio_unbind(struct SDL_AudioStream* s);
+void     audio_dump_vblank(void);    /* game thread, each vblank */
 void     audio_set_mono(int mono);
 void     audio_apply_volumes(void);   /* g_config music/sfx volume */
 /* movie soundtrack (interleaved stereo s16) */
