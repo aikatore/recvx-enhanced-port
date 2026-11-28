@@ -598,7 +598,7 @@ int rdv_input(NetAddr* from, unsigned char* buf, int n, int cap)
 
 int rdv_send(const void* buf, int n)
 {
-    static uint8_t b[RDV_DGRAM_MAX + RDV_RELAY_HDR];
+    uint8_t b[RDV_DGRAM_MAX + RDV_RELAY_HDR];   /* (not static, the counter atomic: coop_exit's goodbye is sent on the main thread) */
     uint8_t* p = b + RDV_RELAY_HDR;
     int k = n;
     if (!have_ses || (st != RDV_ST_DIRECT && st != RDV_ST_RELAY)) return 0;
@@ -607,7 +607,7 @@ int rdv_send(const void* buf, int n)
     else memcpy(p, buf, n);
     if (relay) {   /* the RELAY header in front of the payload already in place: counter and MAC with our token */
         if (orphan) return 0;   /* the server lost the room: nothing to relay through */
-        return net_send(&cfg.server, b, rdv_relay_seal(b, k, room_id, ++relay_ctr, token));
+        return net_send(&cfg.server, b, rdv_relay_seal(b, k, room_id, __atomic_add_fetch(&relay_ctr, 1, __ATOMIC_RELAXED), token));
     }
     {   /* the direct path may be dying: the same datagram through the relay too (the partner drops the second copy: its
            replay window; without e2e the game's own sequence numbers) */
@@ -615,7 +615,7 @@ int rdv_send(const void* buf, int n)
         int r = net_send(&path, p, k);
         if (confirmed && !orphan && !cfg.force_relay && now - t_ack < SERVER_OK_MS &&
             (now - t_dir > BRIDGE_MS || (t_bridge && now - t_bridge < BRIDGE_HOLD_MS)))
-            net_send(&cfg.server, b, rdv_relay_seal(b, k, room_id, ++relay_ctr, token));
+            net_send(&cfg.server, b, rdv_relay_seal(b, k, room_id, __atomic_add_fetch(&relay_ctr, 1, __ATOMIC_RELAXED), token));
         return r;
     }
 }

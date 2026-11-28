@@ -4112,7 +4112,7 @@ static char srv_msg[160];               /* host: why there is no room on the ser
 static int via_rdv(const NetAddr* a) { return rdv_active() && a->ip == rdv_peer.ip && a->port == rdv_peer.port; }
 static void xsend(const NetAddr* to, const void* b, int n)
 {
-    static uint8_t out[COOP_DGRAM_MAX + COOP_DIRECT_OVER];
+    uint8_t out[COOP_DGRAM_MAX + COOP_DIRECT_OVER];   /* (not static: coop_exit's goodbye is sealed on the main thread) */
     int k;
     if (via_rdv(to)) rdv_send(b, n);
     else if ((k = coop_direct_seal(&direct, to->ip, to->port, b, n, out, sizeof(out)))) net_send(to, out, k);   /* nothing without keys */
