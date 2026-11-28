@@ -15,6 +15,9 @@ const char* changelog_text(size_t* n)   /* res/recvx.rc: CHANGELOG RCDATA */
 }
 #elif defined(CHANGELOG_MD)   /* (beside our texts' table, outside the game's address window: tr.c) */
 __asm__(".pushsection .trtab,\"a\"\nchangelog_md:\n.incbin \"" CHANGELOG_MD "\"\nchangelog_md_end:\n.popsection");
+#ifdef __aarch64__   /* PC-relative: through the GOT, aarch64 ld gives both labels one entry (the section symbol's addend is lost) */
+__attribute__((visibility("hidden")))
+#endif
 extern const char changelog_md[], changelog_md_end[];
 const char* changelog_text(size_t* n) { *n = (size_t)(changelog_md_end - changelog_md); return changelog_md; }
 #else
