@@ -44,6 +44,7 @@ typedef Uint128 Sint128;
 extern uint32_t ps2_spr_base;
 /* the GIF (pc/src/gs/gs.c): what the DMA delivers to channel 2, for chains the game sends without the DMA */
 void ps2_gif_transfer(int path, const uint32_t* data, uint32_t qwc);
+void pc_send_end(const void* tags);   /* a chain of one END tag (ps2_loadtim2.c) */
 
 /* decomp function names that collide with libc symbols */
 #define index recvx_index

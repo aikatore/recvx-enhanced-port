@@ -193,7 +193,7 @@ void vbrank_draw(void)
     stream_movie(14208, frame_shown);   /* the texture TEX0_2 below samples: this frame */
     D2_SyncTag();
 
-    tag = (void*)((u_int)new_tags | UNCBASE);
+    tag = (void*)new_tags;
 
     u = (__image_w__ - 1) * 16;
     v = (__image_h__ - 1) * 16;
@@ -249,7 +249,7 @@ void vbrank_draw(void)
 
     SyncPath();
 
-    loadImage(new_tags);
+    pc_send_end(new_tags);
 
     D2_SyncTag();
 }
