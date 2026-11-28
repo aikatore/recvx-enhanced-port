@@ -139,7 +139,10 @@ the process or come from the disc. Every form below compiles to the same code on
   after it). `lq` ignores the low 4 address bits: the 32-bit builds have `NaCnkConstantMaterial`
   and `NaCnkDefaultOne` 4 bytes past a boundary, so `vu1SetDiffuseMaterial` reads the float
   before each as red (the MAP's constant-material rooms and marks); the 64-bit build builds that
-  quadword.
+  quadword. A motion with more objects than its model (en88 in 3/21) sets objects past the
+  model's array: the 32-bit build in the model file's bytes after it (the next model's centre,
+  radius and vertex chunk), the 64-bit build there too (`disc64.c pc_obj_past`, `Motion.c
+  MTN_POS`/`MTN_ANG`), with the centre and radius passed on to the converted models.
 - **Co-op**: a `BH_PWORK` goes over the wire (`EV_ESTATE`, a grab) in the 32-bit layout
   (`PW32_SIZE`, 1408 bytes), written and read run by run (`coop_own.c` `pw32_pack`/`pw32_unpack`):
   the fields the receiver takes, each run pointer-free, at its 32-bit offset; zeros elsewhere.
@@ -1400,8 +1403,9 @@ the first game frame; `RECVX_STREAM_HASH_DUMP=n,...` writes those frames' normal
 **Across architectures**: the i686 build is the reference. A Linux x86-64 build gives the same frame
 stream, sound and pictures (in-between images too) in all seven scenarios of `identity_check.sh`
 with either renderer, the same `layout_check.sh` and `screens_check.sh` dumps, and saves written by
-one load and play on identically in the other (native files and Memory Card mode). Windows builds
-are not run here.
+one load and play on identically in the other (native files and Memory Card mode); so does a long
+session (150 teleports through every stage but the Battle Game, extra enemies, Enemy Models from
+imports: stream and pictures). Windows builds are not run here.
 
 Retail bugs fixed because they made frames depend on the layout:
 
