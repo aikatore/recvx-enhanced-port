@@ -11,7 +11,11 @@
 #   play   layout_check.sh's run in 0/6 (walk, shoot, zombies; SE, MIDI); 1800 frames, enhanced
 #   door   0/6 through the door to 0/7 (the door animation and its sounds), walking on; 1200 frames, vanilla
 #   fx     the courtyard 0/3 (rain, fire) with a full-screen distortion (effect 110); 1200 frames, enhanced
-# Env: SCENARIOS, EVERY (default 10), MAX_SECS per run (default 900), ENV (extra environment for both, e.g.
+#   movie  new game with its opening movie played (no RECVX_SKIP_MOVIES: the decoder, the movie's sound); 1500 frames, vanilla
+#   water  1/13, its water surface (bhObj005: the VU0 WAVE programs), walking; 1200 frames, enhanced
+#   tour   14 rooms of every stage, 150 frames each, walking (texture and effect variety: the CPU strips, scissor,
+#          point projection); 2500 frames, vanilla
+# Env: SCENARIOS (default the first four), EVERY (default 10), MAX_SECS per run (default 900), ENV (extra environment for both, e.g.
 #      "RECVX_NATIVE3D=0"; ENV_A / ENV_B for one), ARGS (extra arguments for both), MENU legacy (default) or new.
 # OUTDIR must not exist (nothing is deleted). Never commit it: it holds pictures and sound of the game.
 set -u
@@ -27,11 +31,12 @@ fi
 WALK="400:up,520:up+right,560:up,640:up+circle,760:left,800:up+circle,900:down,960:-,1000:r1,1020:r1+cross,1024:r1,1040:r1+cross,1044:r1,1060:-,1100:up+left,1200:up,1300:-"
 
 run() { # BIN DIR LAST MODE INPUT [env...]
-  local bin=$1 d=$2 last=$3 mode=$4 in=$5 extra; shift 5
+  local bin=$1 d=$2 last=$3 mode=$4 in=$5 extra skip=RECVX_SKIP_MOVIES=1; shift 5
+  [ -n "${movies:-}" ] && skip=
   [ "$d" = "${d%-a}" ] && extra=${ENV_B:-} || extra=${ENV_A:-}
   mkdir -p "$d/save" "$d/frames" "$d/mods"
   { echo "show_fps = 0"; echo "difficulty_select = 0"; echo "fixed_cam_version = 1"; echo "fixed_cam_controls = 1"; } > "$d/save/recvx.ini"
-  env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy RECVX_SKIP_MOVIES=1 RECVX_UPDATE_CHECK=0 RECVX_MODS="$d/mods" \
+  env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy $skip RECVX_UPDATE_CHECK=0 RECVX_MODS="$d/mods" \
     RECVX_INPUT="$in" RECVX_INTERP_T=0.5 RECVX_STREAM_HASH="$d/stream.txt" RECVX_AUDIO_DUMP="$d/audio.raw" \
     RECVX_DUMP_FRAMES="$d/frames" RECVX_DUMP_EVERY=$EVERY RECVX_DUMP_FROM=300 RECVX_EXIT_FRAME=$((last + 10)) "$@" ${ENV:-} $extra \
     timeout -s KILL "$MAX_SECS" "$bin" "$ISO" --skip-intro --size 640x480 --"$mode" --save-dir "$d/save" $MARG ${ARGS:-} > "$d/log.txt" 2>&1
@@ -46,6 +51,9 @@ scenario() { # NAME BIN SIDE
   play)  run "$2" "$d" 1800 enhanced "$NG,$WALK" RECVX_TELEPORT=1:0:6:0 RECVX_EQUIP=20:5:60 RECVX_INF_AMMO=1 ;;
   door)  run "$2" "$d" 1200 vanilla "$NG,400:up,412:-,420:cross,423:-,600:up,700:up+right,760:-,800:down,880:-" RECVX_TELEPORT=1:0:6:0 ;;
   fx)    run "$2" "$d" 1200 enhanced "$NG,400:up,460:right,500:-,700:down,760:-" RECVX_TELEPORT=1:0:3:0 RECVX_EFFECT=500:110:0:1 ;;
+  movie) movies=1 run "$2" "$d" 1500 vanilla "$NG" ;;
+  water) run "$2" "$d" 1200 enhanced "$NG,400:up,520:up+right,600:-,700:down,800:left,900:-" RECVX_TELEPORT=1:1:13:0 ;;
+  tour)  run "$2" "$d" 2500 vanilla "$NG,340:up,380:up+left,405:up,435:-,490:up,530:up+left,555:up,585:-,640:up,680:up+left,705:up,735:-,790:up,830:up+left,855:up,885:-,940:up,980:up+left,1005:up,1035:-,1090:up,1130:up+left,1155:up,1185:-,1240:up,1280:up+left,1305:up,1335:-,1390:up,1430:up+left,1455:up,1485:-,1540:up,1580:up+left,1605:up,1635:-,1690:up,1730:up+left,1755:up,1785:-,1840:up,1880:up+left,1905:up,1935:-,1990:up,2030:up+left,2055:up,2085:-,2140:up,2180:up+left,2205:up,2235:-,2290:up,2330:up+left,2355:up,2385:-" RECVX_TELEPORT=1:0:11:0,151:1:2:0,301:1:13:0,451:2:1:0,601:3:6:0,751:3:19:0,901:4:1:0,1051:6:5:0,1201:6:9:0,1351:7:10:0,1501:7:23:0,1651:9:5:0,1801:9:13:0,1951:9:16:0 ;;
   esac
 }
 status=0
