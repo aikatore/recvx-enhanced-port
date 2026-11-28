@@ -151,7 +151,7 @@ static void word(const Glyph* g, int n, float x, float y, unsigned int col, floa
     if (us) AdvEasySetTextureList(0);   /* the screen's textures again */
 }
 
-static unsigned int pulse(void) { return ((unsigned int)AdvWork.FlushCount2 + 255) << 24 | 0xFFFFFF; }
+static unsigned int pulse(void) { return (PM_FTOU(AdvWork.FlushCount2) + 255) << 24 | 0xFFFFFF; }
 static unsigned int row_col(int i) { return OptionDef[i].SelectFlag ? pulse() : 0x7FAFAFAF; }   /* as the other rows */
 /* ENHANCED SETTINGS is 13 px wider than a label: its letters a little narrower, so it ends where the labels do */
 static float enh_sx(void) { return (ROW_W - N_OF(w_enhanced)) / (word_w(w_enhanced, N_OF(w_enhanced), 1) - N_OF(w_enhanced)); }

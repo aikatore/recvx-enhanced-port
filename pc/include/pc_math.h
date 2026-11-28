@@ -69,9 +69,11 @@ void pc_stable_sort(void* base, size_t n, size_t size, int (*cmp)(const void*, c
 #define PM_COS(x) pm_cos(x)
 #define PM_FTOI(f) pm_ftoi(f)   /* (int)f where f may be out of range */
 #define PM_FTOU(f) pm_ftou(f)   /* (unsigned int)f where f may be negative */
+#define PM_FTON(f) pm_ftoi(f)   /* f assigned to a narrower integer (unsigned char, ...): the int32 conversion's low bits */
 #else
 #define PM_POW2(y) pow(2.0, (y))
 #define PM_COS(x) cos(x)
 #define PM_FTOI(f) ((int)(f))
 #define PM_FTOU(f) ((unsigned int)(f))
+#define PM_FTON(f) (f)          /* (x86: the implicit conversion, as compiled before) */
 #endif
