@@ -24,6 +24,7 @@
 #include <ctype.h>
 #include <errno.h>
 #include <assert.h>
+#include "pc_math.h"   /* non-x86: the libm's float functions with the reference build's results */
 
 /* CRI xpt: pre-empt the EE-only mode(TI) typedefs. */
 #define _TYPEDEF_Uint64
@@ -71,13 +72,6 @@ void   pc_slot_compact(void);   /* at a room change (disc64.c): the cleared cell
 #else
 #define PC_PTR_ID(p) ((uint32_t)(uintptr_t)(p) ^ ((uint32_t)((uint64_t)(uintptr_t)(p) >> 32) & ~15u))
 #endif
-/* PC_F2U(f): a float to unsigned int as x86 converts it, through a signed integer (-2.0f: 0xFFFFFFFE); arm64's
-   conversion stops at 0. The title's and the menus' pulsing colours count down below zero (adv.c FlushCount2, -64..0). */
-#if defined(__i386__) || defined(__x86_64__)
-#define PC_F2U(f) ((unsigned int)(f))
-#else
-#define PC_F2U(f) ((unsigned int)(int64_t)(f))
-#endif
 /* PS2_DMA_ADDR(p): a host pointer as a DMA address (MADR/TADR, a DMA tag's ADDR: 32 bits) for the emulated
    DMA/VIF/GIF path (RECVX_NATIVE3D=0 and what still goes through it); ps2_dma_ptr is the way back. i686: the
    pointer itself (all game memory lies in the window 0x30000000..0x40000000). 64-bit: a 32-bit handle into the
@@ -98,9 +92,10 @@ void pc_gif_regs(const void* gif, unsigned int qwc);
 
 /* decomp function names that collide with libc symbols */
 #define index recvx_index
-#ifdef _WIN32
+#if defined(_WIN32) || !defined(__GLIBC__)
 /* The game assumes RAND_MAX 0x7fffffff (macros.h: njRandom() = -rand() / 2^31); UCRT's is
-   0x7fff. Use glibc's generator instead: same range and the same sequence as the Linux build. */
+   0x7fff. Use glibc's generator instead: same range and the same sequence as the Linux build
+   (also for the other C libraries: Android's, Apple's have generators of their own). */
 int recvx_rand(void);
 void recvx_srand(unsigned seed);
 #define rand recvx_rand

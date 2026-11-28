@@ -19,6 +19,7 @@
 #include "audio.h"
 #include <SDL3/SDL.h>
 #include <math.h>
+#include "../../include/pc_math.h"   /* non-x86: the reference build's float results (docs/ARCHITECTURE.md) */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -206,7 +207,7 @@ static void key_on(const SndBlob* hd, const SndBlob* bd, MidiCh* m, int note, in
             {
                 double semis = note - rd8(hd, smp + 11) + (int8_t)rd8(hd, prog + 8) + (int8_t)rd8(hd, split + 18)
                              + ((int8_t)rd8(hd, prog + 9) + (int8_t)rd8(hd, split + 19) + (int8_t)rd8(hd, smp + 12)) / 128.0;
-                v->base_pitch = rd16(hd, vag + 4) / (double)OUT_RATE * pow(2.0, semis / 12.0);
+                v->base_pitch = rd16(hd, vag + 4) / (double)OUT_RATE * PM_POW2(semis / 12.0);
             }
             v->bend_lo = rd16(hd, split + 6); v->bend_hi = rd16(hd, split + 8);
             v->vol = rd8(hd, prog + 6) / 128.0f * rd8(hd, split + 16) / 128.0f * rd8(hd, smp + 16) / 128.0f * vel / 127.0f;
@@ -354,7 +355,7 @@ static void render(float* acc, float* fx0, float* fx1, int n)
         {
             int b = m->bend - 0x2000;
             double semis = (b >= 0 ? b * v->bend_hi : b * v->bend_lo) / (8192.0 * 128.0);
-            double p = v->base_pitch * pow(2.0, semis / 12.0) * 4096.0;
+            double p = v->base_pitch * PM_POW2(semis / 12.0) * 4096.0;
             step = p > 0x3FFF ? 0x3FFF : (uint32_t)p;
         }
         pan = mono ? 64 : m->pan + v->pan;

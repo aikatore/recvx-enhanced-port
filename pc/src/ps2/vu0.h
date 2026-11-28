@@ -19,6 +19,7 @@
 #include <float.h>
 #include <math.h>
 #include <string.h>
+#include "../../include/pc_math.h"   /* PM_FTOI */
 
 #ifdef __cplusplus
 extern "C" {

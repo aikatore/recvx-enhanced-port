@@ -4,6 +4,7 @@
    pc/glue/extras_glue.c. Pure: ctest `placer` checks the table and the geometry. */
 #include "placer.h"
 #include <math.h>
+#include "../../include/pc_math.h"   /* non-x86: the reference build's float results (docs/ARCHITECTURE.md) */
 #include <string.h>
 
 static const char* const lines[] = {

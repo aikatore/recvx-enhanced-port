@@ -81,7 +81,7 @@ static int chr(void) { return sys->ply_id & 3; }
 static int weapon(int id) { return id > 0 && id < 156 && (itemdata[id].type & 0x1); }   /* equipable (ItemCommand's EQUIP) */
 static const char* name(int id) { return coop_item_name((unsigned int)id << 16); }
 
-static unsigned int pulse(unsigned int rgb) { return (PC_F2U(AdvWork.FlushCount2) / 2 + 128) << 24 | rgb; }
+static unsigned int pulse(unsigned int rgb) { return (PM_FTOU(AdvWork.FlushCount2) / 2 + 128) << 24 | rgb; }
 static void text_c(float cx, float y, const char* s, float sc, unsigned int argb) { pc_ui_text(cx - pc_ui_text_w(s, sc) / 2, y, s, sc, argb); }
 /* s in a box w wide and h high (y its top), never cut: one line, made smaller to fit, down to 4/5 of sc; a
    longer name on two lines, split at the space that evens them out (Japanese has none: one line, as small

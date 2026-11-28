@@ -10,6 +10,7 @@
 #include "../import/import.h"
 #include <stdlib.h>
 #include <string.h>
+#include "../../include/pc_math.h"   /* pc_sort: equal elements in the same order with every C library */
 
 enum { OP_END = 0, OP_IFEL = 1, OP_ELSE = 2, OP_ENDIF = 3, OP_VOICEON = 25, OP_MESSAGE = 31, OP_LIPSET = 61, OP_LIPSTART = 63, OP_EVTEND = 255 };
 
@@ -114,7 +115,7 @@ static VoiceLine* imp_lines(int* count)
         out[n++] = (VoiceLine){ .room = VOICE_NO_ROOM, .vid = v->vid, .disc = VOICE_DISC_UC, .chr = (unsigned char)chr,
                                 .grunt = (unsigned char)(v->grunt || (cv && cv->flags & VOICE_GRUNT)) };
     }
-    if (n) qsort(out, (size_t)n, sizeof *out, imp_cmp);
+    if (n) pc_sort(out, (size_t)n, sizeof *out, imp_cmp);
     *count = n;
     return out;
 }
@@ -427,7 +428,7 @@ void voice_scan_done(void)
         if (i == scan_n) add(VOICE_NO_ROOM, c->disc, c->vid, c->chr, NULL, 0, c->flags & VOICE_GRUNT);
     }
     two = calloc((size_t)scan_n + 1, 1);
-    if (scan_n) qsort(scan, (size_t)scan_n, sizeof(VoiceLine), by_line);
+    if (scan_n) pc_sort(scan, (size_t)scan_n, sizeof(VoiceLine), by_line);
     for (i = 0; two && i < scan_n; i++)   /* a file said by two characters in the scripts is nobody's */
         for (j = 0; j < scan_n && !two[i]; j++) two[i] = scan[j].disc == scan[i].disc && scan[j].vid == scan[i].vid && scan[j].chr != scan[i].chr;
     for (i = 0; two && i < scan_n; i++) {   /* each file once: its first room's lips */

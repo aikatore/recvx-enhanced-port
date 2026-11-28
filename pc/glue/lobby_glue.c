@@ -344,26 +344,26 @@ void pc_title_plates(int cursor, int n, float fade, int flag)
     int i;
     pc_tex_keep_original(1);   /* our words are cut from it: no HD replacement (texture_glue.c) */
     if (ex.on) {
-        plate_word(W_EX, 320.0f, 272.0f, ((unsigned int)fade << 24) | 0xFFFFFF, fade, 1.0f);   /* as MODE SELECT */
+        plate_word(W_EX, 320.0f, 272.0f, (PM_FTOU(fade) << 24) | 0xFFFFFF, PM_FTOU(fade), 1.0f);   /* as MODE SELECT */
         n = ex.n;
     }
     for (i = 0; i < n; i++) {
-        unsigned int alpha = fade, col = 0x7F7F7F;
+        unsigned int alpha = PM_FTOU(fade), col = 0x7F7F7F;
         int id = ex.on ? -1 - ex.row[i] : ap->ModeCommandId[i];
         float y = ex.on ? ex_row_y(i) : title_row_y(i, n), sc = ex.on ? 1.0f : title_row_sc(n);
-        if (i == (ex.on ? ex.cur : cursor)) { alpha += PC_F2U(ap->FlushCount2); col = ap->FontBaseColor; }
+        if (i == (ex.on ? ex.cur : cursor)) { alpha += PM_FTOU(ap->FlushCount2); col = ap->FontBaseColor; }
         alpha <<= 24;
         if (flag == 0) alpha = 0xFF000000;
-        if (id == TITLE_MP) mp_word(320.0f, y, alpha | col, fade, sc);
-        else if (id == TITLE_EXTRA) plate_word(W_EX, 320.0f, y, alpha | col, fade, sc);
-        else if (id == TITLE_EXIT) plate_word(W_XT, 320.0f, y, alpha | col, fade, sc);
-        else if (id == -1 - XR_BIORAND) plate_word(W_BR, 320.0f, y, alpha | col, fade, 1.0f);
-        else if (id == -1 - XR_IMPORT) plate_word(W_IM, 320.0f, y, alpha | col, fade, 1.0f);
+        if (id == TITLE_MP) mp_word(320.0f, y, alpha | col, PM_FTOU(fade), sc);
+        else if (id == TITLE_EXTRA) plate_word(W_EX, 320.0f, y, alpha | col, PM_FTOU(fade), sc);
+        else if (id == TITLE_EXIT) plate_word(W_XT, 320.0f, y, alpha | col, PM_FTOU(fade), sc);
+        else if (id == -1 - XR_BIORAND) plate_word(W_BR, 320.0f, y, alpha | col, PM_FTOU(fade), 1.0f);
+        else if (id == -1 - XR_IMPORT) plate_word(W_IM, 320.0f, y, alpha | col, PM_FTOU(fade), 1.0f);
         else {
             QUAD q;
             SetQuadPos(320.0f - 256.0f * sc, y, 513.0f * sc, 33.0f * sc, &q);   /* (x 64 at full size) */
             SetQuadUv2(0, v[id == -1 - XR_BATTLE ? 3 : id & 3], 513.0f, 33.0f, 1, &q);
-            AdvEasyDrawTextureS(1, alpha | col, &q, 0.5f, 1, fade);
+            AdvEasyDrawTextureS(1, alpha | col, &q, 0.5f, 1, PM_FTOU(fade));
         }
     }
     FlushPlate();
@@ -933,7 +933,7 @@ static void title_version(void)
 {
     static const char* const label[2] = { "Game Version:", "Latest Version:" };
     ADV_WORK* ap = &AdvWork;
-    unsigned int a = (unsigned int)(255.0f * (1.0f - ap->FadeRate) * (1.0f - ap->SaverRate)) << 24;   /* under the title's fade and screen saver */
+    unsigned int a = PM_FTOU(255.0f * (1.0f - ap->FadeRate) * (1.0f - ap->SaverRate)) << 24;   /* under the title's fade and screen saver */
     char newest[32];
     const char* val[2];
     unsigned int col[2];

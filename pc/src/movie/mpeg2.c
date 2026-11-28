@@ -8,6 +8,7 @@
  */
 #include "mpeg2.h"
 #include <math.h>
+#include "../../include/pc_math.h"   /* non-x86: the reference build's float results (docs/ARCHITECTURE.md) */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -251,7 +252,7 @@ Mpeg2* mpeg2_create(Mpeg2FrameFn on_frame, void* user)
     d->on_frame = on_frame; d->user = user;
     for (int i = 0; i < 64; i++) { d->intra_q[zigzag[0][i]] = default_intra_matrix[i]; d->nonintra_q[i] = 16; }
     for (int x = 0; x < 8; x++)
-        for (int u = 0; u < 8; u++) d->idct_c[x][u] = (float)((u ? 1.0 : sqrt(0.5)) * cos((2 * x + 1) * u * M_PI / 16.0) / 2.0);
+        for (int u = 0; u < 8; u++) d->idct_c[x][u] = (float)((u ? 1.0 : sqrt(0.5)) * PM_COS((2 * x + 1) * u * M_PI / 16.0) / 2.0);
     d->fwd = 0; d->bwd = 1; d->cur = 2;
     return d;
 }

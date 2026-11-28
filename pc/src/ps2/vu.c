@@ -118,10 +118,10 @@ VU_INLINE uint32_t upper_on(VuState* s, const VuVec* vf, const VuVec* acc, float
         case U_MAX:  FOR_C(r.f[c] = vu_clampf(A[c] > B[c] ? A[c] : B[c])) set_flags = 0; break;
         case U_MINI: FOR_C(r.f[c] = vu_clampf(A[c] < B[c] ? A[c] : B[c])) set_flags = 0; break;
         case U_ABS:  FOR_C(r.f[c] = vu_clampf(fabsf(A[c]))) set_flags = 0; break;
-        case U_FTOI0:  FOR_C(r.i[c] = (int32_t)A[c]) set_flags = 0; break;
-        case U_FTOI4:  FOR_C(r.i[c] = (int32_t)(A[c] * 16.0f)) set_flags = 0; break;
-        case U_FTOI12: FOR_C(r.i[c] = (int32_t)(A[c] * 4096.0f)) set_flags = 0; break;
-        case U_FTOI15: FOR_C(r.i[c] = (int32_t)(A[c] * 32768.0f)) set_flags = 0; break;
+        case U_FTOI0:  FOR_C(r.i[c] = PM_FTOI(A[c])) set_flags = 0; break;   /* (x86's result out of range) */
+        case U_FTOI4:  FOR_C(r.i[c] = PM_FTOI(A[c] * 16.0f)) set_flags = 0; break;
+        case U_FTOI12: FOR_C(r.i[c] = PM_FTOI(A[c] * 4096.0f)) set_flags = 0; break;
+        case U_FTOI15: FOR_C(r.i[c] = PM_FTOI(A[c] * 32768.0f)) set_flags = 0; break;
         case U_ITOF0:  FOR_C(r.f[c] = vu_clampf((float)vf[fs].i[c])) set_flags = 0; break;
         case U_ITOF4:  FOR_C(r.f[c] = vu_clampf((float)vf[fs].i[c] / 16.0f)) set_flags = 0; break;
         case U_ITOF12: FOR_C(r.f[c] = vu_clampf((float)vf[fs].i[c] / 4096.0f)) set_flags = 0; break;
