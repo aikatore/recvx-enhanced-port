@@ -59,6 +59,7 @@ typedef struct CoopState {
     char peer_name[COOP_NAME_MAX];
     int peer_lobby, peer_lchr;      /* the partner's lobby screen is open; the model it chose there (as `chr`) */
     char peer_note[40];
+    int peer_plat, peer_caps;       /* its PoseExt.plat and caps (protocol 63: coop_proto.h COOP_OS_*, COOP_CAP_*), 0 unknown */
     /* above the partner's head while it is drawn in our room (the point goes with the frame:
        stream_point): its name and, when it is busy (cutscene / menu / item box), what with */
     int busy_kind;
@@ -129,6 +130,11 @@ typedef struct CoopStatus {
     int peer_rec;                   /* joining: REC_* from the host, -1 not known */
 } CoopStatus;
 void coop_status_get(CoopStatus* out);   /* any thread */
+/* game thread (coop_glue.c): the partner's name with its system, "Ann (Android)" */
+const char* coop_peer_label(void);
+/* game thread: a BioRand game the partner cannot generate (protocol 63: an Android guest without the host's pack): the host's
+   START GAME refuses with this, the guest's lobby says what to do; else NULL. *seed: the host's seed string ("" unknown) */
+const char* coop_biorand_need_pc(const char** seed);
 
 /* The in-game trade screen (docs/COOP.md "Trade screen"): pc/glue/coop_glue.c runs it (request,
    protocol, swap), pc/glue/trade_glue.c draws it and takes its input. Game thread. Index 0 is our

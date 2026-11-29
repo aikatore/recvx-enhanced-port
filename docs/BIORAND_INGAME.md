@@ -27,7 +27,10 @@ previews), and has **Import BioRand Pack** (BIORAND PACK, at the title): the sys
 4 GB in all; `log_pl0.txt` with a decodable `Seed:` and at least one room file) and unpacks it on a thread into
 `mods/biorand.tmp-import/`, renamed into place (the old pack to `biorand.bak-import/` and deleted after). The
 legacy BIORAND screen: IMPORT BIORAND PACK instead of GENERATE, no download question. A co-op guest is not
-offered the host's seed (`coop_glue.c biorand_from_host`): it leaves with the usual reason. Player's steps:
+offered the host's seed (`coop_glue.c biorand_from_host`). Since protocol 63 it sends that it cannot generate
+(`PoseExt.caps`, [COOP.md](COOP.md) "BioRand"): at the title it stays in the lobby with COPY THE HOST'S SEED and how
+to make the pack on a PC, and the host's START GAME refuses with "Ann plays on Android and cannot generate BioRand
+packs. ... seed N." until the guest has the pack; in a game already running it leaves with the reason. Player's steps:
 [ANDROID.md "BioRand"](ANDROID.md#biorand).
 
 ## The CLI (researched 2026-10-26, nightly = BioRand 3.3.2, commit c8df994)

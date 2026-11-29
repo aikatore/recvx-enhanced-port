@@ -998,7 +998,7 @@ static struct {
     int spin;
     int want_chr, want_ply, chr_stable; /* debounce while the model choice is cycled */
     int items_sent;                     /* the joining items handed to coop_glue.c */
-    char msg[96];
+    char msg[320];
     int msg_t;
 } lb = { .items_sent = -2 };
 
@@ -1370,6 +1370,7 @@ static int activate(int r)
         CallSystemSe(0, 3);
         return 0;
     case R_GO:
+        if (coop_biorand_need_pc(NULL)) { say(coop_biorand_need_pc(NULL)); CallSystemSe(0, 1); return 0; }   /* (protocol 63, as nm_start) */
         if (g_coop.start >= 3) return go_save();
         sys->gm_mode = g_coop.start;
         biorand_game(biorand_setting());   /* the rule BIORAND (a pack is checked by biorand_active) */
@@ -1953,7 +1954,7 @@ static void draw_previews(void)
     }
     for (k = 0; k < 2; k++) {
         NJS_POINT2 h;
-        const char* nm = k ? (g_coop.peer_name[0] ? g_coop.peer_name : "PARTNER") : g_coop.name;
+        const char* nm = k ? (g_coop.peer_name[0] ? coop_peer_label() : "PARTNER") : g_coop.name;   /* ("Ann (Android)") */
         if (pv[k].file < 0 || mp_set) continue;   /* (the co-op names: not on the BioRand screen) */
         h = pv_head(k);
         if (lobby_look) {   /* (mockup 06: the names in a row above the models, each one's state under it) */
@@ -2164,7 +2165,7 @@ enum { NS_NONE, NS_SETTINGS, NS_SETUP, NS_TEXT, NS_FLOW, NS_GEN, NS_ASK };   /* 
 enum { NR_HOST, NR_JOINPG, NR_COOPSET, NR_BACK,
        NR_CODE, NR_PW, NR_NAME, NR_CONN, NR_CHAR, NR_ITEMS, NR_FOLLOW, NR_JOIN,
        NR_START, NR_SETUP, NR_FROM, NR_ROOMPW, NR_COPY, NR_SHOWADDR, NR_KICK, NR_CLOSE,
-       NR_READY, NR_GSETUP, NR_GEN, NR_LEAVE };
+       NR_READY, NR_GSETUP, NR_GEN, NR_LEAVE, NR_COPYSEED };
 static struct {
     int page, sub, text;                /* NP_*; NS_*; the row typed on the grid */
     int sel[3];                         /* per page: the row chosen (NR_*) */
@@ -2209,6 +2210,7 @@ static int nm_rows(int* r)
         } else {
             r[n++] = NR_READY; r[n++] = NR_GSETUP; r[n++] = NR_CHAR; r[n++] = NR_ITEMS;
             if (coop_biorand_offer(NULL)) r[n++] = NR_GEN;
+            if (coop_biorand_need_pc(NULL)) r[n++] = NR_COPYSEED;   /* (protocol 63: we cannot generate it, Android) */
             r[n++] = NR_LEAVE;
         }
     }
@@ -2223,7 +2225,7 @@ static const char* nm_label(int r)
     static const char* const l[] = { "HOST GAME", "JOIN GAME", "Co-op Settings", "BACK",
                                      "Room Code or Address", "Password", "Player Name", "Connection", "Your Character", "Starting Items", "Follow Host", "JOIN",
                                      "START GAME", "Edit Game Setup", "Start From", "Room Password", "", "Show Addresses", "REMOVE PARTNER", "CLOSE LOBBY",
-                                     "READY", "Game Setup", "GENERATE THE HOST'S BIORAND GAME", "LEAVE" };
+                                     "READY", "Game Setup", "GENERATE THE HOST'S BIORAND GAME", "LEAVE", "COPY THE HOST'S SEED" };
     if (r == NR_COPY) return srv_room() ? "COPY ROOM CODE" : "COPY JOIN ADDRESS";
     return l[r];
 }
@@ -2289,6 +2291,7 @@ static const char* nm_help(int r)
     case NR_GSETUP: return "The host's game setup, read-only. Your look (YOU) stays yours.";
     case NR_GEN: return "The host plays a BioRand game you do not have: generate it (it replaces your installed BioRand game), then you join.";
     case NR_LEAVE: return "Leave the host's lobby.";
+    case NR_COPYSEED: return coop_biorand_need_pc(NULL) ? coop_biorand_need_pc(NULL) : "";   /* (translated there) */
     }
     return "";
 }
@@ -2375,6 +2378,13 @@ static void nm_close_lobby(void)
 static int nm_start(void)
 {
     int r;
+    const char* pc = coop_biorand_need_pc(NULL);
+    if (pc) {   /* (protocol 63) an Android partner without our BioRand pack: it cannot generate it, it would stall */
+        say(pc);
+        CallSystemSe(0, 1);
+        host_log("lobby: START GAME refused: the partner cannot generate our BioRand pack\n");
+        return 0;
+    }
     if (g_coop.state == COOP_CONNECTED && !mp_note_ready(g_coop.peer_note) && !nm.asked) {
         nm.asked = 1;
         say("Your partner is not ready yet. START GAME again to start anyway.");
@@ -2449,6 +2459,16 @@ static int nm_activate(int r)
         nm_close_lobby();
         return 0;
     case NR_GEN: CallSystemSe(0, 3); pc_biorand_flow_open(3, 0); nm.sub = NS_GEN; return 0;
+    case NR_COPYSEED: {
+        const char* seed = "";
+        coop_biorand_need_pc(&seed);
+        if (!seed[0]) { say("The host's seed string has not come yet."); CallSystemSe(0, 1); return 0; }
+        snprintf(g_lobby_io.clip, sizeof(g_lobby_io.clip), "%s", seed);
+        __atomic_store_n(&g_lobby_io.clip_req, 1, __ATOMIC_RELEASE);
+        say("Seed string copied. On a PC: GAME SETUP, BIORAND, PASTE SEED STRING, then START GAME makes the pack.");
+        CallSystemSe(0, 3);
+        return 0;
+    }
     case NR_LEAVE: nm.sub = NS_ASK; nm.ask_yes = 0; nm.ask_leave = 1; CallSystemSe(0, 3); return 0;   /* (asked, as CLOSE LOBBY) */
     default: if (nm_value_row(r)) nm_change(r, 1); return 0;
     }
@@ -2556,7 +2576,7 @@ static void nm_lobby_info(void)
         }
     } else {
         rtext(NX, y, "HOST", 0.5f, 0xFFD6B668);
-        rtext(NX, y + 15, g_coop.state == COOP_CONNECTED && g_coop.peer_name[0] ? g_coop.peer_name : tr("Joining..."), 0.8f, 0xFFFFFFFF);
+        rtext(NX, y + 15, g_coop.state == COOP_CONNECTED && g_coop.peer_name[0] ? coop_peer_label() : tr("Joining..."), 0.8f, 0xFFFFFFFF);
     }
     y = 112;
     rrect(NX - 8, y - 2, NX1 + 2, 214, 0x30FFFFFF, Z_FRONT - 0.001f);
@@ -2701,7 +2721,11 @@ static int nm_frame(void)
             nm.offered = 1;
             nm.sel[NP_LOBBY] = NR_GEN;
             say("The host plays a BioRand game you do not have. Generate it to play.");
-        } else if (!coop_biorand_offer(NULL)) nm.offered = 0;
+        } else if (coop_biorand_need_pc(NULL) && !nm.offered) {   /* (protocol 63) we cannot generate it: what to do, its row chosen */
+            nm.offered = 1;
+            nm.sel[NP_LOBBY] = NR_COPYSEED;
+            say(coop_biorand_need_pc(NULL));
+        } else if (!coop_biorand_offer(NULL) && !coop_biorand_need_pc(NULL)) nm.offered = 0;
     }
     n = nm_rows(list);
     switch (nm.sub) {

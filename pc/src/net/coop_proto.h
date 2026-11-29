@@ -11,7 +11,7 @@ extern "C" {
 #endif
 
 #define COOP_MAGIC 0x504F4F43u          /* "COOP" */
-#define COOP_VERSION 62                /* 11: join code, datagrams <= 1200 bytes, checked events, EV_ATR; 12: EV_FX; 13: EV_GRANT;
+#define COOP_VERSION 63                /* 11: join code, datagrams <= 1200 bytes, checked events, EV_ATR; 12: EV_FX; 13: EV_GRANT;
                                            14: EV_TSCREEN, BUSY_TRADE, OPT_TRADE_FREEZE; 15: EV_GONE;
                                            16: player id and rejoin tag in PoseExt, EV_OWN, saved inventories (EV_BLOB pad);
                                            17: TS_WANT, TS_DECLINE (trade screen item requests);
@@ -106,7 +106,9 @@ extern "C" {
                                                together): EV_ESTATE sends the ranges of own_types the receiver keeps as zeros, the
                                                Tyrant's ewP (0xC0) and the zombie's 0x70 are kept, a grab's stand-in goes masked;
                                                EV_EMODEL names an import by its key (em.key), a guest without it draws the original;
-                                               COOP_HIT_MARK is gone (Break Free has no grab immunity) */
+                                               COOP_HIT_MARK is gone (Break Free has no grab immunity);
+                                           63: PoseExt.plat, caps (the sender's system and what it can do: an Android
+                                               guest cannot generate the host's BioRand pack, the host's START GAME says so) */
 #define COOP_DGRAM_MAX 1200             /* bytes per datagram (below every internet path MTU) */
 #define COOP_EV_FRAME 16                /* events per datagram (the receiver's check; a frame sends up to 96: coop_glue.c EV_BURST) */
 #define COOP_SNAP_BUDGET 2400           /* enemy snapshot bytes per frame (records past it wait, by priority) */
@@ -214,13 +216,21 @@ typedef struct PoseExt {                /* lobby extension: in the first datagra
     uint8_t pid[16];                    /* guest: its player id (recvx.ini coop_player_id; zero: none) */
     uint8_t tag[16];                    /* guest: rdv_rejoin_tag of its secret over the session's code: the same player again */
     uint8_t br;                         /* BioRand (protocol 27): host 1 = it plays its pack; guest 1 = it has a pack */
-    uint8_t br_pad[3];                  /* zero */
+    uint8_t plat;                       /* (protocol 63) the sender's system COOP_OS_* | its CPU COOP_ARCH_* << 4 (shown, logged) */
+    uint8_t caps;                       /*   and what it can do: COOP_CAP_* (unknown bits refused) */
+    uint8_t br_pad;                     /* zero */
     uint32_t br_seed;                   /* the sender's pack: BioRand's seed number (0xFFFFFFFF unknown) and identity */
     uint32_t br_id;                     /*   (biorand.h biorand_id; 0: no pack). A guest whose pack differs leaves. */
     uint32_t imp_id;                    /* the sender's imported models (cast.h cast_import_id, 0: none): the cutscene cast
                                            uses them only while both sides send the same (protocol 29) */
 } PoseExt;
 enum { ITEMS_NEW, ITEMS_SAVE, ITEMS_HOST, ITEMS_CURRENT };   /* PoseExt.items */
+enum { COOP_OS_UNKNOWN, COOP_OS_WINDOWS, COOP_OS_LINUX, COOP_OS_ANDROID, COOP_OS_OTHER };   /* PoseExt.plat & 15 */
+enum { COOP_ARCH_UNKNOWN, COOP_ARCH_I686, COOP_ARCH_X86_64, COOP_ARCH_ARM64, COOP_ARCH_OTHER };   /* PoseExt.plat >> 4 */
+#define COOP_CAP_BIORAND_GEN 1          /* PoseExt.caps: it generates BioRand packs (biorand.h BIORAND_GENERATES; not Android) */
+#define COOP_CAPS_ALL COOP_CAP_BIORAND_GEN
+const char* coop_os_name(int plat);     /* "Windows", "Linux", "Android", "Other" ("" unknown) */
+const char* coop_arch_name(int plat);   /* "i686", "x86_64", "arm64", "other" ("" unknown) */
 enum { REC_UNKNOWN, REC_NONE, REC_HAVE, REC_OFF };   /* PoseExt.rec: not known yet (or a guest), no saved items for you, some,
                                                          the host keeps none ("Remember partner inventories" off) */
 /* a guest's own items as the host keeps them (EV_OWN, saved inventories): its item words (sys->itm, 384), status
