@@ -21,11 +21,15 @@ extern char g_lang_us_iso[1024];   /* import/lang.c */
 #include "../net/update.h"
 void render_loop(void);
 #include <SDL3/SDL.h>
+#ifdef __ANDROID__
+#include <SDL3/SDL_main.h>   /* main is SDL_main, which SDL's Java activity calls (docs/ANDROID.md) */
+void android_init(void), android_start(void), android_home(void), android_event(const SDL_Event* e);   /* android.c */
+#endif
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(__ANDROID__)   /* (bionic's backtrace: API 33) */
 #include <execinfo.h>
 #include <signal.h>
 #include <unistd.h>
@@ -161,6 +165,9 @@ void host_pump_events(void)
     SDL_Event ev;
     bind_test_frame();
     while (SDL_PollEvent(&ev)) {
+#ifdef __ANDROID__
+        android_event(&ev);
+#endif
         if (ev.type == SDL_EVENT_GAMEPAD_ADDED || ev.type == SDL_EVENT_GAMEPAD_REMOVED) { extern void pad_devices_changed(void); pad_devices_changed(); }
         if (bind_event(&ev)) continue;   /* a "press a key" of the settings */
         if (overlay_event(&ev)) continue;
@@ -198,7 +205,7 @@ void host_pump_events(void)
     if (__atomic_exchange_n(&g_import_reload, 0, __ATOMIC_ACQ_REL)) { import_registry_load(); lang_scan(); }   /* (the IMPORT screen's extraction or delete) */
 }
 
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(__ANDROID__)
 /* debugging aid: RECVX_WATCHDOG=<seconds> prints a backtrace and exits (headless runs) */
 static void watchdog(int sig)
 {
@@ -272,6 +279,10 @@ static void iso_from(const char* s)
    instances with their own folders, test setups). */
 static void home_dir(void)
 {
+#ifdef __ANDROID__
+    if (!save_given) android_home();   /* the app's folder on the shared storage (android.c) */
+    return;
+#endif
     const char* base;
     if (save_given || SDL_GetPathInfo("save", NULL)) return;
     if (!(base = SDL_GetBasePath())) return;
@@ -374,6 +385,15 @@ static int SDLCALL game_thread(void* ud)
     exit(recvx_game_main(1, game_argv));
 }
 
+#ifdef __ANDROID__
+/* the disc image the file picker gave (or recvx.ini remembers): readable and the game's disc (its SLUS_201.84) */
+static int disc_ok(void)
+{
+    uint32_t lsn, size;
+    return g_config.iso_path[0] && cdvd_open_image(g_config.iso_path) && cdvd_find_file("\\SLUS_201.84;1", &lsn, &size);
+}
+#endif
+
 int main(int argc, char** argv)
 {
     setvbuf(stdout, NULL, _IONBF, 0); /* the game's printf diagnostics */
@@ -383,19 +403,30 @@ int main(int argc, char** argv)
     main_argv = argv;
     { char* cwd = SDL_GetCurrentDirectory(); if (cwd) { SDL_strlcpy(start_dir, cwd, sizeof(start_dir)); SDL_free(cwd); } }
     menu_defaults_capture();   /* the settings' defaults, before the command line and recvx.ini (the new menu's Default) */
+#ifdef __ANDROID__
+    android_init();   /* (SDL's hints first) */
+#endif
     parse_args(argc, argv);
     home_dir();
     { extern void crash_init(const char*); crash_init(RECVX_VERSION); }   /* recvx-crash.log on a crash, with or without --log */
+#ifdef __ANDROID__
+    if (!log_path[0]) SDL_strlcpy(log_path, "recvx.log", sizeof(log_path));   /* always: the file in the app's folder, and logcat (log.c) */
+#endif
     if (log_path[0]) { extern void log_start(const char*); log_start(log_path); }
     host_log("recvx-enhanced-port " RECVX_VERSION "\n");
     ps2_memory_report();   /* a moved scratchpad: where, and what holds its address */
     if (profile_path[0]) { extern void prof_open_csv(const char*); prof_open_csv(profile_path); }
 #ifndef _WIN32
+#ifndef __ANDROID__
     if (getenv("RECVX_WATCHDOG")) { signal(SIGALRM, watchdog); alarm((unsigned)atoi(getenv("RECVX_WATCHDOG"))); }
+#endif
     { extern void profile_start(void); profile_start(); }
 #endif
     config_load();
     parse_args(argc, argv);   /* command line overrides the saved settings */
+#ifdef __ANDROID__
+    g_config.fullscreen = 1, g_config.fullscreen_exclusive = 0;   /* the whole screen, immersive (SDL) */
+#endif
     menu_choice_apply();   /* the new menus, or the old ones (Menu Style Legacy, --legacy-menu) */
     { extern void variants_load(void); variants_load(); enemy_rates_load(); }   /* mods/enemies.ini: custom enemies (variants.h), then "Custom"'s rates of them (enemies.h) */
     biorand_scan();   /* mods/biorand: BioRand's pack (biorand.h) */
@@ -417,7 +448,7 @@ int main(int argc, char** argv)
     }
     update_start();   /* the newest version for the title, on a thread of its own (net/update.h) */
 
-#ifdef __linux__
+#if defined(__linux__) && !defined(__ANDROID__)   /* (Android: AAudio, else OpenSL ES) */
     /* PipeWire, then ALSA (on PulseAudio systems through ALSA's pulse plugin), and SDL's PulseAudio backend last:
        through it a build that has the backend opened the device but played nothing on a PipeWire desktop; the
        release builds have no PulseAudio backend (build.yml). SDL_AUDIO_DRIVER still chooses */
@@ -431,7 +462,25 @@ int main(int argc, char** argv)
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD))
         host_fatal("Cannot start the game: %s", SDL_GetError());
     bind_apply_source();   /* Gamepad only: gamepads also in the background */
-
+#ifdef __ANDROID__
+    android_start();
+    /* first start (docs/ANDROID.md): the player's own disc image through the system's file picker, checked; a wrong one
+       asks again, cancelling closes the app */
+    if (!disc_ok()) {
+        int first = !g_config.iso_path[0];
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "CVX Enhanced Port", first ?
+            "Choose your own disc image of Resident Evil Code: Veronica X (NTSC-U, SLUS-20184, a .iso file) in the next screen." :
+            "The disc image chosen before cannot be read. Choose it again in the next screen.", NULL);
+        for (;;) {
+            pick_iso();
+            if (!g_config.iso_path[0]) host_fatal("No disc image chosen. Start the app again to choose one.");
+            if (disc_ok()) break;
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "CVX Enhanced Port",
+                "This file is not the game's disc image (NTSC-U, SLUS-20184) or cannot be read. Choose another one.", NULL);
+        }
+        config_save();
+    }
+#else
     if (!iso_given && (!g_config.iso_path[0] || !cdvd_open_image(g_config.iso_path))) {
         pick_iso();
         if (!g_config.iso_path[0]) { usage(); host_fatal("Select a game disc image, or start recvx with the disc image path."); }
@@ -441,13 +490,20 @@ int main(int argc, char** argv)
         if (!g_config.iso_path[0]) { usage(); host_fatal("Select a game disc image first."); }
         if (!cdvd_open_image(g_config.iso_path)) host_fatal("Cannot open game disc image: %s", g_config.iso_path);
     }
+#endif
     SDL_strlcpy(g_lang_us_iso, g_config.iso_path, sizeof(g_lang_us_iso));   /* (a language import reads the US text) */
     lang_scan();   /* the installed languages (lang.h) */
     tr_init();
 
+#ifdef RECVX_GLES   /* OpenGL ES 3.0 (Android; the renderer's GL code reads RECVX_GLES too) */
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+#else
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+#endif
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
     g_window = SDL_CreateWindow("Resident Evil Code: Veronica X", g_config.window_w, g_config.window_h,
                                 SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIDDEN);
@@ -463,7 +519,18 @@ int main(int argc, char** argv)
     audio_init();
 
     stream_init();
+#ifdef __ANDROID__
+    {   /* the game thread's stack as on Linux and Windows (8 MB; bionic's default is 1 MB): packets in the game's locals */
+        SDL_PropertiesID tp = SDL_CreateProperties();
+        SDL_SetPointerProperty(tp, SDL_PROP_THREAD_CREATE_ENTRY_FUNCTION_POINTER, (void*)game_thread);
+        SDL_SetStringProperty(tp, SDL_PROP_THREAD_CREATE_NAME_STRING, "game");
+        SDL_SetNumberProperty(tp, SDL_PROP_THREAD_CREATE_STACKSIZE_NUMBER, 8 << 20);
+        if (!SDL_CreateThreadWithProperties(tp)) host_fatal("Cannot start the game: %s", SDL_GetError());
+        SDL_DestroyProperties(tp);
+    }
+#else
     if (!SDL_CreateThread(game_thread, "game", NULL)) host_fatal("Cannot start the game: %s", SDL_GetError());
+#endif
     host_thread_priority();
     render_loop();   /* the main thread renders and presents; never returns */
     return 0;

@@ -33,13 +33,27 @@
 
 Ps2FakeRegs ps2_regs;
 
+#ifdef __ANDROID__
+/* Android: the game is libmain.so in the app's process (the executable is app_process): our image is the object
+   that holds ps2_regs */
+static int not_self(const struct dl_phdr_info* info)
+{
+    for (int i = 0; i < info->dlpi_phnum; i++)
+        if (info->dlpi_phdr[i].p_type == PT_LOAD && (uintptr_t)&ps2_regs - (info->dlpi_addr + info->dlpi_phdr[i].p_vaddr) < info->dlpi_phdr[i].p_memsz) return 0;
+    return 1;
+}
+#define NOT_SELF(info) not_self(info)
+#else
+#define NOT_SELF(info) (info->dlpi_name && info->dlpi_name[0]) /* main executable only */
+#endif
+
 #ifndef _WIN32
 /* The decomp writes into string literals (no MMU protection on the EE). Make the
    executable's read-only data writable. */
 static int unprotect_cb(struct dl_phdr_info* info, size_t sz, void* data)
 {
     (void)sz; (void)data;
-    if (info->dlpi_name && info->dlpi_name[0]) return 0; /* main executable only */
+    if (NOT_SELF(info)) return 0;
     for (int i = 0; i < info->dlpi_phnum; i++) {
         const ElfW(Phdr)* ph = &info->dlpi_phdr[i];
 #if UINTPTR_MAX > 0xFFFFFFFFu   /* (64-bit, a PIE: the data with relocations, made read-only after them, too) */
@@ -61,7 +75,7 @@ static int unprotect_cb(struct dl_phdr_info* info, size_t sz, void* data)
 static int dma_image_cb(struct dl_phdr_info* info, size_t sz, void* data)
 {
     (void)sz; (void)data;
-    if (info->dlpi_name && info->dlpi_name[0]) return 0; /* main executable only */
+    if (NOT_SELF(info)) return 0;
     for (int i = 0; i < info->dlpi_phnum; i++)
         if (info->dlpi_phdr[i].p_type == PT_LOAD &&
             !ps2_dma_region((void*)(info->dlpi_addr + info->dlpi_phdr[i].p_vaddr), (uint32_t)info->dlpi_phdr[i].p_memsz))
@@ -136,6 +150,13 @@ static int spr_place(uint32_t a)
 static void spr_init(void)
 {
     static const uint32_t from[] = { 0x70010000u, 0x40000000u, 0x10000000u }, to[] = { 0x7FFF0000u, 0x70000000u, 0x30000000u };
+#ifdef __ANDROID__
+    /* (Android: ART's boot image usually holds 0x70000000 and its heap 0x1xxxxxxx; 64-bit's DMA handles are
+       0x10000000..0x3FFFFFFF (ps2_dma_region, ps2_dma_alloc): a scratchpad there would read as one of them) */
+#define SPR_RANGES 2
+#else
+#define SPR_RANGES 3
+#endif
     const char* force = getenv("RECVX_SPR_FORCE");
     const char* block = getenv("RECVX_SPR_BLOCK");
     if (block) {
@@ -155,7 +176,7 @@ static void spr_init(void)
         if (!spr_place(a)) host_fatal("RECVX_SPR_FORCE=%s: not a free scratchpad address.", force);
         return;
     }
-    for (int i = 0; i < 3; i++)
+    for (int i = 0; i < SPR_RANGES; i++)
         for (uint32_t a = from[i]; a < to[i]; a += 0x10000u)
             if (spr_place(a)) return;
     if (spr_who[0]) host_fatal("Cannot reserve game memory at 0x%08X: it is used by\n%s\n\nand no other place is free. Close the program that adds it (an overlay or antivirus), or restart the computer.", PS2_SPR_EE, spr_who);

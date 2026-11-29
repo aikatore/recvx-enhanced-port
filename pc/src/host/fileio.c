@@ -1,6 +1,9 @@
 /* fileio.h: UTF-8 paths, saving by replace-on-rename. */
 #include "fileio.h"
 #include <stdlib.h>
+#ifdef __ANDROID__
+#include <string.h>
+#endif
 #ifdef _WIN32
 #include <windows.h>
 #include <io.h>
@@ -40,6 +43,10 @@ FILE* pc_fopen(const char* path, const char* mode)
     free(wm);
     return f;
 #else
+#ifdef __ANDROID__
+    extern FILE* android_fopen_uri(const char* uri, const char* mode);   /* android.c: a disc image the file picker gave */
+    if (!strncmp(path, "content://", 10)) return android_fopen_uri(path, mode);
+#endif
     return fopen(path, mode);
 #endif
 }

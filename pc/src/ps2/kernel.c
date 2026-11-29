@@ -88,6 +88,9 @@ void ps2_wait_vblank(void)
 {
     uint64_t target;
     if (audio_dumping()) { deliver_vblank(); return; }   /* RECVX_AUDIO_DUMP: one vblank per wait, no clock */
+#ifdef __ANDROID__
+    { extern void android_pause_gate(void); android_pause_gate(); }   /* the app in the background: held here (android.c) */
+#endif
     prof_push(PROF_WAIT);
     if (!next_vblank_ns) next_vblank_ns = SDL_GetTicksNS() + NTSC_VBLANK_NS;
     target = next_vblank_ns;

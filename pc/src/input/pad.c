@@ -202,6 +202,9 @@ static void build_report(unsigned char* r)
 
     bind_latch_end();
     b |= scripted_buttons();
+#ifdef __ANDROID__
+    { extern uint32_t android_pad_bits(void); b |= android_pad_bits(); }   /* the back button, the corner tap: Select (android.c) */
+#endif
     set_move_dir(b, kb, slx, sly);
     quickturn_on = qbits != 0;
     b |= qbits;

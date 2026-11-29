@@ -32,7 +32,7 @@
 static char last[LAST_N][LAST_W];
 static SDL_AtomicInt last_n;
 static const char crash_path[] = "recvx-crash.log";
-#ifdef _WIN64
+#if defined(_WIN64) || defined(__ANDROID__)
 static char crash_head[256];
 #else
 static char crash_head[128];
@@ -84,7 +84,59 @@ static void last_dump(void (*out)(void*, const char*, size_t), void* ud)
     }
 }
 #ifndef _WIN32
+#ifdef __ANDROID__
+#include <unistd.h>
+/* Android: stdout and stderr go nowhere, the console is logcat (tag recvx, line by line); the backtrace is the
+   unwinder's (bionic's backtrace() is API 33), as libmain.so offsets; after the report the system's handler (debuggerd:
+   the tombstone, a symbolized backtrace in logcat) takes the signal */
+#include <android/log.h>
+#include <dlfcn.h>
+#include <unwind.h>
+static void console_write(const char* p, size_t n)
+{
+    static char line[1024];   /* (the tee thread's, and the exit's drain after it) */
+    static size_t len;
+    for (size_t i = 0; i < n; i++) {
+        if (p[i] != '\n' && len < sizeof(line) - 1) { line[len++] = p[i]; continue; }
+        line[len] = 0;
+        __android_log_write(ANDROID_LOG_INFO, "recvx", line);
+        len = 0;
+        if (p[i] != '\n') line[len++] = p[i];
+    }
+}
+typedef struct { void** at; int n, max; } Frames;
+static _Unwind_Reason_Code unwind_one(struct _Unwind_Context* uc, void* ud)
+{
+    Frames* f = ud;
+    void* pc = (void*)_Unwind_GetIP(uc);
+    if (pc && f->n < f->max) f->at[f->n++] = pc;
+    return f->n < f->max ? _URC_NO_REASON : _URC_END_OF_STACK;
+}
+static int backtrace(void** at, int max)
+{
+    Frames f = { at, 0, max };
+    _Unwind_Backtrace(unwind_one, &f);
+    return f.n;
+}
+/* one line a frame: the address, and the library and offset (llvm-addr2line -f -e libmain.so <offset>) */
+static void backtrace_symbols_fd(void* const* at, int n, int fd)
+{
+    for (int i = 0; i < n; i++) {
+        Dl_info di;
+        char line[400];
+        int len;
+        if (dladdr(at[i], &di) && di.dli_fname)
+            len = SDL_snprintf(line, sizeof(line), "  %p %s+0x%lx\n", at[i], SDL_strrchr(di.dli_fname, '/') ? SDL_strrchr(di.dli_fname, '/') + 1 : di.dli_fname,
+                               (unsigned long)((uintptr_t)at[i] - (uintptr_t)di.dli_fbase));
+        else len = SDL_snprintf(line, sizeof(line), "  %p\n", at[i]);
+        if (len > 0) (void)!write(fd, line, (size_t)len);
+    }
+}
+static struct sigaction crash_prev[32];   /* the handlers before ours (debuggerd's) */
+#else
 #include <execinfo.h>
+#define console_write(p, n) write_all(console_fd, p, n)
+#endif
 #include <fcntl.h>
 #include <pthread.h>
 #include <signal.h>
@@ -108,7 +160,7 @@ static int SDLCALL tee_thread(void* ud)
     for (;;) {
         ssize_t n = read(pipe_rd, buf, sizeof(buf));
         if (n <= 0) break;
-        write_all(console_fd, buf, (size_t)n);
+        console_write(buf, (size_t)n);
         for (ssize_t i = 0; i < n;) {
             ssize_t j = i;
             if (at_line_start) {
@@ -182,7 +234,11 @@ static void on_fatal(int sig, siginfo_t* si, void* uc)
         close(fd);
         write_all(console_fd, "crash report written to recvx-crash.log\n", 41);
     }
+#ifdef __ANDROID__
+    sigaction(sig, &crash_prev[sig], NULL);
+#else
     signal(sig, SIG_DFL);
+#endif
     raise(sig);
 }
 
@@ -213,7 +269,7 @@ static void on_exit_drain(void)
     fflush(stdout); fflush(stderr);
     if (pipe_rd < 0 || log_fd < 0) return;
     fcntl(pipe_rd, F_SETFL, fcntl(pipe_rd, F_GETFL) | O_NONBLOCK);
-    while ((n = read(pipe_rd, buf, sizeof(buf))) > 0) { write_all(log_fd, buf, (size_t)n); write_all(console_fd, buf, (size_t)n); }
+    while ((n = read(pipe_rd, buf, sizeof(buf))) > 0) { write_all(log_fd, buf, (size_t)n); console_write(buf, (size_t)n); }
     write_all(log_fd, msg, sizeof(msg) - 1);
     fsync(log_fd);
 }
@@ -224,14 +280,26 @@ void crash_init(const char* version)
     struct sigaction sa;
     void* f;
     static const int sigs[] = { SIGSEGV, SIGABRT, SIGFPE, SIGBUS, SIGILL, SIGTRAP };
+#ifdef __ANDROID__
+    {
+        Dl_info di;
+        SDL_snprintf(crash_head, sizeof(crash_head), "recvx-enhanced-port %s crashed (Android, libmain.so at %p; offsets: llvm-addr2line -f -e libmain.so)\n",
+                     version, dladdr((void*)crash_init, &di) ? di.dli_fbase : NULL);
+    }
+#else
     SDL_snprintf(crash_head, sizeof(crash_head), "recvx-enhanced-port %s crashed (Linux; addresses: addr2line -f -e recvx)\n", version);
+#endif
     pthread_key_create(&altstack_key, altstack_free);
     crash_thread_init();
     backtrace(&f, 1);   /* loads what backtrace needs now, not in the handler */
     memset(&sa, 0, sizeof(sa));
     sa.sa_sigaction = on_fatal;
     sa.sa_flags = SA_ONSTACK | SA_SIGINFO;
+#ifdef __ANDROID__
+    for (unsigned i = 0; i < sizeof(sigs) / sizeof(sigs[0]); i++) sigaction(sigs[i], &sa, &crash_prev[sigs[i]]);
+#else
     for (unsigned i = 0; i < sizeof(sigs) / sizeof(sigs[0]); i++) sigaction(sigs[i], &sa, NULL);
+#endif
 }
 
 void log_start(const char* path)
