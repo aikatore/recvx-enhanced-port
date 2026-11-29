@@ -487,10 +487,17 @@ static void teleport_pick(CheatState* c)
     ImGui::SameLine();
 }
 
+/* a window's first x, moved left as far as needed to fit a narrow window (its width w) */
+static float fit_x(float x, float w)
+{
+    float m = ImGui::GetIO().DisplaySize.x - w;
+    return x < m ? x : m > 0 ? m : 0;
+}
+
 static void cheat_window(void)
 {
     CheatState* c = &g_cheat;
-    ImGui::SetNextWindowPos(ImVec2(500, 20), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowPos(ImVec2(fit_x(500, 420), 20), ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowSize(ImVec2(420, 0), ImGuiCond_FirstUseEver);
     if (!ImGui::Begin(tr("Cheats (F2)"), &cheats_visible)) { ImGui::End(); return; }
     ImGui::Text(tr("%s  HP %d   stage %d  room %d  pos %d"), c->player ? "Chris" : "Claire", c->hp, c->stg, c->rom, c->pos);
@@ -658,7 +665,7 @@ static void coop_window(void)
 {
     CoopState* c = &g_coop;
     bool off = cs.state == COOP_OFF, changed = false;
-    ImGui::SetNextWindowPos(ImVec2(940, 20), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowPos(ImVec2(fit_x(940, 420), 20), ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowSize(ImVec2(420, 0), ImGuiCond_FirstUseEver);
     if (!ImGui::Begin(tr(cs.at_title ? "Co-op lobby (F3)###coop" : "Co-op (F3)###coop"), &coop_visible)) { ImGui::End(); return; }
     auto tr_item = [](void* d, int i) -> const char* { return tr(((const char* const*)d)[i]); };   /* a list's names in the language */
