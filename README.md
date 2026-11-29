@@ -10,7 +10,7 @@ Community Discordserver, thanks cristinathegamer056 for setting it up!
 
 [![build](https://github.com/aikatore/recvx-enhanced-port/actions/workflows/build.yml/badge.svg)](https://github.com/aikatore/recvx-enhanced-port/actions/workflows/build.yml)
 
-A native PC port of *Resident Evil Code: Veronica X* (PS2) for Windows and Linux, built from the
+A native port of *Resident Evil Code: Veronica X* (PS2) for Windows, Linux and Android, built from the
 community decompilation [recvx-decomp](https://github.com/AshfordFamily/recvx-decomp). It plays the
 original game from your own disc image, with modern graphics options, new camera modes, randomizers,
 online co-op and much more, most of it optional.
@@ -23,9 +23,11 @@ online co-op and much more, most of it optional.
 
 - Your own disc image of *Resident Evil Code: Veronica X*, PS2, US release (**SLUS-20184**), as an
   `.iso` file. Other regions don't work as the main game (their languages can be imported, see below).
-- **Windows** 10 or later, or **Linux** (x86) with glibc 2.34 or newer and the 32-bit (multilib)
-  OpenGL, X11/Wayland and audio libraries.
+- **Windows** 10 or later, or **Linux** with glibc 2.34 or newer. The 32-bit builds need the 32-bit
+  (multilib) OpenGL, X11/Wayland and audio libraries on Linux; the 64-bit builds (experimental) don't.
 - A graphics card with **OpenGL 3.3**.
+- Or **Android** 10 or later (experimental): a 64-bit (arm64) phone or tablet with OpenGL ES 3.0. Touch controls
+  or a gamepad; see [docs/ANDROID.md](docs/ANDROID.md).
 
 ## Download and install
 
@@ -33,13 +35,18 @@ Get the newest release from the [Releases](https://github.com/aikatore/recvx-enh
 
 | File | For |
 |---|---|
-| `recvx-enhanced-port-<version>-windows-x86.zip` | Windows: unpack anywhere and run `recvx.exe` |
-| `recvx-enhanced-port-<version>-linux-i686.tar.gz` | Linux: unpack and run `./recvx` |
+| `recvx-enhanced-port-<version>-windows-x86.zip` | Windows (32-bit, the tested build): unpack anywhere and run `recvx.exe` |
+| `recvx-enhanced-port-<version>-linux-i686.tar.gz` | Linux (32-bit, the tested build): unpack and run `./recvx` |
+| `recvx-enhanced-port-<version>-windows-x64.zip` | Windows 64-bit (experimental) |
+| `recvx-enhanced-port-<version>-linux-x86_64.tar.gz` | Linux 64-bit (experimental): needs no 32-bit libraries, e.g. Steam Deck |
+| `recvx-enhanced-port-<version>-android-arm64_experimental.apk` | Android (experimental): install the APK, pick your disc image on the first start |
 | `recvx-server-<version>-linux-x86_64.tar.gz` | optional: your own co-op server ([docs/SERVER.md](docs/SERVER.md)) |
 | `...-debug` archives | not needed for playing (they help us read crash logs) |
 
-Later versions can be installed from inside the game: the title screen offers them when they are
-out (**Check For Updates**; your saves and mods are never touched).
+All builds play the same game: saves work in any of them, and every build plays co-op with every other.
+On PC, later versions can be installed from inside the game: the title screen offers them when they are
+out (**Check For Updates**; your saves and mods are never touched). On Android the title screen tells
+you about a new version; install the new APK from the Releases page over the old one.
 
 ## First start
 
@@ -48,7 +55,7 @@ out (**Check For Updates**; your saves and mods are never touched).
 2. The title menu has **NEW GAME**, **LOAD GAME**, **OPTION** (the settings), **EXTRA** (BioRand,
    Battle Game, imports) and **MULTIPLAYER** (co-op).
 
-Everything is kept next to the program:
+Everything is kept next to the program (on Android in `Android/data/de.cvxenhanced.recvx/files/`):
 
 | Folder / file | Contents |
 |---|---|
@@ -110,10 +117,11 @@ fullscreen. All keys and buttons can be changed.
 ## Co-op
 
 Two players, each with their own copy of the game and the same version of the port, play the
-whole game together over the internet or a LAN; Windows and Linux players can play together. The
+whole game together over the internet or a LAN; Windows, Linux and Android players can play together. The
 host picks **MULTIPLAYER > HOST GAME** and sends the room code, the partner picks **JOIN GAME** and
 enters it. The game connects directly when it can and otherwise through the co-op server's relay;
-no port forwarding is needed in the default **Automatic** connection. More, including trading,
+no port forwarding is needed in the default **Automatic** connection. Pick the co-op server's region (US or
+EU) or your own server under **SETTINGS > CO-OP**. More, including trading,
 shared loot and the rules: [docs/COOP.md](docs/COOP.md).
 
 ## Troubleshooting
@@ -121,8 +129,8 @@ shared loot and the rules: [docs/COOP.md](docs/COOP.md).
 | Problem | What to try |
 |---|---|
 | "cannot open game disc image" | check the path; only the US release (SLUS-20184) as `.iso` works |
-| "Cannot reserve game memory" | another program, usually an overlay or antivirus, holds memory the game needs: close it or restart the computer |
-| Linux: "GLIBC_2.xx not found", "cannot open shared object", no file selector | glibc 2.34 or newer and the 32-bit OpenGL, X11/Wayland and audio libraries are needed; without a desktop portal or `zenity`, pass the `.iso` on the command line |
+| "Cannot reserve game memory" (older versions) | another program, usually an overlay or antivirus, held memory the game needs; newer versions move around it |
+| Linux: "GLIBC_2.xx not found", "cannot open shared object", no file selector | glibc 2.34 or newer is needed, and for the 32-bit build the 32-bit OpenGL, X11/Wayland and audio libraries (or use the 64-bit build); without a desktop portal or `zenity`, pass the `.iso` on the command line |
 | No picture, or the game closes at once | the game needs OpenGL 3.3: update the graphics driver |
 | Low frame rate | lower Internal Resolution or turn off Smooth Motion; F1 > Performance shows where time goes |
 
@@ -135,6 +143,7 @@ say what you did before.
 | Document | For |
 |---|---|
 | [docs/USER_GUIDE.md](docs/USER_GUIDE.md) | everything for players: settings, controls, saves, cheats, mods, updates |
+| [docs/ANDROID.md](docs/ANDROID.md) | the Android version: installing, the disc image, touch controls, BioRand packs |
 | [docs/MENUS.md](docs/MENUS.md) | the menus: SETTINGS, GAME SETUP, pause menu, Menu Style |
 | [docs/COOP.md](docs/COOP.md) | online and local co-op (Part 1 is for players) |
 | [docs/SERVER.md](docs/SERVER.md) | running your own co-op server |
