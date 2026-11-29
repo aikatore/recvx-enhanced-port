@@ -120,6 +120,13 @@ EOF
   under emulation (the Windows one has not been run). Saves and co-op work with all other builds.
 EOF
     fi
+    if [ -n "$(find "$out" -maxdepth 1 -name '*-android-arm64*.apk')" ]; then
+        cat <<EOF
+- **Experimental Android build** (\`...-android-arm64_experimental.apk\`): Android 10 or later, arm64, OpenGL ES 3.0
+  with 16-bit float render targets. Install the APK, then pick your disc image on the first start. Touch controls
+  or a gamepad; BioRand packs are generated on a PC and imported. See \`docs/ANDROID.md\`.
+EOF
+    fi
     cat <<EOF
 - Co-op server (\`recvx-server-$ver-linux-x86_64.tar.gz\`): static Linux binary, see \`docs/SERVER.md\`.
 - \`-debug\` archives: unstripped binaries for resolving crash-log addresses; players do not need them.
@@ -129,7 +136,7 @@ EOF
     awk '/^> /{print; q = 1; next} q {exit}' "$root/README.md"
 } > "$out/RELEASE_NOTES.md"
 
-(cd "$out" && find . -maxdepth 1 \( -name '*.tar.gz' -o -name '*.zip' \) | sed 's|^\./||' | sort | xargs -r sha256sum > SHA256SUMS)
+(cd "$out" && find . -maxdepth 1 \( -name '*.tar.gz' -o -name '*.zip' -o -name '*.apk' \) | sed 's|^\./||' | sort | xargs -r sha256sum > SHA256SUMS)
 for f in "$out"/*.tar.gz; do [ -e "$f" ] && { echo "== $(basename "$f")"; tar -tzvf "$f"; }; done
 for f in "$out"/*.zip; do [ -e "$f" ] && { echo "== $(basename "$f")"; unzip -l "$f"; }; done
 cat "$out/SHA256SUMS"

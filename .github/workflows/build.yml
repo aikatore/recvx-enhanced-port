@@ -200,6 +200,52 @@ jobs:
           path: dist/*.zip
           if-no-files-found: error
 
+  android_experimental:   # the experimental Android APK (docs/BUILDING.md "Android"; arm64-v8a)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Android SDK packages
+        timeout-minutes: 15
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-35" "build-tools;35.0.1" \
+            "ndk;28.2.13676358" "cmake;3.31.6" >/dev/null
+      - name: Release key
+        # the repository secrets ANDROID_KEYSTORE (base64 of the .jks), ANDROID_KEY_ALIAS, ANDROID_STORE_PASSWORD,
+        # ANDROID_KEY_PASSWORD; without them the APK is signed with this run's debug key (an update then needs an uninstall)
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE }}
+        run: |
+          if [ -n "$KS" ]; then echo "$KS" | base64 -d > "$RUNNER_TEMP/recvx-release.jks"; echo "SIGNED=1" >> "$GITHUB_ENV"; fi
+      - name: Build
+        env:
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          STORE_PW: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          KEY_PW: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          cd android
+          if [ "${SIGNED:-0}" = 1 ]; then
+            ./gradlew --no-daemon assembleRelease -PrecvxAbis=arm64-v8a -PrecvxKeystore="$RUNNER_TEMP/recvx-release.jks" \
+              -PrecvxKeyAlias="$KEY_ALIAS" -PrecvxStorePassword="$STORE_PW" -PrecvxKeyPassword="$KEY_PW"
+            apk=app/build/outputs/apk/release/app-release.apk
+          else
+            ./gradlew --no-daemon assembleDebug -PrecvxAbis=arm64-v8a
+            apk=app/build/outputs/apk/debug/app-debug.apk
+          fi
+          ver=$(sed -n 's/^project(recvx_pc VERSION \([0-9.]*\).*/\1/p' ../CMakeLists.txt)
+          mkdir -p ../dist && cp "$apk" "../dist/recvx-enhanced-port-$ver-android-arm64_experimental.apk"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android_experimental
+          path: dist/*.apk
+          if-no-files-found: error
+
   server:
     runs-on: ubuntu-24.04
     steps:
@@ -226,7 +272,7 @@ jobs:
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [linux-i686, windows-x86, linux-x86_64_experimental, windows-x64_experimental, server]
+    needs: [linux-i686, windows-x86, linux-x86_64_experimental, windows-x64_experimental, android_experimental, server]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -252,7 +298,7 @@ jobs:
           pre=
           case "$GITHUB_REF_NAME" in *-rc*|v0.*) pre=--prerelease ;; esac
           gh release create "$GITHUB_REF_NAME" $pre --verify-tag --title "recvx-enhanced-port ${GITHUB_REF_NAME#v}" \
-            --notes-file dist/RELEASE_NOTES.md dist/*.tar.gz dist/*.zip dist/SHA256SUMS
+            --notes-file dist/RELEASE_NOTES.md dist/*.tar.gz dist/*.zip dist/*.apk dist/SHA256SUMS
       - name: Post the changelog to Discord (secret DISCORD_WEBHOOK; skipped without it)
         env:
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}

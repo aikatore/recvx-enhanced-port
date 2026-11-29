@@ -395,6 +395,20 @@ imported. The game is tested with the UCRT build: report problems that only the 
 and `package.sh --linux64` / `--windows64`. The release job needs them, so a release carries their archives,
 and `package.sh dist` adds the 64-bit note to the release notes.
 
+
+### The Android job
+
+`android_experimental` builds the arm64-v8a APK with Gradle (JDK 17 from `actions/setup-java`, the SDK packages
+`platforms;android-35`, `build-tools;35.0.1`, `ndk;28.2.13676358`, `cmake;3.31.6` installed with the runner's
+`sdkmanager`) and uploads `recvx-enhanced-port-VER-android-arm64_experimental.apk`; the release job needs it and
+publishes the APK with the other downloads (and in `SHA256SUMS`).
+
+Signing: with the repository secrets `ANDROID_KEYSTORE` (the release `.jks`, base64: `base64 -w0 recvx-release.jks`),
+`ANDROID_KEY_ALIAS`, `ANDROID_STORE_PASSWORD` and `ANDROID_KEY_PASSWORD` the job builds `assembleRelease` signed with
+that key. Without them it builds `assembleDebug`, signed with the runner's throwaway debug key: such an APK installs,
+but every release has a different key, so an update needs the old app uninstalled first (its saves in
+`Android/data/...` are removed with it). Keep the release keystore safe: every later update must be signed with it.
+
 ## CMake options
 
 | Option | Default | Meaning |
