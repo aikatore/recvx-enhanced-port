@@ -213,7 +213,7 @@ jobs:
       - name: Android SDK packages
         timeout-minutes: 15
         run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null
+          (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null   # (yes ends on SIGPIPE: not a failure under pipefail)
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-35" "build-tools;35.0.1" \
             "ndk;28.2.13676358" "cmake;3.31.6" >/dev/null
       - name: Release key
