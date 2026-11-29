@@ -2891,6 +2891,7 @@ void lobby_frame(void)
     if (sscanf(env, "%d:%d", &f, &slot) != 2 || clock < f) return;
     memcpy(keep, &sys->version, n);
     sys->version = 10;
+    sys->save_ct++;   /* as a typewriter's save counts itself (the load screen shows a save with count 0 as "No data") */
     sys->flr_no = plp->flr_no;
     sys->ply_stflg[(int)sys->ply_id] = plp->stflg & 0x78280000;
     sys->ply_pos.x = plp->px; sys->ply_pos.y = plp->py; sys->ply_pos.z = plp->pz;
