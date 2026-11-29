@@ -226,7 +226,7 @@ static void preset_set(int p)
     }
 }
 
-static const char* text_value(int which) { return which ? (g_coop.server[0] ? coop_shown(g_coop.server) : tr("None")) : g_coop.name; }
+static const char* text_value(int which) { return which ? (g_coop.server_custom[0] ? coop_shown(g_coop.server_custom) : tr("None")) : g_coop.name; }
 
 /* a table row's value as shown: its own, or on a co-op guest's GAME SETUP the host's */
 static int shown_get(const Row* r)
@@ -322,6 +322,7 @@ static int row_shown(const MenuRow* m, int set)
 {
     int on = 1;
     if (m->kind == ML_RETIRED || m->kind == ML_MERGED) return 0;
+    if (m->kind == ML_TEXT && m->arg && g_coop.server_choice != COOP_SRV_CUSTOM) return 0;   /* Custom Server: with Co-op Server Custom */
     if (set >= 0 && g_settings[set].shown && !g_settings[set].shown() && !(m->flags & MLF_ALWAYS) && m->kind != ML_SHORTCUT) on = 0;   /* (a shortcut
         shows its home, whatever its row's table says: Your Character with Separate Looks) */
     return in_setup(m) ? setup_row_shown(m, on) : on;
@@ -556,7 +557,7 @@ static void edit_begin(const Row* r)
     int lo, top;
     st.edit = r->m;
     if (r->m->kind == ML_TEXT) {   /* (a name: edited as it is) */
-        if (r->m->arg) tg_open("Co-op Server", (const char*)g_coop.server, (int)sizeof(g_coop.server) - 1, TGK_SERVER, g_coop.hide_ip && net_numeric_host((const char*)g_coop.server));
+        if (r->m->arg) tg_open("Custom Server", g_coop.server_custom, (int)sizeof(g_coop.server_custom) - 1, TGK_SERVER, g_coop.hide_ip && net_numeric_host(g_coop.server_custom));
         else tg_open("Player Name", g_coop.name, COOP_NAME_MAX - 1, TGK_NAME, 0);
         return;
     }
@@ -567,7 +568,7 @@ static void edit_begin(const Row* r)
 static void edit_end(int accept)
 {
     const char* t = tg_text();
-    if (accept && st.edit->kind == ML_TEXT && st.edit->arg) snprintf(g_coop.server, sizeof(g_coop.server), "%s", t);   /* (empty: no server) */
+    if (accept && st.edit->kind == ML_TEXT && st.edit->arg) { snprintf(g_coop.server_custom, sizeof(g_coop.server_custom), "%s", t); coop_server_apply(&g_coop); }   /* (empty: no server) */
     else if (accept && st.edit->kind == ML_TEXT) {
         while (*t == ' ') t++;
         if (*t) snprintf(g_coop.name, sizeof(g_coop.name), "%.*s", (int)sizeof(g_coop.name) - 1, t);

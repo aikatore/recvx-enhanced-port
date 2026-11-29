@@ -685,10 +685,16 @@ static void coop_window(void)
     if (!coop_visible || !c->hide_ip) show_addr = false;
     ImGuiInputTextFlags addr_flags = c->hide_ip && !show_addr ? ImGuiInputTextFlags_Password : 0;
     if (c->conn != COOP_CONN_DIRECT) {   /* first how to connect, then only what it needs (as the lobby) */
-        if (ImGui::InputText(tr("Co-op Server"), c->server, sizeof(c->server), net_numeric_host(c->server) ? addr_flags : 0)) changed = true;
+        static const char* servers[] = { "EU", "US", "Custom", "None (Direct Only)" };   /* COOP_SRV_* (settings.c "Co-op Server") */
+        if (ImGui::Combo(tr("Co-op Server"), &c->server_choice, tr_item, (void*)servers, IM_ARRAYSIZE(servers))) { coop_server_apply(c); changed = true; }
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-            ImGui::SetTooltip(tr("Enter a co-op server address, with an optional port (default: 7141).\n"
-                              "Both players use the same server; leave blank to use no server."));
+            ImGui::SetTooltip("%s", tr(settings_of(&c->server_choice)->help));   /* (the setting's) */
+        if (c->server_choice == COOP_SRV_CUSTOM) {
+            if (ImGui::InputText(tr("Custom Server"), c->server_custom, sizeof(c->server_custom), net_numeric_host(c->server_custom) ? addr_flags : 0)) { coop_server_apply(c); changed = true; }
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                ImGui::SetTooltip(tr("Enter a co-op server address, with an optional port (default: 7141).\n"
+                                  "Both players use the same server; leave blank to use no server."));
+        }
         ImGui::InputText(tr("Room Password"), c->password, sizeof(c->password), ImGuiInputTextFlags_Password);
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
             ImGui::SetTooltip(tr("Optional, through the server: the host sets it, the joining player types the same. Not saved."));

@@ -971,7 +971,7 @@ static void title_version(void)
    page 6 the model list. BACK goes one step back (from a page: to its entry); from step 1 it leaves the lobby.
    The rows in display order; a gap where the group changes. */
 enum { R_MODE, R_HOSTSTEP, R_JOINSTEP,
-       R_SERVER, R_PORT, R_ADDR, R_PW, R_RELAY,
+       R_SERVER, R_SRVCUSTOM, R_PORT, R_ADDR, R_PW, R_RELAY,
        R_NAME, R_CHARMODE, R_CHAR, R_CHAR2,
        R_START, R_ITEMS, R_FOLLOW, R_RULES,
        R_BIORAND, R_LOOT, R_IMP, R_TFREEZE, R_SKIPS, R_RIBBON, R_GOVER, R_HEADSHOT, R_ENEMYCTL, R_ENEMYPG, R_EVENTPG,
@@ -979,7 +979,7 @@ enum { R_MODE, R_HOSTSTEP, R_JOINSTEP,
        R_VOICES, R_MOUTHS, R_QUICK, R_DETECTOR, R_EXTRAOBJ,
        R_HOST, R_GO, R_COPY, R_RCOPY, R_KICK, R_STOP, R_JOIN,
        R_BACK, R_N };
-static const unsigned char row_group[] = { 0, 1, 1, 0, 0, 0, 0, 0, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 7, 7, 4, 4, 4, 4, 4, 4, 4, 8, 8, 9, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
+static const unsigned char row_group[] = { 0, 1, 1, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 7, 7, 4, 4, 4, 4, 4, 4, 4, 8, 8, 9, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
                                             5, 5, 5, 5, 5, 5, 5, 6 };
 _Static_assert(sizeof(row_group) == R_N, "row_group");
 enum { F_NONE, F_NAME, F_ADDR, F_PORT, F_SEED, F_SERVER, F_PW };
@@ -1037,6 +1037,7 @@ static int row_visible(int r)
     switch (r) {
     case R_PORT: return host && !srv;
     case R_SERVER: case R_PW: case R_RELAY: return srv;   /* the co-op server (docs/SERVER.md) */
+    case R_SRVCUSTOM: return srv && g_coop.server_choice == COOP_SRV_CUSTOM;   /* its address, with SERVER Custom */
     case R_ADDR: case R_ITEMS: case R_FOLLOW: case R_JOIN: return !host;
     case R_NAME: case R_CHARMODE: case R_CHAR: return 1;
     case R_CHAR2: return g_appear_per;   /* "Per Character": CLAIRE (R_CHAR) and CHRIS */
@@ -1055,7 +1056,7 @@ static int row_visible(int r)
 static int row_locked(int r)
 {
     switch (r) {
-    case R_MODE: case R_PORT: case R_LOOT: case R_IMP: case R_ADDR: case R_RELAY: case R_SERVER: case R_PW: return session_on();
+    case R_MODE: case R_PORT: case R_LOOT: case R_IMP: case R_ADDR: case R_RELAY: case R_SERVER: case R_SRVCUSTOM: case R_PW: return session_on();
     case R_ENEMYCTL: return lb.role != 0 || coop_session_game();   /* the host's; until its game starts */
     case R_HOSTSTEP: return joining();
     case R_JOINSTEP: return hosting();
@@ -1108,7 +1109,7 @@ static void edit_begin(int field)
     if (field == F_NAME) { snprintf(lb.buf, sizeof(lb.buf), "%s", g_coop.name); lb.max = COOP_NAME_MAX - 1; }
     else if (field == F_ADDR) { lb.buf[0] = 0; lb.max = 79; }   /* starts empty; left empty or cancelled, the old address stays */
     else if (field == F_SEED) { snprintf(lb.buf, sizeof(lb.buf), "%d", g_enemy_opts.seed); lb.max = 5; }
-    else if (field == F_SERVER) { snprintf(lb.buf, sizeof(lb.buf), "%s", g_coop.server); lb.max = 79; }
+    else if (field == F_SERVER) { snprintf(lb.buf, sizeof(lb.buf), "%s", g_coop.server_custom); lb.max = 79; }
     else if (field == F_PW) { snprintf(lb.buf, sizeof(lb.buf), "%s", g_coop.password); lb.max = 40; }
     else { snprintf(lb.buf, sizeof(lb.buf), "%d", g_coop.port); lb.max = 5; }
     lb.caret = (int)strlen(lb.buf);
@@ -1127,7 +1128,8 @@ static void edit_end(int accept)
         } else if (lb.edit == F_ADDR) {
             if (lb.buf[0]) snprintf(g_coop.join, sizeof(g_coop.join), "%s", lb.buf);
         } else if (lb.edit == F_SERVER) {
-            snprintf(g_coop.server, sizeof(g_coop.server), "%s", lb.buf);   /* empty: no server */
+            snprintf(g_coop.server_custom, sizeof(g_coop.server_custom), "%s", lb.buf);   /* empty: no server */
+            coop_server_apply(&g_coop);
         } else if (lb.edit == F_PW) {
             snprintf(g_coop.password, sizeof(g_coop.password), "%.63s", lb.buf);
         } else if (lb.edit == F_SEED) {
@@ -1190,6 +1192,7 @@ static void change(int r, int dir)
     switch (r) {
     case R_MODE: lb.mode ^= 1; g_coop.conn = lb.mode ? COOP_CONN_AUTO : COOP_CONN_DIRECT; break;   /* the server's default: direct first */
     case R_RELAY: g_coop.conn = g_coop.conn == COOP_CONN_SERVER ? COOP_CONN_AUTO : COOP_CONN_SERVER; break;
+    case R_SERVER: settings_step(eset(&g_coop.server_choice), dir); break;   /* "Co-op Server": EU, US, Custom, None */
     case R_LOOT: g_coop.loot ^= 1; break;
     case R_TFREEZE: g_coop.trade_freeze ^= 1; break;
     case R_IMP: g_coop.important ^= 1; break;
@@ -1226,7 +1229,7 @@ static void change(int r, int dir)
 
 static int has_value(int r)
 {
-    return r == R_MODE || r == R_RELAY || r == R_BIORAND || r == R_LOOT || r == R_IMP || r == R_TFREEZE || r == R_SKIPS || r == R_RIBBON || r == R_GOVER || r == R_HEADSHOT || r == R_ENEMYCTL || r == R_QUICK || r == R_DETECTOR || r == R_EXTRAOBJ || r == R_START || r == R_ITEMS || r == R_FOLLOW || r == R_CHARMODE ||
+    return r == R_MODE || r == R_RELAY || r == R_SERVER || r == R_BIORAND || r == R_LOOT || r == R_IMP || r == R_TFREEZE || r == R_SKIPS || r == R_RIBBON || r == R_GOVER || r == R_HEADSHOT || r == R_ENEMYCTL || r == R_QUICK || r == R_DETECTOR || r == R_EXTRAOBJ || r == R_START || r == R_ITEMS || r == R_FOLLOW || r == R_CHARMODE ||
            r == R_EXTRA || r == R_PLACE || r == R_RAND || r == R_VARIETY || r == R_TYPES || r == R_EVENTS || r == R_CAST || r == R_CASTPOOL || r == R_CASTENEMY || r == R_CASTASSIGN ||
            r == R_VOICES || r == R_MOUTHS;
 }
@@ -1279,9 +1282,9 @@ static int back(void)
 static int need_server(void)
 {
     if (!lb.mode || g_coop.server[0]) return 0;
-    say("Enter the co-op server address first.");
+    say(g_coop.server_choice == COOP_SRV_CUSTOM ? "Enter the co-op server address first." : "Choose a co-op server first.");
     CallSystemSe(0, 1);
-    lb.row = R_SERVER;
+    lb.row = g_coop.server_choice == COOP_SRV_CUSTOM ? R_SRVCUSTOM : R_SERVER;
     return 1;
 }
 
@@ -1338,7 +1341,7 @@ static int activate(int r)
         return 0;
     }
     case R_ADDR: edit_begin(F_ADDR); return 0;
-    case R_SERVER: edit_begin(F_SERVER); return 0;
+    case R_SRVCUSTOM: edit_begin(F_SERVER); return 0;
     case R_PW: edit_begin(F_PW); return 0;
     case R_RCOPY:
         snprintf(g_lobby_io.clip, sizeof(g_lobby_io.clip), "%.4s-%.4s", g_coop.room, g_coop.room + 4);
@@ -1488,7 +1491,8 @@ static void row_text(int r, char* label, char* val, int n)
     case R_COPY: strcpy(label, "COPY JOIN ADDRESS"); break;
     case R_RCOPY: strcpy(label, g_coop.room[0] ? "COPY ROOM CODE" : "WAITING FOR ROOM CODE"); break;
     case R_ADDR: strcpy(label, lb.mode ? "CODE" : "ADDRESS"); snprintf(val, n, "%.*s", n - 1, lb.edit == F_ADDR ? lb.buf : coop_shown(g_coop.join)); break;
-    case R_SERVER: strcpy(label, "SERVER"); snprintf(val, n, "%.*s", n - 1, lb.edit == F_SERVER ? lb.buf : g_coop.server[0] ? coop_shown(g_coop.server) : "-"); break;   /* a name: public, never masked */
+    case R_SERVER: strcpy(label, "SERVER"); settings_value(eset(&g_coop.server_choice), val, n); break;
+    case R_SRVCUSTOM: strcpy(label, "CUSTOM SERVER"); snprintf(val, n, "%.*s", n - 1, lb.edit == F_SERVER ? lb.buf : g_coop.server_custom[0] ? coop_shown(g_coop.server_custom) : "-"); break;   /* a name: public, never masked */
     case R_PW: {   /* shown as stars, also while typing */
         int k, len = (int)strlen(lb.edit == F_PW ? lb.buf : g_coop.password);
         strcpy(label, "PASSWORD");
@@ -1535,7 +1539,8 @@ static const char* row_help(int r)
                        : "Connect to the host's address. The host must allow connections through their router.";
     case R_HOSTSTEP: return "Open a lobby for your partner, then start a new game or load a save.";
     case R_JOINSTEP: return "Enter the address or room code from your host. The host starts the game.";
-    case R_SERVER: return "Both players need the same co-op server. Enter its address, with an optional port (default: 7141).";
+    case R_SERVER: return eset(&g_coop.server_choice)->help;
+    case R_SRVCUSTOM: return "Both players need the same co-op server. Enter its address, with an optional port (default: 7141).";
     case R_PORT: return "Port used to host (default: 7140). Internet partners need router forwarding or a server relay.";
     case R_ADDR:
         return lb.mode ? "Enter the host's room code; case and dash do not matter. Ctrl+V: paste."

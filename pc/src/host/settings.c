@@ -369,6 +369,8 @@ static const char* const loots[] = { "Shared", "Individual" };
 static const char* const gameovers[] = { "Each Player", "Both" };
 static const char* const detectors[] = { "Original", "Skipped" };
 static const char* const conns[] = { "Automatic", "Direct", "Server Relay" };
+static const char* const servers[] = { "EU", "US", "Custom", "None (Direct Only)" };   /* COOP_SRV_* */
+static void server_set(int v) { g_coop.server_choice = v; coop_server_apply(&g_coop); }   /* (the next session uses it) */
 static const char* const atmos_names[] = { "Original", "Smooth" };
 static const char* const free_cam_names[] = { "Behind Character", "Free Camera" };
 static const char* const camera_modes[] = { "Fixed", "Over Shoulder", "First Person" };
@@ -630,6 +632,8 @@ const Setting g_settings[] = {
       .help = "Keep a partner's items for their next visit. After a crash, their items are restored automatically." },
     { SP_COOP, "Connection", V(g_coop.conn), 0, 2, 1, conns, .locked = in_session,
       .help = "Automatic tries direct, then a server if set. Direct uses an address; Server Relay uses a room code.", .group = "CONNECTION" },
+    { SP_COOP, "Co-op Server", V(g_coop.server_choice), 0, COOP_SRV_N - 1, 1, servers, .set = server_set, .locked = in_session,
+      .help = "EU and US are the project's servers; Custom is one you type in. Both players need the same server. None: direct connections only." },
     { SP_COOP, "Host Port", V(g_coop.port), 1, 65535, 1, .fmt = "%d", .locked = in_session, .help = "Set your hosting port. Open MULTIPLAYER at the title screen or press F3 to host or join." },
     { SP_COOP, "Automatic Port Forwarding", V(g_coop.upnp), 0, 1, 1, .locked = in_session, .help = "Ask your router to allow internet connections while you host." },
 

@@ -205,7 +205,8 @@ const MenuRow menu_rows[] = {
     { MC_COOP, NULL, ML_SET, "Host Port" },
     { MC_COOP, NULL, ML_SET, "Automatic Port Forwarding" },
     { MC_COOP, "CONNECTION", ML_SET, "Connection", .names = N("Automatic", "Direct (IP Address)", "Always Relay") },
-    { MC_COOP, NULL, ML_TEXT, NULL, 1, "Co-op Server", .help = "The server for room codes and the relay (name or name:port; empty: none). Confirm: type it." },
+    { MC_COOP, NULL, ML_SET, "Co-op Server" },
+    { MC_COOP, NULL, ML_TEXT, NULL, 1, "Custom Server", .help = "Your own co-op server (name or name:port; empty: none). Confirm: type it." },
 
     /* ---------------------------------------------------------------- GAME SETUP > OVERVIEW (NEW GAME opens it on START GAME) */
     { MC_OVERVIEW, NULL, ML_VAR, NULL, SV_GAME_TYPE, "Game Type", N("Standard", "BioRand"),
