@@ -1,0 +1,79 @@
+plugins {
+    id 'com.android.application'
+}
+
+// the release version from the top CMakeLists.txt (project(recvx_pc VERSION x.y.z)): versionName x.y.z, versionCode xxyyzz
+def recvxVersion = (file('../../CMakeLists.txt').text =~ /project\(recvx_pc VERSION (\d+)\.(\d+)\.(\d+)/)[0]
+
+// -PrecvxAbis=arm64-v8a (default: arm64-v8a and x86_64, the latter for emulators and x86 Chromebooks)
+def abis = (project.findProperty('recvxAbis') ?: 'arm64-v8a,x86_64').split(',')
+
+// -PrecvxDeps=<dir>: the CMake dependencies from <dir>/<name>-src (e.g. a desktop build's _deps) instead of downloading them
+def depArgs = []
+if (project.hasProperty('recvxDeps')) {
+    def d = file(project.property('recvxDeps'))
+    depArgs += '-DFETCHCONTENT_FULLY_DISCONNECTED=ON'
+    ['sdl3', 'imgui', 'bcdec', 'libnatpmp', 'miniupnpc', 'monocypher', 'xxhash', 'zstd'].each { n ->
+        depArgs += "-DFETCHCONTENT_SOURCE_DIR_${n.toUpperCase()}=${new File(d, n + '-src')}"
+    }
+}
+
+android {
+    namespace = 'de.cvxenhanced.recvx'
+    compileSdk = 35
+    buildToolsVersion = '35.0.1'
+    ndkVersion = '28.2.13676358'
+
+    defaultConfig {
+        applicationId = 'de.cvxenhanced.recvx'
+        minSdk = 29          // Android 10 (docs/ANDROID.md "Requirements")
+        targetSdk = 35
+        versionCode = recvxVersion[1].toInteger() * 10000 + recvxVersion[2].toInteger() * 100 + recvxVersion[3].toInteger()
+        versionName = "${recvxVersion[1]}.${recvxVersion[2]}.${recvxVersion[3]}"
+        externalNativeBuild {
+            cmake {
+                // the 64-bit game (docs/BUILDING.md "64-bit configuration"); SDL3 linked into libmain.so
+                arguments(*(['-DRECVX_64BIT=ON', '-DANDROID_STL=c++_static'] + depArgs))
+                targets 'recvx'
+            }
+        }
+        ndk {
+            abiFilters(*abis)
+        }
+    }
+
+    // A release build is signed with the keystore given as -PrecvxKeystore=<file> -PrecvxKeyAlias=<alias>
+    // -PrecvxStorePassword=<pw> -PrecvxKeyPassword=<pw> (docs/BUILDING.md "Android"); none is in the repository.
+    signingConfigs {
+        if (project.hasProperty('recvxKeystore')) {
+            release {
+                storeFile = file(project.property('recvxKeystore'))
+                storePassword = project.property('recvxStorePassword')
+                keyAlias = project.property('recvxKeyAlias')
+                keyPassword = project.property('recvxKeyPassword')
+            }
+        }
+    }
+    buildTypes {
+        debug {
+            externalNativeBuild { cmake { arguments '-DCMAKE_BUILD_TYPE=RelWithDebInfo' } }   // the game optimized, as on the desktop
+        }
+        release {
+            minifyEnabled = false
+            if (project.hasProperty('recvxKeystore')) signingConfig = signingConfigs.release
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = '../../CMakeLists.txt'
+            version = '3.31.6'
+        }
+    }
+    packaging {
+        jniLibs { useLegacyPackaging = false }   // uncompressed, 16 KB aligned in the APK, loaded in place
+    }
+    lint {
+        abortOnError = false
+    }
+}

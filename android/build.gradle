@@ -1,0 +1,5 @@
+// The Android app (docs/ANDROID.md, docs/BUILDING.md "Android"): SDL3's android-project, the game as libmain.so
+// built by the repository's CMake (app/build.gradle).
+tasks.register('clean', Delete) {
+    delete rootProject.layout.buildDirectory
+}
