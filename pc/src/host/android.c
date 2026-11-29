@@ -96,9 +96,9 @@ FILE* android_fopen_uri(const char* uri, const char* mode)
 /* ---------------------------------------------------------------- lifecycle and the controller-less presses */
 
 static SDL_AtomicInt in_background;
-static SDL_AtomicU32 select_until;   /* SDL_GetTicks() (its low 32 bits) until which Select is held (a press: 150 ms, five game frames) */
+static SDL_AtomicInt select_presses;   /* back button and corner tap presses so far (android_pad_bits holds Select for each) */
 
-static void press_select(void) { SDL_SetAtomicU32(&select_until, (Uint32)SDL_GetTicks() + 150); }
+static void press_select(void) { SDL_AddAtomicInt(&select_presses, 1); }
 
 /* any thread SDL sends events from (SDL's own and the activity's, the lifecycle ones on the render thread just before
    it blocks): before the event queue, so the pause holds while the render thread waits */
@@ -131,8 +131,18 @@ void android_pause_gate(void)
     while (SDL_GetAtomicInt(&in_background)) SDL_Delay(20);   /* ponytail: polled; a condition variable if 20 ms of wake-up ever matter */
 }
 
-/* game thread (pad.c): the DS2 bits the back button and the corner tap hold */
-uint32_t android_pad_bits(void) { return (Sint32)((Uint32)SDL_GetTicks() - SDL_GetAtomicU32(&select_until)) < 0 ? 1u /* Select */ : 0; }
+/* game thread (pad.c): the DS2 bits the back button and the corner tap hold: Select for two game frames from a press (by
+   game frames, not time: a slow frame does not eat the press) */
+uint64_t gs_frame_count(void);
+uint32_t android_pad_bits(void)
+{
+    static int seen;
+    static uint64_t until;
+    int n = SDL_GetAtomicInt(&select_presses);
+    uint64_t f = gs_frame_count();
+    if (n != seen) { seen = n; until = f + 2; }
+    return f < until ? 1u /* Select */ : 0;
+}
 
 /* the renderer's re-upload after SDL replaced a lost GL context (gs_gl.c, OpenGL ES work) */
 void gs_context_reset(void) __attribute__((weak));
