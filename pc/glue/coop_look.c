@@ -156,7 +156,13 @@ static int self_cine;                   /* self_cine_hair: the character's own h
    carry node positions (bone lengths). For another mesh both are put back every tick. */
 static struct { NJS_CNK_OBJECT* objP; unsigned char* lkwkp; int lkono; float lox, loy, loz; } self_part;
 
-static int self_ours(void) { return plp->mdl[0].objP && (unsigned char*)plp->mdl[0].objP >= self_mdl && (unsigned char*)plp->mdl[0].objP < self_mdl + sizeof(self_mdl); }
+/* our load: the model realized from self_mdl's bytes (datP; objP is in them on i686 only, 64-bit realizes into a native block,
+   disc64.c conv_take: there an objP test never held and every hand-off loaded the part file again) */
+static int self_ours(void)
+{
+    const unsigned char* d = (const unsigned char*)plp->mdl[0].datP;
+    return plp->mdl[0].objP && d >= self_mdl && d < self_mdl + sizeof(self_mdl);
+}
 
 static void self_release(ML_WORK* mdl, int n)
 {
