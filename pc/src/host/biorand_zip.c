@@ -179,7 +179,7 @@ const char* brzip_check(const char* zip, BrZipInfo* inf)
         if (!strcmp(e[i].name, "log_pl0.txt")) log = i;
     }
     if (!why && inf->bytes > TOTAL_MAX) why = DAMAGED;
-    if (!why && (log < 0 || !inf->rooms)) why = "This ZIP is not a BioRand pack: it needs log_pl0.txt and the RM_*.RDX room files.";
+    if (!why && (log < 0 || !inf->rooms)) why = "This ZIP is not a BioRand pack: it needs log_pl0.txt and the RM_xxxx.RDX room files.";
     if (!why) {   /* the log's seed line (biorand.c biorand_scan) */
         unsigned char* t = e[log].usize <= (4u << 20) ? read_entry(f, &e[log], &why) : NULL;
         if (t) {
