@@ -58,7 +58,7 @@ void overlay_init(void* window, void* gl_context)
     ImGui::GetIO().IniFilename = nullptr;   /* our settings live in recvx.ini */
     ImGui::StyleColorsDark();
     ImGui_ImplSDL3_InitForOpenGL(win, (SDL_GLContext)gl_context);
-    ImGui_ImplOpenGL3_Init("#version 330 core");
+    ImGui_ImplOpenGL3_Init(g_gles ? "#version 300 es" : "#version 330 core");
     ready = true;
     const char* show = SDL_getenv("RECVX_SHOW_OVERLAY");   /* debugging aid (screenshots): 1 F1, 2 the cheats (F2), 3 the co-op window, 4 import (F9), 5 the --dev cutscene log (F6) */
     visible = show && strcmp(show, "3") && strcmp(show, "2") && strcmp(show, "4") && strcmp(show, "5");
@@ -909,6 +909,19 @@ static float hud_a;              /* shown, 0..1 (eased) */
 static int hud_left;             /* the side drawn */
 static GLuint hud_tex;           /* the item icons */
 static int hud_tw, hud_th;
+
+/* gs_gl_context_lost / _restored (a lost GL context): ImGui's renderer made again (its font atlas is uploaded again
+   at the next frame), the icons when next drawn */
+void overlay_gl_lost(void)
+{
+    if (!ready) return;
+    ImGui_ImplOpenGL3_Shutdown();
+    hud_tex = 0;
+}
+void overlay_gl_restored(void)
+{
+    if (ready) ImGui_ImplOpenGL3_Init(g_gles ? "#version 300 es" : "#version 330 core");
+}
 
 static void hud_text(ImDrawList* dl, float size, float x, float y, ImU32 col, const char* s)
 {

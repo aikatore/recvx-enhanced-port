@@ -46,6 +46,7 @@
 #define GL_RG8 0x822B
 
 unsigned int gs_gl_compile(const char* vs, const char* fs);   /* gs_gl.c */
+void gs_gl_discard_color(void);   /* gs_gl.c: OpenGL ES, the pass overwrites the whole target (no load on a tiled GPU) */
 
 static const char* aa_vs =
     "#version 330 core\n"
@@ -434,6 +435,14 @@ static int tw, th;
 static GLuint t_small, f_small;
 static int sw, sh;
 
+/* gs_gl_context_lost: everything made again at the next use */
+void aa_gl_lost(void)
+{
+    vao = p_fxaa = p_edges = p_weights = p_blend = p_deband = p_copy = t_area = t_search = 0;
+    t_edges = f_edges = t_weights = f_weights = t_small = f_small = 0;
+    tw = th = sw = sh = 0;
+}
+
 static GLuint smaa_prog(const char* fs)
 {
     static char buf[20480];   /* (smaa_lib is ~12 KB) */
@@ -451,7 +460,7 @@ static GLuint tex(GLint fmt, int w, int h, GLenum f, const void* px, GLint filt)
     glGenTextures(1, &t);
     glBindTexture(GL_TEXTURE_2D, t);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-    glTexImage2D(GL_TEXTURE_2D, 0, fmt, w, h, 0, f, GL_UNSIGNED_BYTE, px);
+    glTexImage2D(GL_TEXTURE_2D, 0, fmt, w, h, 0, f, fmt == 0x881A /* GL_RGBA16F */ ? 0x140B /* GL_HALF_FLOAT: ES takes no bytes for it */ : GL_UNSIGNED_BYTE, px);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filt);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filt);
@@ -473,6 +482,7 @@ static void uni(GLuint p, const char* n, int unit) { glUniform1i(glGetUniformLoc
 
 static void pass(GLuint p, int w, int h)
 {
+    if (p != p_edges) gs_gl_discard_color();   /* (the edge pass discards: its target is cleared) */
     glUseProgram(p);
     glUniform4f(glGetUniformLocation(p, "u_metrics"), 1.0f / w, 1.0f / h, (float)w, (float)h);
     glDrawArrays(0x0005 /* GL_TRIANGLE_STRIP */, 0, 4);

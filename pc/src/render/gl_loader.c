@@ -85,7 +85,7 @@ int gl_load(void* (*getproc)(const char*))
     if (!(gl_Disable = (PFN_glDisable)getproc("glDisable"))) ok = 0;
     if (!(gl_Clear = (PFN_glClear)getproc("glClear"))) ok = 0;
     if (!(gl_ClearColor = (PFN_glClearColor)getproc("glClearColor"))) ok = 0;
-    if (!(gl_ClearDepth = (PFN_glClearDepth)getproc("glClearDepth"))) ok = 0;
+    gl_ClearDepth = (PFN_glClearDepth)getproc("glClearDepth");   /* (not in OpenGL ES: gs_gl.c es_init puts glClearDepthf in) */
     if (!(gl_DepthFunc = (PFN_glDepthFunc)getproc("glDepthFunc"))) ok = 0;
     if (!(gl_DepthMask = (PFN_glDepthMask)getproc("glDepthMask"))) ok = 0;
     if (!(gl_ColorMask = (PFN_glColorMask)getproc("glColorMask"))) ok = 0;

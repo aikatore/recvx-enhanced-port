@@ -321,6 +321,14 @@ void hdpack_forget(unsigned int t)
     if (t < cmap) map[t] = 0;
 }
 
+/* gs_gl_context_lost: the uploads are gone (read again when next asked for, as after the budget let them go), and
+   the originals' GL names, by which they are found, mean nothing any more */
+void hdpack_gl_lost(void)
+{
+    if (map) memset(map, 0, cmap * sizeof(*map));
+    for (int i = 0; i < nents; i++) if (ents[i].st == 2) { bytes -= ents[i].bytes; ents[i].gl = 0; ents[i].st = 0; }
+}
+
 /* ---------------- DDS ---------------- */
 
 #define GL_COMPRESSED_RGBA_S3TC_DXT1_EXT 0x83F1
@@ -329,6 +337,8 @@ void hdpack_forget(unsigned int t)
 #define GL_COMPRESSED_RGBA_BPTC_UNORM 0x8E8C
 #define GL_BGRA 0x80E1
 #define GL_TEXTURE_MAX_LEVEL 0x813D
+#define GL_TEXTURE_SWIZZLE_R 0x8E42
+#define GL_TEXTURE_SWIZZLE_B 0x8E44
 #define GL_TEXTURE_SWIZZLE_A 0x8E45
 typedef void (GLAPIENTRY* PFN_CompressedTexImage2D)(GLenum, GLint, GLenum, GLsizei, GLsizei, GLint, GLsizei, const void*);
 
@@ -339,14 +349,35 @@ static GLenum dds_fmt(uint32_t dxgi)
          : dxgi == 77 || dxgi == 78 ? GL_COMPRESSED_RGBA_S3TC_DXT5_EXT : GL_COMPRESSED_RGBA_BPTC_UNORM;
 }
 
+/* OpenGL ES without the block format (most Android GPUs have neither S3TC nor BPTC): a level decoded to RGBA8 on the CPU
+   (bcdec), w x h with rows of whole blocks; NULL without memory */
+static uint8_t* dds_decode(const PcDds* x, const uint8_t* src, uint32_t w, uint32_t h)
+{
+    uint32_t bw = (w + 3) / 4, bh = (h + 3) / 4;
+    uint8_t* o = malloc((size_t)bw * bh * 64);
+    for (uint32_t by = 0; o && by < bh; by++)
+        for (uint32_t bx = 0; bx < bw; bx++, src += x->block) {
+            uint8_t* dst = o + ((size_t)by * 4 * bw + bx) * 16;
+            switch (x->dxgi) {
+            case 71: case 72: bcdec_bc1(src, dst, (int)bw * 16); break;
+            case 74: case 75: bcdec_bc2(src, dst, (int)bw * 16); break;
+            case 77: case 78: bcdec_bc3(src, dst, (int)bw * 16); break;
+            default: bcdec_bc7(src, dst, (int)bw * 16); break;
+            }
+        }
+    return o;
+}
+
 static GLuint upload_dds(const uint8_t* d, size_t n, uint32_t* out_bytes)
 {
     static PFN_CompressedTexImage2D cti;
     PcDds x;
     uint32_t off, total = 0, mips;
     GLuint t;
+    int cpu;
     if (!pc_dds_parse(d, n, n, &x)) return 0;
     if (x.block && !cti && !(cti = (PFN_CompressedTexImage2D)SDL_GL_GetProcAddress("glCompressedTexImage2D"))) return 0;
+    cpu = g_gles && x.block && !gs_gl_has_ext(dds_fmt(x.dxgi) == GL_COMPRESSED_RGBA_BPTC_UNORM ? "GL_EXT_texture_compression_bptc" : "GL_EXT_texture_compression_s3tc");
     glGenTextures(1, &t);
     glBindTexture(GL_TEXTURE_2D, t);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
@@ -354,9 +385,24 @@ static GLuint upload_dds(const uint8_t* d, size_t n, uint32_t* out_bytes)
         uint32_t mw = x.w >> mips ? x.w >> mips : 1, mh = x.h >> mips ? x.h >> mips : 1;
         uint64_t sz = pc_dds_level(&x, mips);
         if (!pc_range_ok(off, sz, n)) break;
+        if (cpu) {
+            uint8_t* px = dds_decode(&x, d + off, mw, mh);
+            if (!px) break;
+            glPixelStorei(GL_UNPACK_ROW_LENGTH, (GLint)((mw + 3) / 4 * 4));
+            glTexImage2D(GL_TEXTURE_2D, (GLint)mips, GL_RGBA8, (GLsizei)mw, (GLsizei)mh, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
+            glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+            free(px);
+            off += (uint32_t)sz; total += mw * mh * 4;   /* (the budget counts what the GPU holds) */
+            continue;
+        }
         if (x.block) cti(GL_TEXTURE_2D, (GLint)mips, dds_fmt(x.dxgi), (GLsizei)mw, (GLsizei)mh, 0, (GLsizei)sz, d + off);
+        else if (g_gles) glTexImage2D(GL_TEXTURE_2D, (GLint)mips, GL_RGBA8, (GLsizei)mw, (GLsizei)mh, 0, GL_RGBA, GL_UNSIGNED_BYTE, d + off);   /* (BGRA: swizzled below) */
         else glTexImage2D(GL_TEXTURE_2D, (GLint)mips, GL_RGBA8, (GLsizei)mw, (GLsizei)mh, 0, x.bgra ? GL_BGRA : GL_RGBA, GL_UNSIGNED_BYTE, d + off);
         off += (uint32_t)sz; total += (uint32_t)sz;
+    }
+    if (g_gles && !x.block && x.bgra) {   /* ES has no GL_BGRA upload: the channels swapped when sampled */
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_R, 0x1905 /* GL_BLUE */);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_B, GL_RED);
     }
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, (GLint)mips - 1);
     *out_bytes = total;

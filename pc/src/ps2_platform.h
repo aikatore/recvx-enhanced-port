@@ -82,12 +82,26 @@ void overlay_init(void* window, void* gl_context);
 int  overlay_event(const void* sdl_event);   /* 1 if the overlay consumed it */
 void overlay_render(void);
 void overlay_point(int flags, float x, float y);   /* render thread, before overlay_render: the shown frame's stream_point */
+void overlay_gl_lost(void);       /* gs_gl_context_lost / _restored: the ImGui renderer's GL objects */
+void overlay_gl_restored(void);
 
 /* gs_gl.c */
 float gs_wanted_scale(void);
 void  gs_set_scale(float scale);
 void  gs_update_widescreen(void);   /* apply g_config.aspect / window aspect (between frames) */
 float gs_picture(float c);          /* a 0..1 grey through brightness/contrast/gamma, as the present shader */
+/* OpenGL ES 3 (docs/ARCHITECTURE.md "OpenGL ES"): the context to create is ES (RECVX_GLES=1 / --gles, default
+   the build's RECVX_GLES); g_gles is what gs_renderer_init found (the context's GL_VERSION) */
+int   gs_gl_es_wanted(void);
+extern int g_gles;
+int   gs_gl_has_ext(const char* name);   /* SDL_GL_ExtensionSupported, minus RECVX_GLES_NOEXT (test aid) */
+/* the GL context was lost (Android: the app went to the background): every GL object is gone. lost: forget them
+   (no GL call; call it with no context, the old one, or a new one in which nothing was made yet); restored (the
+   new context current): make what the renderer needs again. GS memory is on the CPU and stays; render targets
+   are reloaded from it, textures decoded again, HD pack files read again, render-texture captures come back
+   black until the game captures them again. */
+void  gs_gl_context_lost(void);
+void  gs_gl_context_restored(void);
 void host_pump_events(void);
 void host_present(void);
 void host_fatal(const char* fmt, ...);

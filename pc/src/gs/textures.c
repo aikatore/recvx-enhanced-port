@@ -423,6 +423,28 @@ static GLuint decode(const Def* d, uint64_t tex0, uint64_t texa, int* w, int* h)
 
 int ntex_count(void) { int n = 0; for (int i = 0; i < MAX_NTEX; i++) n += ntex[i].used != 0; return n; }
 
+/* gs_gl_context_lost / _restored: the decoded textures are decoded again when next bound; a capture's pixels were
+   only on the GPU: transparent black until the game captures again */
+void ntex_gl_lost(void)
+{
+    memset(ntex, 0, sizeof(ntex));
+    ntex_bytes = 0;
+}
+void ntex_gl_restored(void)
+{
+    for (int i = 0; i < NTEX_ID_SLOTS; i++) {
+        Def* d = &defs[i];
+        void* zero;
+        if (!d->capture) continue;
+        if (!(zero = calloc((size_t)d->cw * d->ch, 4))) { d->capture = 0; d->valid = 0; continue; }
+        glGenTextures(1, &d->capture);
+        glBindTexture(GL_TEXTURE_2D, d->capture);
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, d->cw, d->ch, 0, GL_RGBA, GL_UNSIGNED_BYTE, zero);
+        free(zero);
+    }
+}
+
 int ntex_lookup(uint64_t tex0, uint64_t texa, unsigned int* out_tex, int* out_w, int* out_h)
 {
     uint32_t tbp = tex0 & 0x3FFF, psm = (tex0 >> 20) & 0x3F, pal;

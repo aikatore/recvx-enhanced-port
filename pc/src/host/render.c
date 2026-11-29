@@ -39,6 +39,25 @@ static double present_hz(void)
 
 double render_present_hz(void) { return present_hz(); }   /* (gs_gl.c drs_update) */
 
+/* RECVX_TEST_CONTEXT_LOSS=n (test aid): every n executed frames the GL context is destroyed and a new one made
+   current before the renderer hears of it, as SDL does on Android when the context was lost in the background
+   (SDL_EVENT_RENDER_DEVICE_RESET); then gs_gl_context_lost and gs_gl_context_restored */
+static void test_context_loss(uint64_t executed)
+{
+    static int every = -1;
+    static uint64_t last;
+    extern SDL_GLContext g_gl;
+    if (every < 0) every = SDL_getenv("RECVX_TEST_CONTEXT_LOSS") ? SDL_atoi(SDL_getenv("RECVX_TEST_CONTEXT_LOSS")) : 0;
+    if (every <= 0 || !executed || executed % (uint64_t)every || executed == last) return;
+    last = executed;
+    SDL_GL_DestroyContext(g_gl);
+    if (!(g_gl = SDL_GL_CreateContext(g_window))) host_fatal("Cannot start graphics: %s", SDL_GetError());
+    SDL_GL_SetSwapInterval(g_config.vsync ? 1 : 0);
+    gs_gl_context_lost();
+    gs_gl_context_restored();
+    host_log("render: GL context lost and restored after executed frame %llu (test)\n", (unsigned long long)executed);
+}
+
 void render_loop(void)
 {
     Frame *prev = NULL, *cur = NULL;
@@ -59,6 +78,7 @@ void render_loop(void)
         Frame* f;
         uint64_t now;
         host_pump_events();
+        test_context_loss(executed);
         /* nothing to show yet: wait for the game; otherwise take what has arrived, waiting for
            it until the next refresh is due (a frame arriving meanwhile is executed at once) */
         now = SDL_GetTicksNS();

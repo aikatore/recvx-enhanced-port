@@ -236,6 +236,7 @@ static void usage(void)
         "  --dev              developer tools (the object placer in the F2 window)\n"
         "  --legacy-menu      the previous menus for this run (OPTION, ENHANCED SETTINGS, the old lobby; docs/MENUS.md)\n"
         "  --new-menu         the new menus for this run (the default) even with Menu Style Legacy\n"
+        "  --gles             render with OpenGL ES 3.0 instead of OpenGL 3.3 (as on Android; RECVX_GLES=1)\n"
         "  --spoof-version V  report version V (e.g. 0.6.0) to the update check, to test the update offer\n"
         "  --quiet\n"
         "  --version         print the version and exit\n"
@@ -300,6 +301,7 @@ static void parse_args(int argc, char** argv)
         else if (!strcmp(argv[i], "--first-person")) g_tps.on = g_tps.fp = 1;
         else if (!strcmp(argv[i], "--dev")) g_dev_tools = 1;     /* developer tools (the F2 object placer); BioRand and the importers are shown without it */
         else if (!strcmp(argv[i], "--new-menu")) g_menu_cli = 1;   /* this run: the new menus (the default) even with Menu Style Legacy (menu_layout.h) */
+        else if (!strcmp(argv[i], "--gles")) SDL_setenv_unsafe("RECVX_GLES", "1", 1);   /* (gs_gl_es_wanted) */
         else if (!strcmp(argv[i], "--legacy-menu")) g_menu_cli = 0;   /* this run: the old menus (menu_layout.h, docs/MENUS.md) */
         else if (!strcmp(argv[i], "--quiet")) g_config.log_level = 0;
         else if (!strcmp(argv[i], "--voice-plan") && i + 1 < argc) { voice_plan = atoi(argv[++i]); g_config_readonly = 1; }
@@ -446,8 +448,8 @@ int main(int argc, char** argv)
     tr_init();
 
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, gs_gl_es_wanted() ? 0 : 3);   /* OpenGL ES 3.0 or OpenGL 3.3 core (gs_gl.c) */
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, gs_gl_es_wanted() ? SDL_GL_CONTEXT_PROFILE_ES : SDL_GL_CONTEXT_PROFILE_CORE);
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
     g_window = SDL_CreateWindow("Resident Evil Code: Veronica X", g_config.window_w, g_config.window_h,
                                 SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIDDEN);

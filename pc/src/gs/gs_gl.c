@@ -323,11 +323,110 @@ float gs_picture(float c)
     return c < 0 ? 0 : c > 1 ? 1 : c;
 }
 
+/* ---------------- OpenGL ES 3.0 (docs/ARCHITECTURE.md "OpenGL ES") ----------------
+   One renderer for both: the shaders are written for GLSL 3.30 and rewritten for ES at compile
+   time (es_source), the few calls ES lacks have an ES branch; on desktop GL nothing changes. */
+#define GL_RGBA16F 0x881A
+#define GL_HALF_FLOAT 0x140B
+#ifndef RECVX_GLES_DEFAULT
+#define RECVX_GLES_DEFAULT 0   /* CMake RECVX_GLES (on for Android) */
+#endif
+int g_gles;
+static unsigned gl_gen;   /* +1 at each lost context (gs_gl_context_lost): GL names kept in functions are forgotten */
+static int es_clipd;   /* ES: gl_ClipDistance (GL_EXT_clip_cull_distance). Without it the shaders write none: stream.c
+                          native_draw clips native triangles to near/far on the CPU already (the GPU's only trim rounding) */
+typedef void (GLAPIENTRY *PFN_ClearDepthf)(GLfloat d);
+typedef void (GLAPIENTRY *PFN_InvalidateFramebuffer)(GLenum target, GLsizei n, const GLenum* attachments);
+static PFN_ClearDepthf es_clear_depthf;
+static PFN_InvalidateFramebuffer es_invalidate;   /* (ES 3.0 core: a tiled GPU need not load or store that attachment) */
+static void GLAPIENTRY es_clear_depth(GLdouble d) { es_clear_depthf((GLfloat)d); }
+int gs_gl_es_wanted(void)
+{
+    const char* e = SDL_getenv("RECVX_GLES");
+    return e && *e ? SDL_atoi(e) != 0 : RECVX_GLES_DEFAULT;
+}
+int gs_gl_has_ext(const char* name)
+{
+    const char* off = SDL_getenv("RECVX_GLES_NOEXT");   /* test aid: extensions taken as missing (a list), to try the fallbacks */
+    return !(off && SDL_strstr(off, name)) && SDL_GL_ExtensionSupported(name);
+}
+/* a GLSL 3.30 source for GLSL ES 3.00: its "#version 330 core" line becomes the ES header (highp everywhere: the GS
+   arithmetic works on 0..255 with fractions of 0.0001, mediump floats have 11 bits), points get size 1 (ES leaves an
+   unwritten gl_PointSize undefined, desktop GL draws 1 pixel), gl_ClipDistance goes without its extension */
+static char* es_source(const char* src)
+{
+    static const char v330[] = "#version 330 core\n";
+    const char* body = strncmp(src, v330, sizeof(v330) - 1) ? src : src + sizeof(v330) - 1;
+    const char* pos = strstr(body, "gl_Position");
+    size_t n = strlen(body) + 256;
+    char* o = malloc(n), *q;
+    if (!o) host_fatal("Not enough memory for the graphics effects.");
+    SDL_snprintf(o, n, "#version 300 es\n%sprecision highp float;\nprecision highp int;\nprecision highp sampler2D;\n%.*s%s%s",
+                 es_clipd ? "#extension GL_EXT_clip_cull_distance : enable\n" : "", pos ? (int)(pos - body) : (int)strlen(body), body,
+                 pos ? "gl_PointSize = 1.0; " : "", pos ? pos : "");
+    for (q = o; !es_clipd && (q = strstr(q, "gl_ClipDistance"));) {   /* the statement blanked, its ';' too */
+        while (*q && *q != ';') *q++ = ' ';
+        if (*q) *q++ = ' ';
+    }
+    return o;
+}
+/* gs_renderer_init on an ES context: what ES 3.0 lacks, and what the renderer cannot do without */
+static void es_init(void)
+{
+    const char* v = (const char*)glGetString(GL_VERSION);
+    GLuint t, f;
+    GLenum st;
+    if (!v || strlen(v) < 11 || v[10] < '3') host_fatal("OpenGL ES 3.0 is required (this device has %s).", v ? v : "none");
+    es_clear_depthf = (PFN_ClearDepthf)SDL_GL_GetProcAddress("glClearDepthf");
+    es_invalidate = (PFN_InvalidateFramebuffer)SDL_GL_GetProcAddress("glInvalidateFramebuffer");
+    if (!es_clear_depthf) host_fatal("OpenGL ES 3.0 is required. Update your graphics driver.");
+    gl_ClearDepth = es_clear_depth;
+    es_clipd = gs_gl_has_ext("GL_EXT_clip_cull_distance");
+    /* render targets are RGBA16F (blend factors up to 2.0): ES 3.2, or ES 3.0/3.1 with GL_EXT_color_buffer_half_float or
+       GL_EXT_color_buffer_float. Asked of the driver itself: a small target, complete or not */
+    glGenTextures(1, &t);
+    glBindTexture(GL_TEXTURE_2D, t);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, 4, 4, 0, GL_RGBA, GL_HALF_FLOAT, NULL);
+    glGenFramebuffers(1, &f);
+    glBindFramebuffer(GL_FRAMEBUFFER, f);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t, 0);
+    st = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glDeleteFramebuffers(1, &f);
+    glDeleteTextures(1, &t);
+    host_log("gl: OpenGL ES: 16F targets %s (ext half_float %d, float %d), clip distances %d, s3tc %d, bptc %d, timer queries %d\n",
+             st == GL_FRAMEBUFFER_COMPLETE ? "yes" : "NO", gs_gl_has_ext("GL_EXT_color_buffer_half_float"), gs_gl_has_ext("GL_EXT_color_buffer_float"),
+             es_clipd, gs_gl_has_ext("GL_EXT_texture_compression_s3tc"), gs_gl_has_ext("GL_EXT_texture_compression_bptc"),
+             gs_gl_has_ext("GL_EXT_disjoint_timer_query"));
+    if (st != GL_FRAMEBUFFER_COMPLETE)
+        host_fatal("This graphics driver cannot draw into 16-bit float textures (OpenGL ES 3.2, or GL_EXT_color_buffer_half_float), which the game needs.");
+}
+/* ES: the bound draw framebuffer's colour is about to be overwritten entirely: a tiled GPU need not load it first */
+static void es_discard_color(void)
+{
+    static const GLenum a = GL_COLOR_ATTACHMENT0;
+    if (g_gles && es_invalidate) es_invalidate(GL_DRAW_FRAMEBUFFER, 1, &a);
+}
+void gs_gl_discard_color(void) { es_discard_color(); }   /* aa.c */
+/* glReadPixels as RGBA8 from a render target (16F): ES reads float targets only as floats */
+static void read_rgba8(int x, int y, int w, int h, void* out)
+{
+    float* f;
+    uint8_t* o = out;
+    if (!g_gles) { glReadPixels(x, y, w, h, GL_RGBA, GL_UNSIGNED_BYTE, out); return; }
+    if (!(f = malloc((size_t)w * h * 16))) return;
+    glReadPixels(x, y, w, h, GL_RGBA, GL_FLOAT, f);
+    for (size_t i = 0; i < (size_t)w * h * 4; i++) o[i] = (uint8_t)(f[i] <= 0.0f ? 0 : f[i] >= 1.0f ? 255 : f[i] * 255.0f + 0.5f);
+    free(f);
+}
+
 static GLuint compile(const char* vs, const char* fs)
 {
     GLuint p = glCreateProgram(), s[2];
     const char* src[2] = { vs, fs };
+    char* es[2] = { NULL, NULL };
     GLenum type[2] = { GL_VERTEX_SHADER, GL_FRAGMENT_SHADER };
+    if (g_gles) for (int i = 0; i < 2; i++) src[i] = es[i] = es_source(src[i]);
     for (int i = 0; i < 2; i++) {
         GLint ok;
         s[i] = glCreateShader(type[i]);
@@ -343,6 +442,7 @@ static GLuint compile(const char* vs, const char* fs)
         if (!ok) { char log[2048]; glGetProgramInfoLog(p, sizeof(log), NULL, log); host_fatal("Cannot prepare graphics effects: %s", log); }
     }
     glDeleteShader(s[0]); glDeleteShader(s[1]);
+    free(es[0]); free(es[1]);
     return p;
 }
 
@@ -363,13 +463,30 @@ static void prog_build(int v)
 #undef U
 }
 
+/* the GL functions, and whether the context is ES (gs_renderer_init, gs_gl_context_restored) */
+static void gl_functions(void)
+{
+    const char* v;
+    if (!gl_load(gl_getproc)) host_fatal("OpenGL 3.3 is required. Update your graphics driver.");
+    v = (const char*)glGetString(GL_VERSION);
+    g_gles = v && !strncmp(v, "OpenGL ES", 9);
+    if (g_gles) es_init();
+    else if (!gl_ClearDepth) host_fatal("OpenGL 3.3 is required. Update your graphics driver.");
+}
+
+static void gl_objects(void);
 void gs_renderer_init(void)
 {
-    if (!gl_load(gl_getproc)) host_fatal("OpenGL 3.3 is required. Update your graphics driver.");
+    gl_functions();
     host_log("gl: %s / %s\n", glGetString(GL_RENDERER), glGetString(GL_VERSION));
     if (!gs_mem_selftest()) host_fatal("Graphics setup failed. Restart the game.");
     gs_reset();
-
+    gl_objects();
+    g_scale = gs_wanted_scale();
+}
+/* the programs and vertex arrays (gs_renderer_init, gs_gl_context_restored) */
+static void gl_objects(void)
+{
     for (int v = 0; v < (g_config.dithering ? NPROG : V_SMOOTH); v++) if (!(v & V_SMOOTH) || !(v & V_RTMIX)) prog_build(v);   /* (Dithering's too when on: no pause in play) */
     for (int d = 0; d < 2; d++) {
         static char fs[4096];
@@ -397,8 +514,6 @@ void gs_renderer_init(void)
         glEnableVertexAttribArray(4); glVertexAttribPointer(4, 2, GL_FLOAT, GL_FALSE, sizeof(GlVertex), (void*)offsetof(GlVertex, clip));
     }
     glBindVertexArray(vao);
-
-    g_scale = gs_wanted_scale();
 }
 /* native 3D: near/far clipping by clip distances (the clip volume of the VU1 programs).
    Not GL_DEPTH_CLAMP: it disables near-plane clipping, and some drivers then drop
@@ -409,6 +524,7 @@ static int clip_on;
 static void clip_distances(int on)
 {
     if (clip_on == on) return;
+    if (g_gles && !es_clipd) { clip_on = on; return; }
     if (on) { glEnable(GL_CLIP_DISTANCE0); glEnable(GL_CLIP_DISTANCE1); }
     else { glDisable(GL_CLIP_DISTANCE0); glDisable(GL_CLIP_DISTANCE1); }
     clip_on = on;
@@ -459,9 +575,6 @@ static void depth_for(uint32_t zbp, GLuint fbo, int pw, int ph)
     glClear(GL_DEPTH_BUFFER_BIT);
     dz[e].zbp = zbp; dz[e].pw = pw; dz[e].ph = ph; dz[e].last = dz_clock; dz[e].zrow = 0; dz_cur = e;
 }
-
-#define GL_RGBA16F 0x881A
-#define GL_HALF_FLOAT 0x140B
 
 static RenderTarget* rt_find(uint32_t fbp, uint32_t fbw)
 {
@@ -999,9 +1112,15 @@ static void gt_init(void)
     static int done;
     if (!done++) {
         gt.log = SDL_getenv("RECVX_GPU_TIME") ? SDL_atoi(SDL_getenv("RECVX_GPU_TIME")) : 0;
-        gt.counter = (PFN_QueryCounter)SDL_GL_GetProcAddress("glQueryCounter");
-        gt.get64 = (PFN_GetQueryObjectui64v)SDL_GL_GetProcAddress("glGetQueryObjectui64v");
-        gt.geti = (PFN_GetQueryObjectiv)SDL_GL_GetProcAddress("glGetQueryObjectiv");
+        if (!g_gles) {
+            gt.counter = (PFN_QueryCounter)SDL_GL_GetProcAddress("glQueryCounter");
+            gt.get64 = (PFN_GetQueryObjectui64v)SDL_GL_GetProcAddress("glGetQueryObjectui64v");
+            gt.geti = (PFN_GetQueryObjectiv)SDL_GL_GetProcAddress("glGetQueryObjectiv");
+        } else if (gs_gl_has_ext("GL_EXT_disjoint_timer_query")) {   /* (ES: no timestamps without it; no samples-passed counts, gp_init) */
+            gt.counter = (PFN_QueryCounter)SDL_GL_GetProcAddress("glQueryCounterEXT");
+            gt.get64 = (PFN_GetQueryObjectui64v)SDL_GL_GetProcAddress("glGetQueryObjectui64vEXT");
+            gt.geti = (PFN_GetQueryObjectiv)SDL_GL_GetProcAddress("glGetQueryObjectuiv");   /* (only RESULT_AVAILABLE is asked: 0 or 1) */
+        }
         gt.gen = (PFN_GenQueries)SDL_GL_GetProcAddress("glGenQueries");
         gt.ok = gt.counter && gt.get64 && gt.geti && gt.gen;
         if (gt.ok) for (int i = 0; i < GT_RING; i++) gt.gen(GT_N, gt.q[i]);
@@ -1033,7 +1152,7 @@ static struct {
 #define GL_SAMPLES_PASSED 0x8914
 static void gp_init(void)
 {
-    if (!gt.on || gp.ts || gt.log < 2) return;
+    if (!gt.on || gp.ts || gt.log < 2 || g_gles) return;
     gp.begin = (void (GLAPIENTRY *)(GLenum, GLuint))SDL_GL_GetProcAddress("glBeginQuery");
     gp.end = (void (GLAPIENTRY *)(GLenum))SDL_GL_GetProcAddress("glEndQuery");
     if (!gp.begin || !gp.end) return;
@@ -1276,7 +1395,7 @@ static void zrow_verify(int depth)
 {
     if (!zrow_check()) return;
     glBindFramebuffer(GL_READ_FRAMEBUFFER, cur_rt->fbo);
-    for (int d = 0; d <= depth; d++) {
+    for (int d = 0; d <= depth && !(d && g_gles); d++) {   /* (ES reads no depth) */
         int z = d ? dz[dz_cur].zrow : cur_rt->zrow, y0 = (int)ceilf(z * g_scale), n = cur_rt->ph - y0, c = d ? 1 : 4;
         size_t cnt = (size_t)cur_rt->pw * (n > 0 ? n : 0) * c, i = 0;
         float* px;
@@ -1479,7 +1598,8 @@ static int fast_clear(const DrawState* st, int tme)
     float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
     uint32_t fpsm = (st->ctx.frame >> 24) & 0x3F;
     int full = 0, keep0 = 0, keep1 = 0;
-    static struct { GLuint tex, fbo, depth; int pw, ph; } keep;
+    static struct { GLuint tex, fbo, depth; int pw, ph; unsigned gen; } keep;
+    if (keep.gen != gl_gen) { memset(&keep, 0, sizeof(keep)); keep.gen = gl_gen; }   /* (a lost context) */
     if (on < 0) on = !SDL_getenv("RECVX_FAST_CLEAR") || SDL_atoi(SDL_getenv("RECVX_FAST_CLEAR")) != 0;
     if (!on || ab_off(1) || !batch_full_cover || vcount != 6 || nsruns || tme || ((st->prim >> 5) & 1) || (zte && ztst != 1)) return 0;
     for (int k = 0; k < 6; k++) {
@@ -2085,7 +2205,7 @@ static void dump_frame(int interp)
             SDL_Surface* rs = SDL_CreateSurface(rts[r].pw, rts[r].ph, SDL_PIXELFORMAT_ABGR8888);
             char rp[1024];
             glBindFramebuffer(GL_READ_FRAMEBUFFER, rts[r].fbo);
-            glReadPixels(0, 0, rts[r].pw, rts[r].ph, GL_RGBA, GL_UNSIGNED_BYTE, rs->pixels);
+            read_rgba8(0, 0, rts[r].pw, rts[r].ph, rs->pixels);
             SDL_snprintf(rp, sizeof(rp), "%s/rt%u_%05llu.bmp", dump_dir, rts[r].fbp, (unsigned long long)frame_no);
             SDL_SaveBMP(rs, rp);
             SDL_DestroySurface(rs);
@@ -2105,6 +2225,7 @@ static void blit_color(GLuint src_fbo, GLuint dst_fbo, int w, int h)
 {
     glBindFramebuffer(GL_READ_FRAMEBUFFER, src_fbo);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, dst_fbo);
+    es_discard_color();   /* (w x h: the whole target, every caller) */
     glDisable(GL_SCISSOR_TEST);
     glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
 }
@@ -2289,6 +2410,8 @@ void gs_scene_aa(uint32_t fbp, uint32_t fbw)
 {
     static GLuint tex, fbo;
     static int pw, ph;
+    static unsigned gen;
+    if (gen != gl_gen) { tex = fbo = 0; pw = ph = 0; gen = gl_gen; }   /* (a lost context) */
     extern void aa_apply(int mode, unsigned int src, unsigned int dst_fbo, int w, int h, float scale);
     RenderTarget* rt;
     gs_flush();
@@ -2351,7 +2474,8 @@ void gs_movie_bind(uint32_t tbp, int index)
 {
     static GLuint prog_yuv, planes[3], fbo;
     static int pw, ph;
-    static uint32_t shown;
+    static uint32_t shown, gen;
+    if (gen != gl_gen) { prog_yuv = fbo = 0; memset(planes, 0, sizeof(planes)); pw = ph = 0; shown = 0; gen = gl_gen; }   /* (a lost context) */
     uint32_t serial;
     int w, h, stride;
     const uint8_t* yuv;
@@ -2564,12 +2688,12 @@ void gs_replay_check(const struct Frame* cur)
     a = malloc((size_t)w * h * 4); b = calloc((size_t)w * h, 4);
     glPixelStorei(GL_PACK_ALIGNMENT, 4);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, img[fin].fbo);
-    glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, a);
+    read_rgba8(0, 0, w, h, a);
     stream_replay(cur, 1.0f);
     rt = rt_find(gs.disp_fbp, gs.disp_fbw ? gs.disp_fbw : 10);
     if (rt) {
         glBindFramebuffer(GL_READ_FRAMEBUFFER, rt->fbo);
-        glReadPixels(0, 0, rt->pw < w ? rt->pw : w, rt->ph < h ? rt->ph : h, GL_RGBA, GL_UNSIGNED_BYTE, b);   /* ponytail: assumes same size (scale fixed within a frame) */
+        read_rgba8(0, 0, rt->pw < w ? rt->pw : w, rt->ph < h ? rt->ph : h, b);   /* ponytail: assumes same size (scale fixed within a frame) */
     }
     glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
     rt_restore();
@@ -2606,9 +2730,55 @@ uint64_t gs_present(const struct Frame* cur, float t)
     }
     gt_present_end(inbetween);
     gpu_fence_set_kind(inbetween ? 1 : 2);   /* before the swap: the image's own work, not the presentation queue */
+    if (g_gles && es_invalidate) {   /* the window's depth and stencil (never used) are not stored: bandwidth on a tiled GPU */
+        static const GLenum ds[2] = { 0x1801 /* GL_DEPTH */, 0x1802 /* GL_STENCIL */ };
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+        es_invalidate(GL_DRAW_FRAMEBUFFER, 2, ds);
+    }
     swap = SDL_GetTicksNS();
     SDL_GL_SwapWindow(g_window);
     swap = SDL_GetTicksNS() - swap;
     prof_pop();
     return swap;
+}
+
+/* ---------------- a lost GL context (Android: the app in the background) ----------------
+   lost: every GL name is forgotten, without a GL call (the objects went with the context, and a new
+   context may already be current); the CPU side stays (GS memory, texture definitions, the frame stream).
+   restored: functions, programs and vertex arrays again; render targets, depth, textures and captures
+   are made again when next used, as at the start. */
+void ntex_gl_lost(void), ntex_gl_restored(void), hdpack_gl_lost(void), aa_gl_lost(void);
+void gs_gl_context_lost(void)
+{
+    overlay_gl_lost();   /* first: ImGui deletes its names (nothing of a new context has them yet) */
+    gl_gen++;
+    memset(rts, 0, sizeof(rts)); memset(rts_snap, 0, sizeof(rts_snap)); memset(shadow, 0, sizeof(shadow)); memset(first, 0, sizeof(first));
+    cur_rt = NULL; disp_end = -1;
+    memset(dz, 0, sizeof(dz)); fb_forget();
+    memset(texcache, 0, sizeof(texcache));
+    memset(img, 0, sizeof(img)); fin_fresh = start_valid = snapshot_valid = 0; final_vw = 0;
+    memset(rcap, 0, sizeof(rcap)); memset(cpool, 0, sizeof(cpool)); memset(reloads, 0, sizeof(reloads)); nreloads = 0;
+    ndoomed = 0;
+    if (++memo_gen == 0) memo_gen = 1;
+    mv_rgb = 0; mv_tbp = UINT32_MAX;
+    memset(progs, 0, sizeof(progs)); memset(present_progs, 0, sizeof(present_progs)); memset(uknown, 0, sizeof(uknown));
+    vao = vbo = present_vao = svao = svbo = 0; vbo_first = 0; ncache_on_gpu = 0;
+    vcount = 0; nsruns = 0; npgrp = 0; batch_valid = 0; batch_native.valid = 0;
+    clip_on = 0;
+    gpu_fence[0] = gpu_fence[1] = NULL;
+    memset(gt.kind, 0, sizeof(gt.kind)); memset(gp.n, 0, sizeof(gp.n)); gp.active = 0;
+    ntex_gl_lost();
+    hdpack_gl_lost();
+    aa_gl_lost();
+}
+void gs_gl_context_restored(void)
+{
+    gl_functions();
+    host_log("gl: context restored: %s / %s\n", glGetString(GL_RENDERER), glGetString(GL_VERSION));
+    gl_objects();
+    if (gt.ok) for (int i = 0; i < GT_RING; i++) gt.gen(GT_N, gt.q[i]);
+    if (gp.on) for (int i = 0; i < GT_RING; i++) { gt.gen(GP_MAX, gp.ts[i]); gt.gen(GP_MAX, gp.sp[i]); }
+    ntex_gl_restored();
+    overlay_gl_restored();
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
