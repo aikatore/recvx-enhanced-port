@@ -19,7 +19,7 @@
 #   S   as H with Shared Enemy Control (RECVX_COOP_OWNERSHIP=1 on the host)
 # About 4 minutes (14 instances at once).
 #   pc/tools/coop_owner_check.sh OUT [PORT]
-# Environment: RECVX_ISO (disc image), RECVX_BIN (binary, default build/pc/recvx), NETSIM ("delay,jitter,loss" or "" none).
+# Environment: RECVX_ISO (disc image), RECVX_BIN (host, default build/pc/recvx), RECVX_BIN2 (guest, default RECVX_BIN), RECVX_TIMEOUT (s, 600), NETSIM ("delay,jitter,loss" or "" none).
 out=$1; port=${2:-48581}
 root=$(cd "$(dirname "$0")/../.." && pwd)
 iso=${RECVX_ISO:-$root/ISO/SLUS-20184 ROM.iso}
@@ -35,7 +35,7 @@ run() {   # run DIR INI exitframe args... (the caller exports the test aids)
     printf "show_fps = 0\n$ini" > "$d/save/recvx.ini"
     SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy RECVX_SKIP_MOVIES=1 RECVX_UPDATE_CHECK=0 RECVX_MODS="$out/mods" \
     RECVX_EXIT_FRAME=$x RECVX_INF_HEALTH=1 RECVX_INF_AMMO=1 RECVX_COOP_TRACE=1 env ${net:+RECVX_COOP_NETSIM=$net} \
-    timeout -s KILL 600 "$bin" "$iso" --skip-intro --legacy-menu --size 320x240 --vanilla --save-dir "$d/save" --coop-conn direct "$@" > "$d/log.txt" 2>&1
+    timeout -s KILL ${RECVX_TIMEOUT:-600} "$([ "${d##*/}" = guest ] && echo "${RECVX_BIN2:-$bin}" || echo "$bin")" "$iso" --skip-intro --legacy-menu --size 320x240 --vanilla --save-dir "$d/save" --coop-conn direct "$@" > "$d/log.txt" 2>&1
     echo $? > "$d/exit"
 }
 pos=$(seq -s, 900 5 3800)

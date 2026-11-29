@@ -25,7 +25,7 @@
 # positions); on the host nothing moves more than 12 units in 5 frames when the guest leaves (3400..3500); each type of T1..T4
 # goes to the host's game with its state then. About 4 minutes (20 instances at once).
 #   pc/tools/coop_handin_check.sh OUT [PORT]
-# Environment: RECVX_ISO (disc image), RECVX_BIN (binary, default build/pc/recvx).
+# Environment: RECVX_ISO (disc image), RECVX_BIN (host, default build/pc/recvx), RECVX_BIN2 (guest, default RECVX_BIN), RECVX_TIMEOUT (s, 600).
 out=$1; port=${2:-48481}
 root=$(cd "$(dirname "$0")/../.." && pwd)
 iso=${RECVX_ISO:-$root/ISO/SLUS-20184 ROM.iso}
@@ -40,7 +40,7 @@ run() {   # run DIR INI MODS exitframe args... (the caller exports the test aids
     printf "show_fps = 0\n$ini" > "$d/save/recvx.ini"
     SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy RECVX_SKIP_MOVIES=1 RECVX_UPDATE_CHECK=0 RECVX_MODS="$m" \
     RECVX_EXIT_FRAME=$x RECVX_INF_HEALTH=1 \
-    timeout -s KILL 600 "$bin" "$iso" --skip-intro --legacy-menu --size 320x240 --vanilla --save-dir "$d/save" --coop-conn direct "$@" > "$d/log.txt" 2>&1
+    timeout -s KILL ${RECVX_TIMEOUT:-600} "$([ "${d##*/}" = guest ] && echo "${RECVX_BIN2:-$bin}" || echo "$bin")" "$iso" --skip-intro --legacy-menu --size 320x240 --vanilla --save-dir "$d/save" --coop-conn direct "$@" > "$d/log.txt" 2>&1
     echo $? > "$d/exit"
 }
 pos="1500,$(seq -s, 2900 5 3500)"

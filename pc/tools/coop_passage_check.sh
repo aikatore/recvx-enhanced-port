@@ -7,7 +7,7 @@
 # as well (before, its trigger stayed the scene's, which no longer answers: stuck at the foot of the stairs until it
 # entered 1/10 again). About 2 minutes.
 #   pc/tools/coop_passage_check.sh OUT [PORT] [host|guest]   (who watches the scene, default host)
-# Environment: RECVX_ISO (disc image), RECVX_BIN (binary, default build/pc/recvx).
+# Environment: RECVX_ISO (disc image), RECVX_BIN (host, default build/pc/recvx), RECVX_BIN2 (guest, default RECVX_BIN), RECVX_TIMEOUT (s, 600).
 out=$1; port=${2:-48395}; watcher=${3:-host}
 root=$(cd "$(dirname "$0")/../.." && pwd)
 iso=${RECVX_ISO:-$root/ISO/SLUS-20184 ROM.iso}
@@ -21,7 +21,7 @@ run() {   # run DIR exitframe args...
     printf "show_fps = 0\ncoop_follow = 0\n" > "$d/save/recvx.ini"
     SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy RECVX_SKIP_MOVIES=1 RECVX_UPDATE_CHECK=0 RECVX_MODS="$d/mods" \
     RECVX_EXIT_FRAME=$x RECVX_COOP_TRACE=1 RECVX_INF_HEALTH=1 \
-    timeout -s KILL 600 "$bin" "$iso" --skip-intro --legacy-menu --size 320x240 --vanilla --save-dir "$d/save" --coop-conn direct "$@" > "$d/log.txt" 2>&1
+    timeout -s KILL ${RECVX_TIMEOUT:-600} "$([ "${d##*/}" = guest ] && echo "${RECVX_BIN2:-$bin}" || echo "$bin")" "$iso" --skip-intro --legacy-menu --size 320x240 --vanilla --save-dir "$d/save" --coop-conn direct "$@" > "$d/log.txt" 2>&1
 }
 # the watcher examines trigger 1 at game frame 900; the other is halfway up the passage, then at the foot of the stairs
 # (z 24, facing the trigger) from host frame 1800, pressing the action button

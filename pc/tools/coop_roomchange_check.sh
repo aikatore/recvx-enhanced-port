@@ -12,7 +12,7 @@
 # takes both to 7/24 and the guest, there first, fires 7/24's entry block while the host loads it.
 # About 2 minutes (4 with BioRand).
 #   pc/tools/coop_roomchange_check.sh OUT [PORT]
-# Environment: RECVX_ISO (disc image), RECVX_BIN (binary, default build/pc/recvx), RECVX_BIORAND_MODS (optional).
+# Environment: RECVX_ISO (disc image), RECVX_BIN (host, default build/pc/recvx), RECVX_BIN2 (guest, default RECVX_BIN), RECVX_TIMEOUT (s, 600), RECVX_BIORAND_MODS (optional).
 out=$1; port=${2:-48461}
 root=$(cd "$(dirname "$0")/../.." && pwd)
 iso=${RECVX_ISO:-$root/ISO/SLUS-20184 ROM.iso}
@@ -27,7 +27,7 @@ run() {   # run DIR MODS INI exitframe args...
     printf "show_fps = 0\n$ini" > "$d/save/recvx.ini"
     SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy RECVX_SKIP_MOVIES=1 RECVX_UPDATE_CHECK=0 RECVX_MODS="$m" \
     RECVX_EXIT_FRAME=$x RECVX_INF_HEALTH=1 RECVX_SKIP_CINE=30 \
-    timeout -s KILL 600 "$bin" "$iso" --skip-intro --legacy-menu --size 320x240 --vanilla --save-dir "$d/save" --coop-conn direct "$@" > "$d/log.txt" 2>&1
+    timeout -s KILL ${RECVX_TIMEOUT:-600} "$([ "${d##*/}" = guest ] && echo "${RECVX_BIN2:-$bin}" || echo "$bin")" "$iso" --skip-intro --legacy-menu --size 320x240 --vanilla --save-dir "$d/save" --coop-conn direct "$@" > "$d/log.txt" 2>&1
     echo $? > "$d/exit"
 }
 rm -rf "$out"; mkdir -p "$out/mods"
@@ -35,7 +35,7 @@ o=$out/plain
 RECVX_COOP_CODE=TEST-KEYS RECVX_INPUT="$newgame" RECVX_TELEPORT=1:0:8:0,700:6:10:0 \
     run "$o/host" "$out/mods" "" 1800 --coop-host "$port" &
 sleep 2
-RECVX_TEST_READ_HOLD=150 run "$o/guest" "$out/mods" "coop_follow = 1\n" 1800 --coop-join "127.0.0.1:$port#TEST-KEYS" &
+RECVX_TEST_READ_HOLD=150 run "$o/guest" "$out/mods" "coop_follow = 1\n" 2100 --coop-join "127.0.0.1:$port#TEST-KEYS" &
 wait
 h=$o/host/log.txt; g=$o/guest/log.txt
 check "neither side crashed" "[ \$(cat $o/host/exit) = 0 ] && [ \$(cat $o/guest/exit) = 0 ] && ! grep -q 'fatal signal' $h $g"

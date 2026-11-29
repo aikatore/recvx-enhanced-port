@@ -7,7 +7,7 @@
 # (STALL: the host's enemies did not run while the partner played in the room; ORPHAN: a guest puppet without the
 # host's state). About 2 minutes.
 #   pc/tools/coop_wake_check.sh OUT [PORT]
-# Environment: RECVX_ISO (disc image), RECVX_BIN (binary, default build/pc/recvx).
+# Environment: RECVX_ISO (disc image), RECVX_BIN (host, default build/pc/recvx), RECVX_BIN2 (guest, default RECVX_BIN), RECVX_TIMEOUT (s, 600).
 out=$1; port=${2:-48391}
 root=$(cd "$(dirname "$0")/../.." && pwd)
 iso=${RECVX_ISO:-$root/ISO/SLUS-20184 ROM.iso}
@@ -21,7 +21,7 @@ run() {   # run DIR exitframe args...
     echo "show_fps = 0" > "$d/save/recvx.ini"
     SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy RECVX_SKIP_MOVIES=1 RECVX_UPDATE_CHECK=0 RECVX_MODS="$d/mods" \
     RECVX_EXIT_FRAME=$x RECVX_COOP_TRACE=1 RECVX_ENEMY_TRACE=2000 RECVX_INF_HEALTH=1 \
-    timeout -s KILL 600 "$bin" "$iso" --skip-intro --legacy-menu --size 320x240 --vanilla --save-dir "$d/save" --coop-conn direct "$@" > "$d/log.txt" 2>&1
+    timeout -s KILL ${RECVX_TIMEOUT:-600} "$([ "${d##*/}" = guest ] && echo "${RECVX_BIN2:-$bin}" || echo "$bin")" "$iso" --skip-intro --legacy-menu --size 320x240 --vanilla --save-dir "$d/save" --coop-conn direct "$@" > "$d/log.txt" 2>&1
 }
 RECVX_COOP_CODE=TEST-KEYS RECVX_INPUT="$newgame" RECVX_TELEPORT=1:0:8:0 run "$out/host" 2200 --coop-host "$port" &
 sleep 2

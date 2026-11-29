@@ -7,7 +7,7 @@
 # it took it first): one runner, and both show the same zombies, HP and dead ones afterwards. Before, the guest took it at
 # its frame anyway and both games ran it to the end of the room load (its HP and place drifted apart).
 #   pc/tools/coop_scene_check.sh OUT [PORT] [SCENE] [SLOT]
-# Environment: RECVX_ISO (disc image), RECVX_BIN (binary, default build/pc/recvx), NETEM (e.g. "delay 40ms 10ms loss 2%":
+# Environment: RECVX_ISO (disc image), RECVX_BIN (host, default build/pc/recvx), RECVX_BIN2 (guest, default RECVX_BIN), RECVX_TIMEOUT (s, 600), NETEM (e.g. "delay 40ms 10ms loss 2%":
 # put on lo with tc; needs a network namespace of our own, e.g. unshare -rn sh -c 'ip link set lo up; NETEM=... ./this OUT').
 out=$1; port=${2:-48471}; scene=${3:-1330}; slot=${4:-0}
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -25,7 +25,7 @@ run() {   # run DIR exitframe args...
     echo "show_fps = 0" > "$d/save/recvx.ini"
     SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy RECVX_SKIP_MOVIES=1 RECVX_UPDATE_CHECK=0 RECVX_MODS="$d/mods" \
     RECVX_EXIT_FRAME=$x RECVX_INF_HEALTH=1 RECVX_COOP_ENEPOS="$pos" \
-    timeout -s KILL 600 "$bin" "$iso" --skip-intro --legacy-menu --size 320x240 --vanilla --save-dir "$d/save" --coop-conn direct "$@" > "$d/log.txt" 2>&1
+    timeout -s KILL ${RECVX_TIMEOUT:-600} "$([ "${d##*/}" = guest ] && echo "${RECVX_BIN2:-$bin}" || echo "$bin")" "$iso" --skip-intro --legacy-menu --size 320x240 --vanilla --save-dir "$d/save" --coop-conn direct "$@" > "$d/log.txt" 2>&1
     echo $? > "$d/exit"
 }
 RECVX_COOP_CODE=TEST-KEYS RECVX_INPUT="$newgame" RECVX_TELEPORT=1:0:6:0 RECVX_COOP_SCENE="$scene:$slot:60" run "$out/host" 2200 --coop-host "$port" &
