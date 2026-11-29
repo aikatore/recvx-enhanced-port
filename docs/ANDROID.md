@@ -104,6 +104,20 @@ come back. While the game is in front it takes the audio focus: music another ap
 with other games); short sounds such as navigation prompts play over the game's, quieter. Nothing is saved automatically: save at a typewriter as usual. In co-op the game stops for
 your partner too; a long pause ends the session.
 
+## Performance
+
+Some first-start defaults differ from the desktop's, for a phone's or tablet's GPU: Internal Resolution
+Auto goes up to 2x (1280x1024, about 1080p; a 1600-pixel-high screen would ask 4x), Dynamic Resolution
+(`dyn_res` in `recvx.ini`) lowers it while the GPU cannot keep up, and the Frame Rate Limit is 60, so a
+90 or 120 Hz screen gets one in-between image of Smoother Motion per game frame instead of three. A
+`recvx.ini` from an earlier start keeps its values.
+
+Every 5 seconds `recvx.log` gets two `perf:` lines: the game's frame rate and how long the game waited
+for the renderer, the frame rate shown, the renderer's milliseconds per game frame and per image, the
+buffer swap, the GPU's time, the internal resolution, and the GL calls that can wait for the GPU, per
+game frame. Send them with a report of a slow game. SETTINGS > DISPLAY > Performance Graph shows the
+frame times on screen.
+
 ## Known limits
 
 - The touch pad needs the game's 2D at the screen's sides: with Aspect Ratio 4:3 it lies over the
@@ -111,7 +125,8 @@ your partner too; a long pause ends the session.
   changes what they do.
 - A second finger on a menu while the first holds the pad's stick is no click (Android turns only the
   first finger into the pointer).
-- The update check names a newer version at the title; install it by downloading the new APK
+- The update check names a newer version at the title (asked of the project's server; GitHub's
+  release list needs curl or wget, which Android has not); install it by downloading the new APK
   (installing over the app keeps your files when it is signed with the same key).
 - The BioRand generator does not run on Android (it is a desktop program); a seed made on a computer,
   copied into `mods/biorand/`, plays.

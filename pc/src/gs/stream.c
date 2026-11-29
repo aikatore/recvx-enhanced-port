@@ -412,6 +412,7 @@ static void hash_frame(const Frame* f)
     if (!f->partial) hash_n++;
 }
 
+static uint64_t blocked_ns, downloads;   /* (stream_take_blocked) */
 static void submit(int partial)
 {
     extern int pc_frame_fade(void);
@@ -428,7 +429,11 @@ static void submit(int partial)
     rec = NULL;
     prof_push(PROF_QUEUE);
     SDL_LockMutex(mtx);
-    while (qlen >= 1) SDL_WaitCondition(cond, mtx);   /* backpressure: one frame in flight */
+    if (qlen >= 1) {   /* backpressure: one frame in flight */
+        uint64_t t0 = SDL_GetTicksNS();
+        while (qlen >= 1) SDL_WaitCondition(cond, mtx);
+        __atomic_fetch_add(&blocked_ns, SDL_GetTicksNS() - t0, __ATOMIC_RELAXED);
+    }
     queue[(qhead + qlen++) % POOL] = f;
     SDL_BroadcastCondition(cond);
     SDL_UnlockMutex(mtx);
@@ -467,9 +472,22 @@ void stream_download(void* dst, uint32_t len)
     continuation_next = 1;
     prof_push(PROF_QUEUE);
     SDL_LockMutex(mtx);
-    while (!download_done) SDL_WaitCondition(cond, mtx);
+    {
+        uint64_t t0 = SDL_GetTicksNS();
+        while (!download_done) SDL_WaitCondition(cond, mtx);
+        __atomic_fetch_add(&blocked_ns, SDL_GetTicksNS() - t0, __ATOMIC_RELAXED);
+        __atomic_fetch_add(&downloads, 1, __ATOMIC_RELAXED);
+    }
     SDL_UnlockMutex(mtx);
     prof_pop();
+}
+
+/* the perf log (render.c): the game thread's time waiting for the render thread (a frame still in flight, a
+   download), and the downloads, since the last call */
+uint64_t stream_take_blocked(unsigned* ndl)
+{
+    *ndl = (unsigned)__atomic_exchange_n(&downloads, 0, __ATOMIC_RELAXED);
+    return __atomic_exchange_n(&blocked_ns, 0, __ATOMIC_RELAXED);
 }
 
 /* ---------------------------------------------------------------- render thread */

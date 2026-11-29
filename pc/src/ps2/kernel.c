@@ -83,6 +83,16 @@ void ps2_poll_interrupts(void)
     }
 }
 
+static uint64_t wake_late_ns, wake_n, wake_late_max;
+/* the perf log (render.c): the vblank waits that slept since the last call, their mean and worst lateness (ms) */
+unsigned ps2_take_wake_late(double* mean_ms, double* max_ms)
+{
+    uint64_t n = __atomic_exchange_n(&wake_n, 0, __ATOMIC_RELAXED), s = __atomic_exchange_n(&wake_late_ns, 0, __ATOMIC_RELAXED);
+    *max_ms = __atomic_exchange_n(&wake_late_max, 0, __ATOMIC_RELAXED) / 1e6;
+    *mean_ms = n ? s / 1e6 / (double)n : 0.0;
+    return (unsigned)n;
+}
+
 /* Block until the next VBLANK interrupt has been delivered. */
 void ps2_wait_vblank(void)
 {
@@ -94,9 +104,17 @@ void ps2_wait_vblank(void)
     prof_push(PROF_WAIT);
     if (!next_vblank_ns) next_vblank_ns = SDL_GetTicksNS() + NTSC_VBLANK_NS;
     target = next_vblank_ns;
-    for (;;) {
+    for (int slept = 0;; slept = 1) {
         uint64_t now = SDL_GetTicksNS();
-        if (now >= target) break;
+        if (now >= target) {
+            if (slept) {   /* how late the sleeps woke (the perf log) */
+                uint64_t late = now - target;
+                __atomic_fetch_add(&wake_late_ns, late, __ATOMIC_RELAXED);
+                __atomic_fetch_add(&wake_n, 1, __ATOMIC_RELAXED);
+                if (late > __atomic_load_n(&wake_late_max, __ATOMIC_RELAXED)) __atomic_store_n(&wake_late_max, late, __ATOMIC_RELAXED);
+            }
+            break;
+        }
         if (target - now > 2000000) SDL_DelayNS(target - now - 1000000);
         else SDL_DelayPrecise(target - now);
     }

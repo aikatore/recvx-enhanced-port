@@ -672,7 +672,7 @@ shaders, and the desktop path compiles and runs exactly the shaders and calls it
   resolution is capped so that the widest target fits `GL_MAX_TEXTURE_SIZE` (ES 3.0 promises 2048,
   older Android GPUs have 4096: 4x widescreen would not fit).
 - Not used anywhere, so nothing to port: `glPolygonMode`, `GL_CLAMP_TO_BORDER`, 1D and rectangle
-  textures, `glMapBuffer`, `glDrawBuffer`/`glReadBuffer`, `glCopyImageSubData`, dual-source blending,
+  textures, `glMapBuffer` (`glMapBufferRange` only for ES's vertex stream), `glDrawBuffer`/`glReadBuffer`, `glCopyImageSubData`, dual-source blending,
   `gl_FragDepth`, BGRA or `8_8_8_8_REV` readbacks, `glGetTexImage`, PBOs, integer textures. ES 3.0 has
   everything else the renderer uses: `glBlitFramebuffer` (colour and depth), `texelFetch`, sync
   objects, `DEPTH_COMPONENT32F`, `GL_R8`/`GL_RG8`, texture swizzle, `glInvalidateFramebuffer`.
@@ -693,6 +693,17 @@ shaders, and the desktop path compiles and runs exactly the shaders and calls it
   depth and stencil before the swap so they are not stored. A 16F target is 8 bytes a pixel: at 2x
   (1280 x 1024 for the 640-wide draw buffer, more with widescreen margins) 10.5 MB, twice an RGBA8
   one; with Smoother Motion each in-between image adds a few whole-target copies.
+- Per draw, nothing that may wait for the GPU (ES only, desktop GL unchanged): the vertex stream's
+  batches go in through `glMapBufferRange` with `GL_MAP_UNSYNCHRONIZED_BIT` (`gs_gl.c vbo_put`; the
+  part written is one no draw has used since the buffer was last orphaned), not `glBufferSubData`
+  into a buffer the GPU is still drawing from, which a driver may serve by waiting for the GPU or
+  copying the buffer; and `gs_flush` binds its target only when it is not bound already (a tiled
+  GPU's driver may end its render pass at a bind). Both once per batch: the title menu has ~250 a
+  frame, SETTINGS ~1,000 (each letter of the game's font loads its CLUT through a PSMT8 `TEX0` and
+  draws with PSMT4, two `TEX0` changes a letter). An Adreno 710 (Snapdragon 7s Gen 2) ran the title
+  at 6-12 game frames a second and SETTINGS at 1-2 at 1x, about 0.5-0.8 ms per batch by its log's frame
+  times (desktop GPUs and llvmpipe: microseconds); which of the two calls it was the next log's perf
+  lines say (`RECVX_PERF_LOG`, Android always: these calls counted and timed per game frame).
 - **A lost context** (Android may drop the GL context while the app is in the background; SDL then
   makes a new one current and sends `SDL_EVENT_RENDER_DEVICE_RESET`): `gs_gl_context_lost()` forgets
   every GL name without a GL call (the objects are gone, and the new context may already be current;
@@ -1852,6 +1863,8 @@ and game frames for game-state aids, as noted. Co-op test aids (`RECVX_COOP_*`,
 | `RECVX_ZROW_CHECK=1` (or `=2`) | before each whole-target clear and after a replay puts back a reload, read back the rows a target's (and its depth's) `zrow` say are 0 and log any that is not (`zrow: ... not 0`). `=2` also reloads the draw target from GS memory at the draw after each executed frame's whole-target clear (other pictures), so replays go through clear, reload put back, clear: `RECVX_ZROW_CHECK=2 MODES=enhanced pc/tools/layout_check.sh build/pc/recvx build/pc/recvx scratch/zrow` and `grep -c 'zrow: ' scratch/zrow/*/log.txt` must find none |
 | `RECVX_AB=mask` | with `RECVX_GPU_TIME`: the optimizations in mask (1 clear, 8 whole-target clear, 16 capture pool) off in every other 2-second interval (`gputime: ab 0/1`) |
 | `RECVX_MOVIE_TRACE=file` | one line per game frame of a movie: time, vblanks, frame shown, game-thread time, sound position and queue, sound minus picture (ms); at the end decode times and frames shown before they were decoded; when the movie opens, starts and ends a `#` line with its sound (open, rate, seconds queued, paused, gain, RMS at that gain) and the room's (BGM, background SE, playing MIDI ports) |
+| `RECVX_PERF_LOG=s` | every s seconds (Android: always, 5 s) two `perf:` lines: game frames and shown images a second, the game thread's wait for the render thread (`blocked`, a frame in flight or a download) and how late its vblank sleeps woke, the render thread's ms per executed frame, per image and in the swap, its event handling, the GPU's ms (timestamps), the internal resolution; then per executed frame the GL calls that can wait for the GPU, copy or compile (draws, vertex uploads, texture uploads, framebuffer binds and rebinds of the bound one, blits, clears, readbacks, fence waits, glFinish, glGetError, compiles): count, ms, MB, worst call (`gl_loader.h` census) |
+| `RECVX_AUTO_SCALE_MAX=n` | Internal Resolution Auto at most n (Android: 2, elsewhere 8) |
 | `RECVX_GPU_TIME=1` | every 2 s: frames and in-between images per second, render-thread CPU and GPU time; GL draws, GS-path sprites and other primitives, native triangles per frame and per in-between image |
 | `RECVX_GPU_TIME=2` | also a timestamp and a samples-passed query at every pass boundary (each GS draw, copy, filter, present), one `gpupass:` line per executed frame / in-between / frame image: GPU ms and million pixels written per kind of pass (3D opaque/blended, GS-path draws reading a render target, textured, flat, clears, the final-image copy, replay start copies, captures, reloads, AA, present, overlay). The queries cost time per draw: the totals are only roughly comparable with `=1` |
 | `RECVX_TRACE_NTEX=1` | log native texture binds, misses and render-texture captures |

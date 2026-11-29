@@ -11,11 +11,17 @@
 #include "../gs/gs.h"
 #include "../gs/stream.h"
 #include "prof.h"
+#include "../render/gl_loader.h"
 #include <SDL3/SDL.h>
 #include <math.h>
 #include <stdio.h>
+#include <string.h>
 
 uint64_t gs_frame_count(void);
+extern int gs_perf_timing;
+int gs_perf_info(char* out, int cap);
+uint64_t stream_take_blocked(unsigned* ndl);
+unsigned ps2_take_wake_late(double* mean_ms, double* max_ms);
 
 extern SDL_Window* g_window;
 
@@ -57,6 +63,62 @@ static void test_context_loss(uint64_t executed)
     host_log("render: GL context lost and restored after executed frame %llu (test)\n", (unsigned long long)executed);
 }
 
+/* The perf log: every few seconds (Android always, every 5 s; elsewhere RECVX_PERF_LOG=<seconds>) two lines in the log
+   with where the time went: the game's and the shown frame rates, the game thread's wait for the render thread, the
+   render thread's milliseconds per executed frame and per image (the swap apart), its event handling, the GPU's
+   (timestamps), and the GL calls that can wait for the GPU or copy much, per executed frame (gl_loader.h census). */
+static double perf_every;   /* seconds; 0 off */
+static struct { uint64_t t0, games0, exec_ns, exec_max, pres_ns, swap_ns, swap_max, ev_ns, ev_max; unsigned execs, images, inb; } perf;
+static void perf_init(void)
+{
+    const char* e = SDL_getenv("RECVX_PERF_LOG");
+#ifdef __ANDROID__
+    perf_every = 5;
+#endif
+    if (e) perf_every = SDL_atof(e);
+    if (perf_every <= 0) return;
+    gl_census_start();
+    gs_perf_timing = 1;
+    host_log("perf: a report every %g s (game: game frames a second; blocked: the game thread waiting for the render thread; "
+             "render: ms per executed frame and per shown image; gl: per executed frame)\n", perf_every);
+}
+static uint64_t perf_ns(uint64_t t0) { return perf_every > 0 ? SDL_GetTicksNS() - t0 : 0; }
+static void perf_report(uint64_t now)
+{
+    static GlCensus last[GLC_N];
+    char gs[160], gl[700];
+    double s, late_mean, late_max, n;
+    uint64_t games = stream_game_frames(), blocked;
+    unsigned ndl, nlate, at = 0;
+    static const char* const name[GLC_N] = { "draws", "vertex uploads", "texture uploads", "fbo binds", "fbo rebinds", "blits", "clears",
+                                             "readbacks", "fence waits", "finishes", "geterror", "compiles" };
+    if (!perf.t0) { perf.t0 = now; perf.games0 = games; memcpy(last, gl_census, sizeof(last)); return; }
+    if ((s = (now - perf.t0) / 1e9) < perf_every) return;
+    blocked = stream_take_blocked(&ndl);
+    nlate = ps2_take_wake_late(&late_mean, &late_max);
+    gs_perf_info(gs, sizeof(gs));
+    n = perf.execs ? perf.execs : 1;
+    host_log("perf: game %.1f fps (blocked %.1f ms a frame, %u downloads; vblank sleeps %u, late %.2f ms, worst %.1f), shown %.1f fps "
+             "(%u in-between) | render: exec %.2f ms (worst %.1f), image %.2f ms + swap %.2f (worst %.1f), events %.2f ms (worst %.1f) | "
+             "%s | smoother %d, vsync %d, %.0f Hz\n",
+             (games - perf.games0) / s, (games - perf.games0) ? blocked / 1e6 / (double)(games - perf.games0) : 0.0, ndl, nlate, late_mean, late_max,
+             perf.images / s, perf.inb, perf.exec_ns / 1e6 / n, perf.exec_max / 1e6, perf.images ? perf.pres_ns / 1e6 / perf.images : 0.0,
+             perf.images ? perf.swap_ns / 1e6 / perf.images : 0.0, perf.swap_max / 1e6, perf.images ? perf.ev_ns / 1e6 / perf.images : 0.0,
+             perf.ev_max / 1e6, gs, g_config.interpolate, g_config.vsync, present_hz());
+    for (int c = 0; c < GLC_N; c++) {
+        GlCensus d = { gl_census[c].n - last[c].n, gl_census[c].ns - last[c].ns, gl_census[c].max_ns, gl_census[c].bytes - last[c].bytes };
+        if (!d.n || at >= sizeof(gl) - 1) continue;
+        at += (unsigned)SDL_snprintf(gl + at, sizeof(gl) - at, "%s%s %.0f %.2f ms", at ? ", " : "", name[c], d.n / n, d.ns / 1e6 / n);
+        if (d.bytes && at < sizeof(gl) - 1) at += (unsigned)SDL_snprintf(gl + at, sizeof(gl) - at, " %.2f MB", d.bytes / 1048576.0 / n);
+        if (d.max_ns >= 1000000 && at < sizeof(gl) - 1) at += (unsigned)SDL_snprintf(gl + at, sizeof(gl) - at, " (worst %.1f)", d.max_ns / 1e6);
+        gl_census[c].max_ns = 0;
+    }
+    memcpy(last, gl_census, sizeof(last));
+    host_log("perf: gl per executed frame: %s\n", at ? gl : "none");
+    memset(&perf, 0, sizeof(perf));
+    perf.t0 = now; perf.games0 = games;
+}
+
 void render_loop(void)
 {
     Frame *prev = NULL, *cur = NULL;
@@ -73,21 +135,29 @@ void render_loop(void)
     float fixed_t = SDL_getenv("RECVX_INTERP_T") ? (float)SDL_atof(SDL_getenv("RECVX_INTERP_T")) : 0.0f;   /* test aid: first refresh shows t */
     FILE* trace = SDL_getenv("RECVX_TRACE_PRESENT") ? fopen(SDL_getenv("RECVX_TRACE_PRESENT"), "w") : NULL;   /* test aid */
     prof_thread(PROF_RIDLE);
+    perf_init();
     for (;;) {
         Frame* f;
-        uint64_t now;
+        uint64_t now, t0 = perf_every > 0 ? SDL_GetTicksNS() : 0;
         host_pump_events();
+        if (perf_every > 0) {
+            uint64_t d = perf_ns(t0);
+            perf.ev_ns += d;
+            if (d > perf.ev_max) perf.ev_max = d;
+            perf_report(t0);
+        }
         test_context_loss(executed);
         /* nothing to show yet: wait for the game; otherwise take what has arrived, waiting for
            it until the next refresh is due (a frame arriving meanwhile is executed at once) */
         now = SDL_GetTicksNS();
         f = stream_pop(!cur ? 20 : pace_until > now ? (int)((pace_until - now) / 1000000) : 0);   /* the rest: SDL_DelayPrecise */
         if (f) {
+            t0 = perf_every > 0 ? SDL_GetTicksNS() : 0;
             prof_push(PROF_EXEC);
             gs_frame_begin();
             stream_exec(f);
             prof_pop();
-            if (stream_is_partial(f)) { stream_release(f); continue; }   /* download sync point */
+            if (stream_is_partial(f)) { perf.exec_ns += perf_ns(t0); stream_release(f); continue; }   /* download sync point */
             now = SDL_GetTicksNS();
             if (arrived) {
                 double d = (double)(now - arrived);
@@ -101,6 +171,11 @@ void render_loop(void)
             interp = g_config.interpolate && stream_match(cur, f);
             prof_pop();
             gs_frame_executed(interp);
+            if (perf_every > 0) {
+                uint64_t d = perf_ns(t0);
+                perf.exec_ns += d; perf.execs++;
+                if (d > perf.exec_max) perf.exec_max = d;
+            }
             if (interp && check_replay) gs_replay_check(f);
             stream_release(prev);
             prev = cur;
@@ -171,7 +246,12 @@ void render_loop(void)
                 float x, y;
                 int fl = stream_point_at(interp ? prev : NULL, cur, t, &x, &y);
                 overlay_point(fl, x, y);            }
+            t0 = perf_every > 0 ? SDL_GetTicksNS() : 0;
             swap = gs_present(cur, t);
+            if (perf_every > 0) {
+                perf.pres_ns += perf_ns(t0) - swap; perf.swap_ns += swap; perf.images++; perf.inb += t < 1.0f;
+                if (swap > perf.swap_max) perf.swap_max = swap;
+            }
             last_present = now;
             shown++;
             if (t >= 1.0f) done = 1;

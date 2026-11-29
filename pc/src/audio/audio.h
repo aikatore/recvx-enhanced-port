@@ -4,6 +4,7 @@
 #include <stdint.h>
 
 void     audio_init(void);
+void     audio_close(void);           /* the output device closed (before exit on Android) */
 /* RECVX_AUDIO_DUMP (audio.c): the mix in step with the game's vblanks */
 struct SDL_AudioStream;
 int      audio_dumping(void);

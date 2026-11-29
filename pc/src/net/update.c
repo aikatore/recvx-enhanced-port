@@ -111,7 +111,13 @@ static int SDLCALL check(void* ud)
     int ok;
     (void)ud;
     crash_thread_init();
+#ifdef __ANDROID__
+    /* GitHub's answer needs curl or wget (brdl_fetch), which Android has not, and it only gives the archive to install,
+       which an app never does (update_offer): the newest version from the project's server alone */
+    ok = tries(ask_server, "the update server");
+#else
     ok = tries(ask_github, "GitHub") || tries(ask_server, "the update server");
+#endif
     if (!ok) host_log("update: no answer; not asked again until the next start\n");
     SDL_SetAtomicInt(&state, ok ? UPD_KNOWN : UPD_UNKNOWN);
     return 0;

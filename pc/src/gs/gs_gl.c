@@ -132,6 +132,23 @@ static StaticRun* sruns; static int nsruns, csruns;
 /* a two-pass batch's groups (gs_batch_rewrite): batch positions where the next one starts */
 static int* pgrp; static int npgrp, cpgrp;
 static GLenum batch_mode = GL_TRIANGLES;
+extern int g_gles;   /* (below: the context is OpenGL ES) */
+/* n vertices into the stream at vertex `at`, a part no draw has used since the buffer was last orphaned. OpenGL ES:
+   written unsynchronized through a mapping, as GPU emulators on phones do: glBufferSubData into a buffer the GPU still
+   reads from may make the driver wait for it (or copy the buffer), once per batch (the title menu ~250 a frame, the
+   SETTINGS screen ~1,000) */
+static void vbo_put(int at, const GlVertex* v, int n)
+{
+    GLintptr o = (GLintptr)at * (GLintptr)sizeof(GlVertex);
+    GLsizeiptr len = (GLsizeiptr)n * (GLsizeiptr)sizeof(GlVertex);
+    void* p;
+    if (g_gles && glMapBufferRange && glUnmapBuffer &&
+        (p = glMapBufferRange(GL_ARRAY_BUFFER, o, len, GL_MAP_WRITE_BIT | GL_MAP_INVALIDATE_RANGE_BIT | GL_MAP_UNSYNCHRONIZED_BIT))) {
+        memcpy(p, v, (size_t)len);
+        if (glUnmapBuffer(GL_ARRAY_BUFFER)) return;   /* (GL_FALSE: the store was lost, as after a display mode change) */
+    }
+    glBufferSubData(GL_ARRAY_BUFFER, o, len, v);
+}
 static int batch_full_cover; /* batch is a single opaque sprite covering x 0..fbw*64, y 0..>=448 */
 static int batch_sprite_first; /* batch starts with a sprite, no alpha test, no FBMSK (rt_first_draw) */
 
@@ -688,11 +705,24 @@ static RenderTarget* rt_get(uint32_t fbp, uint32_t fbw, uint32_t psm)
    dyn_res at most the dynamic resolution's cap (drs_update) */
 static float auto_scale(void)
 {
+    /* Android: at most 2x (1280x1024 and its margins, about 1080p): a phone's or tablet's window asks 3x-4x (2560x1600:
+       4x, 2560x2048 targets of 8 bytes a pixel), more than its GPU's bandwidth gives at 30 frames and the display's rate.
+       RECVX_AUTO_SCALE_MAX (test aid): another cap */
+    static int cap;
     int ww, wh;
     float s;
+    if (!cap) {
+        const char* e = SDL_getenv("RECVX_AUTO_SCALE_MAX");
+#ifdef __ANDROID__
+        cap = 2;
+#else
+        cap = 8;
+#endif
+        if (e && SDL_atoi(e) >= 1 && SDL_atoi(e) <= 8) cap = SDL_atoi(e);
+    }
     SDL_GetWindowSizeInPixels(g_window, &ww, &wh);
     s = floorf((float)wh / 448.0f + 0.5f);
-    return s < 1.0f ? 1.0f : s > 8.0f ? 8.0f : s;
+    return s < 1.0f ? 1.0f : s > (float)cap ? (float)cap : s;
 }
 static int drs_cap(void);
 static int wanted_margin(void);
@@ -1117,6 +1147,8 @@ static struct {
     int n_cpu[3], n_gpu[3];
     uint64_t last_log;
 } gt;
+int gs_perf_timing;   /* the perf log's GPU times (render.c): the timestamps on */
+static double perf_gpu[2]; static int perf_gpu_n[2];   /* executed frames, presented images: GPU ms since gs_perf_info */
 static int drs_wanted(void);
 static void drs_reset(void);
 static void drs_sample(int exec, double ms);
@@ -1141,7 +1173,7 @@ static void gt_init(void)
         gt.ok = gt.counter && gt.get64 && gt.geti && gt.gen;
         if (gt.ok) for (int i = 0; i < GT_RING; i++) gt.gen(GT_N, gt.q[i]);
     }
-    gt.on = gt.ok && (gt.log || drs_wanted());
+    gt.on = gt.ok && (gt.log || drs_wanted() || gs_perf_timing);
     if (!drs_wanted()) drs_reset();   /* (drs_update does not run while gt.on is off) */
 }
 #define GL_TIMESTAMP 0x8E28
@@ -1236,7 +1268,9 @@ static void gt_collect(int s, int wait)
     for (int i = (k & 4) ? GT_EXEC0 : GT_PRES0; i < GT_N; i++)
         if ((k & 3) == 1 || i < GT_RB || i == GT_PRES1) gt.get64(gt.q[s][i], GL_QUERY_RESULT, &t[i]);
     if ((k & 3) == 1) for (int i = 0; i < 4; i++) gt.part[i] += (t[GT_RB + i] - t[GT_PRES0 + i]) / 1e6;
-    if (k & 4) { gt.sum_gpu[0] += (t[GT_EXEC1] - t[GT_EXEC0]) / 1e6; gt.n_gpu[0]++; drs_sample(1, (t[GT_EXEC1] - t[GT_EXEC0]) / 1e6); }
+    if (k & 4) { gt.sum_gpu[0] += (t[GT_EXEC1] - t[GT_EXEC0]) / 1e6; gt.n_gpu[0]++; drs_sample(1, (t[GT_EXEC1] - t[GT_EXEC0]) / 1e6);
+                 perf_gpu[0] += (t[GT_EXEC1] - t[GT_EXEC0]) / 1e6; perf_gpu_n[0]++; }
+    perf_gpu[1] += (t[GT_PRES1] - t[GT_PRES0]) / 1e6; perf_gpu_n[1]++;
     gt.sum_gpu[k & 3] += (t[GT_PRES1] - t[GT_PRES0]) / 1e6; gt.n_gpu[k & 3]++;
     drs_sample(0, (t[GT_PRES1] - t[GT_PRES0]) / 1e6);
     gt.kind[s] = 0;
@@ -1707,7 +1741,11 @@ void gs_flush(void)
         if (!batch_full_cover) { rt_load_from_mem(cur_rt); stat_reloads++; reload_record(cur_rt, st->epoch); rt_touch(cur_rt); }
     }
     if (!gs_replaying && first[cur_rt - rts].how == FIRST_NONE) rt_first_draw(cur_rt, st, fbw, fpsm);
-    glBindFramebuffer(GL_FRAMEBUFFER, cur_rt->fbo);
+    {   /* OpenGL ES: not bound again when it is (a tiled GPU's driver may end its render pass at a bind) */
+        GLint d = -1, r = -1;
+        if (g_gles && glGetIntegerv) { glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &d); glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &r); }
+        if ((GLuint)d != cur_rt->fbo || (GLuint)r != cur_rt->fbo) glBindFramebuffer(GL_FRAMEBUFFER, cur_rt->fbo);
+    }
     depth_for(st->ctx.zbuf & 0x1FF, cur_rt->fbo, cur_rt->pw, cur_rt->ph);
     glViewport(0, 0, cur_rt->pw, cur_rt->ph);
     {
@@ -1866,11 +1904,10 @@ void gs_flush(void)
             vbo_next = 0;
         }
         vbo_first = vbo_next;
-        if (!nsruns) glBufferSubData(GL_ARRAY_BUFFER, (GLintptr)vbo_first * (GLintptr)sizeof(GlVertex), (GLsizeiptr)(vcount * sizeof(GlVertex)), vbuf);
+        if (!nsruns) vbo_put(vbo_first, vbuf, vcount);
         else for (int r = 0, at = 0; r <= nsruns; r++) {   /* the parts between the static runs */
             int end = r < nsruns ? sruns[r].start : vcount;
-            if (end > at)
-                glBufferSubData(GL_ARRAY_BUFFER, (GLintptr)(vbo_first + at) * (GLintptr)sizeof(GlVertex), (GLsizeiptr)((end - at) * sizeof(GlVertex)), vbuf + at);
+            if (end > at) vbo_put(vbo_first + at, vbuf + at, end - at);
             if (r < nsruns) at = sruns[r].start + sruns[r].count;
         }
         vbo_next += vcount;
@@ -2715,6 +2752,20 @@ void gs_replay_check(const struct Frame* cur)
     rt_restore();
     replay_check_compare(frame_no, a, b, w, h);
     free(a); free(b);
+}
+
+/* the perf log (render.c): the internal resolution, the display target, the GPU's times since the last call */
+int gs_perf_info(char* out, int cap)
+{
+    RenderTarget* rt = rt_find(gs.disp_fbp, gs.disp_fbw ? gs.disp_fbw : 10);
+    int n = SDL_snprintf(out, (size_t)cap, "%gx (%s%s) %dx%d", g_scale, g_config.scale ? "set" : "auto", !g_config.scale && g_config.dyn_res ? ", dynamic" : "",
+                         rt ? rt->pw : 0, rt ? rt->ph : 0);
+    if (gt.on && n < cap)
+        n += SDL_snprintf(out + n, (size_t)(cap - n), ", gpu %.2f ms a frame, %.2f an image", perf_gpu_n[0] ? perf_gpu[0] / perf_gpu_n[0] : 0.0,
+                          perf_gpu_n[1] ? perf_gpu[1] / perf_gpu_n[1] : 0.0);
+    else if (n < cap) n += SDL_snprintf(out + n, (size_t)(cap - n), ", gpu %s", gt.ok ? "-" : "no timer queries");
+    perf_gpu[0] = perf_gpu[1] = 0; perf_gpu_n[0] = perf_gpu_n[1] = 0;
+    return n;
 }
 
 /* show the frame at position t between the previous and the executed frame (t >= 1 or no

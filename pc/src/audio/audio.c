@@ -123,6 +123,16 @@ void audio_init(void)
     audio_apply_volumes();
 }
 
+/* the output closed before exit() (host.c, Android): AAudio's callback threads end with their stream, so exit()'s
+   teardown does not run under them (FORTIFY: pthread_mutex_lock called on a destroyed mutex, an abort at the title's
+   EXIT). The game thread's later binds fail harmlessly (no device) */
+void audio_close(void)
+{
+    SDL_AudioDeviceID d = dev;
+    dev = 0;
+    if (d) SDL_CloseAudioDevice(d);
+}
+
 void audio_set_mono(int mono) { mono_out = mono; }
 
 static float gain_of(int vol_cdb)

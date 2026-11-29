@@ -38,7 +38,7 @@ const char* android_home(void);
 #endif
 
 int recvx_game_main(int argc, char* argv[]);
-void audio_init(void);
+void audio_init(void), audio_close(void);
 void gs_renderer_init(void);
 
 int pc_screen_filter_mode(void) { return g_config.screen_filter; }
@@ -184,6 +184,9 @@ void host_pump_events(void)
         switch (ev.type) {
         case SDL_EVENT_QUIT:
             update_relaunch(main_argc, main_argv, start_dir);   /* after an update's RESTART NOW (net/update.h) */
+#ifdef __ANDROID__
+            audio_close();   /* (audio.c: no exit() under AAudio's threads) */
+#endif
             exit(0);
         case SDL_EVENT_WINDOW_DISPLAY_CHANGED:   /* moved to another monitor: its modes for Fullscreen resolution */
         case SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED:   /* the desktop resized: a borderless window covers it again */
@@ -415,6 +418,13 @@ int main(int argc, char** argv)
     main_argc = argc;
     main_argv = argv;
     { char* cwd = SDL_GetCurrentDirectory(); if (cwd) { SDL_strlcpy(start_dir, cwd, sizeof(start_dir)); SDL_free(cwd); } }
+#ifdef __ANDROID__
+    /* first-start defaults for a phone's or tablet's GPU (desktop's stay): Dynamic Resolution, which lowers Auto's
+       internal resolution (at most 2x there, gs_gl.c auto_scale) while the GPU cannot keep up, and a 60 FPS limit, so a
+       90/120 Hz display gets one in-between image a game frame (each a replay of the frame's draws), not three */
+    g_config.dyn_res = 1;
+    g_config.fps_limit = 2;
+#endif
     menu_defaults_capture();   /* the settings' defaults, before the command line and recvx.ini (the new menu's Default) */
 #ifdef __ANDROID__
     android_init();   /* (SDL's hints first) */
