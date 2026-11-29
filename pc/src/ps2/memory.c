@@ -130,6 +130,9 @@ static int spr_map(uint32_t a, int guard)
    0x7FFF0000 as 0x70000000: its pointers stay positive 32-bit ints (int and 64-bit long casts, offsets) */
 static int spr_usable(uint32_t a)
 {
+#if UINTPTR_MAX > 0xFFFFFFFFu
+    if (a < 0x40000000u) return 0;   /* (64-bit: 0x10000000..0x3FFFFFFF are the DMA handles, ps2_dma_region/ps2_dma_alloc) */
+#endif
     return !(a & (PS2_SPR_SIZE - 1)) && a >= 0x10000000u && a >> 28 != 3 && a <= 0x7FFF0000u - PS2_SPR_SIZE;
 }
 
@@ -150,9 +153,9 @@ static int spr_place(uint32_t a)
 static void spr_init(void)
 {
     static const uint32_t from[] = { 0x70010000u, 0x40000000u, 0x10000000u }, to[] = { 0x7FFF0000u, 0x70000000u, 0x30000000u };
-#ifdef __ANDROID__
-    /* (Android: ART's boot image usually holds 0x70000000 and its heap 0x1xxxxxxx; 64-bit's DMA handles are
-       0x10000000..0x3FFFFFFF (ps2_dma_region, ps2_dma_alloc): a scratchpad there would read as one of them) */
+#if defined(__ANDROID__) || UINTPTR_MAX > 0xFFFFFFFFu
+    /* (64-bit: the DMA handles are 0x10000000..0x3FFFFFFF (ps2_dma_region, ps2_dma_alloc): a scratchpad there would
+       read as one of them; Android: also ART's heap there, and its boot image usually holds 0x70000000) */
 #define SPR_RANGES 2
 #else
 #define SPR_RANGES 3
