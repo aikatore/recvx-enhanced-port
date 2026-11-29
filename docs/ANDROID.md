@@ -157,8 +157,10 @@ generates no packs; it plays a pack generated on a computer:
 Hidden on Android: RANDOM SEED, PASTE SEED STRING, Check for BioRand Updates, and the BioRand options are the
 pack's, read-only (the old BIORAND screen of Menu Style Legacy likewise: IMPORT BIORAND PACK instead of
 GENERATE). Where the desktop would generate, the app says "Generate BioRand packs on a PC, then import the pack
-here." A co-op host's BioRand game that the app does not have ends the join with the host's seed (there is no
-offer to generate it).
+here." A co-op host's BioRand game that the app does not have: the lobby says so with the host's seed and offers
+COPY THE HOST'S SEED (the seed string, for PASTE SEED STRING on the computer); the host sees "... plays on Android and
+cannot generate BioRand packs ..." and its START GAME waits. Generate that seed on the computer, import the pack here,
+then join again. (The host sees the app as "Name (Android)": co-op protocol 63 sends each side's system.)
 
 Copying the folder by hand into `Android/data/de.cvxenhanced.recvx/files/mods/biorand/` (USB) works as well.
 

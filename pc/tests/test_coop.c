@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stddef.h>
 #include <math.h>
 
 static int fails, checks;
@@ -614,6 +615,7 @@ static void test_dgrams(void)
 #define BADP(stmt, want) do { Pose q = p; stmt; memcpy(b, &q, sizeof(q)); CHECK(coop_check_all(b, n, 1, &nev, &nene, &ext) == want); memcpy(b, &p, sizeof(p)); } while (0)
     BADP(q.magic = 1, COOP_BAD_HDR);
     BADP(q.version = 10, COOP_BAD_VERSION);
+    BADP(q.version = COOP_VERSION - 1, COOP_BAD_VERSION);   /* protocol 62 (no PoseExt.plat, caps): refused, the version message says why */
     BADP(q.type = 9, COOP_BAD_TYPE);
     BADP(q.snap_ack = 12345, COOP_OK);            /* protocol 45: the old rsv acknowledges snapshots (any frame) */
     BADP(q.sid = 78, COOP_OK);
@@ -685,7 +687,27 @@ static void test_dgrams(void)
         x.br = 2;
         memcpy(b + n - sizeof(x), &x, sizeof(x));
         CHECK(coop_check_all(b, n, 1, &nev, &nene, &ext) == COOP_BAD_FIELD);
-        x.br = 1; x.br_pad[1] = 1;
+        x.br = 1; x.br_pad = 1;
+        memcpy(b + n - sizeof(x), &x, sizeof(x));
+        CHECK(coop_check_all(b, n, 1, &nev, &nene, &ext) == COOP_BAD_FIELD);
+        x.br_pad = 0;   /* protocol 63: the sender's system and capabilities */
+        x.plat = COOP_OS_ANDROID | COOP_ARCH_ARM64 << 4; x.caps = 0;
+        memcpy(b + n - sizeof(x), &x, sizeof(x));
+        CHECK(coop_check_all(b, n, 1, &nev, &nene, &ext) == COOP_OK);
+        CHECK(!strcmp(coop_os_name(b[n - sizeof(x) + offsetof(PoseExt, plat)]), "Android") &&
+              !strcmp(coop_arch_name(b[n - sizeof(x) + offsetof(PoseExt, plat)]), "arm64"));   /* (the byte where it goes on the wire) */
+        CHECK(!strcmp(coop_os_name(COOP_OS_WINDOWS | COOP_ARCH_I686 << 4), "Windows") && !strcmp(coop_arch_name(COOP_OS_WINDOWS | COOP_ARCH_I686 << 4), "i686"));
+        CHECK(!coop_os_name(0)[0] && !coop_arch_name(0)[0]);   /* unknown */
+        x.plat = COOP_OS_LINUX | COOP_ARCH_X86_64 << 4; x.caps = COOP_CAP_BIORAND_GEN;
+        memcpy(b + n - sizeof(x), &x, sizeof(x));
+        CHECK(coop_check_all(b, n, 1, &nev, &nene, &ext) == COOP_OK);
+        x.plat = COOP_OS_OTHER + 1;   /* a system we do not know */
+        memcpy(b + n - sizeof(x), &x, sizeof(x));
+        CHECK(coop_check_all(b, n, 1, &nev, &nene, &ext) == COOP_BAD_FIELD);
+        x.plat = (COOP_ARCH_OTHER + 1) << 4;   /* a CPU we do not know */
+        memcpy(b + n - sizeof(x), &x, sizeof(x));
+        CHECK(coop_check_all(b, n, 1, &nev, &nene, &ext) == COOP_BAD_FIELD);
+        x.plat = 0; x.caps = COOP_CAP_BIORAND_GEN << 1;   /* an unknown capability */
         memcpy(b + n - sizeof(x), &x, sizeof(x));
         CHECK(coop_check_all(b, n, 1, &nev, &nene, &ext) == COOP_BAD_FIELD);
         memset(b + n - sizeof(x), 0, sizeof(x));

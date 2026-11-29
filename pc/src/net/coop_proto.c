@@ -4,12 +4,14 @@
 #include "../host/enemymdl.h"
 #include "monocypher.h"
 #include <string.h>
+#include <stddef.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 
 _Static_assert(sizeof(Pose) == 112, "wire: Pose");
 _Static_assert(sizeof(PoseExt) == 108, "wire: PoseExt");
+_Static_assert(offsetof(PoseExt, plat) == 93 && offsetof(PoseExt, caps) == 94 && offsetof(PoseExt, br_seed) == 96, "wire: PoseExt.plat, caps (protocol 63)");
 _Static_assert(sizeof(Event) == 96, "wire: Event");
 _Static_assert(sizeof(AtrRec) == 36, "wire: AtrRec (ATR_WORK)");
 _Static_assert(sizeof(CoopHello) == sizeof(Pose), "wire: CoopHello (a build before protocol 28 must see a datagram of a Pose's size to report the version)");
@@ -33,6 +35,17 @@ int coop_check_pose(const Pose* p)
     if (p->rcase > 10) return COOP_BAD_FIELD;   /* room case + 1: cases 0..9 (one digit of the file name); 0 not sent */
     if ((p->flags & ~PF_ALL) || (p->opts & ~OPT_ALL) || (p->opts2 & ~OPT2_ALL)) return COOP_BAD_FIELD;   /* only the flags and game rules this protocol has */
     return COOP_OK;
+}
+
+const char* coop_os_name(int plat)
+{
+    static const char* const n[] = { "", "Windows", "Linux", "Android", "Other" };
+    return (plat & 15) <= COOP_OS_OTHER ? n[plat & 15] : "";
+}
+const char* coop_arch_name(int plat)
+{
+    static const char* const n[] = { "", "i686", "x86_64", "arm64", "other" };
+    return (plat >> 4 & 15) <= COOP_ARCH_OTHER ? n[plat >> 4 & 15] : "";
 }
 
 int coop_check_dgram(const void* buf, int n, int* nev, int* nene, int* ext)
@@ -59,7 +72,8 @@ int coop_check_dgram(const void* buf, int n, int* nev, int* nene, int* ext)
     if (x) {   /* the extension's enumerations */
         PoseExt e;
         memcpy(&e, (const unsigned char*)buf + n - sizeof(e), sizeof(e));
-        if (e.items > ITEMS_CURRENT || e.rec > REC_OFF || e.br > 1 || e.br_pad[0] || e.br_pad[1] || e.br_pad[2]) return COOP_BAD_FIELD;
+        if (e.items > ITEMS_CURRENT || e.rec > REC_OFF || e.br > 1 || e.br_pad ||
+            (e.plat & 15) > COOP_OS_OTHER || e.plat >> 4 > COOP_ARCH_OTHER || (e.caps & ~COOP_CAPS_ALL)) return COOP_BAD_FIELD;
     }
     *nev = p.nev; *nene = p.nene; *ext = x;
     return coop_check_pose(&p);
