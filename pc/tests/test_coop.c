@@ -1167,9 +1167,10 @@ static void fuzz(int iters)
             if (i % 2) { Pose p; memcpy(&p, b, sizeof(p)); p.magic = COOP_MAGIC; p.version = COOP_VERSION; p.type = PKT_POSE; memcpy(b, &p, sizeof(p)); }
         } else {            /* a valid datagram, a few bytes or fields changed */
             int ne = rnd() % 9, ns = rnd() % 4;
-            n = dgram(b, ne, ns, rnd() & 1, rnd());
+            int ext1 = rnd() & 1;   /* (one rnd() per statement: the order of a call's arguments is the compiler's) */
+            n = dgram(b, ne, ns, ext1, rnd());
             for (k = 0; k < ne; k++) { Event e = ev(1 + rnd() % (EV_TYPES - 1)); memcpy(b + sizeof(Pose) + k * sizeof(Event), &e, sizeof(e)); }
-            for (k = rnd() % 6; k > 0 && n > (int)sizeof(Pose); k--) b[sizeof(Pose) + rnd() % (n - sizeof(Pose))] = rnd();
+            for (k = rnd() % 6; k > 0 && n > (int)sizeof(Pose); k--) { int at = sizeof(Pose) + rnd() % (n - sizeof(Pose)); b[at] = rnd(); }
             if (rnd() % 8 == 0) n += (int)(rnd() % 5) - 2;
         }
         r = coop_check_all(b, n, rnd() & 1, &nev, &nene, &ext);
@@ -1395,7 +1396,7 @@ static void fuzz_snap(int iters)
             for (k = 0; k < 8; k++) { snap_step(&truth[k], seq); n += coop_snaptx_put(&t, seq, &truth[k], b + n, (int)sizeof(b) - n, NULL); }
             b[0] = (uint8_t)(n - COOP_SNAP_HDR); b[1] = (uint8_t)((n - COOP_SNAP_HDR) >> 8); b[2] = 0x80;
             nrec = 8;
-            if (rnd() % 3) for (k = rnd() % 4; k >= 0; k--) b[rnd() % n] = rnd();
+            if (rnd() % 3) for (k = rnd() % 4; k >= 0; k--) { int at = rnd() % n; b[at] = rnd(); }
             if (rnd() % 8 == 0) nrec = rnd() % 12;
             if (rnd() % 8 == 0) n = rnd() % (n + 4);
         } else {       /* random bytes, a random count */
