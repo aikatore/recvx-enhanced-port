@@ -102,6 +102,7 @@ int   gs_gl_has_ext(const char* name);   /* SDL_GL_ExtensionSupported, minus REC
    black until the game captures them again. */
 void  gs_gl_context_lost(void);
 void  gs_gl_context_restored(void);
+void  gs_context_reset(void);   /* both, as Android needs them (host/android.c: SDL made a new context, it is current) */
 void host_pump_events(void);
 void host_present(void);
 void host_fatal(const char* fmt, ...);

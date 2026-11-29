@@ -88,6 +88,15 @@ add_subdirectory(server)
 
 # everything from here on (the game, the platform layer, the tests): RECVX_FP_FLAGS
 add_compile_options(${RECVX_FP_FLAGS})
+# OpenGL ES 3.0 in place of desktop OpenGL 3.3 core by default (Android: always): host.c asks SDL for an ES context;
+# elsewhere RECVX_GLES=0/1 or --gles choose at run time (gs_gl.c gs_gl_es_wanted, docs/ARCHITECTURE.md "OpenGL ES")
+option(RECVX_GLES "OpenGL ES 3.0 (Android)" ${ANDROID})
+if(RECVX_GLES)
+    add_compile_definitions(RECVX_GLES)
+endif()
+if(ANDROID)
+    add_compile_options(-Wno-error=format-security)   # (the NDK's default -Werror: our texts' translations are formats, tr())
+endif()
 
 # ---------------------------------------------------------------- headers
 # The Katana SDK headers are included with inconsistent case (SG_MWPLY.H vs
@@ -167,6 +176,9 @@ endif()
 file(GLOB_RECURSE PLATFORM_SOURCES CONFIGURE_DEPENDS
     ${CMAKE_CURRENT_SOURCE_DIR}/src/*.c
     ${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp)
+if(NOT ANDROID)   # (the Android app's glue: lifecycle, the disc image through the system's file picker, logcat)
+    list(FILTER PLATFORM_SOURCES EXCLUDE REGEX "/src/host/android\\.c$")
+endif()
 add_library(recvx_platform OBJECT ${PLATFORM_SOURCES})
 # xxHash (BSD-2-Clause, header only): XXH3, the hash PCSX2 names its texture replacements by (src/gs/hdpack.c)
 include(FetchContent)
@@ -178,18 +190,10 @@ target_include_directories(recvx_platform PRIVATE ${xxhash_SOURCE_DIR} ${bcdec_S
 # the render thread's per-vertex loops (GS emulation, native strips, interpolation): -O3 (IEEE as at
 # -O2: no fast-math, -ffp-contract=off)
 set_property(SOURCE src/gs/gs_gl.c src/gs/stream.c src/gs/gs_mem.c src/gs/textures.c APPEND PROPERTY COMPILE_OPTIONS -O3)
-# OpenGL ES 3.0 (docs/ARCHITECTURE.md "OpenGL ES"): the context the game asks for by default; RECVX_GLES=0/1 or --gles at
-# run time choose either way. Android: on, and ImGui's GL backend without its desktop loader (it calls libGLESv3)
+# Android: ImGui's GL backend without its desktop loader (imgl3w opens libGL/libEGL.so.1): it calls libGLESv3
 if(ANDROID)
-    set(RECVX_GLES_INIT ON)
     target_compile_definitions(imgui PUBLIC IMGUI_IMPL_OPENGL_ES3)
     target_link_libraries(imgui PUBLIC GLESv3)
-else()
-    set(RECVX_GLES_INIT OFF)
-endif()
-option(RECVX_GLES "OpenGL ES 3.0 instead of OpenGL 3.3 by default" ${RECVX_GLES_INIT})
-if(RECVX_GLES)
-    set_property(SOURCE src/gs/gs_gl.c APPEND PROPERTY COMPILE_DEFINITIONS RECVX_GLES_DEFAULT=1)
 endif()
 set_property(SOURCE src/host/host.c src/host/overlay.cpp src/net/update.c APPEND PROPERTY COMPILE_DEFINITIONS "RECVX_VERSION=\"${RECVX_VERSION}\"")
 # our texts' table: its text goes into the executable as it is, outside the address window (tr.c, res/recvx.rc)
@@ -229,8 +233,18 @@ if(WIN32)
     set_source_files_properties(res/recvx.rc PROPERTIES OBJECT_DEPENDS
                                 "${CMAKE_CURRENT_SOURCE_DIR}/res/recvx-enhanced.ico;${CMAKE_CURRENT_SOURCE_DIR}/src/host/tr_table.inc;${PROJECT_SOURCE_DIR}/CHANGELOG.md")
 endif()
+if(ANDROID)   # the game is libmain.so, which SDL's Java activity loads and calls SDL_main in (android/, docs/ANDROID.md)
+    add_library(recvx SHARED $<TARGET_OBJECTS:recvx_game> $<TARGET_OBJECTS:recvx_platform>)
+    set_target_properties(recvx PROPERTIES OUTPUT_NAME main)
+    target_link_libraries(recvx PRIVATE log android GLESv3)   # logcat (log.c), the window (SDL), the overlay's GL (ImGui: ES 3 on Android)
+    # 16 KB pages (Android 15 devices): every segment aligned for them (NDK r28's default, stated). The read-only data
+    # in a segment of its own, which memory.c makes writable (the game writes into it): the NDK links below API 30
+    # with --no-rosegment (read-only data in the code's segment; only the system unwinder of Android 10 cared)
+    target_link_options(recvx PRIVATE -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384 -Wl,--rosegment)
+else()
 add_executable(recvx ${LAYOUT_PAD_SRC} ${RECVX_RES} $<TARGET_OBJECTS:recvx_game> $<TARGET_OBJECTS:recvx_platform>
                $<$<TARGET_EXISTS:glibc_compat>:$<TARGET_OBJECTS:glibc_compat>>)
+endif()
 target_link_libraries(recvx PRIVATE imgui SDL3::SDL3 miniupnpc::miniupnpc natpmp monocypher zstd_dec m)
 if(WIN32)
     target_link_libraries(recvx PRIVATE ws2_32 pthread shell32 dwmapi)   # co-op UDP (src/net); clock_gettime (winpthreads); borderless corners (settings.c)

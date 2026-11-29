@@ -328,8 +328,10 @@ float gs_picture(float c)
    time (es_source), the few calls ES lacks have an ES branch; on desktop GL nothing changes. */
 #define GL_RGBA16F 0x881A
 #define GL_HALF_FLOAT 0x140B
-#ifndef RECVX_GLES_DEFAULT
-#define RECVX_GLES_DEFAULT 0   /* CMake RECVX_GLES (on for Android) */
+#ifdef RECVX_GLES   /* (CMake RECVX_GLES, on for Android) */
+#define RECVX_GLES_DEFAULT 1
+#else
+#define RECVX_GLES_DEFAULT 0
 #endif
 int g_gles;
 static unsigned gl_gen;   /* +1 at each lost context (gs_gl_context_lost): GL names kept in functions are forgotten */
@@ -2784,6 +2786,12 @@ void gs_gl_context_lost(void)
     ntex_gl_lost();
     hdpack_gl_lost();
     aa_gl_lost();
+}
+/* Android (host/android.c android_event): SDL replaced a lost context, the new one is current */
+void gs_context_reset(void)
+{
+    gs_gl_context_lost();
+    gs_gl_context_restored();
 }
 void gs_gl_context_restored(void)
 {

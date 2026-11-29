@@ -24,6 +24,9 @@
 #include <ctype.h>
 #include <errno.h>
 #include <assert.h>
+#ifdef __ANDROID__   /* (bionic's time.h, which glue code includes later, uses long: before the macro below) */
+#include <time.h>
+#endif
 #include "pc_math.h"   /* non-x86: the libm's float functions with the reference build's results */
 
 /* CRI xpt: pre-empt the EE-only mode(TI) typedefs. */

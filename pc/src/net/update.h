@@ -27,6 +27,10 @@
 #define UPD_TAIL ".zip"
 #define UPD_PLATFORM "-windows-x86"
 #define UPD_EXE "recvx.exe"
+#elif defined(__ANDROID__)   /* the check names the newest version at the title; the system installs an APK (update_offer: none) */
+#define UPD_TAIL ".apk"
+#define UPD_PLATFORM "-android-arm64"
+#define UPD_EXE "libmain.so"
 #else
 #define UPD_TAIL ".tar.gz"
 #define UPD_PLATFORM "-linux-i686"

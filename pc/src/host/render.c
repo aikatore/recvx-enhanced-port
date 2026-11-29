@@ -41,7 +41,7 @@ double render_present_hz(void) { return present_hz(); }   /* (gs_gl.c drs_update
 
 /* RECVX_TEST_CONTEXT_LOSS=n (test aid): every n executed frames the GL context is destroyed and a new one made
    current before the renderer hears of it, as SDL does on Android when the context was lost in the background
-   (SDL_EVENT_RENDER_DEVICE_RESET); then gs_gl_context_lost and gs_gl_context_restored */
+   (SDL_EVENT_RENDER_DEVICE_RESET); then gs_context_reset, as android.c does */
 static void test_context_loss(uint64_t executed)
 {
     static int every = -1;
@@ -53,8 +53,7 @@ static void test_context_loss(uint64_t executed)
     SDL_GL_DestroyContext(g_gl);
     if (!(g_gl = SDL_GL_CreateContext(g_window))) host_fatal("Cannot start graphics: %s", SDL_GetError());
     SDL_GL_SetSwapInterval(g_config.vsync ? 1 : 0);
-    gs_gl_context_lost();
-    gs_gl_context_restored();
+    gs_context_reset();   /* (as android.c android_event) */
     host_log("render: GL context lost and restored after executed frame %llu (test)\n", (unsigned long long)executed);
 }
 

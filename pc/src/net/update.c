@@ -151,6 +151,10 @@ int update_newest(char* out, int cap)
 int update_offer(char* ver, int cap)
 {
     static int offered;
+#ifdef __ANDROID__
+    (void)ver; (void)cap;
+    return 0;   /* (no install over an app: the player installs the release's APK, docs/ANDROID.md) */
+#endif
     if (offered || g_config.update_check != UPD_SET_ASK || env_off() || SDL_GetAtomicInt(&state) != UPD_KNOWN || !asset.url[0] ||
         !upd_newer(newest, update_installed()) || (g_update_skip[0] && !upd_newer(newest, g_update_skip)))
         return 0;
