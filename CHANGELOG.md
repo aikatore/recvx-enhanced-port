@@ -11,6 +11,9 @@
 
 - **64-bit builds (experimental)**: Linux x86-64 and Windows x64 builds next to the 32-bit ones. They play the same
   game, share saves with the 32-bit builds, and 32-bit and 64-bit players can play co-op together.
+- **Android (experimental)**: an APK for arm64 phones and tablets with OpenGL ES 3.0, using your own disc image, with
+  touch controls (with a layout editor) or a gamepad, and co-op with PC players. BioRand packs cannot be generated on
+  Android: generate them on a PC and bring them over with Import BioRand Pack.
 
 ### Fixes
 
