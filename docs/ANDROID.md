@@ -8,7 +8,9 @@ as every build does, and a controller for now. Building it: [BUILDING.md](BUILDI
 
 - Android 10 or newer, a 64-bit ARM phone or tablet (`arm64-v8a`; the APK also carries `x86_64` for
   emulators and x86 Chromebooks)
-- OpenGL ES 3.0 (every arm64 device has it)
+- OpenGL ES 3.0 that can draw into 16-bit float textures: OpenGL ES 3.2, or 3.0/3.1 with
+  `GL_EXT_color_buffer_half_float` or `GL_EXT_color_buffer_float` (nearly every arm64 device; the game says
+  so at start where it is missing)
 - your own disc image of Resident Evil Code: Veronica X, the US PS2 release (SLUS-20184), as a `.iso`
   file on the device (internal storage, an SD card, or any app that offers files to the system's file
   picker); about 2 GB free for it, plus room for saves and mods

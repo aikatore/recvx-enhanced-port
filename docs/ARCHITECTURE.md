@@ -244,7 +244,7 @@ point: the partial frame is executed and the game waits for the pixels.
 
 - GS local memory is exact: all pixel-storage swizzles, CLUT buffer and CLD semantics,
   transfers.
-- Rasterization is OpenGL 3.3 at `scale` times the native resolution, with one render target
+- Rasterization is OpenGL 3.3 (or OpenGL ES 3.0, [below](#opengl-es)) at `scale` times the native resolution, with one render target
   per framebuffer address. Colours are stored as RGBA16F (rgb = C/255, a = A/128), so GS blend
   factors up to ~2.0 map directly to GL blending. A texture whose base is a render target samples
   that target, so render-to-texture effects (for example `PS2_swap`'s frame blend) work
@@ -637,6 +637,97 @@ full-resolution taps cost 15-20 ms at 4x).
 
 `glGetError` is read only every 64th executed frame (reading it after every flush made the
 render thread wait for the driver's GL thread).
+
+### OpenGL ES
+
+The renderer also runs on OpenGL ES 3.0 (Android, milestone M7). The host asks SDL for an ES 3.0
+context instead of a 3.3 core one when `gs_gl_es_wanted()` says so (`--gles`, `RECVX_GLES=1`, or the
+CMake option `RECVX_GLES`, on for Android); `gs_renderer_init` then goes by the context it finds
+(`GL_VERSION` "OpenGL ES ...": `g_gles`), so any context the host makes works the
+same. There is one renderer: every ES difference is a branch on `g_gles` or a rewrite of the
+shaders, and the desktop path compiles and runs exactly the shaders and calls it had (identity below).
+
+- Shaders are written once, for GLSL 3.30. On ES, `gs_gl.c compile` hands them through `es_source`:
+  the `#version 330 core` line becomes `#version 300 es` with `precision highp` for float, int and
+  sampler2D (the GS arithmetic works on 0..255 with fractions of 0.0001: mediump has 11 bits, and a
+  texture read has the precision of its sampler); `gl_PointSize = 1.0` goes before `gl_Position`
+  (ES leaves an unwritten point size undefined, desktop GL draws 1 pixel); `gl_ClipDistance` stays with
+  `GL_EXT_clip_cull_distance` and is blanked without it. That costs nothing visible: `stream.c
+  native_draw` clips native triangles to the near and far planes on the CPU already, so the GPU's
+  clip distances only trim rounding (with the extension masked on the RTX 4090: 4 of 181 `fx` frames
+  differ, at most 14 pixels by 1 level, on the ground at the camera's near plane; `play`, `water`,
+  `tour` identical). ImGui's backend gets `#version 300 es` (on Linux its loader finds the ES context at run
+  time; the Android build compiles it with `IMGUI_IMPL_OPENGL_ES3` and links libGLESv3).
+- Calls ES lacks: `glClearDepth` is `glClearDepthf` (`es_init` puts it into the loader); the test aids'
+  readbacks of the 16F targets read floats and convert them as the GL driver does (`read_rgba8`: the
+  same bytes on the RTX 4090); `RECVX_ZROW_CHECK` skips depth (ES cannot read it); GPU timestamps
+  (`RECVX_GPU_TIME`, Dynamic Resolution) need `GL_EXT_disjoint_timer_query`, without it Dynamic
+  Resolution holds still; `RECVX_GPU_TIME=2`'s samples-passed counts are off (no `GL_SAMPLES_PASSED`
+  in ES). HD packs: BGRA DDS files by texture swizzle (no `GL_BGRA` upload in ES); BC1-3 and BC7
+  where the GPU has no S3TC or BPTC (most Android GPUs) are decoded on the CPU with bcdec at upload
+  (RGBA8, 4 or 8 times the memory, counted in the pack's budget, `RECVX_HD_CACHE_MB`). The internal
+  resolution is capped so that the widest target fits `GL_MAX_TEXTURE_SIZE` (ES 3.0 promises 2048,
+  older Android GPUs have 4096: 4x widescreen would not fit).
+- Not used anywhere, so nothing to port: `glPolygonMode`, `GL_CLAMP_TO_BORDER`, 1D and rectangle
+  textures, `glMapBuffer`, `glDrawBuffer`/`glReadBuffer`, `glCopyImageSubData`, dual-source blending,
+  `gl_FragDepth`, BGRA or `8_8_8_8_REV` readbacks, `glGetTexImage`, PBOs, integer textures. ES 3.0 has
+  everything else the renderer uses: `glBlitFramebuffer` (colour and depth), `texelFetch`, sync
+  objects, `DEPTH_COMPONENT32F`, `GL_R8`/`GL_RG8`, texture swizzle, `glInvalidateFramebuffer`.
+- **Render targets stay RGBA16F**, so ES needs float16 colour buffers: core in ES 3.2, and
+  `GL_EXT_color_buffer_half_float` or `GL_EXT_color_buffer_float` on ES 3.0/3.1. `es_init` asks the
+  driver itself (a small 16F target, complete or not) and stops with a message where it cannot. No
+  RGBA8 fallback: alpha is stored as A/128 up to almost 2.0 for the GS's destination-alpha blends,
+  which an 8-bit target clamps at 1.0, and Dithering keeps the fraction of a level that RGBA8 rounds
+  away. Measured with the targets made RGBA8 (desktop GL, nothing else changed): nearly every pixel
+  1 level off (the levels are no longer rounded the 16F way), and where effects blend with
+  destination alpha above 1 up to 100 levels (`fx`: 0.6 % of the pixels, the yellow glow of a light
+  turns grey). Coverage: ES 3.2 is the rule on current Android GPUs; on gpuinfo.org (all ES reports,
+  2.0 ones included) `GL_EXT_color_buffer_float` 66 %, `_half_float` 63 %; for comparison
+  `GL_EXT_clip_cull_distance` 24 %, `GL_EXT_disjoint_timer_query` 62 %, S3TC 6 %, BPTC 4 %.
+- Bandwidth on tiled (mobile) GPUs: `glInvalidateFramebuffer` (ES only) on the colour of a target
+  about to be overwritten whole (the final and start image copies, the replay targets' copies:
+  `blit_color`; the AA and Deband passes, `aa.c pass`) so it is not loaded first, and on the window's
+  depth and stencil before the swap so they are not stored. A 16F target is 8 bytes a pixel: at 2x
+  (1280 x 1024 for the 640-wide draw buffer, more with widescreen margins) 10.5 MB, twice an RGBA8
+  one; with Smoother Motion each in-between image adds a few whole-target copies.
+- **A lost context** (Android may drop the GL context while the app is in the background; SDL then
+  makes a new one current and sends `SDL_EVENT_RENDER_DEVICE_RESET`): `gs_gl_context_lost()` forgets
+  every GL name without a GL call (the objects are gone, and the new context may already be current;
+  ImGui's backend is shut down first, while nothing of a new context has names yet), and
+  `gs_gl_context_restored()`, with the new context current, loads the functions, compiles the
+  programs and makes the vertex arrays again. The rest comes back when next used, as at the start:
+  render targets reload from GS memory (it is on the CPU), textures decode again from their
+  definitions, HD pack replacements are read again (the originals' GL names that found them are
+  forgotten), the AA, movie, clear and capture-pool objects are made again, and render-texture
+  captures, whose pixels were only on the GPU, are transparent black until the game captures again.
+  The shown image is black until the next executed frame. `RECVX_TEST_CONTEXT_LOSS=n` destroys the
+  context and makes a new one every n executed frames (the order SDL uses on Android, where
+  `host/android.c` calls `gs_context_reset()`, both in one). Every 150 frames over `play`, `fx`,
+  `movie` (ES and GL) and over an HD pack's `play`: all frames identical to the run without losses.
+  With SMAA and Deband the bottom rows differ a little from the first loss on (`play`: up to 30
+  pixels a frame in rows 468-479, up to 14 levels): the rows under the picture (480-511) held what
+  only the GPU had drawn, are reloaded from GS memory, and the filters reach into them.
+
+Proof (RTX 4090, NVIDIA 620.70, and Mesa llvmpipe; `pc/tools/identity_check.sh`, whose `ENV` can
+carry `RECVX_GLES=1` and `INI` extra settings):
+
+- Desktop GL unchanged: main against this renderer, both on OpenGL 3.3, x86_64 and i686, all seven
+  scenarios: frames, stream and audio identical.
+- OpenGL ES 3.2 (NVIDIA's ES context) against OpenGL 3.3, the same binary on the RTX 4090: all seven
+  scenarios identical (stream and audio as well: they do not depend on GL), and so with SMAA, Deband
+  and widescreen (856 x 480) over `play`, `fx`, `water`; FXAA and Dithering; 4x; the emulated
+  renderer (`RECVX_NATIVE3D=0`) over `play`, `door`, `fx`; an HD pack over `play` and `tour` (as
+  between two GL runs: the replacements load in the background, so a frame may catch one a frame
+  earlier or later). The HD pack's S3TC and BPTC decoded by bcdec instead of the GPU
+  (`RECVX_GLES_NOEXT`) give the same pixels once loaded (the slower decode shows a few replacements
+  some frames later). The F1 overlay: 28 pixels 1 level off (ImGui's own ES shaders).
+- Mesa llvmpipe, OpenGL 4.6 core against ES forced to 3.0 (`MESA_GLES_VERSION_OVERRIDE=3.0`): six
+  scenarios identical; `fx` 32 of 181 frames differ by 2-9 pixels each, the ends of the rain's 1-pixel
+  lines, which llvmpipe draws differently in an ES context (two GL runs and two ES runs are each
+  identical).
+- Cost on the RTX 4090 (the `play` walk at 4x and 2x, and with SMAA and Deband): the render thread's
+  CPU time and the GPU time per executed frame and per in-between image the same within 5 % (about
+  1.1 / 4 ms and 0.56 / 1.6 ms).
 
 ## What is still emulated
 
@@ -1580,6 +1671,7 @@ called by the game thread.
 | `--skip-intro` | boot straight into the title menu |
 | `--hd-textures DIR` | HD texture pack folder (default `mods/textures`) |
 | `--third-person` | start with the over-the-shoulder camera ([THIRDPERSON.md](THIRDPERSON.md)) |
+| `--gles` | render with OpenGL ES 3.0 instead of OpenGL 3.3 (as `RECVX_GLES=1`; [OpenGL ES](#opengl-es)) |
 | `--dev` | developer tools: the object placer in the F2 window ([DEV_PLACEMENTS.md](DEV_PLACEMENTS.md)) and the cutscene log at the top left, F6 its window ([DEV_TOOLS.md](DEV_TOOLS.md)); nothing else changes (BioRand and the importers are shown without it) |
 | `--spoof-version V` | the running build counts as version V for the update check (as `RECVX_UPDATE_FAKE_VERSION`): the title shows it and a newer release is offered; the restart after an install drops it |
 | `--coop-host PORT`, `--coop-join HOST:PORT#CODE` or `ROOM`, `--coop-server ADDR`, `--coop-conn auto\|direct\|server`, `--coop-pw PASSWORD` | online co-op ([COOP.md](COOP.md#command-line)) |
@@ -1725,6 +1817,9 @@ and game frames for game-state aids, as noted. Co-op test aids (`RECVX_COOP_*`,
 | `RECVX_PACE_FALLBACK=0`, `RECVX_PACE_GAP=n` | no own image of a frame for a GPU behind (by time); game-frame periods without an image before a frame whose successor is already waiting shows its own (default 1.5, 0 always) |
 | `RECVX_THREAD_PRIO=0` | Windows: game and render threads at normal priority |
 | `RECVX_FAST_CLEAR=0` | clears drawn as sprites (as before) |
+| `RECVX_GLES=1` / `=0` | an OpenGL ES 3.0 context instead of OpenGL 3.3 core / the other way round (default: the build's CMake `RECVX_GLES`, on for Android; [OpenGL ES](#opengl-es)) |
+| `RECVX_GLES_NOEXT=GL_EXT_...,...` | OpenGL ES: these extensions count as missing, to run the fallbacks on a GPU that has them (clip distances, S3TC/BPTC, timer queries) |
+| `RECVX_TEST_CONTEXT_LOSS=n` | every n executed frames the GL context is destroyed and a new one made, then `gs_gl_context_lost` / `_restored` (Android's lost context) |
 | `RECVX_ZROW_CHECK=1` (or `=2`) | before each whole-target clear and after a replay puts back a reload, read back the rows a target's (and its depth's) `zrow` say are 0 and log any that is not (`zrow: ... not 0`). `=2` also reloads the draw target from GS memory at the draw after each executed frame's whole-target clear (other pictures), so replays go through clear, reload put back, clear: `RECVX_ZROW_CHECK=2 MODES=enhanced pc/tools/layout_check.sh build/pc/recvx build/pc/recvx scratch/zrow` and `grep -c 'zrow: ' scratch/zrow/*/log.txt` must find none |
 | `RECVX_AB=mask` | with `RECVX_GPU_TIME`: the optimizations in mask (1 clear, 8 whole-target clear, 16 capture pool) off in every other 2-second interval (`gputime: ab 0/1`) |
 | `RECVX_MOVIE_TRACE=file` | one line per game frame of a movie: time, vblanks, frame shown, game-thread time, sound position and queue, sound minus picture (ms); at the end decode times and frames shown before they were decoded; when the movie opens, starts and ends a `#` line with its sound (open, rate, seconds queued, paused, gain, RMS at that gain) and the room's (BGM, background SE, playing MIDI ports) |

@@ -402,7 +402,7 @@ and `package.sh dist` adds the 64-bit note to the release notes.
 | `RECVX_GLIBC_COMPAT` | `ON` (Linux) | run on glibc 2.34 and newer (see above) |
 | `RECVX_SERVER_STATIC` | `ON` (Linux) | link `recvx-server` statically |
 | `RECVX_LAYOUT_PAD` | `0` | test aid: bytes of padding before all code and data, for `pc/tools/layout_check.sh` (see [ARCHITECTURE.md](ARCHITECTURE.md#determinism)) |
-| `RECVX_GLES` | `ON` on Android, else `OFF` | OpenGL ES 3.0 in place of desktop OpenGL 3.3 core: `host.c` asks SDL for an ES context, the renderer's GL code reads the same definition ([Android](#android)) |
+| `RECVX_GLES` | `ON` on Android, else `OFF` | OpenGL ES 3.0 in place of desktop OpenGL 3.3 core by default: `host.c` asks SDL for an ES context ([Android](#android)); elsewhere `RECVX_GLES=0/1` or `--gles` choose at run time either way ([ARCHITECTURE.md](ARCHITECTURE.md#opengl-es)) |
 | `RECVX_VU_PORTABLE` | `OFF` | test aid: the VU's plain C path in place of SSE2 (x86) or NEON (arm64), for comparing it with the i686 build (see [ARCHITECTURE.md](ARCHITECTURE.md#determinism-across-architectures)) |
 | `MINGW_PREFIX` | `$MINGW_PREFIX` | mingw toolchain only: prefix of the cross compiler |
 | `AARCH64_PREFIX` | `aarch64-linux-gnu-` | `linux-aarch64.cmake` only: prefix of the cross compiler |
