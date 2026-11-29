@@ -87,11 +87,11 @@ static void last_dump(void (*out)(void*, const char*, size_t), void* ud)
 #ifdef __ANDROID__
 #include <unistd.h>
 /* Android: stdout and stderr go nowhere, the console is logcat (tag recvx, line by line); the backtrace is the
-   unwinder's (bionic's backtrace() is API 33), as libmain.so offsets; after the report the system's handler (debuggerd:
-   the tombstone, a symbolized backtrace in logcat) takes the signal */
+   frame chain from the signal's context (bionic's backtrace() is API 33; the unwinder faulted in the handler under
+   qemu), as libmain.so offsets; after the report the system's handler (debuggerd: the tombstone, a symbolized backtrace
+   in logcat) takes the signal */
 #include <android/log.h>
 #include <dlfcn.h>
-#include <unwind.h>
 static void console_write(const char* p, size_t n)
 {
     static char line[1024];   /* (the tee thread's, and the exit's drain after it) */
@@ -104,19 +104,30 @@ static void console_write(const char* p, size_t n)
         if (p[i] != '\n') line[len++] = p[i];
     }
 }
-typedef struct { void** at; int n, max; } Frames;
-static _Unwind_Reason_Code unwind_one(struct _Unwind_Context* uc, void* ud)
-{
-    Frames* f = ud;
-    void* pc = (void*)_Unwind_GetIP(uc);
-    if (pc && f->n < f->max) f->at[f->n++] = pc;
-    return f->n < f->max ? _URC_NO_REASON : _URC_END_OF_STACK;
-}
+static const ucontext_t* crash_uc;   /* on_fatal's context */
+/* the faulting pc, the link register, then the frame records {next fp, return address} while they lie above sp on this
+   stack (arm64 code keeps its frame pointer; x86_64 emulator builds give the pc and what passes for a chain) */
 static int backtrace(void** at, int max)
 {
-    Frames f = { at, 0, max };
-    _Unwind_Backtrace(unwind_one, &f);
-    return f.n;
+    const ucontext_t* uc = crash_uc;
+    uintptr_t fp, sp;
+    int n = 0;
+    if (!uc || max < 2) return 0;
+#if defined(__aarch64__)
+    fp = uc->uc_mcontext.regs[29]; sp = uc->uc_mcontext.sp;
+    at[n++] = (void*)uc->uc_mcontext.pc;
+    at[n++] = (void*)uc->uc_mcontext.regs[30];
+#else
+    fp = uc->uc_mcontext.gregs[REG_RBP]; sp = uc->uc_mcontext.gregs[REG_RSP];
+    at[n++] = (void*)uc->uc_mcontext.gregs[REG_RIP];
+#endif
+    while (n < max && fp >= sp && fp - sp < (8u << 20) && !(fp & 7)) {
+        uintptr_t next = ((const uintptr_t*)fp)[0];
+        if (next <= fp) break;   /* (the outermost record: no caller, its return address is junk) */
+        at[n++] = (void*)((const uintptr_t*)fp)[1];
+        fp = next;
+    }
+    return n;
 }
 /* one line a frame: the address, and the library and offset (llvm-addr2line -f -e libmain.so <offset>) */
 static void backtrace_symbols_fd(void* const* at, int n, int fd)
@@ -199,6 +210,9 @@ static void on_fatal(int sig, siginfo_t* si, void* uc)
     long tid = syscall(SYS_gettid);
     char msg[256], *p = msg;
     if (__atomic_exchange_n(&entered, 1, __ATOMIC_ACQ_REL)) for (;;) pause();   /* another thread is writing the report; the process ends with it */
+#ifdef __ANDROID__
+    crash_uc = uc;
+#endif
     /* first what write() alone can give: the signal, the address, the thread */
     p = put_s(p, "\nfatal signal "); p = put_u(p, (unsigned)sig, 10);
     p = put_s(p, sig == SIGSEGV ? " (segmentation fault)" : sig == SIGABRT ? " (abort)" : sig == SIGBUS ? " (bus error)" : sig == SIGFPE ? " (arithmetic)" : sig == SIGILL ? " (illegal instruction)" : " (signal)");
