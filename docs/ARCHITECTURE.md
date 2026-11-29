@@ -219,6 +219,15 @@ How state crosses threads:
 - **Co-op status** strings are written by the game thread and read by the overlay without a
   lock; every string keeps a terminating 0, so a read may show a half-updated line but stays
   bounded.
+- **Memory order** (arm64 is not x86's TSO: a store can become visible before an earlier one, a
+  load can pass an earlier store): whatever publishes data to another thread does it with a mutex,
+  an SDL atomic (sequentially consistent) or a release store that the other side's acquire load
+  pairs with: the frame stream and the movie ring (mutexes), the lobby's key ring (head and tail),
+  its clipboard, paste and file requests, the background scans' results, the import's result, the
+  binding capture, a newly imported language. On x86 these are the same plain moves. Plain or
+  `volatile` aligned words are left where they publish nothing (input flags, the HUD's values, the
+  mouse counters): arm64, like x86, reads an aligned word whole. ThreadSanitizer (x86-64) over the
+  scenarios and a co-op pair finds only those.
 
 ## Renderer
 
