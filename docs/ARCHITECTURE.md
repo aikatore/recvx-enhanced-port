@@ -664,8 +664,11 @@ shaders, and the desktop path compiles and runs exactly the shaders and calls it
   (`RECVX_GPU_TIME`, Dynamic Resolution) need `GL_EXT_disjoint_timer_query`, without it Dynamic
   Resolution holds still; `RECVX_GPU_TIME=2`'s samples-passed counts are off (no `GL_SAMPLES_PASSED`
   in ES). HD packs: BGRA DDS files by texture swizzle (no `GL_BGRA` upload in ES); BC1-3 and BC7
-  where the GPU has no S3TC or BPTC (most Android GPUs) are decoded on the CPU with bcdec at upload
-  (RGBA8, 4 or 8 times the memory, counted in the pack's budget, `RECVX_HD_CACHE_MB`). The internal
+  where the GPU has no S3TC or BPTC (most Android GPUs) are decoded on the CPU with bcdec by the pack's
+  loader threads after the file's check, so the render thread only uploads (RGBA8, 4 or 8 times the memory,
+  counted in the pack's budget, 512 MB on ES, `RECVX_HD_CACHE_MB`; the decode time is in the summary line's
+  checks). After a lost context the replacements it held are read again at once and their draws wait for
+  them (as under a fade), so the originals do not show meanwhile. The internal
   resolution is capped so that the widest target fits `GL_MAX_TEXTURE_SIZE` (ES 3.0 promises 2048,
   older Android GPUs have 4096: 4x widescreen would not fit).
 - Not used anywhere, so nothing to port: `glPolygonMode`, `GL_CLAMP_TO_BORDER`, 1D and rectangle
@@ -1830,7 +1833,7 @@ and game frames for game-state aids, as noted. Co-op test aids (`RECVX_COOP_*`,
 | `RECVX_DUMP_FRAMES=dir` | every 30th frame (and its in-between predecessor) and all render targets as BMP, with frame statistics |
 | `RECVX_DUMP_EVERY=n`, `RECVX_DUMP_FROM=n`, `RECVX_DUMP_OVERLAY=1` | with `RECVX_DUMP_FRAMES`: also every n-th frame; nothing before frame n; also the window image with the overlay |
 | `RECVX_DUMP_TEX=dir` | dump decoded textures |
-| `RECVX_HD_TEXTURES=dir`, `RECVX_HD_CACHE_MB=n` | HD texture pack folder (instead of `mods/textures`), memory budget of loaded replacements (default 1024) |
+| `RECVX_HD_TEXTURES=dir`, `RECVX_HD_CACHE_MB=n` | HD texture pack folder (instead of `mods/textures`), memory budget of loaded replacements (default 1024, OpenGL ES 512) |
 | `RECVX_TRACE_HD=1`, `RECVX_HD_DUMP=dir` | log every HD texture lookup and check; write each looked-up original as PNG under its PCSX2 name |
 | `RECVX_INTERP_T=t` | the first refresh after each game frame shows the in-between image at t (comparable dumps) |
 | `RECVX_INTERP_STATS=1` | per-frame interpolation matching statistics |

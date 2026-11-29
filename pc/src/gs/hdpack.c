@@ -54,6 +54,8 @@ typedef struct {
     char why[64];           /* a rejection, for the log */
     uint8_t job, inq;       /* the loader threads' work on it; in their queue */
     uint8_t flags;          /* the lookup's NTEX_* tags as it was loaded */
+    uint8_t dec;            /* data is the DDS decoded to RGBA8 (dds_decode_all), not the file */
+    uint8_t rewait;         /* lost with the GL context: a draw waits for it (hdpack_gl_restored) */
     int8_t r;               /* read_check: the check's result, -1 none */
     void* data; size_t n;   /* the file read (DDS bytes, or a PNG as an RGBA surface), until uploaded */
     uint64_t rns, cns;      /* time it took to read and check */
@@ -64,7 +66,10 @@ static size_t root_len;              /* names are logged and cached relative to 
 static int state;                    /* 0 not set up, 1 a pack, -1 none */
 static uint32_t* map; static size_t cmap;   /* GL name -> entry + 1 | the definition's NTEX_* tags << 28 */
 static uint64_t clock_, bytes;
-static uint64_t cap_bytes = 1024ull << 20;
+static uint64_t cap_bytes = 1024ull << 20;   /* (OpenGL ES: 512, setup) */
+#define IN_USE_FRAMES 128   /* drawn in the last 128 executed frames (about 2 s): in use, not dropped for the budget */
+static uint64_t marks[IN_USE_FRAMES]; static unsigned nmark;   /* clock_ at the start of the last executed frames */
+static int cpu_bc13, cpu_bc7;   /* OpenGL ES without S3TC / BPTC: those DDS are decoded to RGBA8 by the loader threads (setup) */
 static unsigned hits, misses, loads, rejected, fonts;
 static uint64_t read_ns, upload_ns, key_ns, check_ns;
 static int trace;
@@ -162,6 +167,11 @@ static void cache_load(void)
 }
 
 static void loader_start(void);
+static void cpu_formats(void)   /* (the render thread: the context's extensions) */
+{
+    cpu_bc13 = g_gles && !gs_gl_has_ext("GL_EXT_texture_compression_s3tc");
+    cpu_bc7 = g_gles && !gs_gl_has_ext("GL_EXT_texture_compression_bptc");
+}
 static void setup(void)
 {
     char dir[1100];
@@ -173,6 +183,7 @@ static void setup(void)
     if ((e = SDL_getenv("RECVX_HD_TEXTURES"))) SDL_strlcpy(dir, e, sizeof(dir));
     else if (g_config.hd_textures_dir[0]) SDL_strlcpy(dir, g_config.hd_textures_dir, sizeof(dir));
     else SDL_snprintf(dir, sizeof(dir), "%s/textures", SDL_getenv("RECVX_MODS") ? SDL_getenv("RECVX_MODS") : "mods");
+    if (g_gles) cap_bytes = 512ull << 20;   /* (Android: the GPU's memory is the device's) */
     if ((e = SDL_getenv("RECVX_HD_CACHE_MB"))) cap_bytes = (uint64_t)atoi(e) << 20;
     if (!SDL_GetPathInfo(dir, NULL)) return;
     SDL_EnumerateDirectory(dir, scan_cb, (void*)(intptr_t)0);
@@ -190,6 +201,7 @@ static void setup(void)
     }
     SDL_snprintf(cache_path, sizeof(cache_path), "%s/hd_textures.txt", g_config.save_dir);
     cache_load();
+    cpu_formats();
     loader_start();
 }
 
@@ -336,7 +348,8 @@ void hdpack_gl_lost(void)
 static void start(Entry* e, uint32_t flags);
 void hdpack_gl_restored(void)
 {
-    for (int i = 0; relost && i < nents; i++) if (relost[i] && ents[i].st == 0) start(&ents[i], ents[i].flags);
+    cpu_formats();
+    for (int i = 0; relost && i < nents; i++) if (relost[i] && ents[i].st == 0) { ents[i].rewait = 1; start(&ents[i], ents[i].flags); }
     free(relost);
     relost = NULL;
 }
@@ -361,23 +374,68 @@ static GLenum dds_fmt(uint32_t dxgi)
          : dxgi == 77 || dxgi == 78 ? GL_COMPRESSED_RGBA_S3TC_DXT5_EXT : GL_COMPRESSED_RGBA_BPTC_UNORM;
 }
 
-/* OpenGL ES without the block format (most Android GPUs have neither S3TC nor BPTC): a level decoded to RGBA8 on the CPU
-   (bcdec), w x h with rows of whole blocks; NULL without memory */
-static uint8_t* dds_decode(const PcDds* x, const uint8_t* src, uint32_t w, uint32_t h)
+/* OpenGL ES without the block format (most Android GPUs have neither S3TC nor BPTC): the DDS decoded to RGBA8 on the CPU
+   (bcdec) by a loader thread, so the render thread only uploads. Its levels as the file has them, each with rows of whole
+   blocks, after a copy of the header (PcDds). */
+static int cpu_decoded(const PcDds* x) { return x->block && (x->dxgi == 98 || x->dxgi == 99 ? cpu_bc7 : cpu_bc13); }
+static uint64_t decoded_bytes(const PcDds* x)
 {
-    uint32_t bw = (w + 3) / 4, bh = (h + 3) / 4;
-    uint8_t* o = malloc((size_t)bw * bh * 64);
-    for (uint32_t by = 0; o && by < bh; by++)
-        for (uint32_t bx = 0; bx < bw; bx++, src += x->block) {
-            uint8_t* dst = o + ((size_t)by * 4 * bw + bx) * 16;
-            switch (x->dxgi) {
-            case 71: case 72: bcdec_bc1(src, dst, (int)bw * 16); break;
-            case 74: case 75: bcdec_bc2(src, dst, (int)bw * 16); break;
-            case 77: case 78: bcdec_bc3(src, dst, (int)bw * 16); break;
-            default: bcdec_bc7(src, dst, (int)bw * 16); break;
+    uint64_t n = 64;   /* (the header, padded) */
+    for (uint32_t k = 0; k < x->mips; k++) n += (uint64_t)((SDL_max(x->w >> k, 1u) + 3) / 4) * ((SDL_max(x->h >> k, 1u) + 3) / 4) * 64;
+    return n;
+}
+static uint8_t* dds_decode_all(const uint8_t* d, size_t n, size_t* out_n)
+{
+    PcDds x;
+    uint8_t* o, *dst;
+    uint64_t off;
+    if (!pc_dds_parse(d, n, n, &x) || !(o = malloc(decoded_bytes(&x)))) return NULL;
+    dst = o + 64;
+    off = x.off;
+    for (uint32_t k = 0; k < x.mips; k++) {
+        uint32_t bw = (SDL_max(x.w >> k, 1u) + 3) / 4, bh = (SDL_max(x.h >> k, 1u) + 3) / 4;
+        uint64_t sz = pc_dds_level(&x, k);
+        const uint8_t* src;
+        if (!pc_range_ok(off, sz, n)) { x.mips = k; break; }   /* the levels that fit the file (as upload_dds) */
+        src = d + off; off += sz;
+        for (uint32_t by = 0; by < bh; by++)
+            for (uint32_t bx = 0; bx < bw; bx++, src += x.block) {
+                uint8_t* p = dst + ((size_t)by * 4 * bw + bx) * 16;
+                switch (x.dxgi) {
+                case 71: case 72: bcdec_bc1(src, p, (int)bw * 16); break;
+                case 74: case 75: bcdec_bc2(src, p, (int)bw * 16); break;
+                case 77: case 78: bcdec_bc3(src, p, (int)bw * 16); break;
+                default: bcdec_bc7(src, p, (int)bw * 16); break;
+                }
             }
-        }
+        dst += (size_t)bw * bh * 64;
+    }
+    memcpy(o, &x, sizeof(x));
+    *out_n = (size_t)(dst - o);
     return o;
+}
+
+static GLuint upload_decoded(const uint8_t* o, uint32_t* out_bytes)
+{
+    PcDds x;
+    const uint8_t* px = o + 64;
+    uint32_t total = 0;
+    GLuint t;
+    memcpy(&x, o, sizeof(x));
+    if (!x.mips) return 0;
+    glGenTextures(1, &t);
+    glBindTexture(GL_TEXTURE_2D, t);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    for (uint32_t k = 0; k < x.mips; k++) {
+        uint32_t mw = SDL_max(x.w >> k, 1u), mh = SDL_max(x.h >> k, 1u), bw = (mw + 3) / 4, bh = (mh + 3) / 4;
+        glPixelStorei(GL_UNPACK_ROW_LENGTH, (GLint)(bw * 4));
+        glTexImage2D(GL_TEXTURE_2D, (GLint)k, GL_RGBA8, (GLsizei)mw, (GLsizei)mh, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
+        px += (size_t)bw * bh * 64; total += mw * mh * 4;   /* (the budget counts what the GPU holds) */
+    }
+    glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, (GLint)x.mips - 1);
+    *out_bytes = total;
+    return t;
 }
 
 static GLuint upload_dds(const uint8_t* d, size_t n, uint32_t* out_bytes)
@@ -386,10 +444,15 @@ static GLuint upload_dds(const uint8_t* d, size_t n, uint32_t* out_bytes)
     PcDds x;
     uint32_t off, total = 0, mips;
     GLuint t;
-    int cpu;
     if (!pc_dds_parse(d, n, n, &x)) return 0;
+    if (cpu_decoded(&x)) {   /* (read_check decodes these; a context with other extensions came meanwhile) */
+        size_t dn;
+        uint8_t* o = dds_decode_all(d, n, &dn);
+        GLuint r = o ? upload_decoded(o, out_bytes) : 0;
+        free(o);
+        return r;
+    }
     if (x.block && !cti && !(cti = (PFN_CompressedTexImage2D)SDL_GL_GetProcAddress("glCompressedTexImage2D"))) return 0;
-    cpu = g_gles && x.block && !gs_gl_has_ext(dds_fmt(x.dxgi) == GL_COMPRESSED_RGBA_BPTC_UNORM ? "GL_EXT_texture_compression_bptc" : "GL_EXT_texture_compression_s3tc");
     glGenTextures(1, &t);
     glBindTexture(GL_TEXTURE_2D, t);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
@@ -397,16 +460,6 @@ static GLuint upload_dds(const uint8_t* d, size_t n, uint32_t* out_bytes)
         uint32_t mw = x.w >> mips ? x.w >> mips : 1, mh = x.h >> mips ? x.h >> mips : 1;
         uint64_t sz = pc_dds_level(&x, mips);
         if (!pc_range_ok(off, sz, n)) break;
-        if (cpu) {
-            uint8_t* px = dds_decode(&x, d + off, mw, mh);
-            if (!px) break;
-            glPixelStorei(GL_UNPACK_ROW_LENGTH, (GLint)((mw + 3) / 4 * 4));
-            glTexImage2D(GL_TEXTURE_2D, (GLint)mips, GL_RGBA8, (GLsizei)mw, (GLsizei)mh, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
-            glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
-            free(px);
-            off += (uint32_t)sz; total += mw * mh * 4;   /* (the budget counts what the GPU holds) */
-            continue;
-        }
         if (x.block) cti(GL_TEXTURE_2D, (GLint)mips, dds_fmt(x.dxgi), (GLsizei)mw, (GLsizei)mh, 0, (GLsizei)sz, d + off);
         else if (g_gles) glTexImage2D(GL_TEXTURE_2D, (GLint)mips, GL_RGBA8, (GLsizei)mw, (GLsizei)mh, 0, GL_RGBA, GL_UNSIGNED_BYTE, d + off);   /* (BGRA: swizzled below) */
         else glTexImage2D(GL_TEXTURE_2D, (GLint)mips, GL_RGBA8, (GLsizei)mw, (GLsizei)mh, 0, x.bgra ? GL_BGRA : GL_RGBA, GL_UNSIGNED_BYTE, d + off);
@@ -580,7 +633,11 @@ static uint64_t need_bytes(const Entry* e)
         return (uint64_t)size + 2 * px;
     } else {
         PcDds x;
-        return (uint64_t)size <= PC_HD_MAX_BYTES && pc_dds_parse(h, got, (uint64_t)size, &x) ? (uint64_t)size : 0;
+        uint64_t dec;
+        if ((uint64_t)size > PC_HD_MAX_BYTES || !pc_dds_parse(h, got, (uint64_t)size, &x)) return 0;
+        if (!cpu_decoded(&x)) return (uint64_t)size;
+        dec = decoded_bytes(&x);   /* the file and its decoded copy (RGBA8 counts as a PNG's) */
+        return dec <= PC_HD_MAX_BYTES ? (uint64_t)size + dec : 0;
     }
 }
 
@@ -590,7 +647,7 @@ static void read_check(Entry* e, uint64_t need)
 {
     const char* path = names + e->name;
     uint64_t t0 = SDL_GetTicksNS(), t1;
-    e->n = 0; e->r = -1; e->data = NULL; e->why[0] = 0;
+    e->n = 0; e->r = -1; e->data = NULL; e->why[0] = 0; e->dec = 0;
     if (!need) SDL_strlcpy(e->why, "too large, or not a DDS / PNG of the formats used", sizeof(e->why));
     else if (!SDL_strcasecmp(strrchr(path, '.'), ".png")) {
         SDL_Surface* s = SDL_LoadPNG(path);
@@ -600,6 +657,15 @@ static void read_check(Entry* e, uint64_t need)
     } else e->data = SDL_LoadFile(path, &e->n);
     t1 = SDL_GetTicksNS();
     if (e->data && e->verdict == V_UNKNOWN && e->orig) e->r = (int8_t)content_check(e, e->data, e->n);
+    if (e->data && !SDL_strcasecmp(strrchr(path, '.'), ".dds")) {   /* (need_bytes counted the copy) */
+        PcDds x;
+        size_t dn;
+        uint8_t* o;
+        if (pc_dds_parse(e->data, e->n, e->n, &x) && cpu_decoded(&x) && (o = dds_decode_all(e->data, e->n, &dn))) {
+            SDL_free(e->data);
+            e->data = o; e->n = dn; e->dec = 1;
+        }
+    }
     e->rns = t1 - t0; e->cns = SDL_GetTicksNS() - t1;
 }
 
@@ -666,8 +732,8 @@ static void finish(Entry* e)
         if (e->r != 1) { host_log("hd textures: %s does not show the original (%s)%s\n", rel(e), e->why, usable(e, flags) ? "" : ", not used"); rejected++; }
     }
     free(e->orig); e->orig = NULL;
-    e->gl = !e->data || !usable(e, flags) ? 0 : png ? upload_rgba(e->data, &e->bytes) : upload_dds(e->data, e->n, &e->bytes);
-    if (png) SDL_DestroySurface(e->data); else SDL_free(e->data);
+    e->gl = !e->data || !usable(e, flags) ? 0 : png ? upload_rgba(e->data, &e->bytes) : e->dec ? upload_decoded(e->data, &e->bytes) : upload_dds(e->data, e->n, &e->bytes);
+    if (png) SDL_DestroySurface(e->data); else if (e->dec) free(e->data); else SDL_free(e->data);
     if (!e->gl) {   /* unreadable or not uploadable: never tried again (bind would on every draw) */
         e->st = e->data && e->verdict != V_UNKNOWN && !usable(e, flags) ? 3 : 4;
         if (e->st == 4) host_log("hd textures: cannot load %s%s%s\n", rel(e), e->why[0] ? ": " : "", e->why);
@@ -676,12 +742,17 @@ static void finish(Entry* e)
         e->st = 2;
         loads++;
         bytes += e->bytes;
+        e->last = ++clock_;   /* (in use: about to be drawn) */
     }
-    e->data = NULL;
-    while (bytes > cap_bytes) {   /* least recently used */
+    e->data = NULL; e->rewait = 0;
+    while (bytes > cap_bytes) {   /* least recently used; not one drawn in the last 2 s (dropping what a view draws would read it
+                                     again at once, over and over): such a view may hold more than the budget */
+        /* ponytail: a view's working set over the budget is kept whole; if phones run out, upload CPU-decoded files from
+           their second level (a quarter of the memory) */
         Entry* o = NULL;
-        for (int i = 0; i < nents; i++) if (ents[i].st == 2 && &ents[i] != e && (!o || ents[i].last < o->last)) o = &ents[i];
+        for (int i = 0; i < nents; i++) if (ents[i].st == 2 && ents[i].last <= marks[nmark % IN_USE_FRAMES] && (!o || ents[i].last < o->last)) o = &ents[i];
         if (!o) break;
+        if (trace) host_log("hd textures: dropped %s (%u MB kept, last drawn %llu draws ago)\n", rel(o), (unsigned)(bytes >> 20), (unsigned long long)(clock_ - o->last));
         gs_tex_delete(o->gl);   /* this frame's replays may still use it */
         bytes -= o->bytes;
         o->gl = 0; o->st = 0;
@@ -726,6 +797,7 @@ void hdpack_frame(int faded)
 {
     fade = faded;
     spent = 0;
+    marks[nmark++ % IN_USE_FRAMES] = clock_;   /* (the oldest is next) */
     for (int i = 0; qm && nloading && i < nents && spent < UPLOAD_BUDGET_NS; i++)
         if (ents[i].st == 1) poll(&ents[i], 0);
 }
@@ -739,7 +811,7 @@ unsigned int hdpack_bind(unsigned int t, float* ascale)
     e = &ents[(map[t] & 0x0FFFFFFF) - 1];
     if (e->st == 3 && usable(e, map[t] >> 28)) e->st = 0;   /* not used so far, now asked for (font / UI setting) */
     if (e->st == 0) start(e, map[t] >> 28);
-    if (e->st == 1 && fade) poll(e, 1);
+    if (e->st == 1 && (fade || e->rewait)) poll(e, 1);   /* (back from a lost context: as it was, not the original for a while) */
     if (e->st != 2 || !usable(e, map[t] >> 28)) return t;
     e->last = ++clock_;
     /* GS alpha (0x80 = 1.0) as the original: the replacement's 0..255 scaled, or the original's constant */

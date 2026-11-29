@@ -116,10 +116,12 @@ recorded at a TIM2's first upload, which the ordering-table walker makes when it
 that texture, and the key needs the draw's TEX0 (size, format, CLUT bank) and palette. So
 nothing is loaded ahead of the first draw.
 
-Loaded replacements stay in a budget of 1024 MB (`RECVX_HD_CACHE_MB`); the least recently used
-are dropped and read again when needed. A replacement is at most 8192 x 8192 texels (8 times the
-PS2's largest texture) and 384 MB in memory (a DDS file as it is, mipmaps included; a PNG decoded
-to RGBA); a larger one, a DDS declaring more mipmap levels than its size has or one whose levels do
+Loaded replacements stay in a budget of 1024 MB, 512 MB with OpenGL ES (Android: the GPU's memory is
+the device's; `RECVX_HD_CACHE_MB`); the least recently used are dropped and read again when needed,
+but none drawn in the last 2 s (128 executed frames: a view that needs more than the budget keeps all
+it draws, instead of reading its files again and again). A replacement is at most 8192 x 8192 texels (8 times the
+PS2's largest texture) and 384 MB in memory (a DDS file as it is, mipmaps included; a PNG, or a
+DDS the GPU cannot sample (OpenGL ES without S3TC / BPTC), decoded to RGBA); a larger one, a DDS declaring more mipmap levels than its size has or one whose levels do
 not fit the file is skipped (`cannot load ...` in the log). This is read from the file's size and
 header before the file is: a loader thread starts a file only when its memory fits, with the files
 read but not uploaded yet and those the other threads are reading, in 128 MB (a larger file is
