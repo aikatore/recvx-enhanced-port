@@ -44,8 +44,9 @@ FILE* pc_fopen(const char* path, const char* mode)
     return f;
 #else
 #ifdef __ANDROID__
-    extern FILE* android_fopen_uri(const char* uri, const char* mode);   /* android.c: a disc image the file picker gave */
-    if (!strncmp(path, "content://", 10)) return android_fopen_uri(path, mode);
+    /* android.c: a disc image the file picker gave (weak: the tests link fileio.c without it) */
+    extern FILE* android_fopen_uri(const char* uri, const char* mode) __attribute__((weak));
+    if (!strncmp(path, "content://", 10)) return android_fopen_uri ? android_fopen_uri(path, mode) : NULL;
 #endif
     return fopen(path, mode);
 #endif
