@@ -4947,6 +4947,24 @@ static void send_frame(void)
                        tx.seq, tx.flags, tx.chr, tx.stg, tx.rom, tx.px, tx.py, tx.pz, tx.ay, tx.mtn_no, tx.frm_no >> 16, tx.wpnr_no);
 }
 
+/* A frame that takes seconds (the voice plan at a room load, cast_glue.c plan_room: 2-30 s): every 250 ms the last pose
+   again, without events or snapshots, and the server's keepalive, so that neither the partner (3 s, LOST_MS) nor the
+   server (10 s) takes us for gone. Nothing is read meanwhile; the next frame reads what came. */
+void coop_stall(void)
+{
+    static unsigned int last;
+    Pose b;
+    if (!coop_on || net_ms() - last < 250) return;
+    last = net_ms();
+    if (rdv_active()) rdv_stall();
+    if (!have_peer || echo_delay) return;
+    b = tx;
+    b.nev = b.nene = 0;
+    b.flags &= ~PF_EXT;
+    b.echo_ms = 0;   /* (no ping sample: it would count the stall) */
+    xsend(&peer, &b, sizeof(b));
+}
+
 /* Safety net: the screen stays black while we play. A fade to black whose fade-in never ran (fade_an and its target
    255), or the full-screen render texture drawn in place of the room (gm_flg 0x100) with no effect 110 (the
    under-water distortion that sets and clears it) alive: the game runs, the room is not shown, until a door

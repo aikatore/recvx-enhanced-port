@@ -37,6 +37,7 @@ extern int coop_on;
 extern int cast_n;                      /* actor_glue.c: hooks run while > 0 */
 unsigned coop_partner_import_id(void);  /* coop_glue.c: the partner's cast_import_id, 0 none */
 int coop_look_model(int c);             /* coop_glue.c: the player's look for Claire or Chris as a model, -1 themselves */
+void coop_stall(void);                  /* coop_glue.c: a co-op session kept alive during a long frame */
 int pc_appear_separate(void);           /* biorand_glue.c: Claire and Chris have looks of their own */
 static void voice_end(const char* by);    /* "Randomize Voice Lines": the line's end (below) */
 static void voice_room(void);
@@ -373,6 +374,7 @@ int ADXF_LoadPartitionNw(int ptid, char* fname, void* dir, void* ptinfo);
 int ADXF_GetPtStat(int ptid);
 int actor_double_shown(const BH_PWORK* ep);      /* actor_glue.c */
 uint64_t SDL_GetTicks(void);
+void SDL_Delay(uint32_t ms);
 extern int PatId[4];
 #define VOICE_PT 28
 #define VOICE_FADE 7                 /* a cut line fades out over this many sound ticks + 1 (ExecAdxFadeManager, one a game frame,
@@ -797,6 +799,8 @@ static void plan_room(int room, const unsigned char* d, int n, void* ud)
     const char* why[RECS];
     long rm = plan_rd32(d, n, 0x10), ep = plan_rd32(d, n, rm + 2 * 4);
     int nr = (int)plan_rd32(d, n, rm + 0x80 + 2 * 4);
+    coop_stall();   /* (the plan holds the room load's frame: 0.35 s, on a loaded machine 20-30 s) */
+    if (getenv("RECVX_TEST_PLAN_DELAY")) SDL_Delay((uint32_t)atoi(getenv("RECVX_TEST_PLAN_DELAY")));   /* test aid: a slow plan (ms per room file) */
     if (plan.n + c > plan.cap) {
         PlanLine* q = realloc(plan.l, sizeof(PlanLine) * (size_t)(plan.n + c + 1024));
         if (!q) return;

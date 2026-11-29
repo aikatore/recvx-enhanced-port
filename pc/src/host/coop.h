@@ -174,6 +174,7 @@ extern CoopState g_coop;
 static inline int coop_join_by_code(const CoopState* c) { return c->conn == COOP_CONN_SERVER || (c->conn == COOP_CONN_AUTO && c->server[0]); }
 extern int coop_on;                 /* game thread: hooks active (changes only at the frame hand-off) */
 void coop_frame(void);              /* game thread, once per frame */
+void coop_stall(void);              /* game thread, often during work that holds a frame for seconds (the voice plan) */
 /* coop_glue.c -> coop_testaids.c (game thread, at the start of coop_frame): what the test aids read of
    the session; REJOIN and KICK set the frame's request */
 struct BH_PWORK;

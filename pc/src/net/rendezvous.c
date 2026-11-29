@@ -705,6 +705,13 @@ void rdv_frame(void)
     }
 }
 
+/* rdv_frame's timers would take the silence of a stall (nothing read meanwhile) for a lost server or path */
+void rdv_stall(void)
+{
+    if ((st == RDV_ST_WAITING || st == RDV_ST_PUNCHING || st == RDV_ST_RELAY || st == RDV_ST_DIRECT) && !orphan &&
+        net_ms() - t_ka >= (st == RDV_ST_WAITING ? KA_WAIT_MS : KA_MS)) send_keepalive();
+}
+
 int rdv_active(void) { return st != RDV_ST_OFF; }
 int rdv_state(void) { return st; }
 int rdv_overhead(void) { return st == RDV_ST_OFF ? 0 : RDV_RELAY_HDR + RDV_E2E_OVER; }

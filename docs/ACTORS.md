@@ -1537,7 +1537,9 @@ the records `kept` as themselves, the display slots filled in record order (one 
 imports as the game counts them.
 
 **A seed always says the same lines.** With Randomize Voice Lines on, the game makes the plan at a room load (`cast_room
--> plan_want`, on the game thread while the room loads: about 1.5 s, once per seed and options; never in a cutscene)
+-> plan_want`, on the game thread while the room loads: about 0.35 s, once per seed and options, the room files read only
+up to their scripts' end, `room_each` head; a loaded machine took 20-30 s, which co-op rides out: `coop_stall` sends the
+last pose and the server's keepalive meanwhile, test aid `RECVX_TEST_PLAN_DELAY=ms` per room file; never in a cutscene)
 for the inputs it depends on: the catalogue's key (the room files, the lines checked by hand), the played-length table,
 the seed and the cast options in effect (`plan_key`: Character Models on, Model Selection, Model Assignment, Enemy
 Models and both Custom lists, the imports' count and list: `cast_import_id`, which also holds which imported games are

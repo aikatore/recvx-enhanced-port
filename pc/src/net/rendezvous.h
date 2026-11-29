@@ -30,6 +30,7 @@ void rdv_start(const RdvConfig* c);
 void rdv_stop(void);            /* tells the server (CLOSE) */
 void rdv_kick(void);            /* host: removes the partner from the room (KICK); the room and its code stay, the session's keys go */
 void rdv_frame(void);           /* timers: retries, keepalives, punches, the relay switch */
+void rdv_stall(void);           /* a frame that takes seconds (coop.h coop_stall): the keepalive when due, nothing else */
 /* every received datagram: -1 taken here (server message, punch, dropped); 0 not ours (the
    caller handles it as before: also an encrypted datagram our keys do not open, which may be a
    direct joiner's, coop_glue.c CoopDirect); > 0 a game datagram from the partner, decrypted into `buf`, with
