@@ -2,6 +2,9 @@ package de.cvxenhanced.recvx;
 
 import android.content.ClipData;
 import android.content.Intent;
+import android.media.AudioAttributes;
+import android.media.AudioFocusRequest;
+import android.media.AudioManager;
 import android.net.Uri;
 
 import org.libsdl.app.SDLActivity;
@@ -12,6 +15,27 @@ public class RecvxActivity extends SDLActivity {
     @Override
     protected String[] getLibraries() {
         return new String[] { "main" };
+    }
+
+    /** Audio focus while in front (SDL does not ask for it): other apps' music pauses as with other games; in the background
+     *  the game pauses with its sound (android.c). Short sounds of others (navigation, notifications) are ducked by the system. */
+    private AudioFocusRequest focus;
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (focus == null)
+            focus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN).setAudioAttributes(new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()).build();
+        AudioManager am = getSystemService(AudioManager.class);
+        if (am != null) am.requestAudioFocus(focus);
+    }
+
+    @Override
+    protected void onPause() {
+        AudioManager am = getSystemService(AudioManager.class);
+        if (am != null && focus != null) am.abandonAudioFocusRequest(focus);
+        super.onPause();
     }
 
     @Override

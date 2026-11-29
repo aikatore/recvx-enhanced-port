@@ -100,7 +100,8 @@ lands on the left half in play; Fixed: its ring), Look Sensitivity, Vibration on
 ## Pausing
 
 Switching to another app or turning the screen off pauses the game, the sound and the render until you
-come back. Nothing is saved automatically: save at a typewriter as usual. In co-op the game stops for
+come back. While the game is in front it takes the audio focus: music another app plays pauses (as
+with other games); short sounds such as navigation prompts play over the game's, quieter. Nothing is saved automatically: save at a typewriter as usual. In co-op the game stops for
 your partner too; a long pause ends the session.
 
 ## Known limits
