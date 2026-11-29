@@ -196,10 +196,10 @@ unsigned voice_cat_hash(void);
    title, whenever the option is turned on or BioRand's choice changes); 0: not now (a build runs, the disc not open yet) */
 int voices_want(void);
 void voices_frame(void);
-/* teleport.c: fn on every room file the game loads now (the disc's, the mods folder's, BioRand's: biorand_next), expanded;
-   the count, -1 the disc image cannot be read. voices_cat_key: the key of the catalogue published (the room files, the
+/* teleport.c: fn on every room file the game loads now (the disc's, the mods folder's, BioRand's: biorand_next), expanded
+   (head: only up to its scripts' end, as far as the voice scans read); the count, -1 the disc image cannot be read. voices_cat_key: the key of the catalogue published (the room files, the
    tables), 0 none or a new one being read */
-int room_each(void (*fn)(int room, const unsigned char* d, int n, void* ud), void* ud);
+int room_each(void (*fn)(int room, const unsigned char* d, int n, void* ud), void* ud, int head);
 unsigned voices_cat_key(void);
 void voices_cache_path(char* p, size_t n, const char* name);   /* <save_dir>/name: voices.cache, voices.plan (cast_glue.c) */
 /* cast_glue.c, recvx --voice-plan SEED --out PATH (host.c, headless, the disc open): the Randomize Voice Lines choices of every

@@ -260,8 +260,10 @@ static int room_files(File* f, int br, int* nmod)
 
 static void mod_path(const File* f, char* path, size_t n) { snprintf(path, n, f->mod == 2 ? "%s/biorand/%s" : "%s/%s", mods_dir(), f->name); }
 
-/* room file f expanded into *out (*cap; packed through *in, *pcap): its length, -1 unreadable */
-static long room_read(const File* f, FILE* iso, unsigned char** in, long* pcap, unsigned char** out, long* cap)
+/* room file f expanded into *out (*cap; packed through *in, *pcap): its length, -1 unreadable. head: only as far as its
+   scripts' end (the header's word at 0x20) and a little more: the voice scans read no further, and the textures after
+   them are two thirds of the file */
+static long room_read(const File* f, FILE* iso, unsigned char** in, long* pcap, unsigned char** out, long* cap, int head)
 {
     long n = -1, m;
     uint32_t lsn, size = 0;
@@ -274,6 +276,13 @@ static long room_read(const File* f, FILE* iso, unsigned char** in, long* pcap, 
     if (h && size > (uint32_t)*pcap) { unsigned char* p = realloc(*in, size); if (p) { *in = p; *pcap = size; } }
     if (h && size <= (uint32_t)*pcap && fread(*in, 1, size, h) == size) n = size;
     if (h && h != iso) fclose(h);
+    if (n >= 0 && head && *cap >= 0x400 && pc_prs_decode_head(*in, (uint32_t)n, *out, 0x400) >= 0x24) {
+        uint32_t e = pc_rd32(*out + 0x20);
+        if (e >= 0x100 && e <= PC_PRS_MAX - 512) {
+            if ((long)e + 512 > *cap) { unsigned char* p = realloc(*out, (size_t)e + 512); if (!p) return -1; *out = p; *cap = (long)e + 512; }
+            return (m = pc_prs_decode_head(*in, (uint32_t)n, *out, e + 512)) < 0x80 ? -1 : m;
+        }
+    }
     return n < 0 || (m = pc_prs_expand(*in, n, out, cap)) < 0x80 ? -1 : m;
 }
 
@@ -307,7 +316,7 @@ static int SDLCALL scan(void* ud)
             if (f[i].disc >= 0) rows[at[key]].r.custom = 0;
         }
     for (i = 0; i < nf; i++) {
-        long m = room_read(&f[i], iso, &in, &pcap, &out, &cap);
+        long m = room_read(&f[i], iso, &in, &pcap, &out, &cap, 0);
         if (m < 0) { bad++; host_log("teleport: cannot read %s%s\n", f[i].mod ? "mods/" : "", f[i].name); continue; }
         parse(out, m, at[file_key(f[i].name)]);
         if (g_dev_tools) devcat_scan_room(atoi(f[i].name + 3), out, (int)m);
@@ -387,7 +396,7 @@ static void voices_log(const char* how, Uint64 t0)
     }
 }
 
-int room_each(void (*fn)(int room, const unsigned char* d, int n, void* ud), void* ud)
+int room_each(void (*fn)(int room, const unsigned char* d, int n, void* ud), void* ud, int head)
 {
     File* f = calloc(MAX_FILES, sizeof(File));
     FILE* iso = pc_fopen(g_config.iso_path, "rb");
@@ -396,7 +405,7 @@ int room_each(void (*fn)(int room, const unsigned char* d, int n, void* ud), voi
     int nf, nmod, i, n = -1;
     if (f && out && in && iso)
         for (nf = room_files(f, biorand_next(), &nmod), n = i = 0; i < nf; i++)
-            if ((m = room_read(&f[i], iso, &in, &pcap, &out, &cap)) >= 0) { fn(atoi(f[i].name + 3), out, (int)m, ud); n++; }
+            if ((m = room_read(&f[i], iso, &in, &pcap, &out, &cap, head)) >= 0) { fn(atoi(f[i].name + 3), out, (int)m, ud); n++; }
     if (iso) fclose(iso);
     free(f); free(out); free(in);
     return n;
@@ -414,7 +423,7 @@ static int SDLCALL vscan(void* ud)
     if (f && out && in && iso) {
         nf = room_files(f, vbr, &nmod);
         for (i = 0; i < nf; i++)
-            if ((m = room_read(&f[i], iso, &in, &pcap, &out, &cap)) >= 0) voice_scan_room(atoi(f[i].name + 3), out, (int)m, coop_insn_len_raw);
+            if ((m = room_read(&f[i], iso, &in, &pcap, &out, &cap, 1)) >= 0) voice_scan_room(atoi(f[i].name + 3), out, (int)m, coop_insn_len_raw);
             else bad++, bad_disc += !f[i].mod;   /* (a broken mods file is part of the key; the disc's should read) */
         voice_scan_done();
         voices_log(bad ? "the lines read from the room files, some unreadable" : "the lines read from the room files", t0);

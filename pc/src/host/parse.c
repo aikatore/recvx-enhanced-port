@@ -11,7 +11,7 @@ static int32_t prs_decode(const uint8_t* s, uint32_t n, uint8_t* d, uint32_t cap
     uint32_t i = 0, o = 0;
     unsigned field, left, b;
     if (n > INT32_MAX || cap > INT32_MAX) return PC_PRS_BROKEN;
-#define NEED(k) do { if (n - i < (k)) return lax ? (int32_t)o : PC_PRS_BROKEN; } while (0)
+#define NEED(k) do { if (n - i < (k)) return lax & 1 ? (int32_t)o : PC_PRS_BROKEN; } while (0)
     /* a descriptor bit; a new descriptor byte when they run out (Expand_GetDescriptorBit) */
 #define BIT() (--left ? 0 : (field = s[i++], left = 8), b = field & 1, field >>= 1, b)
 #define REFILL() do { if (left == 1) NEED(1); } while (0)
@@ -23,7 +23,7 @@ static int32_t prs_decode(const uint8_t* s, uint32_t n, uint8_t* d, uint32_t cap
         REFILL();
         if (BIT()) {   /* a literal */
             NEED(1);
-            if (o == cap) return PC_PRS_FULL;
+            if (o == cap) return lax & 2 ? (int32_t)o : PC_PRS_FULL;
             d[o++] = s[i++];
             continue;
         }
@@ -46,7 +46,7 @@ static int32_t prs_decode(const uint8_t* s, uint32_t n, uint8_t* d, uint32_t cap
             else { NEED(1); len = s[i++]; }
         }
         if (dist > o) return PC_PRS_BROKEN;   /* before the output's start */
-        if (len + 1 > cap - o) return PC_PRS_FULL;
+        if (len + 1 > cap - o) return lax & 2 ? (int32_t)o : PC_PRS_FULL;
         for (uint32_t k = 0; k <= len; k++, o++) d[o] = d[o - dist];
     }
 #undef NEED
@@ -54,6 +54,7 @@ static int32_t prs_decode(const uint8_t* s, uint32_t n, uint8_t* d, uint32_t cap
 #undef REFILL
 }
 int32_t pc_prs_decode(const uint8_t* s, uint32_t n, uint8_t* d, uint32_t cap) { return prs_decode(s, n, d, cap, 0); }
+int32_t pc_prs_decode_head(const uint8_t* s, uint32_t n, uint8_t* d, uint32_t cap) { return prs_decode(s, n, d, cap, 2); }
 
 long pc_prs_expand_ex(const unsigned char* s, long n, unsigned char** out, long* cap, int lax)
 {

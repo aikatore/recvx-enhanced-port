@@ -291,7 +291,7 @@ static void item_room(int room, const unsigned char* d, int n, void* ud)
 static int SDLCALL item_scan(void* ud)
 {
     Uint64 t0 = SDL_GetTicks();
-    int found = 0, n = room_each(item_room, &found);
+    int found = 0, n = room_each(item_room, &found, 0);
     size_t bytes = 0;
     (void)ud;
     for (int i = 0; i < 256; i++) bytes += imodel[i].mlb ? (size_t)(imodel[i].mlen + imodel[i].tlen) : 0;

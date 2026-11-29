@@ -838,7 +838,7 @@ static int plan_make(const EnemyOpts* o)
     int i, k, gpart_ = 0xFFFF;
     voice_parts();   /* (file_ms) */
     plan.n = 0; plan_said.n = 0;
-    if (room_each(plan_room, (void*)o) <= 0) return -1;
+    if (room_each(plan_room, (void*)o, 1) <= 0) return -1;
     pc_sort(plan.l, (size_t)plan.n, sizeof(PlanLine), plan_cmp);   /* (pc_math.h: equal elements in the same order with every C library) */
     for (i = 0; i < plan.n; i++) {
         PlanLine* p = &plan.l[i];
@@ -1002,7 +1002,7 @@ int voice_plan_export(int seed, const char* path)
     FILE* f;
     int i, scenes = 0, order = 0, head = -1, part_k = 0, expect = -1;
     o.seed = seed; o.voices = 1;
-    if (room_each(plan_scan, NULL) <= 0) { host_log("voice plan: cannot read the room files\n"); return -1; }
+    if (room_each(plan_scan, NULL, 1) <= 0) { host_log("voice plan: cannot read the room files\n"); return -1; }
     voice_scan_done();   /* (the catalogue, as voices_want's scan, without voices.cache) */
     if (plan_make(&o) < 0) { host_log("voice plan: cannot read the room files\n"); return -1; }
     if (!(f = pc_fopen(path, "w"))) { host_log("voice plan: cannot write %s\n", path); return -1; }

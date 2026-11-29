@@ -125,6 +125,11 @@ static void test_prs(void)
         memset(small, 0xEE, 80);
         CHECK(pc_prs_decode(s, sn, small, 64) == PC_PRS_FULL);
         CHECK(small[64] == 0xEE && small[79] == 0xEE);
+        {   /* the head only: what fit, the output's first bytes */
+            int32_t h = pc_prs_decode_head(s, sn, small, 64);
+            CHECK(h <= 64 && h > 0 && !memcmp(small, want, (size_t)h) && small[64] == 0xEE);
+            CHECK(pc_prs_decode_head(s, sn, got, CAP) == (int32_t)on);   /* (it all fits: as pc_prs_decode) */
+        }
         free(small);
     }
     {   /* a copy from before the output's start: the first op, and one reaching 1 byte too far */
