@@ -13,7 +13,7 @@
 #   fx     the courtyard 0/3 (rain, fire) with a full-screen distortion (effect 110); 1200 frames, enhanced
 #   movie  new game with its opening movie played (no RECVX_SKIP_MOVIES: the decoder, the movie's sound); 1500 frames, vanilla
 #   water  1/13, its water surface (bhObj005: the VU0 WAVE programs), walking; 1200 frames, enhanced
-#   tour   14 rooms of every stage, 150 frames each, walking (texture and effect variety: the CPU strips, scissor,
+#   tour   14 rooms of every stage, 140 game frames each, walking (texture and effect variety: the CPU strips, scissor,
 #          point projection); 2500 frames, vanilla
 # Env: SCENARIOS (default the first four), EVERY (default 10), MAX_SECS per run (default 900), ENV (extra environment for both, e.g.
 #      "RECVX_NATIVE3D=0", "RECVX_GLES=1"; ENV_A / ENV_B for one), ARGS (extra arguments for both), MENU legacy (default) or new,
@@ -54,7 +54,7 @@ scenario() { # NAME BIN SIDE
   fx)    run "$2" "$d" 1200 enhanced "$NG,400:up,460:right,500:-,700:down,760:-" RECVX_TELEPORT=1:0:3:0 RECVX_EFFECT=500:110:0:1 ;;
   movie) movies=1 run "$2" "$d" 1500 vanilla "$NG" ;;
   water) run "$2" "$d" 1200 enhanced "$NG,400:up,520:up+right,600:-,700:down,800:left,900:-" RECVX_TELEPORT=1:1:13:0 ;;
-  tour)  run "$2" "$d" 2500 vanilla "$NG,340:up,380:up+left,405:up,435:-,490:up,530:up+left,555:up,585:-,640:up,680:up+left,705:up,735:-,790:up,830:up+left,855:up,885:-,940:up,980:up+left,1005:up,1035:-,1090:up,1130:up+left,1155:up,1185:-,1240:up,1280:up+left,1305:up,1335:-,1390:up,1430:up+left,1455:up,1485:-,1540:up,1580:up+left,1605:up,1635:-,1690:up,1730:up+left,1755:up,1785:-,1840:up,1880:up+left,1905:up,1935:-,1990:up,2030:up+left,2055:up,2085:-,2140:up,2180:up+left,2205:up,2235:-,2290:up,2330:up+left,2355:up,2385:-" RECVX_TELEPORT=1:0:11:0,150:1:2:0,150:1:13:0,150:2:1:0,150:3:6:0,150:3:19:0,150:4:1:0,150:6:5:0,150:6:9:0,150:7:10:0,150:7:23:0,150:9:5:0,150:9:13:0,150:9:16:0 ;;
+  tour)  run "$2" "$d" 2500 vanilla "$NG,340:up,380:up+left,405:up,435:-,490:up,530:up+left,555:up,585:-,640:up,680:up+left,705:up,735:-,790:up,830:up+left,855:up,885:-,940:up,980:up+left,1005:up,1035:-,1090:up,1130:up+left,1155:up,1185:-,1240:up,1280:up+left,1305:up,1335:-,1390:up,1430:up+left,1455:up,1485:-,1540:up,1580:up+left,1605:up,1635:-,1690:up,1730:up+left,1755:up,1785:-,1840:up,1880:up+left,1905:up,1935:-,1990:up,2030:up+left,2055:up,2085:-,2140:up,2180:up+left,2205:up,2235:-,2290:up,2330:up+left,2355:up,2385:-" RECVX_TELEPORT=1:0:11:0,140:1:2:0,140:1:13:0,140:2:1:0,140:3:6:0,140:3:19:0,140:4:1:0,140:6:5:0,140:6:9:0,140:7:10:0,140:7:23:0,140:9:5:0,140:9:13:0,140:9:16:0 ;;
   esac
 }
 status=0
