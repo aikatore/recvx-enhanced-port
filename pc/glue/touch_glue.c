@@ -36,7 +36,8 @@ static unsigned int tex_no, tex_g;
 static NJS_TEXMEMLIST *tex_mem, *tex_now;
 static void tex_restore(void)
 {
-    if (Ps2_now_tex != tex_now && tex_now) Ps2TexLoad(tex_now);
+    if (Ps2_now_tex != tex_now && tex_now && tex_now->texinfo.texsurface.pSurface) Ps2TexLoad(tex_now);   /* (released since:
+        the first frame back from PAUSE; Ps2TexLoad would only print its error) */
     Ps2_current_texlist = tex_list; Ps2_current_texno = tex_no; Ps2_current_texmemlist = tex_mem; Ps2_current_gindex = tex_g;
 }
 
