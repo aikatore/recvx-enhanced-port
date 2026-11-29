@@ -53,6 +53,7 @@ typedef struct TpRoom {
 } TpRoom;
 int tp_count(void);                 /* rooms, by stage and room; 0 while reading or if it failed */
 int tp_reading(void);
+void tp_wait(void);                 /* test aids: the scan started and waited for (on their frame, however long it takes) */
 const TpRoom* tp_room(int i);
 int tp_find(int stg, int rom);      /* -1: not a room */
 int tp_stage_first(int stg, int* n);   /* the stage's first room, *n rooms */

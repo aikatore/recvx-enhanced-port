@@ -468,6 +468,14 @@ static void teleport(int stg, int rom, int pos, int rcase)
     cheat_room_warp(stg, rom, pos, rcase);
 }
 
+/* teleports wait out what a door trigger waits out (hitchk.c), and the Battle Game's character select (RM_5500):
+   its player gets a character, model and motions only on the way to the first room; one teleported out of it
+   runs without them (bhSetMotion faults, or dies at once) */
+static int teleport_refused(void)
+{
+    return (sys->gm_flg & 0x9) || (sys->cb_flg & 0x1) || (sys->stg_no == 5 && sys->rom_no == 50);
+}
+
 /* Testing aid for headless runs, keyed to game frames since start (frames in which the game
    task advanced sys->gfrm_ct, which restarts per room):
    RECVX_TELEPORT="frame:stage:room:pos[:case],delay:stage:room:pos,..." (later entries: frames after
@@ -558,7 +566,7 @@ static void scripted(unsigned int* inv)
     if (coop_room_key() != room) { room = coop_room_key(); in_room = 0; }
     if (sys->gfrm_ct != prev) { prev = sys->gfrm_ct; clock++; in_room++; }
     if (tp && sscanf(tp, "%d:%d:%d:%d%n", &f, &a, &b, &c, &n) == 4 && clock >= f + last &&
-        !(sys->gm_flg & 0x9) && !(sys->cb_flg & 0x1)) {
+        !teleport_refused()) {
         int rc = -1, m = 0;
         if (tp[n] == ':' && sscanf(tp + n, ":%d%n", &rc, &m) == 1) n += m;   /* an optional room case */
         printf("test: teleport to %d/%d/%d case %d at game frame %d\n", a, b, c, rc, clock);
@@ -580,7 +588,8 @@ static void scripted(unsigned int* inv)
             }
             tl = NULL;
         }
-        if (tn && tp_count() && sscanf(tn, "%d:%d:%n", &f, &c, &n) == 2 && clock >= f + last && !(sys->gm_flg & 0x9) && !(sys->cb_flg & 0x1)) {
+        if (tn && sscanf(tn, "%d", &f) == 1 && clock >= f + last) tp_wait();   /* the list on this frame, however long the scan takes */
+        if (tn && tp_count() && sscanf(tn, "%d:%d:%n", &f, &c, &n) == 2 && clock >= f + last && !teleport_refused()) {
             int i, len = (int)strcspn(tn + n, ",");
             snprintf(want, sizeof(want), "%.*s", len, tn + n);
             for (i = 0; i < tp_count() && strcmp(tp_room_name(i, 0, nm, sizeof(nm)), want); i++) {}
@@ -938,7 +947,7 @@ void cheat_frame(void)
     if (req & CHEAT_TELEPORT) {
         /* the game's own door transition (door type 255 skips the animation), under the
            conditions the door trigger checks (hitchk.c) */
-        if ((sys->gm_flg & 0x9) || (sys->cb_flg & 0x1)) g_cheat.result = "Cannot teleport now. Finish the current action first.";
+        if (teleport_refused()) g_cheat.result = "Cannot teleport now. Finish the current action first.";
         else {
             teleport(g_cheat.tp_stg, g_cheat.tp_rom, g_cheat.tp_pos, -1);
             g_cheat.result = "Teleporting...";

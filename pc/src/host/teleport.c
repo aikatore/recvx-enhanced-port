@@ -496,6 +496,7 @@ int tp_count(void)
 }
 
 int tp_reading(void) { return __atomic_load_n(&state, __ATOMIC_ACQUIRE) == 1; }
+void tp_wait(void) { tp_count(); while (tp_reading()) SDL_Delay(1); }
 const TpRoom* tp_room(int i) { return i >= 0 && i < tp_count() ? &rows[i].r : NULL; }
 int tp_find(int stg, int rom) { return tp_count() && stg >= 0 && stg < 10 && rom >= 0 && rom < 100 ? at[stg * 100 + rom] : -1; }
 

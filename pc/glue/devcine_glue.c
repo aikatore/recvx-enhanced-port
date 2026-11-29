@@ -283,6 +283,7 @@ static void play_frame(void)
         list = getenv("RECVX_SCENE_LIST");
     }
     if ((tl || (list && !listed)) && in_room()) tp_count();   /* (in a game: the first call starts the scan) */
+    if (tl && in_room() && (int)tick >= atoi(tl)) tp_wait();   /* the test's scene on its frame, not when the scan is done */
     if (list && !listed && devcat_count() && g_cheat.rooms[1][0]) { listed = 1; host_log("devcine: the list -> %s: %d\n", list, devcat_write(list)); }
     if (tl && devcat_count() && i < 0) {
         int f, r, l, e, n = 0;
