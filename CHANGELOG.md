@@ -16,6 +16,10 @@
   Android: generate them on a PC and bring them over with Import BioRand Pack.
 - **Co-op server**: a US server is now available. Choose the region (US or EU) or your own custom server under
   SETTINGS > CO-OP; US is the new default.
+- **Co-op**: the lobby shows your partner's platform (Windows, Linux or Android). A BioRand game with an Android
+  partner who has no matching pack no longer fails: both sides are told how to bring the pack over from a PC.
+- **Fixed cameras**: while aiming, the right stick turns and aims up or down like the d-pad, also when walking with
+  Move While Aiming.
 
 ### Fixes
 
