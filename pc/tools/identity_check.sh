@@ -16,7 +16,8 @@
 #   tour   14 rooms of every stage, 150 frames each, walking (texture and effect variety: the CPU strips, scissor,
 #          point projection); 2500 frames, vanilla
 # Env: SCENARIOS (default the first four), EVERY (default 10), MAX_SECS per run (default 900), ENV (extra environment for both, e.g.
-#      "RECVX_NATIVE3D=0"; ENV_A / ENV_B for one), ARGS (extra arguments for both), MENU legacy (default) or new.
+#      "RECVX_NATIVE3D=0", "RECVX_GLES=1"; ENV_A / ENV_B for one), ARGS (extra arguments for both), MENU legacy (default) or new,
+#      INI (extra recvx.ini settings for both, e.g. "anti_aliasing=2 dithering=2").
 # OUTDIR must not exist (nothing is deleted). Never commit it: it holds pictures and sound of the game.
 set -u
 A=$(realpath "$1"); B=$(realpath "$2"); OUT=$(realpath -m "$3")
@@ -35,7 +36,7 @@ run() { # BIN DIR LAST MODE INPUT [env...]
   [ -n "${movies:-}" ] && skip=
   [ "$d" = "${d%-a}" ] && extra=${ENV_B:-} || extra=${ENV_A:-}
   mkdir -p "$d/save" "$d/frames" "$d/mods"
-  { echo "show_fps = 0"; echo "difficulty_select = 0"; echo "fixed_cam_version = 1"; echo "fixed_cam_controls = 1"; } > "$d/save/recvx.ini"
+  { echo "show_fps = 0"; echo "difficulty_select = 0"; echo "fixed_cam_version = 1"; echo "fixed_cam_controls = 1"; printf "%s\n" ${INI:-}; } > "$d/save/recvx.ini"
   env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy $skip RECVX_UPDATE_CHECK=0 RECVX_MODS="$d/mods" \
     RECVX_INPUT="$in" RECVX_INTERP_T=0.5 RECVX_STREAM_HASH="$d/stream.txt" RECVX_AUDIO_DUMP="$d/audio.raw" \
     RECVX_DUMP_FRAMES="$d/frames" RECVX_DUMP_EVERY=$EVERY RECVX_DUMP_FROM=300 RECVX_EXIT_FRAME=$((last + 10)) "$@" ${ENV:-} $extra \

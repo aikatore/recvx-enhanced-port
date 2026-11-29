@@ -321,12 +321,24 @@ void hdpack_forget(unsigned int t)
     if (t < cmap) map[t] = 0;
 }
 
-/* gs_gl_context_lost: the uploads are gone (read again when next asked for, as after the budget let them go), and
-   the originals' GL names, by which they are found, mean nothing any more */
+/* gs_gl_context_lost: the uploads are gone, and the originals' GL names, by which they are found, mean nothing any
+   more. _restored: what was loaded is read again at once (else each would come back only when next drawn, showing
+   the original for a frame or two) */
+static uint8_t* relost;   /* (st 2 when the context was lost) */
 void hdpack_gl_lost(void)
 {
     if (map) memset(map, 0, cmap * sizeof(*map));
-    for (int i = 0; i < nents; i++) if (ents[i].st == 2) { bytes -= ents[i].bytes; ents[i].gl = 0; ents[i].st = 0; }
+    free(relost);
+    relost = calloc((size_t)nents + 1, 1);
+    for (int i = 0; i < nents; i++)
+        if (ents[i].st == 2) { bytes -= ents[i].bytes; ents[i].gl = 0; ents[i].st = 0; if (relost) relost[i] = 1; }
+}
+static void start(Entry* e, uint32_t flags);
+void hdpack_gl_restored(void)
+{
+    for (int i = 0; relost && i < nents; i++) if (relost[i] && ents[i].st == 0) start(&ents[i], ents[i].flags);
+    free(relost);
+    relost = NULL;
 }
 
 /* ---------------- DDS ---------------- */

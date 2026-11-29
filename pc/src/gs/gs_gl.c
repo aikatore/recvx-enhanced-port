@@ -339,6 +339,7 @@ typedef void (GLAPIENTRY *PFN_ClearDepthf)(GLfloat d);
 typedef void (GLAPIENTRY *PFN_InvalidateFramebuffer)(GLenum target, GLsizei n, const GLenum* attachments);
 static PFN_ClearDepthf es_clear_depthf;
 static PFN_InvalidateFramebuffer es_invalidate;   /* (ES 3.0 core: a tiled GPU need not load or store that attachment) */
+static GLint es_max_tex = 2048;   /* GL_MAX_TEXTURE_SIZE */
 static void GLAPIENTRY es_clear_depth(GLdouble d) { es_clear_depthf((GLfloat)d); }
 int gs_gl_es_wanted(void)
 {
@@ -382,6 +383,11 @@ static void es_init(void)
     if (!es_clear_depthf) host_fatal("OpenGL ES 3.0 is required. Update your graphics driver.");
     gl_ClearDepth = es_clear_depth;
     es_clipd = gs_gl_has_ext("GL_EXT_clip_cull_distance");
+    {   /* ES 3.0 promises 2048-texel textures, older Android GPUs have 4096 (gs_wanted_scale caps the scale) */
+        void (GLAPIENTRY *get)(GLenum, GLint*) = (void (GLAPIENTRY *)(GLenum, GLint*))SDL_GL_GetProcAddress("glGetIntegerv");
+        if (get) get(0x0D33 /* GL_MAX_TEXTURE_SIZE */, &es_max_tex);
+        if (es_max_tex < 2048) es_max_tex = 2048;
+    }
     /* render targets are RGBA16F (blend factors up to 2.0): ES 3.2, or ES 3.0/3.1 with GL_EXT_color_buffer_half_float or
        GL_EXT_color_buffer_float. Asked of the driver itself: a small target, complete or not */
     glGenTextures(1, &t);
@@ -687,12 +693,20 @@ static float auto_scale(void)
     return s < 1.0f ? 1.0f : s > 8.0f ? 8.0f : s;
 }
 static int drs_cap(void);
-float gs_wanted_scale(void)
+static int wanted_margin(void);
+static float scale_wanted(void)
 {
     float s;
     if (g_config.scale > 0) return (float)g_config.scale;
     s = auto_scale();
     return g_config.dyn_res && s > (float)drs_cap() ? (float)drs_cap() : s;
+}
+float gs_wanted_scale(void)
+{
+    float s = scale_wanted();
+    if (!g_gles) return s;
+    while (s > 1.0f && (640 + 2 * wanted_margin()) * s > es_max_tex) s -= 1.0f;   /* (ES: the widest target must fit, es_init) */
+    return s;
 }
 
 static void cpool_trim(uint64_t age);
@@ -2747,7 +2761,7 @@ uint64_t gs_present(const struct Frame* cur, float t)
    context may already be current); the CPU side stays (GS memory, texture definitions, the frame stream).
    restored: functions, programs and vertex arrays again; render targets, depth, textures and captures
    are made again when next used, as at the start. */
-void ntex_gl_lost(void), ntex_gl_restored(void), hdpack_gl_lost(void), aa_gl_lost(void);
+void ntex_gl_lost(void), ntex_gl_restored(void), hdpack_gl_lost(void), hdpack_gl_restored(void), aa_gl_lost(void);
 void gs_gl_context_lost(void)
 {
     overlay_gl_lost();   /* first: ImGui deletes its names (nothing of a new context has them yet) */
@@ -2779,6 +2793,7 @@ void gs_gl_context_restored(void)
     if (gt.ok) for (int i = 0; i < GT_RING; i++) gt.gen(GT_N, gt.q[i]);
     if (gp.on) for (int i = 0; i < GT_RING; i++) { gt.gen(GP_MAX, gp.ts[i]); gt.gen(GP_MAX, gp.sp[i]); }
     ntex_gl_restored();
+    hdpack_gl_restored();
     overlay_gl_restored();
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
