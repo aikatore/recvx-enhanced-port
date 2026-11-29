@@ -519,7 +519,7 @@ const Setting g_settings[] = {
 
     { SP_CONTROLS, "Touch Controls", V(g_touch.mode), 0, 2, 1, touch_modes, .shown = touch_available,
       .help = "The on-screen pad. Auto hides it while a controller is used and shows it again when you touch the screen." },
-    { SP_CONTROLS, "Touch Controls Size", V(g_touch.size), 50, 150, 10, .fmt = "%d%%", .shown = touch_available,
+    { SP_CONTROLS, "Touch Controls Size", V(g_touch.size), 50, 130, 10, .fmt = "%d%%", .shown = touch_available,
       .help = "The size of the on-screen pad." },
     { SP_CONTROLS, "Touch Controls Opacity", V(g_touch.opacity), 20, 100, 10, .fmt = "%d%%", .shown = touch_available,
       .help = "How visible the on-screen pad is." },

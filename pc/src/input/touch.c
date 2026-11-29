@@ -118,12 +118,13 @@ void touch_init(void)
 void touch_layout(TouchCtl* c, float l, float r)
 {
     float s = g_touch.size / 100.0f, fx = r - 100 * s, fy = 480 - 112 * s, o = 52 * s, b = 24 * s;
+    float y2 = 480 - 280 * s > 96 * s ? 480 - 280 * s : 96 * s;   /* L2 / R2, below the top row at any size */
 #define CIRC(i, X, Y, R) c[i] = (TouchCtl){ X, Y, R, 0 }
 #define PILL(i, X, Y, W, H) c[i] = (TouchCtl){ X, Y, W, H }
     CIRC(TC_STICK, l + 112 * s, 480 - 112 * s, 64 * s);
     CIRC(TC_CROSS, fx, fy + o, b); CIRC(TC_CIRCLE, fx + o, fy, b); CIRC(TC_SQUARE, fx - o, fy, b); CIRC(TC_TRIANGLE, fx, fy - o, b);
-    PILL(TC_L1, l + 72 * s, 480 - 236 * s, 80 * s, 34 * s); PILL(TC_L2, l + 72 * s, 480 - 280 * s, 80 * s, 34 * s);
-    PILL(TC_R1, r - 72 * s, 480 - 236 * s, 80 * s, 34 * s); PILL(TC_R2, r - 72 * s, 480 - 280 * s, 80 * s, 34 * s);
+    PILL(TC_L1, l + 72 * s, y2 + 44 * s, 80 * s, 34 * s); PILL(TC_L2, l + 72 * s, y2, 80 * s, 34 * s);
+    PILL(TC_R1, r - 72 * s, y2 + 44 * s, 80 * s, 34 * s); PILL(TC_R2, r - 72 * s, y2, 80 * s, 34 * s);
     CIRC(TC_R3, r - 200 * s, 480 - 42 * s, 20 * s);
     PILL(TC_START, r - 62 * s, 30 * s, 76 * s, 30 * s);
     PILL(TC_SELECT, l + 124 * s, 30 * s, 76 * s, 30 * s);

@@ -113,7 +113,7 @@ static const struct { const char* key; int* val; int lo, hi; } keys[] = {
     { "coop_start", &g_coop.start, 0, 1000002 },
     { "menu_mouse", (int*)&g_menu_mouse.on, 0, 1 },
     { "touch_controls", &g_touch.mode, 0, 2 },   /* the on-screen pad (touch.h; Android): 0 off, 1 auto, 2 on */
-    { "touch_size", &g_touch.size, 50, 150 },
+    { "touch_size", &g_touch.size, 50, 130 },
     { "touch_opacity", &g_touch.opacity, 20, 100 },
     { "touch_stick", &g_touch.stick, 0, 1 },     /* 0 floating, 1 fixed */
     { "touch_look", &g_touch.look, 10, 300 },

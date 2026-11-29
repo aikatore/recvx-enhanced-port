@@ -85,7 +85,7 @@ PlayStation controller does (with the game's KEY CONFIG type A and the default b
 - Playing with a controller hides the pad (Touch Controls Auto); touching the screen brings it back.
 
 **SETTINGS > CONTROLS > TOUCH** (only on Android): Touch Controls (Off, Auto, On; Off: taps are clicks
-everywhere, as without the pad), Size (50-150%), Opacity (20-100%), Stick (Floating: where the thumb
+everywhere, as without the pad), Size (50-130%), Opacity (20-100%), Stick (Floating: where the thumb
 lands on the left half in play; Fixed: its ring), Look Sensitivity, Vibration on Press.
 
 ### Other controls

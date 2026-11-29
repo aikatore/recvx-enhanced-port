@@ -11,7 +11,7 @@ extern "C" {
 
 typedef struct TouchConfig {
     int mode;      /* "Touch Controls": 0 Off, 1 Auto (hidden while a gamepad plays, back on a touch), 2 On */
-    int size;      /* percent, 50..150 */
+    int size;      /* percent, 50..130 */
     int opacity;   /* percent, 20..100 */
     int stick;     /* 0 Floating (centred where the thumb lands), 1 Fixed */
     int look;      /* third-person look area, percent */
