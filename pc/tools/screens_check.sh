@@ -48,7 +48,7 @@ run() { # BIN DIR INPUT LAST FROM EVERY ARGS [env...]
     RECVX_EXIT_FRAME=$((last + 10)) "$@" \
     timeout -s KILL "$MAX_SECS" "$bin" "$ISO" --skip-intro --size 640x480 --save-dir "$d/save" $MARG $args > "$d/log.txt" 2>&1
   rm -f "$d"/frames/rt*.bmp "$d"/frames/win_*.bmp
-  for f in "$d"/frames/*.bmp; do n=${f##*_}; n=${n%.bmp}; [ $((10#$n)) -gt "$last" ] && rm -f "$f"; done   # (the exit races the last dumps)
+  for f in "$d"/frames/*.bmp; do [ -e "$f" ] || continue; n=${f##*_}; n=${n%.bmp}; [ $((10#$n)) -gt "$last" ] && rm -f "$f"; done   # (the exit races the last dumps)
   [ -f "$d/frames/$(printf frame_%05d.bmp "$last")" ] || { echo "$d: did not reach frame $last"; touch "$d/MISSING"; }
 }
 side() { # BIN NAME ARGS
