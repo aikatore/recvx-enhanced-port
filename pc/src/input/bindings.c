@@ -812,13 +812,15 @@ void bind_capture_start(int dev)
     for (int b = 0; b < SDL_GAMEPAD_BUTTON_COUNT; b++) cap_held_pad[b] = id && SDL_GetGamepadButton(SDL_GetGamepadFromID(id), (SDL_GamepadButton)b);
     cap_start = SDL_GetTicks();
     cap_result = -1;
-    cap_dev = dev;
+    __atomic_store_n(&cap_dev, dev, __ATOMIC_RELEASE);   /* the above for bind_event (main thread) */
 }
+
+static void done(int r) { cap_result = r; __atomic_store_n(&cap_dev, -1, __ATOMIC_RELEASE); }   /* main thread, or the game's timeout */
 
 int bind_capture_poll(void)
 {
-    if (cap_dev >= 0 && SDL_GetTicks() - cap_start > CAPTURE_MS) { cap_dev = -1; cap_result = -2; }
-    return cap_dev >= 0 ? -1 : cap_result;
+    if (__atomic_load_n(&cap_dev, __ATOMIC_ACQUIRE) >= 0 && SDL_GetTicks() - cap_start > CAPTURE_MS) done(-2);
+    return __atomic_load_n(&cap_dev, __ATOMIC_ACQUIRE) >= 0 ? -1 : cap_result;
 }
 
 int bind_capture_left_ms(void)
@@ -827,12 +829,11 @@ int bind_capture_left_ms(void)
     return cap_dev < 0 || t > CAPTURE_MS ? 0 : (int)(CAPTURE_MS - t);
 }
 
-static void done(int r) { cap_result = r; cap_dev = -1; }
 
 int bind_event(const void* e)
 {
     const SDL_Event* ev = (const SDL_Event*)e;
-    int dev = cap_dev;
+    int dev = __atomic_load_n(&cap_dev, __ATOMIC_ACQUIRE);   /* cap_held, cap_start of bind_capture_start */
     if (dev < 0) return 0;
     switch (ev->type) {
     case SDL_EVENT_KEY_DOWN:

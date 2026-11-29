@@ -1157,7 +1157,7 @@ static void edit_input(unsigned int press, unsigned int rept, unsigned int ok, u
 {
     while (g_lobby_io.tail != __atomic_load_n(&g_lobby_io.head, __ATOMIC_ACQUIRE)) {
         int k = g_lobby_io.keys[g_lobby_io.tail & 63], n = (int)strlen(lb.buf);
-        g_lobby_io.tail++;
+        lobby_key_done();
         if (k == LK_ENTER) { edit_end(1); return; }
         if (k == LK_ESC) { edit_end(0); return; }
         if (k == LK_BACK && lb.caret > 0) { memmove(lb.buf + lb.caret - 1, lb.buf + lb.caret, n - lb.caret + 1); lb.caret--; }
@@ -1342,7 +1342,7 @@ static int activate(int r)
     case R_PW: edit_begin(F_PW); return 0;
     case R_RCOPY:
         snprintf(g_lobby_io.clip, sizeof(g_lobby_io.clip), "%.4s-%.4s", g_coop.room, g_coop.room + 4);
-        g_lobby_io.clip_req = 1;
+        __atomic_store_n(&g_lobby_io.clip_req, 1, __ATOMIC_RELEASE);
         say("Room code copied.");
         CallSystemSe(0, 3);
         return 0;
@@ -1362,7 +1362,7 @@ static int activate(int r)
     case R_KICK: g_coop.request = COOP_REQ_KICK; say("Partner removed. They can rejoin with the same code."); CallSystemSe(0, 0); return 0;
     case R_COPY:
         join_address(g_lobby_io.clip, sizeof(g_lobby_io.clip));
-        g_lobby_io.clip_req = 1;
+        __atomic_store_n(&g_lobby_io.clip_req, 1, __ATOMIC_RELEASE);
         say("Join address copied.");
         CallSystemSe(0, 3);
         return 0;
@@ -1743,7 +1743,7 @@ static void pick_input(unsigned int press, unsigned int rept, unsigned int ok, u
     int n = appear_count(), page = pick_rows() - 1, hit;
     while (g_lobby_io.tail != __atomic_load_n(&g_lobby_io.head, __ATOMIC_ACQUIRE)) {   /* lobby_io.c: list_on */
         int k = g_lobby_io.keys[g_lobby_io.tail & 63];
-        g_lobby_io.tail++;
+        lobby_key_done();
         if (k == LK_PGUP) pick_to(lb.pick - page, 0);
         else if (k == LK_PGDN) pick_to(lb.pick + page, 0);
         else if (k == LK_HOME) pick_to(-pick_g(), 0);
@@ -2434,7 +2434,7 @@ static int nm_activate(int r)
     case NR_COPY:
         if (srv_room()) snprintf(g_lobby_io.clip, sizeof(g_lobby_io.clip), "%.4s-%.4s", g_coop.room, g_coop.room + 4);
         else join_address(g_lobby_io.clip, sizeof(g_lobby_io.clip));
-        g_lobby_io.clip_req = 1;
+        __atomic_store_n(&g_lobby_io.clip_req, 1, __ATOMIC_RELEASE);
         say(srv_room() ? "Room code copied." : "Join address copied.");
         CallSystemSe(0, 3);
         return 0;

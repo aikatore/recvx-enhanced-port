@@ -1,8 +1,8 @@
 /*
  * Four VU lanes (lane c = component c, x = 0) with the VU float rules of vu_clampf: every
  * result clamped (Inf/NaN -> +-FLT_MAX, denormal -> +-0). SSE2 where the compiler targets
- * it, otherwise (or with -DRECVX_VU_PORTABLE, e.g. a future arm64 build) plain C with the
- * same results: both do the IEEE single operations one at a time. Included by vu0.h.
+ * it, NEON on arm64, otherwise (or with -DRECVX_VU_PORTABLE) plain C with the
+ * same results: all do the IEEE single operations one at a time. Included by vu0.h.
  */
 #pragma once
 
@@ -76,6 +76,88 @@ static inline V4 v4div(V4 a, V4 b)   /* the VU divide: b = +-0 -> +-FLT_MAX by t
     return _mm_or_ps(_mm_and_ps(z, big), _mm_andnot_ps(z, v4clamp(_mm_div_ps(a, b))));
 }
 static inline void v4transpose(V4* a, V4* b, V4* c, V4* d) { _MM_TRANSPOSE4_PS(*a, *b, *c, *d); }
+#elif defined(__ARM_NEON) && defined(__aarch64__) && !defined(RECVX_VU_PORTABLE)
+/* arm64: Advanced SIMD follows FPCR as the scalar unit does (no flush to zero, no default NaN: not
+   AArch32's NEON), so each lane is the plain C path's operation. Where an instruction's own rule
+   differs from C's or SSE's, the C rule is built: max/min by compare and select (FMAX/FMIN return
+   NaN and order +-0), float -> int as cvttps2dq (fcvtzs saturates), the clamp on the bits. */
+#include <arm_neon.h>
+typedef float32x4_t V4;
+static inline V4 v4clamp(V4 x)   /* vu_clampf: exponent 255 -> sign | FLT_MAX, exponent 0 -> sign | 0 */
+{
+    uint32x4_t u = vreinterpretq_u32_f32(x), s = vandq_u32(u, vdupq_n_u32(0x80000000u)), e = vandq_u32(u, vdupq_n_u32(0x7F800000u));
+    u = vbslq_u32(vceqq_u32(e, vdupq_n_u32(0x7F800000u)), vorrq_u32(s, vdupq_n_u32(0x7F7FFFFFu)), u);
+    return vreinterpretq_f32_u32(vbslq_u32(vceqzq_u32(e), s, u));
+}
+static inline uint32x4_t v4lanes_(int bits, uint32_t w0, uint32_t w1, uint32_t w2, uint32_t w3)   /* lane c set where bits & wc */
+{
+    const uint32x4_t w = { w0, w1, w2, w3 };
+    return vtstq_u32(vdupq_n_u32((uint32_t)bits), w);
+}
+static inline int v4bits_(uint32x4_t k, uint32_t w0, uint32_t w1, uint32_t w2, uint32_t w3)   /* sum of wc over the lanes set in k */
+{
+    const uint32x4_t w = { w0, w1, w2, w3 };
+    return (int)vaddvq_u32(vandq_u32(k, w));
+}
+static inline V4 v4sel(V4 dst, V4 r, int m) { return vbslq_f32(v4lanes_(m, 8, 4, 2, 1), r, dst); }   /* VU field mask (x = 8) */
+static inline V4 v4ld(const VuVec* v) { return vld1q_f32(v->f); }
+static inline void v4st(VuVec* v, V4 x) { vst1q_f32(v->f, x); }
+static inline V4 v4mul(V4 a, V4 b) { return v4clamp(vmulq_f32(a, b)); }
+static inline V4 v4add(V4 a, V4 b) { return v4clamp(vaddq_f32(a, b)); }
+static inline V4 v4sub(V4 a, V4 b) { return v4clamp(vsubq_f32(a, b)); }
+static inline V4 v4max(V4 a, V4 b) { return v4clamp(vbslq_f32(vcgtq_f32(a, b), a, b)); }   /* A > B ? A : B */
+static inline V4 v4min(V4 a, V4 b) { return v4clamp(vbslq_f32(vcltq_f32(a, b), a, b)); }   /* A < B ? A : B */
+static inline V4 v4abs(V4 a) { return v4clamp(vabsq_f32(a)); }
+static inline V4 v4set1(float f) { return vdupq_n_f32(f); }
+static inline V4 v4ftoi(V4 a, float k)   /* pm_ftoi(a * k): INT32_MIN outside the int32 range and for NaN */
+{
+    const V4 x = vmulq_f32(a, vdupq_n_f32(k));
+    return vreinterpretq_f32_s32(vbslq_s32(vcaltq_f32(x, vdupq_n_f32(2147483648.0f)), vcvtq_s32_f32(x), vdupq_n_s32(INT32_MIN)));
+}
+static inline V4 v4itof(V4 a, float k) { return v4clamp(vdivq_f32(vcvtq_f32_s32(vreinterpretq_s32_f32(a)), vdupq_n_f32(k))); }
+#define V4BC(v, c) vdupq_laneq_f32((v), (c))
+#define V4YZX(v) __builtin_shufflevector((v), (v), 1, 2, 0, 3)
+#define V4ZXY(v) __builtin_shufflevector((v), (v), 2, 0, 1, 3)
+static inline V4 v4opmsub(V4 acc, V4 a, V4 b) { return v4clamp(vsubq_f32(acc, vmulq_f32(V4YZX(a), V4ZXY(b)))); }   /* product not clamped */
+static inline float v4lane(V4 v, int c)
+{
+    switch (c) {
+    case 0: return vgetq_lane_f32(v, 0);
+    case 1: return vgetq_lane_f32(v, 1);
+    case 2: return vgetq_lane_f32(v, 2);
+    default: return vgetq_lane_f32(v, 3);
+    }
+}
+static inline uint32_t v4mac(V4 v, int m)   /* MAC flags of the masked lanes: zero x..w = bits 3..0, sign = bits 7..4 */
+{
+    const uint32_t z = (uint32_t)v4bits_(vceqzq_f32(v), 8, 4, 2, 1);
+    const uint32_t n = (uint32_t)v4bits_(vcltzq_s32(vreinterpretq_s32_f32(v)), 8, 4, 2, 1);
+    return (z | n << 4) & (uint32_t)(m | m << 4);
+}
+static inline V4 v4zero(void) { return vdupq_n_f32(0.0f); }
+static inline V4 v4blend(V4 a, V4 b, int bits) { return vbslq_f32(v4lanes_(bits, 1, 2, 4, 8), b, a); }   /* the lanes in bits from b */
+static inline int v4neg_bits(V4 v) { return v4bits_(vcltzq_s32(vreinterpretq_s32_f32(v)), 1, 2, 4, 8); }   /* sign bit set (-0 too) */
+static inline int v4zero_bits(V4 v) { return v4bits_(vceqzq_f32(v), 1, 2, 4, 8); }
+static inline int v4gt_bits(V4 a, V4 b) { return v4bits_(vcgtq_f32(a, b), 1, 2, 4, 8); }
+static inline int v4lt_bits(V4 a, V4 b) { return v4bits_(vcltq_f32(a, b), 1, 2, 4, 8); }
+static inline V4 v4fabs(V4 a) { return vabsq_f32(a); }   /* not clamped */
+static inline V4 v4fneg(V4 a) { return vnegq_f32(a); }
+static inline V4 v4sqrt(V4 a) { return vsqrtq_f32(a); }
+static inline V4 v4div(V4 a, V4 b)   /* the VU divide: b = +-0 -> +-FLT_MAX by the signs, else a / b clamped */
+{
+    const uint32x4_t sg = vandq_u32(veorq_u32(vreinterpretq_u32_f32(a), vreinterpretq_u32_f32(b)), vdupq_n_u32(0x80000000u));
+    const V4 big = vreinterpretq_f32_u32(vorrq_u32(sg, vdupq_n_u32(0x7F7FFFFFu)));
+    return vbslq_f32(vceqzq_f32(b), big, v4clamp(vdivq_f32(a, b)));
+}
+static inline void v4transpose(V4* a, V4* b, V4* c, V4* d)
+{
+    const float64x2_t t0 = vreinterpretq_f64_f32(vtrn1q_f32(*a, *b)), t1 = vreinterpretq_f64_f32(vtrn2q_f32(*a, *b));   /* a0 b0 a2 b2, a1 b1 a3 b3 */
+    const float64x2_t t2 = vreinterpretq_f64_f32(vtrn1q_f32(*c, *d)), t3 = vreinterpretq_f64_f32(vtrn2q_f32(*c, *d));
+    *a = vreinterpretq_f32_f64(vtrn1q_f64(t0, t2));
+    *b = vreinterpretq_f32_f64(vtrn1q_f64(t1, t3));
+    *c = vreinterpretq_f32_f64(vtrn2q_f64(t0, t2));
+    *d = vreinterpretq_f32_f64(vtrn2q_f64(t1, t3));
+}
 #else
 typedef VuVec V4;   /* (__builtin_signbit: mingw-w64's signbit macro says "long double", which the game's prelude turns into "long long double") */
 #define V4OP(name, expr) static inline V4 name(V4 a, V4 b) { V4 r; for (int c = 0; c < 4; c++) r.f[c] = vu_clampf(expr); (void)b; return r; }

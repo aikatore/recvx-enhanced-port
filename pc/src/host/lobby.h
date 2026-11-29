@@ -25,6 +25,10 @@ typedef struct LobbyIO {
     int file_src;                   /* the file dialog's filter: the disc images of import source file_src (import.h import_filter_*) */
 } LobbyIO;
 extern LobbyIO g_lobby_io;
+/* game thread: keys[tail] taken. A release (as head's): the main thread writes that slot again only after the read
+   (arm64 orders a load before a later store only so). The requests likewise: clip_req, paste_req and file_req are stored
+   with release and loaded with acquire on the other side. */
+static inline void lobby_key_done(void) { __atomic_store_n(&g_lobby_io.tail, g_lobby_io.tail + 1, __ATOMIC_RELEASE); }
 
 /* main thread */
 void lobby_io_event(const void* sdl_event);

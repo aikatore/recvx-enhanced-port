@@ -530,14 +530,14 @@ int setup_action(const MenuRow* m)
     case SA_BIO_COPY: {
         char str[BIORAND_SEED_CAP];
         snprintf(g_lobby_io.clip, sizeof(g_lobby_io.clip), "%s", bio_string(str, sizeof(str)));
-        g_lobby_io.clip_req = 1;   /* (lobby_io.c sets the clipboard) */
+        __atomic_store_n(&g_lobby_io.clip_req, 1, __ATOMIC_RELEASE);   /* (lobby_io.c sets the clipboard) */
         snprintf(t, sizeof(t), tr("Seed string copied: %s"), str);
         ui_rows_say(t);
         host_log("setup: copied %s\n", str);
         CallSystemSe(0, 3);
         return UR_STAY;
     }
-    case SA_BIO_PASTE: g_lobby_io.paste_req = 1; gs.pasting = 1; CallSystemSe(0, 3); return UR_STAY;
+    case SA_BIO_PASTE: __atomic_store_n(&g_lobby_io.paste_req, 1, __ATOMIC_RELEASE); gs.pasting = 1; CallSystemSe(0, 3); return UR_STAY;
     case SA_BIO_CHECK: gs.flow = 2; pc_biorand_flow_open(2, 0); CallSystemSe(0, 3); return UR_FLOW;
     }
     return UR_STAY;
@@ -825,7 +825,7 @@ int pc_game_setup(void)
     int r = 0, w;
     if (gs.pasting && __atomic_load_n(&g_lobby_io.paste_req, __ATOMIC_ACQUIRE) == 2) {
         gs.pasting = 0;
-        g_lobby_io.paste_req = 0;
+        __atomic_store_n(&g_lobby_io.paste_req, 0, __ATOMIC_RELEASE);
         paste_end(g_lobby_io.paste);
     }
     StopAdvScreenSaver(0);   /* (a setup screen is no idle screen) */
@@ -909,7 +909,7 @@ int pc_setup_lobby(void)
     int r = 0, w;
     if (gs.pasting && __atomic_load_n(&g_lobby_io.paste_req, __ATOMIC_ACQUIRE) == 2) {
         gs.pasting = 0;
-        g_lobby_io.paste_req = 0;
+        __atomic_store_n(&g_lobby_io.paste_req, 0, __ATOMIC_RELEASE);
         paste_end(g_lobby_io.paste);
     }
     if (gs.flow) {   /* (Check for BioRand Updates) */

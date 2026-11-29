@@ -101,7 +101,7 @@ int rate_list_input(const MouseTake* m, unsigned int press, unsigned int rept, u
     if (rl.cur > rl.n) rl.cur = rl.n;
     while (g_lobby_io.tail != __atomic_load_n(&g_lobby_io.head, __ATOMIC_ACQUIRE)) {   /* lobby_io.c: list_on */
         int k = g_lobby_io.keys[g_lobby_io.tail & 63];
-        g_lobby_io.tail++;
+        lobby_key_done();
         if (k == LK_PGUP) to(rl.cur - page, 0);
         else if (k == LK_PGDN) to(rl.cur + page, 0);
         else if (k == LK_HOME) to(0, 0);

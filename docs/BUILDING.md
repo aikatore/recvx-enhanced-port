@@ -149,13 +149,19 @@ what the processors do differently is handled where it matters ([ARCHITECTURE.md
 the float functions, fused multiply-adds, `char`, float conversions). The
 build itself:
 
-- no SSE: `-msse2 -mfpmath=sse` are x86 only, the VU code takes its plain C path
-  (`RECVX_VU_PORTABLE`, as ctest `vu_portable` checks) and the float functions come from
-  `pc_math.c`;
+- no SSE: `-msse2 -mfpmath=sse` are x86 only, the VU code takes its NEON path (ctest `vu`; the
+  plain C one with `RECVX_VU_PORTABLE`, ctest `vu_portable`); the float functions come from
+  `pc_math.c`, as on every build;
 - SDL's NEON sample conversions round differently from its SSE2 and plain C ones: SDL is told not
   to use NEON (`SDL_CPU_FEATURE_MASK`);
 - on Linux the read-only data gets a segment of its own (`-z separate-code`, the x86 default), as
-  the game writes into it (`memory.c`).
+  the game writes into it (`memory.c`);
+- any page size of 4, 16 or 64 KB (Android's 16 KB, Asahi's 16 KB, some servers' 64 KB): the
+  segments are 64 KB aligned (the arm64 default `max-page-size` of GNU ld and lld), `memory.c` rounds
+  to the page size the system reports, the scratchpad's candidate places are 64 KB steps and every
+  other mapping is the system's choice. qemu-user cannot change its page size; under qemu a
+  preloaded shim that reports 16 or 64 KB pages and refuses unaligned `mmap`/`mprotect`/`munmap`
+  as such a kernel does gives the 4 KB run's frames and no refused call.
 
 ### Cross-build for Linux
 
@@ -181,12 +187,13 @@ dependencies, each unpacked (`ar x`, then `data.tar.*`) into one folder, with `l
 `usr/lib` (the dynamic loader's path); for running the game
 also `libegl-mesa0`, `libgl1-mesa-dri`, `libgles2`, `libgbm1`.
 
-Use GCC. clang builds it (`-DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
+GCC or clang (`-DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
 -DCMAKE_C_COMPILER_TARGET=aarch64-linux-gnu -DCMAKE_CXX_COMPILER_TARGET=aarch64-linux-gnu
--DCMAKE_LINKER_TYPE=LLD`), but a clang build for arm64 differs from the x86 builds in frames 269
-to 301 of a new game (a texture's size; an x86-64 clang build does not). The likely cause: on arm64
-clang places arrays at their natural alignment, where GCC gives each one of 16 bytes or more at
-least 8.
+-DCMAKE_LINKER_TYPE=LLD`, the Android NDK's compiler): both give the x86 builds' frames and sound.
+The game's `lq`/`sq` ignore an address's low four bits, so the buffers they reach are declared
+16-byte aligned, as the PS2 and the x86 compilers place them; on arm64 GCC aligns arrays to 8 and
+clang to their element's alignment (clang builds before that drew a new game's first room in another
+order).
 
 ### Testing under qemu
 
@@ -229,8 +236,8 @@ cmake -B build-winarm64 -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-aarch64.cmak
 ninja -C build-winarm64                                               # build-winarm64/pc/recvx.exe
 ```
 
-It has not been run, and it is made with clang, which on arm64 misdraws on Linux (see above):
-expect the same until it is built with GCC. Its crash report names the image's load address like the x64 build's
+It has not been run; it is made with clang, whose Linux arm64 build gives the x86 builds' frames and
+sound (see above). Its crash report names the image's load address like the x64 build's
 (`aarch64-w64-mingw32-addr2line`).
 
 ## Co-op server only
@@ -250,7 +257,7 @@ in `pc/server/Dockerfile`, a systemd user unit in `pc/server/recvx-server.servic
 ## Release packages
 
 `pc/tools/package.sh OUT_DIR [--linux build] [--windows build-win] [--linux64 build64] [--windows64 build-win64]
-[--server build-server]` packs finished builds into the release archives, named after the version in the
+[--linuxarm64 build-arm64] [--windowsarm64 build-winarm64] [--server build-server]` packs finished builds into the release archives, named after the version in the
 top-level `CMakeLists.txt` (`project(recvx_pc VERSION ...)`):
 
 | Archive | Contents |
@@ -258,11 +265,12 @@ top-level `CMakeLists.txt` (`project(recvx_pc VERSION ...)`):
 | `recvx-enhanced-port-VER-linux-i686.tar.gz` | `recvx` (stripped), README, LICENSE, THIRD_PARTY_NOTICES, CHANGELOG, `docs/USER_GUIDE.md`, empty `mods/` and `mods/textures/` (each with a short README.txt) |
 | `recvx-enhanced-port-VER-windows-x86.zip` | `recvx.exe` (stripped), the same docs and folders |
 | `recvx-enhanced-port-VER-linux-x86_64.tar.gz`, `...-windows-x64.zip` | the experimental [64-bit builds](#64-bit-configuration), as above (`x86_64-w64-mingw32-strip`: `WIN64_STRIP` or `$MINGW_PREFIX/bin`) |
+| `recvx-enhanced-port-VER-linux-arm64.tar.gz`, `...-windows-arm64.zip` | the experimental [arm64 builds](#arm64), as above (`aarch64-linux-gnu-strip`: `ARM64_STRIP`; `aarch64-w64-mingw32-strip`: `WINARM64_STRIP` or `$LLVM_MINGW/bin`) |
 | `recvx-server-VER-linux-x86_64.tar.gz` | `recvx-server` (static), `recvx-client`, example config, systemd unit, `docs/SERVER.md` |
 | `...-linux-i686-debug.tar.gz`, `...-windows-x86-debug.zip` (and the 64-bit ones) | the unstripped binaries, for `addr2line` on crash-log addresses |
 
 It also writes `RELEASE_NOTES.md` (this version's CHANGELOG section, requirements and first start,
-a note on the 64-bit builds when their archives are in `OUT_DIR`, the README's AI note) and `SHA256SUMS`. No disc image or game data goes into any archive.
+a note on the 64-bit and the arm64 builds when their archives are in `OUT_DIR`, the README's AI note) and `SHA256SUMS`. No disc image or game data goes into any archive.
 `recvx --version` and `recvx-server --version` print the version plus `git describe` as of the
 last CMake configure.
 
@@ -306,7 +314,7 @@ and `package.sh dist` adds the 64-bit note to the release notes.
 | `RECVX_GLIBC_COMPAT` | `ON` (Linux) | run on glibc 2.34 and newer (see above) |
 | `RECVX_SERVER_STATIC` | `ON` (Linux) | link `recvx-server` statically |
 | `RECVX_LAYOUT_PAD` | `0` | test aid: bytes of padding before all code and data, for `pc/tools/layout_check.sh` (see [ARCHITECTURE.md](ARCHITECTURE.md#determinism)) |
-| `RECVX_PORTABLE_MATH` | `OFF` | test aid on x86: the plain C float functions and VU paths that non-x86 builds always use (`pc/src/host/pc_math.c`), for comparing them with the i686 build (see [ARCHITECTURE.md](ARCHITECTURE.md#determinism-across-architectures)) |
+| `RECVX_VU_PORTABLE` | `OFF` | test aid: the VU's plain C path in place of SSE2 (x86) or NEON (arm64), for comparing it with the i686 build (see [ARCHITECTURE.md](ARCHITECTURE.md#determinism-across-architectures)) |
 | `MINGW_PREFIX` | `$MINGW_PREFIX` | mingw toolchain only: prefix of the cross compiler |
 | `AARCH64_PREFIX` | `aarch64-linux-gnu-` | `linux-aarch64.cmake` only: prefix of the cross compiler |
 | `LLVM_MINGW` | `$LLVM_MINGW` | `mingw-aarch64.cmake` only: the llvm-mingw folder |

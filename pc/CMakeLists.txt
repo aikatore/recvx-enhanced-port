@@ -10,8 +10,8 @@ set(DECOMP ${RECVX_DECOMP_DIR})
 # Floating point and char as on the reference build (Linux i686) on every architecture (docs/ARCHITECTURE.md
 # "Determinism across architectures"): no fused multiply-add (GCC and Clang fuse a * b + c where the target has FMA,
 # e.g. arm64), char signed (arm64's is unsigned); on x86 SSE arithmetic, not the x87's extended precision.
-# Non-x86 targets compute the libm's float functions with pc/src/host/pc_math.c (pc_math.h); RECVX_PORTABLE_MATH
-# does that on x86 too (a test of those paths: identity_check against the i686 build).
+# Every build computes the libm's float functions with pc/src/host/pc_math.c (pc_math.h). RECVX_VU_PORTABLE: the VU's
+# plain C path in place of SSE2 / NEON (a test of that path: identity_check against the i686 build).
 include(CheckSymbolExists)
 check_symbol_exists(__i386__ "" RECVX_X86_32)
 check_symbol_exists(__x86_64__ "" RECVX_X86_64)
@@ -19,9 +19,9 @@ set(RECVX_FP_FLAGS -ffp-contract=off -fsigned-char)
 if(RECVX_X86_32 OR RECVX_X86_64)
     list(APPEND RECVX_FP_FLAGS -msse2 -mfpmath=sse)
 endif()
-option(RECVX_PORTABLE_MATH "x86 too: pc_math.c in place of the libm's float functions, the VU's plain C paths (test)" OFF)
-if(RECVX_PORTABLE_MATH)
-    add_compile_definitions(RECVX_PORTABLE_MATH RECVX_VU_PORTABLE)
+option(RECVX_VU_PORTABLE "the VU's plain C path in place of SSE2 / NEON (test)" OFF)
+if(RECVX_VU_PORTABLE)
+    add_compile_definitions(RECVX_VU_PORTABLE)
 endif()
 add_compile_definitions(_FILE_OFFSET_BITS=64)   # disc images over 2 GB (cdvd.c fseeko); mingw-w64 honours it too
 if(WIN32)

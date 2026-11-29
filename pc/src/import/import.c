@@ -199,9 +199,9 @@ static int SDLCALL run_thread(void* ud)
 
 int import_start(int src, int what)
 {
-    if (__atomic_load_n(&g_import_progress.running, __ATOMIC_ACQUIRE)) return 0;
+    int idle = 0;   /* (the overlay's F9 and the IMPORT screen: main and game thread) */
+    if (!__atomic_compare_exchange_n(&g_import_progress.running, &idle, 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) return 0;
     run_src = src; run_what = what;
-    g_import_progress.running = 1;
     SDL_Thread* t = SDL_CreateThread(run_thread, "import", NULL);
     if (!t) { g_import_progress.running = 0; return 0; }
     SDL_DetachThread(t);

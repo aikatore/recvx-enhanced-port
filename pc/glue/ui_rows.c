@@ -387,7 +387,7 @@ static void search_typed(void)   /* the keys typed (lobby_io.c's ring): the text
 {
     while (st.typing && g_lobby_io.tail != __atomic_load_n(&g_lobby_io.head, __ATOMIC_ACQUIRE)) {
         int k = g_lobby_io.keys[g_lobby_io.tail & 63], n = (int)strlen(st.query);
-        g_lobby_io.tail++;
+        lobby_key_done();
         if (k == LK_ESC) { search_end(); CallSystemSe(0, 0); return; }
         if (k == LK_ENTER || k == LK_DOWN) { st.typing = 0; g_lobby_io.text_on = 0; CallSystemSe(0, 3); return; }
         if (k == LK_BACK) { if (n) st.query[n - 1] = 0; continue; }

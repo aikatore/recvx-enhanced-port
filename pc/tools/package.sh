@@ -2,21 +2,27 @@
 # Release archives from finished builds (docs/BUILDING.md "Release packages"). No disc image, no game data:
 # only the binaries named here and the repository's docs.
 #   pc/tools/package.sh OUT_DIR [--linux BUILD_DIR] [--windows BUILD_DIR] [--linux64 BUILD_DIR]
-#                               [--windows64 BUILD_DIR] [--server BUILD_DIR]
+#                               [--windows64 BUILD_DIR] [--linuxarm64 BUILD_DIR] [--windowsarm64 BUILD_DIR]
+#                               [--server BUILD_DIR]
 # (no build: only the notes and the checksums, e.g. over archives downloaded into OUT_DIR)
 #     --linux     build/  (cmake/linux-i686.cmake)  -> recvx-enhanced-port-VER-linux-i686.tar.gz (+ -debug)
 #     --windows   build-win/ (cmake/mingw-i686.cmake) -> recvx-enhanced-port-VER-windows-x86.zip (+ -debug)
 #     --linux64   build64/ (-DRECVX_64BIT=ON, experimental) -> recvx-enhanced-port-VER-linux-x86_64.tar.gz (+ -debug)
 #     --windows64 build-win64/ (cmake/mingw-x86_64.cmake -DRECVX_64BIT=ON, experimental)
 #                                                     -> recvx-enhanced-port-VER-windows-x64.zip (+ -debug)
+#     --linuxarm64   build-arm64/ (cmake/linux-aarch64.cmake -DRECVX_64BIT=ON, experimental)
+#                                                     -> recvx-enhanced-port-VER-linux-arm64.tar.gz (+ -debug)
+#     --windowsarm64 build-winarm64/ (cmake/mingw-aarch64.cmake -DRECVX_64BIT=ON, experimental, never run)
+#                                                     -> recvx-enhanced-port-VER-windows-arm64.zip (+ -debug)
 #     --server    build-server/ (cmake -S pc/server)  -> recvx-server-VER-linux-x86_64.tar.gz
 # Also writes OUT_DIR/RELEASE_NOTES.md and OUT_DIR/SHA256SUMS (over every archive in OUT_DIR).
 # The -debug archives hold the unstripped binaries, for addr2line on crash-log addresses.
 # Tools: strip (STRIP), i686-w64-mingw32-strip (WIN_STRIP) and x86_64-w64-mingw32-strip (WIN64_STRIP; or
-# $MINGW_PREFIX/bin), tar, zip, sha256sum.
+# $MINGW_PREFIX/bin), aarch64-linux-gnu-strip (ARM64_STRIP), aarch64-w64-mingw32-strip (WINARM64_STRIP; or
+# $LLVM_MINGW/bin), tar, zip, sha256sum.
 set -eu
 root=$(cd "$(dirname "$0")/../.." && pwd)
-[ $# -ge 1 ] || { sed -n 2,16p "$0"; exit 2; }
+[ $# -ge 1 ] || { sed -n 2,22p "$0"; exit 2; }
 out=$(mkdir -p "$1" && cd "$1" && pwd); shift
 ver=$(sed -n 's/^project(recvx_pc VERSION \([0-9.]*\).*/\1/p' "$root/CMakeLists.txt")
 [ -n "$ver" ] || { echo "no version in CMakeLists.txt" >&2; exit 1; }
@@ -39,10 +45,10 @@ mods_dirs() {   # mods_dirs DIR: the empty mods/ and mods/textures/ folders, eac
         "Several packs: number the folders (1_addon, 2_base); the first by name wins." > "$1/mods/textures/README.txt"
 }
 
-linux_pkg() {   # linux_pkg BUILD_DIR ARCH
+linux_pkg() {   # linux_pkg BUILD_DIR ARCH [STRIP]
     b=$1/pc/recvx; need "$b"
     n=recvx-enhanced-port-$ver-linux-$2; d=$stage/$n; mkdir -p "$d"
-    ${STRIP:-strip} -o "$d/recvx" "$b"
+    ${3:-${STRIP:-strip}} -o "$d/recvx" "$b"
     chmod 755 "$d/recvx"
     copy_docs "$d" $docs
     mods_dirs "$d"
@@ -60,6 +66,7 @@ windows_pkg() {   # windows_pkg BUILD_DIR ARCH STRIP
     (cd "$stage" && rm -f "$out/$n-debug.zip" && zip -qrX "$out/$n-debug.zip" "$n-debug")
 }
 mingw=${MINGW_PREFIX:+$MINGW_PREFIX/bin/}
+llvm_mingw=${LLVM_MINGW:+$LLVM_MINGW/bin/}
 
 while [ $# -gt 0 ]; do
     case $1 in
@@ -67,6 +74,8 @@ while [ $# -gt 0 ]; do
     --windows) windows_pkg "$2" x86 "${WIN_STRIP:-${mingw}i686-w64-mingw32-strip}" ;;
     --linux64) linux_pkg "$2" x86_64 ;;
     --windows64) windows_pkg "$2" x64 "${WIN64_STRIP:-${mingw}x86_64-w64-mingw32-strip}" ;;
+    --linuxarm64) linux_pkg "$2" arm64 "${ARM64_STRIP:-aarch64-linux-gnu-strip}" ;;
+    --windowsarm64) windows_pkg "$2" arm64 "${WINARM64_STRIP:-${llvm_mingw}aarch64-w64-mingw32-strip}" ;;
     --server)
         need "$2/recvx-server"; need "$2/recvx-client"
         n=recvx-server-$ver-linux-x86_64; d=$stage/$n; mkdir -p "$d"
@@ -102,6 +111,13 @@ EOF
 - **Experimental 64-bit builds** (\`...-linux-x86_64.tar.gz\`, \`...-windows-x64.zip\`): the same game as a
   64-bit program; on Linux it needs no 32-bit libraries. Saves and co-op work between all builds; the
   32-bit builds above are the tested ones. See "Which build" in \`docs/USER_GUIDE.md\`.
+EOF
+    fi
+    if [ -n "$(find "$out" -maxdepth 1 \( -name '*-linux-arm64.tar.gz' -o -name '*-windows-arm64.zip' \) ! -name '*-debug*')" ]; then
+        cat <<EOF
+- **Experimental arm64 builds** (\`...-linux-arm64.tar.gz\`: glibc 2.34 or newer, OpenGL 3.3;
+  \`...-windows-arm64.zip\`: Windows 11 on Arm): the 64-bit game for 64-bit ARM processors, tested only
+  under emulation (the Windows one has not been run). Saves and co-op work with all other builds.
 EOF
     fi
     cat <<EOF

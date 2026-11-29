@@ -2,18 +2,14 @@
  * The float functions the game computes with, with the results of the reference build (Linux i686, glibc 2.44) on
  * any architecture (pc/src/host/pc_math.c, docs/ARCHITECTURE.md "Determinism across architectures").
  *
- * RECVX_PORTABLE_MATH (on wherever the target is not x86; CMake -DRECVX_PORTABLE_MATH=ON forces it, as a test):
- * after <math.h>, this header then sends the libm names below to pc_math.c. pc_prelude.h includes it for the decomp
- * and the glue; the platform layer's game-side files include it themselves. The x86 builds keep calling their libm
- * (and njAtan2b the x87 fpatan), whose results these equal.
+ * Every build: after <math.h>, this header sends the libm names below to
+ * pc_math.c, so no build depends on its C library's float functions (Windows' and x86-64 glibc's differ from
+ * i686 glibc's in some inputs). pc_prelude.h includes it for the decomp and the glue; the platform layer's
+ * game-side files include it themselves.
  */
 #pragma once
 #include <stdint.h>
 #include <stdlib.h>   /* (qsort, __GLIBC__) */
-
-#if !defined(__i386__) && !defined(__x86_64__) && !defined(RECVX_PORTABLE_MATH)
-#define RECVX_PORTABLE_MATH 1
-#endif
 
 /* glibc's (ARM optimized-routines') algorithms, operation for operation: not correctly rounded, so the algorithm itself */
 float pm_sinf(float x);
@@ -55,7 +51,6 @@ void pc_stable_sort(void* base, size_t n, size_t size, int (*cmp)(const void*, c
 #define pc_sort pc_stable_sort
 #endif
 
-#ifdef RECVX_PORTABLE_MATH
 #define sinf pm_sinf
 #define cosf pm_cosf
 #define sincosf pm_sincosf
@@ -70,10 +65,3 @@ void pc_stable_sort(void* base, size_t n, size_t size, int (*cmp)(const void*, c
 #define PM_FTOI(f) pm_ftoi(f)   /* (int)f where f may be out of range */
 #define PM_FTOU(f) pm_ftou(f)   /* (unsigned int)f where f may be negative */
 #define PM_FTON(f) pm_ftoi(f)   /* f assigned to a narrower integer (unsigned char, ...): the int32 conversion's low bits */
-#else
-#define PM_POW2(y) pow(2.0, (y))
-#define PM_COS(x) cos(x)
-#define PM_FTOI(f) ((int)(f))
-#define PM_FTOU(f) ((unsigned int)(f))
-#define PM_FTON(f) (f)          /* (x86: the implicit conversion, as compiled before) */
-#endif

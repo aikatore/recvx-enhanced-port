@@ -98,7 +98,7 @@ static int at(float x, float y)
 int emodel_list_input(const MouseTake* m, unsigned int press, unsigned int rept, unsigned int ok, unsigned int cancel)
 {
     int hit;
-    while (g_lobby_io.tail != __atomic_load_n(&g_lobby_io.head, __ATOMIC_ACQUIRE)) g_lobby_io.tail++;   /* (Page Up / Down: nothing to page) */
+    while (g_lobby_io.tail != __atomic_load_n(&g_lobby_io.head, __ATOMIC_ACQUIRE)) lobby_key_done();   /* (Page Up / Down: nothing to page) */
     if (m->wheel) { to(el.cur - m->wheel); return 0; }
     hit = at(m->x, m->y);
     if (hit >= 0 && (m->moved || m->left) && hit != el.cur) { el.cur = hit; CallSystemSe(0, 2); }

@@ -146,12 +146,17 @@ void lang_scan(void)
         }
     }
     /* ponytail: the old lists' texts stay allocated (the game may still show one); a few KB per import or delete */
-    memcpy(info, fresh, sizeof(info));   /* (the menus read it; the game thread takes a language at a game's start) */
+    for (int l = 0; l < LANG_COUNT; l++) {   /* (the menus read it; the game thread takes a language at a game's start) */
+        const int ok = fresh[l].ok, was = info[l].ok;
+        fresh[l].ok = ok && was;   /* one just imported: its data first, then ok (release; lang_installed acquires) */
+        memcpy(&info[l], &fresh[l], sizeof(info[l]));
+        if (ok && !was) __atomic_store_n(&info[l].ok, 1, __ATOMIC_RELEASE);
+    }
     for (int l = 1; l < LANG_COUNT; l++)
         if (info[l].ok) host_log("lang: %s installed (%s)%s\n", lang_names[l], info[l].dir, lang_old_import(l) ? "; an older import: import it again" : "");
 }
 
-int lang_installed(int l) { return l >= 0 && l < LANG_COUNT && info[l].ok; }
+int lang_installed(int l) { return l >= 0 && l < LANG_COUNT && __atomic_load_n(&info[l].ok, __ATOMIC_ACQUIRE); }
 /* (the Russian system messages were copied whole; version 3 added the Russian and Brazilian Portuguese opening's text
    crawl, the Japanese movies: lang.c crawl, movies) */
 int lang_old_import(int l)

@@ -856,7 +856,7 @@ int import_menu_run(int port, int flag)
                 settings_save_later();
                 host_log("import menu: disc image %s\n", g_import.iso[im.src]);
             }
-            g_lobby_io.file_req = 0;
+            __atomic_store_n(&g_lobby_io.file_req, 0, __ATOMIC_RELEASE);
             im.picking = 0;
         }
     }
@@ -905,7 +905,7 @@ int pc_import_menu(void)
                 settings_save_later();
                 host_log("import menu: disc image %s\n", g_import.iso[im.src]);
             }
-            g_lobby_io.file_req = 0;
+            __atomic_store_n(&g_lobby_io.file_req, 0, __ATOMIC_RELEASE);
             im.picking = 0;
         }
     }
