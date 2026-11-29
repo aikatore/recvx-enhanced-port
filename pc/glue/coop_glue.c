@@ -114,7 +114,13 @@ void queue_event(Event* e)
     int was = ring.overflow;
     e->stg = ev_room >= 0 ? ev_room >> 8 : sys->stg_no;
     e->rom = ev_room >= 0 ? ev_room & 0xFF : sys->rom_no;
-    if (e->type != EV_ESTATE) { char w[16]; snprintf(w, sizeof(w), "event %d", e->type); ptr_scan(&e->u, (int)sizeof(e->u), w, e->idx); }   /* (EV_ESTATE: send_estate) */
+    if (e->type != EV_ESTATE) {   /* (EV_ESTATE: send_estate) */
+        char w[16];
+        Event c = *e;
+        if (c.type == EV_FX && c.u.fx.id != FX_BURST) memset(c.u.fx.ang, 0, sizeof c.u.fx.ang + sizeof c.u.fx.ct + sizeof c.u.fx.s);   /* int16 pairs, no address */
+        snprintf(w, sizeof(w), "event %d", e->type);
+        ptr_scan(&c.u, (int)sizeof(c.u), w, e->idx);
+    }
     if (!coop_ring_push(&ring, e)) {
         if (!was) host_log("coop: %d events not acknowledged by the partner: resynchronising\n", COOP_RING);
         return;
