@@ -4,7 +4,10 @@
  * on the grid and types the cell; the keyboard types as well (lobby_io.c's key ring, Ctrl+V pastes), the mouse clicks
  * cells. Triangle (Delete, Backspace) deletes the last character, Start (Enter) takes the text, Cancel (Esc, a right
  * click) leaves it as it was. Its cells and rules are pc/src/host/textgrid.h. The host draws nothing over it but its
- * background: the font's text would show through the box. Game thread. */
+ * background: the font's text would show through the box. Game thread.
+ * Android: the system's soft keyboard instead of the grid (lobby_io.c starts it with the field's layout), and only the
+ * edit box, in the upper half (the keyboard covers the lower). Back closes the keyboard, then cancels; a tap on the text
+ * brings the keyboard back; a d-pad press goes to the grid (also when text input cannot start). */
 #include "../../decomp/include/ps2/veronica/prog/types.h"
 #include "../../decomp/include/ps2/veronica/prog/main.h"
 #include "../../decomp/include/ps2/veronica/prog/adv.h"
@@ -37,6 +40,9 @@ static struct {
     int on, kind, max, masked, lower, r, c, pasting;
     char title[64], buf[128], keep[128];
     unsigned int blink;
+#ifdef __ANDROID__
+    int ime;                            /* the soft keyboard and the edit box, not the grid */
+#endif
 } tg;
 static MouseTake mt;
 
@@ -52,6 +58,12 @@ void tg_open(const char* title, const char* text, int max, int kind, int masked)
     tg.lower = kind == TGK_SERVER || kind == TGK_NAME;   /* (names and server names: lower case after the first letter is the usual) */
     if (kind == TGK_DIGITS) tg.r = 2;
     g_lobby_io.tail = g_lobby_io.head;   /* (nothing typed before counts) */
+#ifdef __ANDROID__
+    tg.ime = 1;
+    g_lobby_io.text_kind = kind + 1;
+    g_lobby_io.ime_req = 0;
+    g_lobby_io.ime_state = 1;
+#endif
     g_lobby_io.text_on = 1;
     menu_mouse_take(&mt);
     CallSystemSe(0, 3);
@@ -64,6 +76,9 @@ const char* tg_text(void) { return tg.buf; }
 void tg_close(void)
 {
     g_lobby_io.text_on = 0;
+#ifdef __ANDROID__
+    g_lobby_io.text_kind = 0;   /* (the settings search: plain text) */
+#endif
     rdv_wipe(tg.buf, sizeof(tg.buf));   /* (a password's copy) */
     rdv_wipe(tg.keep, sizeof(tg.keep));
     tg.on = 0;
@@ -72,6 +87,9 @@ void tg_close(void)
 static void put(int k)
 {
     int n = (int)strlen(tg.buf);
+#ifdef __ANDROID__
+    if (tg.kind == TGK_JOIN && k >= 'a' && k <= 'z') k -= 32;   /* (a room code in capitals, as the grid types it: keyboards may ignore the caps hint) */
+#endif
     if (!tg_allowed(tg.kind, k) || n >= tg.max) { CallSystemSe(0, 1); return; }
     tg.buf[n] = (char)k;
     tg.buf[n + 1] = 0;
@@ -150,6 +168,45 @@ static void draw(void)
     AdvEasySetTextureList(0);
 }
 
+#ifdef __ANDROID__
+#define IME_Y Y0                        /* the edit box's top: the grid's (the screens draw nothing there), above the soft keyboard */
+#define IME_Y1 (IME_Y + 90.0f)
+#define BW 96.0f                        /* its OK and Cancel buttons */
+static int in_box(float y0, float y1, float x, float y) { return x >= X0 && x < 640 - X0 && y >= y0 && y < y1; }
+/* button b (0 OK, 1 Cancel) at (x, y) */
+static int ime_button(int b, float x, float y) { float bx = X0 + b * (BW + 8); return x >= bx && x < bx + BW && y >= IME_Y + 60 && y < IME_Y + 84; }
+
+static void draw_ime(void)
+{
+    char shown[130], g[40];
+    float x, tw;
+    int n = (int)strlen(tg.buf);
+    pc_ui_rect(X0 - 14, IME_Y, 640 - X0 + 14, IME_Y1, 0xF0181818, Z);
+    pc_ui_rect(X0 - 14, IME_Y, 640 - X0 + 14, IME_Y + 2, 0xFFD6B668, Z + 0.001f);
+    pc_ui_text(X0, IME_Y + 8, tg.title, 0.55f, 0xFFD6B668);
+    snprintf(g, sizeof(g), "%d / %d", n, tg.max);
+    pc_ui_text(640 - X0 - pc_ui_text_w(g, 0.4f), IME_Y + 12, g, 0.4f, 0xFF808080);
+    pc_ui_rect(X0, IME_Y + 30, 640 - X0, IME_Y + 54, 0xFF000000, Z + 0.001f);
+    if (tg.masked) { memset(shown, '*', (size_t)n); shown[n] = 0; } else snprintf(shown, sizeof(shown), "%s", tg.buf);
+    tw = pc_ui_text_w(shown, 0.6f);
+    x = tw > 640 - 2 * X0 - 16 ? 640 - X0 - 8 - tw : X0 + 6;
+    pc_ui_text(x, IME_Y + 33, shown, 0.6f, 0xFFFFFFFF);
+    if (tg.blink++ & 16) pc_ui_rect(x + tw + 1, IME_Y + 34, x + tw + 3, IME_Y + 51, 0xFFFFFFFF, Z + 0.003f);
+    for (int b = 0; b < 2; b++) {
+        const char* s = tr(b ? "Cancel" : "OK");
+        float bx = X0 + b * (BW + 8);
+        pc_ui_rect(bx, IME_Y + 60, bx + BW, IME_Y + 84, b ? 0xFF3A3A3A : 0xFFD6B668, Z + 0.002f);
+        pc_ui_text(bx + (BW - pc_ui_text_w(s, 0.55f)) / 2, IME_Y + 63, s, 0.55f, 0xFFFFFFFF);   /* (white on gold too, as the grid's highlighted key) */
+    }
+    x = X0 + 2 * (BW + 8) + 8;
+    if (ui_pad()) {
+        x = ui_hint(x, IME_Y + 64, ui_glyph(UG_OK, g, sizeof(g)), "Type", 0);
+        ui_hint(x, IME_Y + 64, ui_glyph(UG_START, g, sizeof(g)), "OK", 0);
+    } else if (g_lobby_io.ime_state == 0) pc_ui_text(x, IME_Y + 65, tr("Tap the text to type"), 0.45f, 0xFF909090);
+    AdvEasySetTextureList(0);
+}
+#endif
+
 /* every frame while it is up: 0 on, 1 OK (tg_text), -1 cancelled; drawn */
 int tg_run(int port)
 {
@@ -173,6 +230,20 @@ int tg_run(int port)
         else if (k == LK_BACK || k == LK_DEL) del();
         else if (k >= 32 && k < 127) put(k);
     }
+#ifdef __ANDROID__
+    if (tg.ime && g_lobby_io.ime_state < 0) tg.ime = 0;   /* (no text input: the grid) */
+    if (tg.ime && !r) {
+        if (rept & (P_UP | P_DOWN | P_LEFT | P_RIGHT)) { tg.ime = 0; g_lobby_io.ime_req = 2; CallSystemSe(0, 2); }   /* the grid */
+        else if (mt.left && in_box(IME_Y + 30, IME_Y + 54, mt.x, mt.y)) g_lobby_io.ime_req = 1;
+        else if (mt.left && ime_button(0, mt.x, mt.y)) r = 1;
+        else if (mt.left && ime_button(1, mt.x, mt.y)) r = -1;
+        else if (mt.right || (press & cancel)) r = -1;
+        else if (press & P_START) r = 1;
+        else if (press & ok) g_lobby_io.ime_req = 1;
+        else if (press & P_TRI) { del(); CallSystemSe(0, 2); }
+        if (!r) { draw_ime(); return 0; }
+    }
+#endif
     hit = cell_at(mt.x, mt.y, &hr, &hc);
     if (!r && hit && (mt.moved || mt.left) && (hr != tg.r || hc != tg.c)) { tg.r = hr; tg.c = hc; if (!mt.left) CallSystemSe(0, 2); }
     if (r) ;

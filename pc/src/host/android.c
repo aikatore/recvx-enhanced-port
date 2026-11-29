@@ -11,12 +11,13 @@
  *   movie player read the disc at once as they do from a path.
  * - Lifecycle: going to the background pauses the game thread at its next vblank (SDL already stops the render thread
  *   and the audio), coming back lets it go on. A lost GL context (SDL made a new one) goes to gs_context_reset.
- * - The back button presses Select (in a game: the PAUSE menu); so does a tap in the screen's top right corner with Touch
+ * - The back button presses Select (in a game: the PAUSE menu; a text field: Esc, lobby_io.c); so does a tap in the screen's top right corner with Touch
  *   Controls off (the on-screen pad, touch.c, has a Select of its own).
  */
 #define _BSD_SOURCE   /* funopen64 */
 #include "ps2_platform.h"
 #include "touch.h"
+#include "lobby.h"
 #include <SDL3/SDL.h>
 #include <android/log.h>
 #include <errno.h>
@@ -108,7 +109,7 @@ static bool SDLCALL watch(void* ud, SDL_Event* e)
     switch (e->type) {
     case SDL_EVENT_WILL_ENTER_BACKGROUND: SDL_SetAtomicInt(&in_background, 1); host_log("android: background, the game pauses\n"); break;
     case SDL_EVENT_DID_ENTER_FOREGROUND: SDL_SetAtomicInt(&in_background, 0); host_log("android: foreground\n"); break;
-    case SDL_EVENT_KEY_DOWN: if (e->key.scancode == SDL_SCANCODE_AC_BACK && !e->key.repeat) press_select(); break;
+    case SDL_EVENT_KEY_DOWN: if (e->key.scancode == SDL_SCANCODE_AC_BACK && !e->key.repeat && !g_lobby_io.text_on) press_select(); break;   /* (a text field: lobby_io.c cancels it) */
     case SDL_EVENT_FINGER_DOWN:   /* the top right corner, with Touch Controls off (the on-screen pad has a Select of its own: touch.c) */
         if (e->tfinger.x >= 0.88f && e->tfinger.y <= 0.15f && !g_touch.mode) press_select();
         break;

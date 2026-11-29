@@ -45,6 +45,9 @@ void lobby_io_event(const void* e)
     }
     if (ev->type == SDL_EVENT_TEXT_INPUT) push_text(ev->text.text);
     else if (ev->type == SDL_EVENT_KEY_DOWN) {
+#ifdef __ANDROID__
+        if (ev->key.scancode == SDL_SCANCODE_AC_BACK && !ev->key.repeat) { push(LK_ESC); return; }   /* (the keyboard's down: the first Back closed it) */
+#endif
         switch (ev->key.key) {
         case SDLK_RETURN: case SDLK_KP_ENTER: push(LK_ENTER); break;
         case SDLK_ESCAPE: push(LK_ESC); break;
@@ -95,14 +98,41 @@ static void SDLCALL file_picked(void* ud, const char* const* files, int filter)
     __atomic_store_n(&g_lobby_io.file_req, files && files[0] ? 3 : 4, __ATOMIC_RELEASE);
 }
 
+#ifdef __ANDROID__
+/* the soft keyboard for a field of kind (TGK_* + 1; 0 plain text, SDL's default), or text input without it (the grid) */
+static void ime_start(SDL_Window* w, int kind, int keyboard)
+{
+    /* Android's EditorInfo.inputType: class TEXT 1 / NUMBER 2; variations URI 0x10, PERSON_NAME 0x60, PASSWORD 0x80; CAP_CHARACTERS 0x1000;
+       NO_SUGGESTIONS 0x80000 (no composing: what the IME types is what the field gets, the characters it refuses included) */
+    static const int type[] = { 0x80061 /* NAME */, 0x81001 /* JOIN: room codes in capitals */, 0x80011 /* SERVER */, 0x80081 /* PW */, 0x2 /* DIGITS */ };
+    SDL_PropertiesID p = 0;
+    bool ok;
+    if (kind > 0 && kind <= 5) { p = SDL_CreateProperties(); SDL_SetNumberProperty(p, SDL_PROP_TEXTINPUT_ANDROID_INPUTTYPE_NUMBER, type[kind - 1]); }
+    SDL_StopTextInput(w);
+    if (!keyboard) SDL_SetHint(SDL_HINT_ENABLE_SCREEN_KEYBOARD, "0");
+    ok = SDL_StartTextInputWithProperties(w, p);
+    SDL_ResetHint(SDL_HINT_ENABLE_SCREEN_KEYBOARD);
+    if (p) SDL_DestroyProperties(p);
+    g_lobby_io.ime_state = ok ? keyboard : -1;
+}
+#endif
+
 void lobby_io_frame(void* window)
 {
     static int started;
     int on = g_lobby_io.text_on;
+#ifdef __ANDROID__
+    int req = on == started && on ? __atomic_exchange_n(&g_lobby_io.ime_req, 0, __ATOMIC_ACQ_REL) : 0;
+    if (on != started || req) {
+        if (on) ime_start((SDL_Window*)window, g_lobby_io.text_kind, req != 2); else SDL_StopTextInput((SDL_Window*)window);
+        started = on;
+    } else if (on && g_lobby_io.ime_state == 1 && !SDL_TextInputActive((SDL_Window*)window)) g_lobby_io.ime_state = 0;   /* Back closed it (SDL stopped text input) */
+#else
     if (on != started) {
         if (on) SDL_StartTextInput((SDL_Window*)window); else SDL_StopTextInput((SDL_Window*)window);
         started = on;
     }
+#endif
     if (__atomic_load_n(&g_lobby_io.clip_req, __ATOMIC_ACQUIRE)) {
         SDL_SetClipboardText(g_lobby_io.clip);
         g_lobby_io.clip_req = 0;

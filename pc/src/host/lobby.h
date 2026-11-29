@@ -23,6 +23,12 @@ typedef struct LobbyIO {
                                        the system's file dialog (2), then file is the chosen one and 3, or 4 cancelled */
     char file[1024];
     int file_src;                   /* the file dialog's filter: the disc images of import source file_src (import.h import_filter_*); LOBBY_FILE_ZIP a ZIP (Android: Import BioRand Pack) */
+#ifdef __ANDROID__
+    /* the system's soft keyboard for the text grid's fields (text_grid.c: an edit box instead of the grid) */
+    volatile int text_kind;         /* game thread, before text_on: the field's TGK_* + 1 (the keyboard's layout), 0 plain text */
+    volatile int ime_req;           /* game thread: 1 show the keyboard again (closed with Back), 2 the grid (text input without it) */
+    volatile int ime_state;         /* main thread: 1 the keyboard is up, 0 it is not (Back closed it, or the grid), -1 text input failed */
+#endif
 } LobbyIO;
 extern LobbyIO g_lobby_io;
 #define LOBBY_FILE_ZIP (-2)

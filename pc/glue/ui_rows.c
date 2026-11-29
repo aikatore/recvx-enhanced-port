@@ -1541,14 +1541,24 @@ static void draw(void)
         }
         for (int i = 0; i < st.depth && !st.search; i++) path[n++] = menu_cats[st.stack[i]].name;
         if (!st.search || st.depth) path[n++] = menu_cats[st.cat].name;
-        frame(st.root, path, n, cat_listed, st.depth ? st.stack[0] : menu_cats[st.cat].screen == st.screen && !st.search ? st.cat : -1);   /* (a sub-page: its
-                                                                                                                     category, also SETTINGS > GAMEPLAY's Game Rules) */
+        frame(st.root, path, n,
+#ifdef __ANDROID__
+              st.edit ? NULL : cat_listed,   /* (editing: no category list, its text would show through the edit box) */
+#else
+              cat_listed,
+#endif
+              st.depth ? st.stack[0] : menu_cats[st.cat].screen == st.screen && !st.search ? st.cat : -1);   /* (a sub-page: its category, also SETTINGS >
+                                                                                                                 GAMEPLAY's Game Rules) */
     }
     if (st.edit) {   /* the character grid draws itself over this (text_grid.c): the help line alone */
         char nm[96];
         text_m(CAT_X0, Y_HELP - 2, tr(row_label(&rows[SEL], nm, sizeof(nm))), 0.55f, 0xFFFFFFFF);
         (rtl ? pc_ui_text_wrap_r : pc_ui_text_wrap)(rtl ? 640 - ROWS_X1 : CAT_X0, Y_HELP + 16, ROWS_X1 - CAT_X0,
+#ifdef __ANDROID__   /* (the system's keyboard: text_grid.c) */
+            tr("Type with the keyboard; a direction button: the grid. Enter: OK; Back: leave it as it was."), 0.42f, 0xFFFFE080, 3);
+#else
             tr("Choose characters on the grid, or type them. Start or Enter: OK; Cancel or Esc: leave it as it was."), 0.42f, 0xFFFFE080, 3);
+#endif
         AdvEasySetTextureList(0);
         return;
     }

@@ -175,7 +175,16 @@ static void build_report(unsigned char* r)
            1/2 = L2/R2, the gamepad as a DS2); the keyboard is none while the co-op lobby has a
            text field open (it types there) */
         static const bool none[SDL_SCANCODE_COUNT];
+#ifdef __ANDROID__
+        {   /* ... and after it closed, until its keys are up (the keyboard's Enter that closed it would press Start: the row opens again) */
+            static int typed;
+            if (g_lobby_io.text_on) typed = 1;
+            else if (typed) { typed = 0; for (int i = 0; i < SDL_SCANCODE_COUNT && !typed; i++) typed = k[i]; }
+            if (typed) k = none;
+        }
+#else
         if (g_lobby_io.text_on) k = none;
+#endif
         for (int i = 0; i < 16; i++)
             if (bind_held(i, BIND_KB, k, mouse)) kb |= 1u << i;
             else if (gamepad && bind_held(i, BIND_PAD, k, 0)) b |= 1u << i;
