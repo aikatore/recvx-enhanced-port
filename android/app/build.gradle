@@ -32,8 +32,9 @@ android {
         versionName = "${recvxVersion[1]}.${recvxVersion[2]}.${recvxVersion[3]}"
         externalNativeBuild {
             cmake {
-                // the 64-bit game (docs/BUILDING.md "64-bit configuration"); SDL3 linked into libmain.so
-                arguments(*(['-DRECVX_64BIT=ON', '-DANDROID_STL=c++_static'] + depArgs))
+                // the 64-bit game (docs/BUILDING.md "64-bit configuration"); SDL3 linked into libmain.so; the game
+                // optimized as on the desktop (RelWithDebInfo: -O2) in debug and release builds alike
+                arguments(*(['-DRECVX_64BIT=ON', '-DANDROID_STL=c++_static', '-DCMAKE_BUILD_TYPE=RelWithDebInfo'] + depArgs))
                 targets 'recvx'
             }
         }
@@ -55,9 +56,6 @@ android {
         }
     }
     buildTypes {
-        debug {
-            externalNativeBuild { cmake { arguments '-DCMAKE_BUILD_TYPE=RelWithDebInfo' } }   // the game optimized, as on the desktop
-        }
         release {
             minifyEnabled = false
             if (project.hasProperty('recvxKeystore')) signingConfig = signingConfigs.release

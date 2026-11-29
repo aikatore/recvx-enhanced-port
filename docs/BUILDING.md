@@ -240,6 +240,94 @@ It has not been run; it is made with clang, whose Linux arm64 build gives the x8
 sound (see above). Its crash report names the image's load address like the x64 build's
 (`aarch64-w64-mingw32-addr2line`).
 
+## Android
+
+Experimental: the [arm64](#arm64) game as an Android app (`android/`, for players
+[ANDROID.md](ANDROID.md)). It is SDL3's `android-project`: SDL's Java activity (its sources in
+`android/app/src/main/java/org/libsdl/app`, unchanged, at the `GIT_TAG` of `pc/CMakeLists.txt`: update
+both together), our `RecvxActivity`, and Gradle running this repository's CMake for the native part,
+`libmain.so` (the `recvx` target as a shared library, SDL3 linked into it, `-DRECVX_64BIT=ON`).
+
+| | |
+|---|---|
+| App | `de.cvxenhanced.recvx`, "CVX Enhanced Port"; version from `project(recvx_pc VERSION x.y.z)`: versionName `x.y.z`, versionCode `xxyyzz` |
+| ABIs | `arm64-v8a` and `x86_64` (emulators, x86 Chromebooks); `-PrecvxAbis=arm64-v8a` for one |
+| SDK | compileSdk / targetSdk 35, **minSdk 29** (Android 10: AAudio, the storage access framework's persistable grants; the NDK's own workarounds below API 30 are overridden where they matter, see below) |
+| Tools | JDK 17, Android SDK command-line tools, `platforms;android-35`, `build-tools;35.0.1`, `ndk;28.2.13676358` (r28c), `cmake;3.31.6`; Gradle 8.12 (the wrapper, checksummed), Android Gradle plugin 8.7.3 |
+
+```sh
+export JAVA_HOME=/path/to/jdk-17 ANDROID_HOME=/path/to/android-sdk
+sdkmanager --install "platforms;android-35" "build-tools;35.0.1" "ndk;28.2.13676358" "cmake;3.31.6"
+cd android
+./gradlew assembleDebug        # app/build/outputs/apk/debug/app-debug.apk, signed with the debug key
+# -PrecvxDeps=../build/_deps   CMake's dependencies from a desktop build's _deps (no download; the same versions)
+```
+
+`sdkmanager` asks to accept the SDK licenses once (`sdkmanager --licenses`). The first build downloads
+Gradle, the Android Gradle plugin and, per ABI, CMake's dependencies (FetchContent) unless
+`-PrecvxDeps` names them. The game is compiled `RelWithDebInfo` in both build types; the APK gets the
+stripped `libmain.so`, the unstripped one stays in `app/build/intermediates/cxx/` (for
+`llvm-addr2line -f -e libmain.so <offset>` on a crash report's lines).
+
+**Release build.** There is no release keystore in the repository. Make one once and keep it (an
+update must be signed with the same key):
+
+```sh
+keytool -genkeypair -v -keystore recvx-release.jks -alias recvx -keyalg RSA -keysize 4096 -validity 10000
+./gradlew assembleRelease -PrecvxKeystore=/path/to/recvx-release.jks -PrecvxKeyAlias=recvx \
+          -PrecvxStorePassword=... -PrecvxKeyPassword=...          # app/build/outputs/apk/release/app-release.apk
+```
+
+(Without the properties `assembleRelease` gives an unsigned APK.) `apksigner verify --print-certs` shows
+the key, `zipalign -c -P 16 -v 4` the 16 KB alignment of the libraries.
+
+What the native side does differently on Android (all behind `__ANDROID__`, so the desktop builds'
+objects are unchanged; `pc/src/host/android.c` is only built there):
+
+- **Compiler.** The NDK's clang: the same compiler as the clang arm64 Linux build that gives the i686
+  build's frames and sound (see [arm64](#arm64)). The NDK's default `-Werror=format-security` is a
+  warning (our texts' translations are format strings).
+- **Linking.** `-z max-page-size=16384` (16 KB pages, Android 15 devices; also r28's default) and
+  `--rosegment`: the read-only data the game writes into needs a segment of its own (the NDK links
+  with `--no-rosegment` below API 30, which puts it in the code's segment, which can't be made
+  writable).
+- **The image is a library.** The executable is the system's `app_process`; `memory.c` finds
+  `libmain.so` among the loaded objects by an address in it, makes its read-only data and RELRO
+  writable and registers its segments as DMA regions.
+- **The scratchpad.** ART's boot image usually holds `0x70000000`; the fallback takes the next free
+  place in `0x7xxxxxxx` or `0x4..0x6xxxxxxx`, never `0x1..0x2xxxxxxx` (ART's heap, and the 64-bit DMA
+  handles live there).
+- **Threads.** The game thread is made with 8 MB of stack (bionic's default is 1 MB; Linux and
+  Windows give 8 MB); the render thread is SDL's main thread (Java's, 1 MB: its largest frames are a
+  few tens of KB).
+- **Files.** The current directory is the app's folder on the shared storage
+  (`Android/data/de.cvxenhanced.recvx/files`: `save/`, `mods/`, `recvx.log`, `recvx-crash.log`).
+  The disc image is a `content://` URI from the system file picker (SDL's file dialog,
+  `ACTION_OPEN_DOCUMENT`); `RecvxActivity` takes its persistable read permission, `recvx.ini` keeps
+  the URI. `pc_fopen` opens such a URI through `android.c`: one descriptor per URI
+  (`ContentResolver.openFileDescriptor`, through SDL), each `FILE*` with its own position
+  (`funopen64` over `pread`), so the disc, the audio streams and the movie player read at once as
+  from a path.
+- **Log and crashes.** The log is always on (`recvx.log`) and goes to logcat (tag `recvx`); a crash
+  writes `recvx-crash.log` with the frame chain as `libmain.so+offset`, then the system's handler
+  writes its tombstone.
+- **Lifecycle.** In the background SDL stops the render thread and the audio; the game thread waits
+  at its next vblank (`kernel.c`). A lost GL context (SDL makes a new one) calls
+  `gs_context_reset()` (a weak symbol the renderer defines) on the render thread.
+- **Not on Android:** the update installer (the check names a newer version at the title; an APK is
+  installed by the system), the BioRand generator (a desktop .NET program), `RECVX_WATCHDOG`
+  (bionic's `backtrace()` is API 33). Audio: AAudio or OpenSL ES (SDL), no driver hint.
+
+**Testing without a device.** The APK is checked with `aapt2 dump badging`, `zipalign -c -P 16`,
+`apksigner verify` and `llvm-readelf -l` (every `LOAD` segment 16 KB aligned). The bionic-specific
+native paths run under `qemu-aarch64` on an Android emulator image's own bionic (its `linker64`,
+`libc.so` and the system libraries `libmain.so` needs, from `system.img` and the runtime and i18n
+APEXes): a small host program `dlopen`s the APK's `libmain.so` as the activity does and runs
+`ps2_memory_init` (the image found, its read-only data written, the scratchpad placed, also with
+`0x70000000` held, DMA handles for the image and an 8 MB thread stack), `pc_fopen` on a `content://`
+URI (several `FILE*`s on one descriptor) with `cdvd_open_image` and the `SLUS_201.84` check on the
+US and a European disc, and the crash report. The Android emulator itself needs KVM.
+
 ## Co-op server only
 
 `recvx-server` (see [SERVER.md](SERVER.md)) has no game, SDL or disc dependencies and can be
@@ -314,6 +402,7 @@ and `package.sh dist` adds the 64-bit note to the release notes.
 | `RECVX_GLIBC_COMPAT` | `ON` (Linux) | run on glibc 2.34 and newer (see above) |
 | `RECVX_SERVER_STATIC` | `ON` (Linux) | link `recvx-server` statically |
 | `RECVX_LAYOUT_PAD` | `0` | test aid: bytes of padding before all code and data, for `pc/tools/layout_check.sh` (see [ARCHITECTURE.md](ARCHITECTURE.md#determinism)) |
+| `RECVX_GLES` | `ON` on Android, else `OFF` | OpenGL ES 3.0 in place of desktop OpenGL 3.3 core: `host.c` asks SDL for an ES context, the renderer's GL code reads the same definition ([Android](#android)) |
 | `RECVX_VU_PORTABLE` | `OFF` | test aid: the VU's plain C path in place of SSE2 (x86) or NEON (arm64), for comparing it with the i686 build (see [ARCHITECTURE.md](ARCHITECTURE.md#determinism-across-architectures)) |
 | `MINGW_PREFIX` | `$MINGW_PREFIX` | mingw toolchain only: prefix of the cross compiler |
 | `AARCH64_PREFIX` | `aarch64-linux-gnu-` | `linux-aarch64.cmake` only: prefix of the cross compiler |
