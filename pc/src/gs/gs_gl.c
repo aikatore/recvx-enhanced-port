@@ -62,7 +62,8 @@ enum { GP_OTHER, GP_3D_OPAQUE, GP_3D_BLEND, GP_GS_RTREAD, GP_GS_TEX, GP_GS_FLAT,
        GP_RELOAD, GP_AA, GP_PRESENT, GP_OVERLAY, GP_CLEAR, GP_N };
 void gp_mark(int cat);
 /* RECVX_AB=mask (test aid, with RECVX_GPU_TIME): the optimizations in mask (1 fast clear, 8 the
-   whole-target clear, 16 the capture pool, 32 same-value rewrites kept in the batch) are off in
+   whole-target clear, 16 the capture pool, 32 same-value rewrites kept in the batch, 64 FB_ONLY
+   alpha-test batches in two draws) are off in
    every other 2-second log interval ("gputime: ab 0" on, "ab 1" off), so one run compares both
    under the same load */
 static int ab_mask = -1, ab_phase;
@@ -1899,7 +1900,7 @@ void gs_flush(void)
     glBindBuffer(GL_ARRAY_BUFFER, vbo);
     {
         static int vbo_next;
-        if (vbo_next + vcount > VBO_VERTS) {
+        if (!g_gles && vbo_next + vcount > VBO_VERTS) {   /* (ES: no orphan first, its glBufferData below is the new store) */
             glBufferData(GL_ARRAY_BUFFER, VBO_VERTS * sizeof(GlVertex), NULL, GL_STREAM_DRAW);   /* orphan */
             vbo_next = 0;
         }
@@ -1923,7 +1924,28 @@ void gs_flush(void)
     afail = (test >> 12) & 3;
     gp_mark(vbuf[0].w != 1.0f || nsruns ? (((st->prim >> 6) & 1) ? GP_3D_BLEND : GP_3D_OPAQUE) :
             from_rt ? GP_GS_RTREAD : tme ? GP_GS_TEX : GP_GS_FLAT);
-    if (two_pass(test)) {
+    int one = 0;
+    if (two_pass(test) && afail == 1 && !nsruns && !ab_off(64)) {
+        /* FB_ONLY: a failing pixel writes the colour a passing one does, only not its depth. Where the depth test cannot
+           depend on the batch's own depth writes (none: ZMSK; or one depth for all its vertices under GEQUAL or ALWAYS:
+           each pixel passes as against the depth before the batch), the colour is one pass without the alpha test
+           and the depth a second, alpha-tested, colour off: the same pixels in two draws instead of two a group (the
+           game's font: a group a letter) */
+        int zte = (test >> 16) & 1, ztst = (test >> 17) & 3;
+        one = !dmask || !zte || ztst == 1 || ztst == 2;
+        for (int k = 0; one && dmask && k < vcount; k++) one = vbuf[k].w == 1.0f && vbuf[k].z == vbuf[0].z;
+    }
+    if (one) {
+        uni1i(pcur->ate, 0);
+        glDepthMask(GL_FALSE);
+        draw_batch(0, 0, vcount);
+        if (dmask) {
+            uni1i(pcur->ate, 1);
+            glDepthMask(GL_TRUE);
+            glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+            draw_batch(0, 0, vcount);
+        }
+    } else if (two_pass(test)) {
         /* alpha-test fail still writes some buffers: second pass for failing pixels, group by group */
         for (int g = 0, v0 = 0, v1; g <= npgrp; g++, v0 = v1) {
             v1 = g < npgrp ? pgrp[g] : vcount;

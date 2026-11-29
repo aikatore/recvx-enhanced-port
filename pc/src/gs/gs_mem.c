@@ -369,8 +369,10 @@ void gs_clut_state_save(uint8_t* out)
     memcpy(out + sizeof(clut_buf), &cbp0, 4);
     memcpy(out + sizeof(clut_buf) + 4, &cbp1, 4);
 }
+uint32_t gs_clut_ver;
 void gs_clut_state_restore(const uint8_t* in)
 {
+    gs_clut_ver++;
     memcpy(clut_buf, in, sizeof(clut_buf));
     memcpy(&cbp0, in + sizeof(clut_buf), 4);
     memcpy(&cbp1, in + sizeof(clut_buf) + 4, 4);
@@ -435,7 +437,7 @@ void gs_clut_load(uint64_t tex0)
         else
             for (uint32_t i = 0; i < (uint32_t)entries; i++)
                 memcpy(&nb[(csa * 16 + i) & 511], gs_memp + ((base + off[i]) & (GS_MEM_SIZE - 1)), 2);
-        if (memcmp(nb, clut_buf, sizeof(nb))) { gs_flush(); memcpy(clut_buf, nb, sizeof(nb)); }
+        if (memcmp(nb, clut_buf, sizeof(nb))) { gs_flush(); memcpy(clut_buf, nb, sizeof(nb)); gs_clut_ver++; }
     }
 }
 

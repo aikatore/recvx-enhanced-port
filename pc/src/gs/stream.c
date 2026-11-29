@@ -64,6 +64,7 @@ struct Frame {
     uint8_t clut_start[GS_CLUT_STATE_SIZE];
     uint8_t ntex_start[NTEX_STATE_SIZE];
     int new_group;
+    uint32_t (*ep)[2]; size_t nep, cep;      /* the executed frame's texture epochs: (event index, epoch) where it changed */
     uint32_t aa_ev, aa_fbp, aa_fbw;          /* anti-aliasing before event aa_ev (NOEV: none) of target FBP/FBW (aa_split) */
 };
 
@@ -80,6 +81,8 @@ static SDL_AtomicInt game_frames;
 int gs_replaying;
 uint32_t gs_tex_epoch;
 
+static int is_xyz(int reg) { return reg == 0x04 || reg == 0x05 || reg == 0x0c || reg == 0x0d; }
+
 static int tex_event(const Ev* e)
 {
     switch (e->kind) {
@@ -91,17 +94,16 @@ static int tex_event(const Ev* e)
     }
 }
 
-/* tex_event, and not a TEX0 write of the value the previous texture event wrote to it: the game
-   writes the same TEX0 (with a CLUT load) before each strip, nothing about the texture changed
-   since (gs_clut_load flushes only if the CLUT did), so its strips may share a batch. The executed
-   frame and its replays alike (their resources are found by epoch). */
-static int tex_epoch_event(const Ev* e, const Ev** last)
-{
-    const Ev* l = *last;
-    if (!tex_event(e)) return 0;
-    *last = e;
-    return !(l && e->kind == EV_REG && (e->reg == 0x06 || e->reg == 0x07) && l->kind == EV_REG && l->reg == e->reg && l->v == e->v);
-}
+/* The texture epoch (gs_tex_epoch: what a draw's texture and render-target reloads resolve under, gs_gl.c):
+   set before a drawing event after texture events. A new one (the last texture event's index + 1) unless only
+   TEX0 / TEX2 were written since the last and the texture state is what that one had: both contexts' TEX0 and
+   the CLUT's content (gs_clut_ver). The game's font loads each letter's CLUT with a PSMT8 TEX0 and then draws
+   with a PSMT4 one, the same values and CLUT every letter; the game writes the same TEX0 (with a CLUT load)
+   before each strip: their draws share a batch. The executed frame decides (the CLUT is loaded there), its
+   replays take the same epochs from Frame.ep. */
+static struct { int dirty, hard; uint32_t cand; uint64_t t0, t1; uint32_t clut; } te;
+static int tex_draw_event(const Ev* e) { return e->kind == EV_RAW || e->kind == EV_NATIVE || (e->kind == EV_REG && is_xyz(e->reg)); }
+static void te_key(void) { te.t0 = gs.ctx[0].tex0; te.t1 = gs.ctx[1].tex0; te.clut = gs_clut_ver; }
 
 static void* xrealloc(void* p, size_t n)
 {
@@ -524,8 +526,6 @@ int stream_is_partial(const Frame* f) { return f->partial; }
 
 static const Frame* cached_for;   /* the frame whose native strips gs_gl.c keeps (gs_draw_native) */
 
-static int is_xyz(int reg) { return reg == 0x04 || reg == 0x05 || reg == 0x0c || reg == 0x0d; }
-
 /* uploads: native texture slots over the pages lose their binding */
 void stream_note_upload(const uint64_t* pages)
 {
@@ -637,15 +637,29 @@ void stream_exec(Frame* f)
     f->start = gs;
     gs_clut_state_save(f->clut_start);
     ntex_state_save(f->ntex_start);
-    const Ev* last_tex = NULL;
     gs_tex_epoch = 0;
+    f->nep = 0;
+    te.dirty = te.hard = 0; te_key();
     hdpack_frame(f->fade);
     aa_split(f);
     gs_scene_begin(f->aa_ev != NOEV);
     for (size_t i = 0; i < f->nev; i++) {
         const Ev* e = &f->ev[i];
         if (i == f->aa_ev) gs_scene_aa(f->aa_fbp, f->aa_fbw);
-        if (tex_epoch_event(e, &last_tex)) gs_tex_epoch = (uint32_t)i + 1;
+        if (tex_event(e)) {
+            te.dirty = 1; te.cand = (uint32_t)i + 1;
+            if (!(e->kind == EV_REG && (e->reg == 0x06 || e->reg == 0x07 || e->reg == 0x16 || e->reg == 0x17))) te.hard = 1;
+        } else if (te.dirty && tex_draw_event(e)) {
+            uint64_t t0 = te.t0, t1 = te.t1;
+            uint32_t clut = te.clut;
+            te_key();
+            if (te.hard || t0 != te.t0 || t1 != te.t1 || clut != te.clut) {
+                gs_tex_epoch = te.cand;
+                GROW(f->ep, f->nep, f->cep, 1);
+                f->ep[f->nep][0] = (uint32_t)i; f->ep[f->nep][1] = gs_tex_epoch; f->nep++;
+            }
+            te.dirty = te.hard = 0;
+        }
         if (ntex_defining()) {   /* texture definition: recorded, not executed */
             if (e->kind == EV_REG) { ntex_define_reg(e->reg, e->v); continue; }
             if (e->kind == EV_IMAGE) { ntex_define_image(f->pool + e->v, e->len); continue; }
@@ -1379,13 +1393,13 @@ void stream_replay(const Frame* r, float t)
     gs_replaying = 1;
     gs_replay_begin();
     int in_def = 0;
-    const Ev* last_tex = NULL;
+    size_t ei = 0;
     gs_tex_epoch = 0;
     gs_scene_begin(r->aa_ev != NOEV);
     for (size_t i = 0; i < r->nev; i++) {
         const Ev* e = &r->ev[i];
         if (i == r->aa_ev) gs_scene_aa(r->aa_fbp, r->aa_fbw);   /* where the executed frame ran it */
-        if (tex_epoch_event(e, &last_tex)) gs_tex_epoch = (uint32_t)i + 1;
+        if (ei < r->nep && r->ep[ei][0] == i) gs_tex_epoch = r->ep[ei++][1];   /* the executed frame's */
         uint64_t v;
         if (e->kind == EV_TEXDEF) { in_def = 1; continue; }
         if (e->kind == EV_TEXDEF_END) { in_def = 0; continue; }
