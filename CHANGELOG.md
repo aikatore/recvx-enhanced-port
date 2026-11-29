@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.2 (2026-11-30)
 
 > [!WARNING]
 > This build reworks most of the legacy emulated systems and is finally able to target x64 and arm64. As a lot of systems
