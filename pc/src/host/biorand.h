@@ -9,6 +9,7 @@
    docs/modding/README.md "Randomizer (BioRand)", pc/glue/biorand_glue.c. */
 #ifndef RECVX_BIORAND_H
 #define RECVX_BIORAND_H
+#include <stdint.h>
 #include <string.h>
 #ifdef __cplusplus
 extern "C" {
@@ -53,6 +54,25 @@ void* biorand_room0(int* size);       /* the pack's room 0/0 (RM_0000.RDX) expan
 enum { SPOILER_NONE, SPOILER_OK, SPOILER_MISSING, SPOILER_BROKEN };
 struct Spoiler;
 const struct Spoiler* biorand_spoiler(int* state);
+/* Android: the app can neither download nor run BioRand (x64 desktop programs; no curl or tar; Android 10 and later
+   run no downloaded program). Its menus hide what downloads, updates or runs it, show BIORAND_NO_PACK where packs
+   would be generated and offer Import BioRand Pack (a pack generated on a PC, zipped). Playing a pack is as on the desktop. */
+#ifdef __ANDROID__
+#define BIORAND_GENERATES 0
+#define BIORAND_NO_PACK "Generate BioRand packs on a PC, then import the pack here."
+#else
+#define BIORAND_GENERATES 1
+#define BIORAND_NO_PACK "Generate a BioRand game first."
+#endif
+/* importing a pack from a ZIP (biorand_zip.c, built for Android only: the app cannot download or run BioRand;
+   docs/ANDROID.md "BioRand"). check: the ZIP read and its log's seed (game thread), NULL or why not (English);
+   import: a thread checks it again and unpacks it in place of <mods>/biorand (0: one runs); status: BZ_*, the bytes */
+typedef struct BrZipInfo { int seed, rooms, entries, skipped; uint64_t bytes; } BrZipInfo;   /* (stdint: the glue's long is 64-bit) */
+enum { BZ_IDLE, BZ_BUSY, BZ_DONE, BZ_ERROR, BZ_CANCELLED };
+const char* brzip_check(const char* zip, BrZipInfo* inf);
+int  brzip_import(const char* zip, const char* mods);
+int  brzip_status(int64_t* done, int64_t* total, const char** error);   /* error: BZ_ERROR's (English or translated) */
+void brzip_cancel(void);
 /* generating (docs/BIORAND_INGAME.md S5; the BIORAND screen, game thread) */
 int  biorand_mods_free_mb(void);      /* the mods folder (created) has this much free space in MB; -1 unknown */
 int  biorand_iso_known(void);         /* the game's disc image path is set */

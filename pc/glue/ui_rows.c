@@ -1450,7 +1450,7 @@ static void draw_help(void)
     case R_RESET_CAT: snprintf(t, sizeof(t), tr("Put every setting of %s back to its default."), tr(menu_cats[st.cat].name)); break;
     case R_ITEM: {
         const char* lock = lock_of(r);
-        const char* help = r->m->help ? r->m->help : s ? s->help : r->m->kind == ML_BIO ? setup_help(r->m) : NULL;
+        const char* help = r->m->kind == ML_BIO || r->m->kind == ML_VAR ? setup_help(r->m) : r->m->help ? r->m->help : s ? s->help : NULL;
         char ap[160] = "";
         if (s && (s->flags & SET_ACTION) && !lock && !(s->flags & SET_NOW) && r->m->kind != ML_SHORTCUT)
             snprintf(ap, sizeof(ap), "%s%s", help ? " " : "", tr(pc_in_game() ? "Runs when you resume." : "Applies when you leave this menu."));

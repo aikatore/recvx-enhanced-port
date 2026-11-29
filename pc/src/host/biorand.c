@@ -127,7 +127,7 @@ int biorand_next(void)
 /* the setting changes at the title only: a game running has its room files */
 const char* biorand_locked(void)
 {
-    if (!br.pack) return "Generate a BioRand game first.";
+    if (!br.pack) return BIORAND_NO_PACK;
     if (pc_in_game()) return "Only at the title screen.";
     if (coop_biorand() >= 0) return "The co-op host decides.";
     return NULL;
