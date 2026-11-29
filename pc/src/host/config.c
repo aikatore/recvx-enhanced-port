@@ -20,6 +20,7 @@
 #include "devcine.h"
 #include "changelog.h"
 #include "enemymdl.h"
+#include "touch.h"
 #include <SDL3/SDL.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -111,6 +112,12 @@ static const struct { const char* key; int* val; int lo, hi; } keys[] = {
     { "hide_ip", &g_coop.hide_ip, 0, 1 },                /* Hide IP addresses: on screen masked (coop_shown) */
     { "coop_start", &g_coop.start, 0, 1000002 },
     { "menu_mouse", (int*)&g_menu_mouse.on, 0, 1 },
+    { "touch_controls", &g_touch.mode, 0, 2 },   /* the on-screen pad (touch.h; Android): 0 off, 1 auto, 2 on */
+    { "touch_size", &g_touch.size, 50, 150 },
+    { "touch_opacity", &g_touch.opacity, 20, 100 },
+    { "touch_stick", &g_touch.stick, 0, 1 },     /* 0 floating, 1 fixed */
+    { "touch_look", &g_touch.look, 10, 300 },
+    { "touch_vibration", &g_touch.vibrate, 0, 1 },
     { "input_source", &g_input_source, 0, 2 },            /* INPUT_*: Auto, Keyboard/mouse only, Gamepad only */
     { "input_pad", &g_input_pad, 0, 4 },                  /* 0 any gamepad, n player n's (bindings.c) */
     { "fixed_cam_controls", &g_modern_on, 0, 2 },        /* fixed cameras: 0 classic (tank), 1 modern (camera-relative), 2 combined */
