@@ -3,7 +3,7 @@
 ## Unreleased
 
 > [!WARNING]
-> This build reworks all the legacy emulated systems and is finally able to target x64 and arm64. As a lot of systems
+> This build reworks most of the legacy emulated systems and is finally able to target x64 and arm64. As a lot of systems
 > were touched, there can be some cases leading to issues which previously were not present. Please report any issues
 > on the [GitHub issue tracker](https://github.com/aikatore/recvx-enhanced-port/issues).
 
