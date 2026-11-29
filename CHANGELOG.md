@@ -14,6 +14,8 @@
 - **Android (experimental)**: an APK for arm64 phones and tablets with OpenGL ES 3.0, using your own disc image, with
   touch controls (with a layout editor) or a gamepad, and co-op with PC players. BioRand packs cannot be generated on
   Android: generate them on a PC and bring them over with Import BioRand Pack.
+- **Co-op server**: a US server is now available. Choose the region (US or EU) or your own custom server under
+  SETTINGS > CO-OP; US is the new default.
 
 ### Fixes
 
