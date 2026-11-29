@@ -12,6 +12,7 @@
 #include "../../decomp/include/ps2/veronica/prog/playpch.h"
 #include "../src/host/modern.h"
 #include "../src/host/tps.h"
+#include "../src/host/bindings.h"   /* g_wpn_overlay */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -87,6 +88,29 @@ static unsigned int aim_walk_pad(unsigned int pad)
     return pad & ~0x6F;
 }
 
+/* the right stick while aiming with the fixed cameras (any controls, Move While Aiming or not; the game reads only the
+   left stick): the d-pad's aim controls. Left / right turn with the weapon modes' own turn bits (0x8 right, 0x4 left), set on a
+   share of the frames as far as the stick is pushed past its dead zone (full: every frame, the d-pad's rate), so the
+   turn is proportional and every mode keeps its own rate and rules; up / down (past half) aim up / down (0x20 / 0x40).
+   Not while the weapon wheel is up (its button is the stick's click) */
+static unsigned int rstick_aim(unsigned int pad)
+{
+    static float acc = 1;   /* (at rest full: a push turns at once) */
+    static int trace = -1;
+    float lx, ly, rx, ry;
+    if (tps_on || g_wpn_overlay || plp != &ply || plp->mode0 != 1 || plp->mode1 != 1 || !tps_pad_sticks(&lx, &ly, &rx, &ry)) { acc = 1; return pad; }
+    modern_stick(&rx, &ry, g_tps.pad_dead_look / 100.0f, 1.0f);
+    if (ry > 0.5f) pad = (pad & ~0x40) | 0x20;
+    else if (ry < -0.5f) pad = (pad & ~0x20) | 0x40;
+    if (rx == 0) acc = 1;
+    else if ((acc += fabsf(rx)) >= 1) { acc -= 1; pad = (pad & ~0xC) | (rx > 0 ? 0x8 : 0x4); }
+    if (trace < 0) trace = getenv("RECVX_MODERN_TRACE") != NULL;
+    if (trace)
+        printf("modern: aim frame %u right %.2f %.2f pad %x mode %d/%d/%d ay %.1f\n", (unsigned)gs_frame_count(), rx, ry, pad,
+               plp->mode1, plp->mode2, plp->mode3, (short)plp->ay * (360.0f / 65536.0f));
+    return pad;
+}
+
 /* pad.c bhSetPad, before pad_ps is derived (virtual bits: 0x1 forward, 0x2 back, 0x4/0x8 turn,
    0x20/0x40 aim up/down, 0x400 run) */
 unsigned int modern_pad(unsigned int pad)
@@ -96,10 +120,10 @@ unsigned int modern_pad(unsigned int pad)
     int analog, dpad, cut;
     steer = 0;
     walk_m = 0;
-    if (m && aim_walk_ok()) return aim_walk_pad(pad);
+    if (m && aim_walk_ok()) return rstick_aim(aim_walk_pad(pad));
     if (!g_modern_on || tps_on || !m || !sys || !plp || !in_play() || plp->mode1 != 0) {
         hold.held = 0;   /* aiming: the original input */
-        return pad;
+        return sys && plp && in_play() ? rstick_aim(pad) : pad;
     }
     if (pad_quickturn_held()) {   /* the quick-turn row: back, then run, as without; the stick does not walk */
         hold.held = 0;

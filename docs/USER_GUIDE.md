@@ -95,6 +95,7 @@ pad plays without a controller ([ANDROID.md](ANDROID.md#touch-controls)).
 | Fire (while aiming) | Z | A / Cross |
 | Free Aim (hold) | E | LT / L2 |
 | Next target (while aiming) | Q | LB / L1 |
+| Turn, aim up / down (while aiming) | arrow keys | d-pad, left or right stick |
 | Reload | R | hold RB / R1, press Y / Triangle |
 | Quick Knife (Hold) | Space | RT / R2 |
 | Quick Turn | back + run | back + run |
@@ -120,7 +121,8 @@ Stairs). Walking or running into a box (or other pushable object) pushes it; on 
 - **Combined** (default): the left stick and the arrow keys play Modern, the gamepad's d-pad plays
   Classic. Choose Classic for tank controls on the left stick and the keyboard.
 
-Aiming is the same in every scheme. With Modern, bind the **Quick Turn** row (unbound by default).
+Aiming is the same in every scheme. While aiming, the right stick also turns (the further pushed, the
+faster) and aims up / down, as the d-pad does. With Modern, bind the **Quick Turn** row (unbound by default).
 The schemes do not apply in third person (it has its own Gamepad Controls row), and in co-op change
 only your own player.
 
@@ -134,6 +136,7 @@ Aiming does in third person). Every weapon, the knife and the quick knife; not i
 - **Modern** (and Combined's stick and arrow keys): you walk towards the direction held on screen
   (also sideways and back), facing where you aim; the stick pushed halfway walks at half speed.
 - **Hold Run** to turn and aim up / down as before, standing still (Up / Down are aim up / down then).
+- **The right stick** turns and aims up / down while you walk, in every scheme.
 
 Auto-aim, Free Aim, the change of target and the quick turn are as without it. In co-op your partner
 sees you walk under the aim.

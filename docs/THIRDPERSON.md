@@ -787,6 +787,8 @@ with the third-person option on.
     still turn it); all direction bits are dropped. The stick's length scales the speed.
   * Run held (`0x400`): nothing walks and the pad stays as it is, so the directions turn and aim up / down as in the
     original (also the quick-turn row, which is back + run). Run does nothing with the weapon raised otherwise.
+  * The right stick (`modern_glue.c rstick_aim`, after the above) turns and aims up / down in every scheme, walking
+    or not; see "Right stick aim" below.
 * **The walk** is third person's (`tps_glue.c aim_walk` through `tps_aim_walk_fixed`, from `modern_player` after the
   mode handler, each tick without third person): speed, the walks' motions and travel, footsteps, the feet's
   `flg 0x40000`, the game's wall / enemy / floor checks; the legs are drawn by `tps_legs` after the player's
@@ -797,6 +799,27 @@ with the third-person option on.
   shotgun; Combined with the arrow keys, Free Aim and the sniper rifle aimed normally; the bow gun, the knife, the
   grenade launcher, the Gold Lugers, the sub machine gun and the rocket launcher. Off: frame-identical to v0.8.0
   (`layout_check.sh`).
+
+#### Right stick aim
+
+With the weapon raised in the fixed cameras (`mode0` 1, `mode1` 1, the scope too (not checked); not in third person, where the
+right stick is the camera and the crosshair, nor while the weapon wheel is up, whose button is the stick's click),
+the gamepad's right stick gives the d-pad's aim input (`modern_glue.c rstick_aim`, the last step of `modern_pad`;
+the game itself reads only the left stick, so the right one did nothing there before). With Move While Aiming
+(Fixed Cameras) it turns while the left stick walks; without it, it turns and tilts the aim as the left stick
+and the d-pad do. Keyboard and mouse are unchanged; co-op sends the pose as before.
+
+* **Turn**: the weapon modes' own turn bits (`0x8` right, `0x4` left; each mode turns by its own rate, 2.4 degrees
+  a tick for the guns), so every mode keeps its rules. The game's turn has no clean variable rate (`rtspd` follows
+  the stick only with `gm_flg 0x40`), so the stick sets the bit on a share of the ticks: past the dead zone
+  (THIRD PERSON's Camera Dead Zone, `pad_dead_look`), rescaled 0..1, added up each tick, a bit whenever the sum reaches 1.
+  Fully pushed it is the d-pad's turn; halfway, half its rate on average.
+* **Up / down**: pushed past half, aim up (`0x20`) / aim down (`0x40`), as the d-pad (not inverted by Invert Y).
+* Checked (headless, `RECVX_VPAD` `rightx` / `righty` / `lefty`, `RECVX_MODERN_TRACE=1` "modern: aim" lines with
+  `ay`, 0/7 with the handgun): right fully turns -2.4 degrees a tick, as d-pad right; `rightx=0.4` (0.29 past the
+  dead zone) a tick in three or four; walking with the left stick (Classic, Modern) while turning; aim up and down.
+  Option off and no right stick: frame-identical to before (`identity_check.sh` play, door; `layout_check.sh`; a
+  run with a gamepad on the left stick).
 
 ## Scoped weapons aimed normally
 
