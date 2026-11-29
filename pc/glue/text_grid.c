@@ -133,7 +133,7 @@ static void draw(void)
             sel = r == tg.r && c == (r == TG_ROWS - 1 ? tg_special_first(tg.c) : tg.c);
             ok = k < 0 || tg_allowed(tg.kind, k);
             pc_ui_rect(cell_x(c) + 2, cell_y(r) + 2, cell_x(c) + w - 2, cell_y(r) + CH - 2, sel ? 0xFFD6B668 : 0xFF3A3A3A, Z + 0.002f);
-            pc_ui_text(cell_x(c) + (w - pc_ui_text_w(s, 0.55f)) / 2, cell_y(r) + 4, s, 0.55f, sel ? 0xFF000000 : ok ? 0xFFFFFFFF : 0xFF707070);
+            pc_ui_text(cell_x(c) + (w - pc_ui_text_w(s, 0.55f)) / 2, cell_y(r) + 4, s, 0.55f, sel || ok ? 0xFFFFFFFF : 0xFF707070);
         }
     /* what the buttons do */
     x = X0;
