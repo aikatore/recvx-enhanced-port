@@ -2766,7 +2766,7 @@ uint64_t gs_present(const struct Frame* cur, float t)
 void ntex_gl_lost(void), ntex_gl_restored(void), hdpack_gl_lost(void), hdpack_gl_restored(void), aa_gl_lost(void);
 void gs_gl_context_lost(void)
 {
-    overlay_gl_lost();   /* first: ImGui deletes its names (nothing of a new context has them yet) */
+    overlay_gl_lost();   /* (its deletes with no context current) */
     gl_gen++;
     memset(rts, 0, sizeof(rts)); memset(rts_snap, 0, sizeof(rts_snap)); memset(shadow, 0, sizeof(shadow)); memset(first, 0, sizeof(first));
     cur_rt = NULL; disp_end = -1;

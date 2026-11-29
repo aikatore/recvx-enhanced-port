@@ -915,7 +915,10 @@ static int hud_tw, hud_th;
 void overlay_gl_lost(void)
 {
     if (!ready) return;
+    SDL_GLContext cur = SDL_GL_GetCurrentContext();
+    SDL_GL_MakeCurrent(win, NULL);   /* its deletes reach no context: the names are another context's (a new one may be current) */
     ImGui_ImplOpenGL3_Shutdown();
+    if (cur) SDL_GL_MakeCurrent(win, cur);
     hud_tex = 0;
 }
 void overlay_gl_restored(void)

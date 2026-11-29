@@ -693,7 +693,7 @@ shaders, and the desktop path compiles and runs exactly the shaders and calls it
 - **A lost context** (Android may drop the GL context while the app is in the background; SDL then
   makes a new one current and sends `SDL_EVENT_RENDER_DEVICE_RESET`): `gs_gl_context_lost()` forgets
   every GL name without a GL call (the objects are gone, and the new context may already be current;
-  ImGui's backend is shut down first, while nothing of a new context has names yet), and
+  ImGui's backend is shut down with no context current, so its deletes reach nothing), and
   `gs_gl_context_restored()`, with the new context current, loads the functions, compiles the
   programs and makes the vertex arrays again. The rest comes back when next used, as at the start:
   render targets reload from GS memory (it is on the CPU), textures decode again from their
