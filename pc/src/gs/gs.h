@@ -46,6 +46,7 @@ extern GsState gs;
 #define GS_CLUT_STATE_SIZE (512 * 2 + 8)
 void gs_clut_state_save(uint8_t* out);
 void gs_clut_state_restore(const uint8_t* in);
+extern uint32_t gs_clut_ver;   /* changes with the CLUT's content (gs_clut_load; a restore) */
 extern int gs_replaying;
 /* index (+1) of the frame's last event that can change what a draw's texture or render
    target resolves to (texture registers, uploads, native texture binds); set by the stream */

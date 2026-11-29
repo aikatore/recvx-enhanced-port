@@ -183,7 +183,9 @@ void gs_exec_reg(int reg, uint64_t v)
     case 0x0c: vertex_kick(v & 0xFFFF, (v >> 16) & 0xFFFF, (v >> 32) & 0xFFFFFF, (v >> 56) & 0xFF, 0); break;
     case 0x0d: vertex_kick(v & 0xFFFF, (v >> 16) & 0xFFFF, (uint32_t)(v >> 32), (gs.fog >> 56) & 0xFF, 0); break;
     case 0x06: case 0x07:
-        flush_for(gs.ctx[reg - 6].tex0, v);   /* a CLUT load flushes itself */
+        /* no flush: the next draw's state decides (batch_for: TEX0 and the texture epoch, stream.c), a CLUT
+           load that changes the CLUT flushes itself (the pending batch decodes with the CLUT it had) */
+        gs_batch_rewrite();
         gs.ctx[reg - 6].tex0 = v;
         if (!gs_replaying) gs_clut_load(v);   /* a replay's textures are the executed frame's (no CLUT reads) */
         break;
