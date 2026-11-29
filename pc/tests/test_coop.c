@@ -4,6 +4,7 @@
    random and mutated datagrams. */
 #include "../src/net/coop_proto.h"
 #include "../src/host/enemymdl.h"
+#include "../src/host/coop.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1751,11 +1752,59 @@ static void test_playout(void)
     }
 }
 
+/* ---------------------------------------------------------------- "Co-op Server" (coop.h): the choice from a recvx.ini
+   (coop_server_choice, else migrated from coop_server), --coop-server's text, and what each choice connects to */
+static void srv_case(const char* ini_server, int version_seen, int want, const char* want_server, const char* want_custom)
+{
+    static CoopState c;
+    memset(&c, 0, sizeof(c));
+    snprintf(c.server_custom, sizeof(c.server_custom), "old.example");   /* a Custom text from before stays unless replaced */
+    snprintf(c.server, sizeof(c.server), "%s", ini_server);
+    coop_server_migrate(&c, version_seen);
+    CHECK(c.server_choice == want);
+    CHECK(!strcmp(c.server, want_server));
+    CHECK(!strcmp(c.server_custom, want_custom));
+    if (c.server_choice != want || strcmp(c.server, want_server)) printf("  case \"%s\" (version %d): choice %d, server \"%s\"\n", ini_server, version_seen, c.server_choice, c.server);
+}
+static void test_server(void)
+{
+    CoopState c;
+    /* a file without coop_server_choice */
+    srv_case("eu.cvxenhanced.de", 1, COOP_SRV_US, COOP_US_SERVER, "old.example");      /* the old default: the new default */
+    srv_case("EU.CVXEnhanced.de:7141", 1, COOP_SRV_US, COOP_US_SERVER, "old.example");  /* any case, the default port */
+    srv_case("eu.cvxenhanced.de:7000", 1, COOP_SRV_CUSTOM, "eu.cvxenhanced.de:7000", "eu.cvxenhanced.de:7000");   /* another port: typed */
+    srv_case("us.cvxenhanced.de", 1, COOP_SRV_US, COOP_US_SERVER, "old.example");
+    srv_case("Us.cvxenhanced.de:7141", 1, COOP_SRV_US, COOP_US_SERVER, "old.example");
+    srv_case("", 1, COOP_SRV_NONE, "", "old.example");                                   /* cleared on purpose: none */
+    srv_case("", 0, COOP_SRV_US, COOP_US_SERVER, "old.example");                         /* before coop_server_version: the default */
+    srv_case("127.0.0.1:7141", 1, COOP_SRV_CUSTOM, "127.0.0.1:7141", "127.0.0.1:7141");
+    srv_case("my.server.example", 0, COOP_SRV_CUSTOM, "my.server.example", "my.server.example");
+    srv_case("eu.cvxenhanced.de.evil", 1, COOP_SRV_CUSTOM, "eu.cvxenhanced.de.evil", "eu.cvxenhanced.de.evil");   /* not a prefix match */
+    srv_case("eu.cvxenhanced.d", 1, COOP_SRV_CUSTOM, "eu.cvxenhanced.d", "eu.cvxenhanced.d");
+    /* the ini words */
+    for (int i = 0; i < COOP_SRV_N; i++) CHECK(coop_server_key_of(coop_server_key(i)) == i);
+    CHECK(coop_server_key_of("EU") == -1 && coop_server_key_of("") == -1 && coop_server_key_of("eux") == -1 && coop_server_key_of("e") == -1);
+    CHECK(!strcmp(coop_server_key(COOP_SRV_CUSTOM), "custom") && !strcmp(coop_server_key(COOP_SRV_NONE), "none"));
+    /* each choice applied; --coop-server's text (coop_server_set: an explicit eu stays EU) */
+    memset(&c, 0, sizeof(c));
+    snprintf(c.server_custom, sizeof(c.server_custom), "10.0.0.9:7200");
+    c.server_choice = COOP_SRV_EU; coop_server_apply(&c); CHECK(!strcmp(c.server, COOP_EU_SERVER));
+    c.server_choice = COOP_SRV_US; coop_server_apply(&c); CHECK(!strcmp(c.server, COOP_US_SERVER));
+    c.server_choice = COOP_SRV_CUSTOM; coop_server_apply(&c); CHECK(!strcmp(c.server, "10.0.0.9:7200"));
+    c.server_choice = COOP_SRV_NONE; coop_server_apply(&c); CHECK(!c.server[0]);
+    c.server_choice = COOP_SRV_CUSTOM; c.server_custom[0] = 0; coop_server_apply(&c); CHECK(!c.server[0]);   /* Custom left empty: none */
+    coop_server_set(&c, "eu.cvxenhanced.de"); CHECK(c.server_choice == COOP_SRV_EU && !strcmp(c.server, COOP_EU_SERVER));
+    coop_server_set(&c, "127.0.0.1:9000"); CHECK(c.server_choice == COOP_SRV_CUSTOM && !strcmp(c.server, "127.0.0.1:9000") && !strcmp(c.server_custom, "127.0.0.1:9000"));
+    coop_server_set(&c, ""); CHECK(c.server_choice == COOP_SRV_NONE && !c.server[0] && !strcmp(c.server_custom, "127.0.0.1:9000"));
+    CHECK(!strcmp(COOP_DEFAULT_SERVER, COOP_US_SERVER));
+}
+
 int main(int argc, char** argv)
 {
     if (argc > 1 && !strcmp(argv[1], "playout")) { test_playout(); printf("%d checks, %d failed\n", checks, fails); return fails != 0; }
     test_target();
     test_ene_modes();
+    test_server();
     int iters = argc > 1 ? atoi(argv[1]) : 200000;
     test_events();
     test_snaps();

@@ -11,7 +11,7 @@
  */
 #include "coop_int.h"
 
-CoopState g_coop = { .port = COOP_DEFAULT_PORT, .join = "127.0.0.1:7140", .follow = 1, .upnp = 1, .nametag = 1, .items = COOP_ITEMS_HOST, .server = COOP_DEFAULT_SERVER, .trade_freeze = 1, .remember = 1, .peer_rec = -1,
+CoopState g_coop = { .port = COOP_DEFAULT_PORT, .join = "127.0.0.1:7140", .follow = 1, .upnp = 1, .nametag = 1, .items = COOP_ITEMS_HOST, .server = COOP_DEFAULT_SERVER, .server_choice = COOP_SRV_US, .trade_freeze = 1, .remember = 1, .peer_rec = -1,
                     .important = 1, .skip_sync = 1, .skip_detector = 1 };
 int coop_on;
 int appear_on;                          /* co-op off, "You appear as" in use: our-player hooks only */

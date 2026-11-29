@@ -12,10 +12,14 @@ enum { COOP_OFF, COOP_HOSTING, COOP_JOINING, COOP_CONNECTED, COOP_LOST };
 enum { COOP_TRADE_OFFER = 1, COOP_TRADE_ACCEPT, COOP_TRADE_DECLINE, COOP_TRADE_CANCEL };
 
 #define COOP_DEFAULT_PORT 7140
-/* the co-op server (docs/SERVER.md) of a first start, and of a recvx.ini from before it whose coop_server
-   is empty (config.c, coop_server_version); one cleared since stays empty (Automatic then behaves exactly
-   as Direct). host or host:port, UDP 7141. Nothing contacts it until a session is hosted or joined. */
-#define COOP_DEFAULT_SERVER "eu.cvxenhanced.de"
+/* the co-op servers (docs/SERVER.md), host or host:port, UDP 7141. Nothing contacts one until a session is
+   hosted or joined. The setting "Co-op Server" (ini coop_server_choice) picks one of them, a typed one
+   (Custom, coop_server_custom) or none (Automatic then behaves exactly as Direct); g_coop.server is the one
+   in effect (coop_server_apply), what every connection uses. US is the default of a first start. */
+#define COOP_EU_SERVER "eu.cvxenhanced.de"
+#define COOP_US_SERVER "us.cvxenhanced.de"
+#define COOP_DEFAULT_SERVER COOP_US_SERVER
+enum { COOP_SRV_EU, COOP_SRV_US, COOP_SRV_CUSTOM, COOP_SRV_NONE, COOP_SRV_N };   /* ini coop_server_choice: eu, us, custom, none */
 #define COOP_E2E 1                      /* hosting through the server: encrypt end to end (the joiner follows the host) */
 enum { COOP_CONN_AUTO, COOP_CONN_DIRECT, COOP_CONN_SERVER };   /* ini coop_conn */
 #define COOP_NAME_MAX 16                /* a player name, with its terminator */
@@ -61,7 +65,9 @@ typedef struct CoopState {
     char code[12];                  /* host: the join code of this run (shown in the lobby and F3, in "Copy join address") */
     /* the co-op server (docs/SERVER.md) */
     int conn;                       /* COOP_CONN_*: Automatic (server when one is set, else direct), Direct, Via server (relay) (ini coop_conn) */
-    char server[128];               /* host or host:port (ini coop_server) */
+    int server_choice;              /* COOP_SRV_* (ini coop_server_choice) */
+    char server_custom[128];        /* Custom's host or host:port (ini coop_server_custom) */
+    char server[128];               /* the server in effect, "" none (coop_server_apply; also written as ini coop_server for older versions) */
     char password[64];              /* room password, both sides; never saved */
     char room[12];                  /* game thread: the room code the server gave us (host), "" without */
     int trade_freeze;               /* host: the room's enemies stand still while both players are in the trade screen (ini coop_trade_freeze) */
@@ -172,6 +178,50 @@ extern CoopState g_coop;
 /* the joining player types a room code (through the co-op server) rather than an address: Via
    server, or Automatic with a server set. Labels the lobby's CODE/ADDRESS row and F3's field. */
 static inline int coop_join_by_code(const CoopState* c) { return c->conn == COOP_CONN_SERVER || (c->conn == COOP_CONN_AUTO && c->server[0]); }
+/* g_coop.server from the choice (the official ones, Custom's text, or none) */
+static inline void coop_server_apply(CoopState* c)
+{
+    const char* s = c->server_choice == COOP_SRV_EU ? COOP_EU_SERVER : c->server_choice == COOP_SRV_US ? COOP_US_SERVER
+                  : c->server_choice == COOP_SRV_CUSTOM ? c->server_custom : "";
+    unsigned i = 0;
+    for (; s[i] && i < sizeof(c->server) - 1; i++) c->server[i] = s[i];
+    c->server[i] = 0;
+}
+/* the choice for a server typed as text (--coop-server, a recvx.ini from before coop_server_choice): an official name (any
+   case, no port or 7141) is EU or US, "" none, anything else Custom with that text; then applied */
+static inline int coop_server_is(const char* s, const char* name)
+{
+    for (; *name; s++, name++) if ((*s | 0x20) != *name) return 0;
+    return !*s || (s[0] == ':' && s[1] == '7' && s[2] == '1' && s[3] == '4' && s[4] == '1' && !s[5]);
+}
+static inline void coop_server_set(CoopState* c, const char* s)
+{
+    unsigned i = 0;
+    c->server_choice = !*s ? COOP_SRV_NONE : coop_server_is(s, COOP_EU_SERVER) ? COOP_SRV_EU : coop_server_is(s, COOP_US_SERVER) ? COOP_SRV_US : COOP_SRV_CUSTOM;
+    if (c->server_choice == COOP_SRV_CUSTOM) {
+        for (; s[i] && i < sizeof(c->server_custom) - 1; i++) c->server_custom[i] = s[i];
+        c->server_custom[i] = 0;
+    }
+    coop_server_apply(c);
+}
+/* recvx.ini: coop_server_choice's words (COOP_SRV_*), and a file without that key (from before the choice): its coop_server
+   as typed text, but the old default EU (written by every version before, chosen or not) becomes the new default US; an
+   empty one is none, unless the file is from before coop_server_version (then empty was the only way to say "unset"). */
+static inline const char* coop_server_key(int choice) { static const char* const k[COOP_SRV_N] = { "eu", "us", "custom", "none" }; return k[choice]; }
+static inline int coop_server_key_of(const char* s)
+{
+    for (int i = 0; i < COOP_SRV_N; i++) {
+        const char *a = s, *b = coop_server_key(i);
+        while (*b && *a == *b) a++, b++;
+        if (!*a && !*b) return i;
+    }
+    return -1;
+}
+static inline void coop_server_migrate(CoopState* c, int version_seen)
+{
+    coop_server_set(c, c->server[0] || version_seen ? c->server : COOP_DEFAULT_SERVER);
+    if (c->server_choice == COOP_SRV_EU) { c->server_choice = COOP_SRV_US; coop_server_apply(c); }
+}
 extern int coop_on;                 /* game thread: hooks active (changes only at the frame hand-off) */
 void coop_frame(void);              /* game thread, once per frame */
 void coop_stall(void);              /* game thread, often during work that holds a frame for seconds (the voice plan) */

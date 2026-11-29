@@ -265,7 +265,7 @@ void config_load(void)
 {
     char p[1100], line[1100], k[64], val[128];
     int v;
-    int combined_seen = 0, server_seen = 0, had_off = 0, migrate, enemy = g_enemy_opts.cast_enemy;
+    int combined_seen = 0, server_seen = 0, choice = -1, had_off = 0, migrate, enemy = g_enemy_opts.cast_enemy;
     FILE* f;
     appear_in_use = look_in_use;
     for (int s = 0; s < IMPORT_SOURCES; s++)   /* the imported games start unchecked (not in the lists or pools): a file's import_<key>_shown = 1
@@ -284,6 +284,8 @@ void config_load(void)
         if (sscanf(line, " coop_join = %127s", g_coop.join) == 1) continue;
         else if (sscanf(line, " fixed_cam_version = %d", &v) == 1) { combined_seen = 1; continue; }
         else if (sscanf(line, " coop_server_version = %d", &v) == 1) { server_seen = 1; continue; }
+        else if (sscanf(line, " coop_server_choice = %15s", k) == 1) { choice = coop_server_key_of(k); continue; }   /* (unknown: as a file without it) */
+        else if (!strncmp(line, "coop_server_custom =", 20)) { if (sscanf(line + 20, " %127s", g_coop.server_custom) != 1) g_coop.server_custom[0] = 0; continue; }
         else if (sscanf(line, " coop_player_id = %127s", val) == 1) { if (!unhex(val, g_coop.pid, 16)) memset(g_coop.pid, 0, 16); continue; }
         else if (sscanf(line, " coop_player_key = %127s", val) == 1) { if (!unhex(val, g_coop.pkey, 32)) memset(g_coop.pkey, 0, 32); continue; }
         else if (!strncmp(line, "coop_server =", 13)) { if (sscanf(line + 13, " %127s", g_coop.server) != 1) g_coop.server[0] = 0; continue; }   /* empty: no server (before coop_server_version: the default, below) */
@@ -336,9 +338,9 @@ void config_load(void)
     /* a file from before Combined (no fixed_cam_version line): Modern, the default then and always
        written, becomes Combined; Classic, never the default since Modern, stays */
     if (!combined_seen && g_modern_on == 1) g_modern_on = MODERN_COMBINED;
-    /* a file from before the default co-op server (no coop_server_version line) always wrote coop_server,
-       empty for no server: that becomes the default once; an empty one written since was cleared on purpose */
-    if (!server_seen && !g_coop.server[0]) SDL_strlcpy(g_coop.server, COOP_DEFAULT_SERVER, sizeof(g_coop.server));
+    /* "Co-op Server": the choice, or from a file before it its coop_server (coop.h coop_server_migrate: the old default EU becomes US) */
+    if (choice >= 0) { g_coop.server_choice = choice; coop_server_apply(&g_coop); }
+    else coop_server_migrate(&g_coop, server_seen);
     g_coop.chr = appear_canon(g_coop.chr);   /* an event double no longer listed: its listed twin (actors.c) */
     for (int c = 0; c < 2; c++) if (g_appear_own[c] >= 0) g_appear_own[c] = appear_canon(g_appear_own[c]);
     g_enemy_opts.cast = g_enemy_opts.cast == 1 || g_enemy_opts.cast == 3;   /* the cutscene cast had 1 Characters, 2 Enemies, 3 Both: the characters' on */
@@ -384,7 +386,9 @@ static int write_ini(FILE* f, void* ud)
                                                                        takes the checked games' models too) */
     fprintf(f, "fixed_cam_version = 1\n");   /* fixed_cam_controls knows Combined (config_load) */
     fprintf(f, "coop_join = %s\n", g_coop.join);
-    fprintf(f, "coop_server = %s\n", g_coop.server);
+    fprintf(f, "coop_server_choice = %s\n", coop_server_key(g_coop.server_choice));   /* "Co-op Server" (coop.h COOP_SRV_*) */
+    fprintf(f, "coop_server_custom = %s\n", g_coop.server_custom);
+    fprintf(f, "coop_server = %s\n", g_coop.server);   /* the server in effect: what an older version reads */
     fprintf(f, "coop_server_version = 1\n");   /* an empty coop_server is a choice (config_load) */
     if (g_coop.name[0]) fprintf(f, "coop_name = %s\n", g_coop.name);
     if (nonzero(g_coop.pid, 16)) {   /* who we are in co-op: made once; the key never leaves this file */
