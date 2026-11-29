@@ -3,6 +3,7 @@
 #include "../host/tps.h"
 #include "../host/menu_mouse.h"
 #include "../host/bindings.h"
+#include "../host/touch.h"
 #include <SDL3/SDL.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -77,6 +78,7 @@ void tps_take_mouse(float* dx, float* dy)
 {
     *dx = __atomic_exchange_n(&mouse_x, 0, __ATOMIC_RELAXED) / 64.0f;
     *dy = __atomic_exchange_n(&mouse_y, 0, __ATOMIC_RELAXED) / 64.0f;
+    { float tx, ty; if (touch_take_look(&tx, &ty)) { *dx += tx; *dy += ty; } }   /* the on-screen pad's look area (touch.c) */
     if (!pad_game_input_enabled()) *dx = *dy = 0;
     scripted_mouse(dx, dy);
 }

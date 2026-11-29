@@ -2,7 +2,8 @@
 
 **Experimental.** The Android app is the game of the desktop builds (the 64-bit
 [arm64 build](BUILDING.md#arm64)) with SDL3's Android activity around it. It needs your own disc image,
-as every build does, and a controller for now. Building it: [BUILDING.md](BUILDING.md#android).
+as every build does. It plays with the on-screen touch controls or a controller. Building it:
+[BUILDING.md](BUILDING.md#android).
 
 ## Requirements
 
@@ -14,8 +15,7 @@ as every build does, and a controller for now. Building it: [BUILDING.md](BUILDI
 - your own disc image of Resident Evil Code: Veronica X, the US PS2 release (SLUS-20184), as a `.iso`
   file on the device (internal storage, an SD card, or any app that offers files to the system's file
   picker); about 2 GB free for it, plus room for saves and mods
-- a Bluetooth or USB gamepad (Xbox, PlayStation, Switch Pro and most others): on-screen touch controls
-  are not there yet
+- optional: a Bluetooth or USB gamepad (Xbox, PlayStation, Switch Pro and most others)
 
 ## Installing
 
@@ -57,12 +57,45 @@ Uninstalling the app deletes this folder.
 
 ## Controls
 
-- A gamepad works as on the desktop (SETTINGS > CONTROLS rebinds it).
-- The menus also take taps (as mouse clicks).
+### Touch controls
+
+An on-screen pad, laid out for a phone held sideways. It is a DualSense to the game, so it does what a
+PlayStation controller does (with the game's KEY CONFIG type A and the default bindings):
+
+| | Where | Does |
+|---|---|---|
+| Stick | left (the ring), or anywhere on the left half in play | moves; also the menus' cursor |
+| ✕ ○ □ △ | right | ✕ action / fire / confirm, ○ run / cancel, △ map (fixed cameras) |
+| L1 L2 / R1 R2 | left and right edges, above the stick and the buttons | R1 aims, L1 changes the target, L2 aims without auto-aim, R2 the quick knife |
+| R3 | left of ✕ | hold: the weapon shortcuts (then the stick picks) |
+| SELECT / START | top corners | the PAUSE menu / the inventory |
+| F | beside START | a list of the F1, F2 and F3 windows (settings, cheats, co-op); F again closes the window |
+
+- Small words under the shoulder buttons, R3, SELECT and START say what they do now: in Over Shoulder
+  and First Person the [third-person controller layout](USER_GUIDE.md#third-person-with-a-gamepad) takes
+  over (L2 aim, R2 fire, L1 quick knife, R1 reload, SELECT map, START options).
+- **Look** (Over Shoulder, First Person): drag on the right half of the screen (not on a button). Look
+  Sensitivity sets how fast.
+- Each finger keeps the control it landed on until it is lifted, so the stick, a shoulder button and a
+  face button can be held at once (aim with R1, fire with ✕).
+- In the menus a tap on a row, a button of the menu or an item is a click; a tap on the pad is the pad's.
+  In play a tap that misses the pad does nothing.
+- The pad hides in cutscenes, movies, doors and events; there a tap confirms, and in a cutscene or movie
+  skips it.
+- A short vibration answers each button press (Vibration on Press). The game's own vibration (OPTION >
+  VIBRATION, on by default) also runs the phone's vibrator.
+- Playing with a controller hides the pad (Touch Controls Auto); touching the screen brings it back.
+
+**SETTINGS > CONTROLS > TOUCH** (only on Android): Touch Controls (Off, Auto, On; Off: taps are clicks
+everywhere, as without the pad), Size (50-130%), Opacity (20-100%), Stick (Floating: where the thumb
+lands on the left half in play; Fixed: its ring), Look Sensitivity, Vibration on Press.
+
+### Other controls
+
+- A gamepad works as on the desktop (SETTINGS > CONTROLS rebinds it); it hides the touch pad.
 - **Back** (the system's back button or gesture) presses Select: in a game it opens the PAUSE menu,
-  again closes it. A tap in the top right corner of the screen does the same.
-- The F1/F2/F3 windows need a keyboard (a Bluetooth or USB keyboard works); everything they set is also
-  in the game's own menus.
+  again closes it. With Touch Controls Off a tap in the top right corner of the screen does the same.
+- A Bluetooth or USB keyboard works as on the desktop.
 
 ## Pausing
 
@@ -72,7 +105,11 @@ your partner too; a long pause ends the session.
 
 ## Known limits
 
-- No touch controls yet: play with a gamepad.
+- The touch pad needs the game's 2D at the screen's sides: with Aspect Ratio 4:3 it lies over the
+  picture. Its buttons are the controller's: rebinding the controller (CONTROLS > Customize Controller)
+  changes what they do.
+- A second finger on a menu while the first holds the pad's stick is no click (Android turns only the
+  first finger into the pointer).
 - The update check names a newer version at the title; install it by downloading the new APK
   (installing over the app keeps your files when it is signed with the same key).
 - The BioRand generator does not run on Android (it is a desktop program); a seed made on a computer,

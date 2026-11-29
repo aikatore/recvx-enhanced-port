@@ -215,6 +215,8 @@ int   pc_overlay_wide(void);   /* inside a stretched overlay */
 /* hor+ widescreen: while on, 2D (Ps2AddPrim with clip_3d_on 0) is clipped to the 4:3 screen,
    except stretched overlays and full-width fills (native_glue.c) */
 void  pc_menu_clip(int on);
+/* main.c njUserMain, after every task: our 2D over theirs (touch_glue.c: the on-screen pad) */
+void  pc_frame_2d(void);
 /* "Smooth menus" on and a menu task up (view_glue.c): ps2_NaSystem.c Ps2SwapDBuff hands the finished
    frame over before its wait for the second VBLANK */
 int   pc_menu_smooth(void);

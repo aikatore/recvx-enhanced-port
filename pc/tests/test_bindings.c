@@ -19,6 +19,7 @@ int pc_keytype_mask(int v) { return v == 4 ? 1 << B_R1 : -1; }   /* aim on R1, a
 static int playing = 1;
 int reload_combo_ok(void) { return playing; }
 int pc_keytype(void) { return 0; }
+unsigned touch_pad_id(int* wanted) { *wanted = 0; return 0; }   /* (input/touch.c: no on-screen pad) */
 
 static bool keys[SDL_SCANCODE_COUNT];
 static int held(int row, int sc) { memset(keys, 0, sizeof(keys)); if (sc) keys[sc] = 1; return bind_held(row, BIND_KB, keys, 0); }

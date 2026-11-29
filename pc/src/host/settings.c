@@ -19,6 +19,7 @@
 #include "biorand.h"
 #include "lang.h"
 #include "menu_layout.h"
+#include "touch.h"
 #include "prof.h"
 #include "../net/update.h"
 #include "../audio/audio.h"
@@ -384,6 +385,8 @@ static const char* const tps_pad_names[] = { "Classic", "Modern" };
 static const char* const noclips[] = { "Off", "Walls", "Walls and Flight" };
 static const char* const button_icon_names[] = { "Automatic", "Xbox", "PlayStation", "Switch", "Keyboard and Mouse" };
 static const char* const sources[] = { "Auto", "Keyboard and Mouse", "Gamepad Only" };
+static const char* const touch_modes[] = { "Off", "Auto", "On" };
+static const char* const touch_sticks[] = { "Floating", "Fixed" };
 static const char* const extras[ENEMY_EXTRA_MAX + 1] = { "Off", "Up to 1", "Up to 2", "Up to 3", "Up to 4", "Up to 5", "Up to 6", "Up to 7", "Up to 8" };
 static const char* const varieties[] = { "Mild", "Wild", "Custom" };
 static const char* const types_names[ENEMY_TYPES_MAX + 1] = { "No Limit", "1", "2", "3", "4", "5", "6", "7", "8" };
@@ -514,6 +517,18 @@ const Setting g_settings[] = {
     { SP_LANG, "Translated Overlay Windows", V(g_tr_overlay), 0, 1, 1, .shown = lang_any,
       .help = "Show the F1, F2, F3 and F9 windows in the game's language. Off keeps them in English." },
 
+    { SP_CONTROLS, "Touch Controls", V(g_touch.mode), 0, 2, 1, touch_modes, .shown = touch_available,
+      .help = "The on-screen pad. Auto hides it while a controller is used and shows it again when you touch the screen." },
+    { SP_CONTROLS, "Touch Controls Size", V(g_touch.size), 50, 130, 10, .fmt = "%d%%", .shown = touch_available,
+      .help = "The size of the on-screen pad." },
+    { SP_CONTROLS, "Touch Controls Opacity", V(g_touch.opacity), 20, 100, 10, .fmt = "%d%%", .shown = touch_available,
+      .help = "How visible the on-screen pad is." },
+    { SP_CONTROLS, "Touch Stick", V(g_touch.stick), 0, 1, 1, touch_sticks, .shown = touch_available,
+      .help = "Floating puts the stick where your thumb lands on the left side. Fixed keeps it in its corner." },
+    { SP_CONTROLS, "Touch Look Sensitivity", V(g_touch.look), 10, 300, 10, .fmt = "%d%%", .shown = touch_available,
+      .help = "How fast dragging on the right side turns the third-person and first-person camera." },
+    { SP_CONTROLS, "Touch Vibration", V(g_touch.vibrate), 0, 1, 1, .shown = touch_available,
+      .help = "A short vibration when you press an on-screen button." },
     { SP_CONTROLS, "Input Devices", V(g_input_source), 0, 2, 1, sources, .apply = bind_apply_source,
       .help = "Choose active devices. Gamepad Only works in the background for local co-op; hotkeys still work." },
     { SP_CONTROLS, "Gamepad", V(g_input_pad), 0, 4, 1, .name = bind_pad_choice,

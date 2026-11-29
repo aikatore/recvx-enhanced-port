@@ -1045,6 +1045,30 @@ village, collision. The render thread (GS emulation, replays: `r_exec`, `r_inter
   takes at most one queued change per key or button and holds that state for the report, the rest
   wait for the next one, so every press and release is seen at least once, in order. Outside menus
   the queue is dropped.
+- **Touch controls** (`input/touch.c`, `pc/glue/touch_glue.c`, `host/touch.h`; Android, or the desktop with
+  `RECVX_TOUCH_SIM=1`; for players [ANDROID.md](ANDROID.md#touch-controls)): the on-screen pad is a virtual
+  SDL gamepad (`SDL_AttachVirtualJoystick`, a DualSense's ids so the menus' icons are PlayStation's), so
+  every gamepad path (DS2 rows, the modern third-person rows, free aim, quick knife, the wheel, the menus'
+  button bar) works unchanged. `bind_pick_pad` and `pad.c ensure_gamepad` read it while the pad is shown
+  and never otherwise; Auto hides the pad on a real gamepad's press (`touch.c` opens the real ones to see
+  it) and shows it again on a touch. Each finger owns the control it landed on until lifted (hit order:
+  the F list, the buttons, the stick's ring or, in play with Floating, the left 45% below the top row,
+  then the look area: the right half with the third-person camera). A button tap is held at least 70 ms,
+  so a game frame sees it. The look area's drag goes into the mouse look (`tps_take_mouse`), but does not
+  switch the third-person camera to the keyboard/mouse style (`tps_glue.c pad_cam`). SDL turns the
+  first finger into mouse events (`SDL_TOUCH_MOUSEID`) before the finger event: `touch_event`, first in
+  `host_pump_events`, swallows such a twin when the finger lands on the pad and in every play state
+  (no third-person fire, no click through), and `menu_mouse.c` takes the pointer from the last twin
+  that was not the pad's (a tap moves the pointer with its press: nothing hovered there before). The
+  game thread tells the input side its state each frame (`touch_glue.c game_mode`: a screen with mouse
+  support, play, third-person play, a cutscene, neither) and draws the pad with the game's 2D layer
+  (`njDrawPolygon`, the game's font, the new menu's shapes) from `main.c njUserMain`, after every task
+  (`pc_frame_2d`); it puts the texture state back afterwards (the OPTION screen's title is drawn in
+  the next frame without setting its texture). Where the pad is hidden a tap holds the key type's
+  confirm bits, in a cutscene or movie also skip, for 100 ms (`touch_pad_bits`, `pad.c`). Vibration:
+  SDL's haptic device "VIBRATOR_SERVICE" (the phone), a short pulse per button press and the game's
+  rumble through the virtual gamepad's rumble callback. With the pad unavailable (the desktop default)
+  none of it runs: no virtual gamepad, `pc_frame_2d` returns at once.
 - **Idle dimming**: the game's screen saver (`bhSysCallScreenSaver`, 50% black after 10800
   frames without pad input) only reads the PS2 pad. `pc_input_active` (`tps_glue.c`) also counts
   third-person mouse motion and PC-only input, so it no longer dims during mouse/keyboard play.
@@ -1219,6 +1243,7 @@ options: [ENEMIES.md](ENEMIES.md#enemy-options); bindings: [Binding ini format](
 | Show Randomized Item Models | `biorand_item_models` ([BIORAND_INGAME.md](BIORAND_INGAME.md#item-models-2026-11-21)) |
 | Input Devices, Gamepad | `input_source` (0 Auto, 1 Keyboard and Mouse, 2 Gamepad Only), `input_pad` (0 Any, 1-4) |
 | Vibration Strength, Mouse In Menus, Fixed Camera Controls | `rumble_strength`, `menu_mouse`, `fixed_cam_controls` (0 Classic, 1 Modern, 2 Combined) |
+| Touch Controls, Size, Opacity, Stick, Look Sensitivity, Vibration on Press (Android) | `touch_controls` (0 Off, 1 Auto, 2 On), `touch_size`, `touch_opacity` (percent), `touch_stick` (0 Floating, 1 Fixed), `touch_look` (percent), `touch_vibration` |
 | Move While Aiming (Fixed Cameras) | `fixed_aim_walk` ([THIRDPERSON.md](THIRDPERSON.md#moving-while-aiming)) |
 | Weapon Shortcuts; (no row) their slots | `weapon_shortcuts`; `weapon_slots_claire`, `_chris`, `_steve`, `_wesker` (eight item ids, 0 none; assigned in the inventory) |
 | Music And Voice, Sound Effects | `music_volume`, `sfx_volume` |
@@ -1749,6 +1774,7 @@ and game frames for game-state aids, as noted. Co-op test aids (`RECVX_COOP_*`,
 | `RECVX_MENU_MOUSE="f:x:y[:act],..."` | scripted mouse in menus (window pixels; act `l`/`r` click, `L`/`U` left down/up, `w`/`s` wheel) |
 | `RECVX_TPS_MOUSE="frame:dx:dy,..."` | scripted third-person mouse motion |
 | `RECVX_UNFOCUS="f:1,f:0"` | hide the window at frame f (focus loss), `0` shows it again |
+| `RECVX_TOUCH_SIM=1`, `RECVX_TOUCH_SCRIPT="f:down:id:x:y,f:move:id:x:y,f:up:id,..."` | the Android touch controls on the desktop (and their settings rows); the script sends finger events at presented frames (x, y 0..1 of the window), with SDL's mouse twin for the first finger; `touch:` log lines say what the pad did (controls, stick, twins, taps, vibration) |
 
 ### Game state
 
@@ -1842,7 +1868,7 @@ and game frames for game-state aids, as noted. Co-op test aids (`RECVX_COOP_*`,
 | `RECVX_AUDIO_DUMP=file` | the audio mix as raw s16 stereo 48 kHz, in step with the game: streams pulled per vblank, vblanks one per wait (no clock), the sound driver on the sample clock (`audio.c`; `pc/tools/identity_check.sh`) |
 | `RECVX_TRACE_SND=1` | sound driver commands, key-ons, dropped requests (bank not loaded, no such program or block), stolen voices and notes released before they sounded (key-ons print from the audio thread) |
 | `RECVX_TRACE_MC=1` | memory card commands and results |
-| `RECVX_PAD_TRACE=1` | DS2 buttons of the pad report when they change |
+| `RECVX_PAD_TRACE=1` | DS2 buttons and the left stick of the pad report when they change |
 | `RECVX_RUMBLE_TRACE=1` | the game's motor values and what goes to the gamepad (`rumble: frame N motors small S large L -> gamepad low X high Y`) when they change; `RECVX_VPAD`'s virtual gamepad has motors (unless `RECVX_VPAD_RUMBLE=0`) and logs what SDL sends them |
 | `RECVX_MODERN_TRACE=1` | modern controls: each frame a direction is translated, the direction, cut (and whether the previous cut is held), target and facing angle, the player's place on screen and the camera |
 | `RECVX_MENU_TRACE=1` | menu clicks with the menu state; every state change of the inventory screens (`menu-state: frame ...`, pc/tools/screens_check.sh); Redesigned's drops (`menu: drag: ...`) |

@@ -4,6 +4,7 @@
 #include "../host/menu_mouse.h"
 #include "../host/bindings.h"
 #include "../host/tps.h"
+#include "../host/touch.h"
 #include <SDL3/SDL.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -34,6 +35,10 @@ void menu_mouse_event(const void* e)
     const SDL_Event* ev = (const SDL_Event*)e;
     static float notches;
     if (!menu_mouse_cursor() || !pad_game_input_enabled()) return;
+    if ((ev->type == SDL_EVENT_MOUSE_BUTTON_DOWN || ev->type == SDL_EVENT_MOUSE_BUTTON_UP) && ev->button.which == SDL_TOUCH_MOUSEID) {
+        float d = SDL_GetWindowPixelDensity(SDL_GetWindowFromID(ev->button.windowID));
+        move_to(ev->button.x * d, ev->button.y * d);   /* a tap: no pointer hovered there before, the press is where it lands */
+    }
     switch (ev->type) {
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
         if (ev->button.button == SDL_BUTTON_LEFT) ADD(left, 1);
@@ -92,8 +97,13 @@ void menu_mouse_update(void* window, int overlay_open)
     if (!scripted() && menu_mouse_cursor() && !overlay_open) {
         float x, y, d = SDL_GetWindowPixelDensity((SDL_Window*)window);
         SDL_MouseButtonFlags b = SDL_GetMouseState(&x, &y);
-        move_to(x * d, y * d);
-        g_menu_mouse.held = (b & SDL_BUTTON_LMASK ? 1 : 0) | (b & SDL_BUTTON_RMASK ? 2 : 0);
+        int t, th;
+        /* touch: a finger on the on-screen pad leaves the pointer where it was; else the last touch's (touch.c) */
+        if ((t = touch_mouse(&x, &y, &th)) >= 0) {
+            if (t) b = th ? SDL_BUTTON_LMASK : 0;
+            move_to(x * d, y * d);
+            g_menu_mouse.held = (b & SDL_BUTTON_LMASK ? 1 : 0) | (b & SDL_BUTTON_RMASK ? 2 : 0);
+        }
     }
     if (show != shown) {
         shown = show;
