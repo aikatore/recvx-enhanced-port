@@ -119,6 +119,9 @@ void lobby_io_frame(void* window)
         g_lobby_io.file_req = 2;
         filters[0].name = import_filter_name(g_lobby_io.file_src);
         filters[0].pattern = import_filter_pattern(g_lobby_io.file_src);
+#ifdef __ANDROID__
+        if (g_lobby_io.file_src == LOBBY_FILE_ZIP) filters[0].name = "BioRand pack (*.zip)", filters[0].pattern = "zip";   /* (Import BioRand Pack) */
+#endif
         if (test) { const char* f[2] = { test, NULL }; file_picked(NULL, test[0] ? f : NULL, 0); }
         else SDL_ShowOpenFileDialog(file_picked, NULL, (SDL_Window*)window, filters, 2, g_lobby_io.file[0] ? g_lobby_io.file : NULL, false);
     }

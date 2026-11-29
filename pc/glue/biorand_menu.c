@@ -81,16 +81,16 @@ static const char* const diff_btn[] = { "NORMAL", "EASY", "VERY EASY", "CANCEL" 
 
 enum { BTN_L1 = 0x4, BTN_R1 = 0x8, BTN_START = 0x800, BTN_UP = 0x1000, BTN_RIGHT = 0x2000, BTN_DOWN = 0x4000, BTN_LEFT = 0x8000 };
 enum { BS_MENU, BS_ASK, BS_WORK, BS_RESULT, BS_PICK };
-enum { A_DOWNLOAD, A_CHECK, A_NEWER, A_GEN, A_HOST, A_DIGEST, A_DISK, A_FLOW };
+enum { A_DOWNLOAD, A_CHECK, A_NEWER, A_GEN, A_HOST, A_DIGEST, A_DISK, A_FLOW, A_IMPORT };
 #define GEN_WARN_MB 5120     /* GENERATE warns below this much free space (BRDL_GEN_FREE_MB, 4 GB, is what a run takes) */
 /* the pages; DOORS..ENEMIES show biorand_opt[]'s groups BOG_DOORS..BOG_ENEMIES (the same numbers) */
 enum { PG_SEED, PG_DOORS, PG_ITEMS, PG_ENEMIES, PG_PORT, PG_N };
 static const char* const page_names[PG_N] = { "SEED", "DOORS", "ITEMS", "ENEMIES", "EXTRA OPTIONS" };
 /* row kinds: K_OPT a biorand_opt[] row, K_SET a settings table row (the cutscene cast, the enemy options) */
-enum { K_PAGE, K_OPT, K_RANDOM, K_COPY, K_PASTE, K_GEN, K_START, K_CHECK, K_APPEAR, K_SET, K_CUSTOM, K_RANDPG, K_RSEED, K_HEAD, K_BACK, K_RATES };   /* K_APPEAR: "Randomize
+enum { K_PAGE, K_OPT, K_RANDOM, K_COPY, K_PASTE, K_GEN, K_START, K_CHECK, K_APPEAR, K_SET, K_CUSTOM, K_RANDPG, K_RSEED, K_HEAD, K_BACK, K_RATES, K_IMPORT };   /* K_APPEAR: "Randomize
     Character Model" (idx 0), its Model Selection (1); K_CUSTOM: the cast's "Custom" list (idx 0), the
     character model's (1); K_RANDPG: the RANDOMIZER sub-page; K_RSEED: its RANDOM SEED; K_HEAD: a heading (heads[idx]), never selected;
-    K_RATES: the enemy randomizer's "Custom" rates (rate_list.c, bm.list 2) */
+    K_RATES: the enemy randomizer's "Custom" rates (rate_list.c, bm.list 2); K_IMPORT: Android's IMPORT BIORAND PACK (biorand.h) */
 static const char* const heads[] = { "ENEMIES", "CUTSCENE CAST", "PLAYER MODEL", "APPEARANCE", "ITEMS" };
 enum { H_ENEMIES, H_CAST, H_RANDCHAR, H_APPEAR, H_ITEMS };
 static const char* const enemy_why = "BioRand can't randomize enemies in this game yet; this will be added later. For now, use RANDOMIZER on the EXTRA OPTIONS page.";
@@ -162,7 +162,10 @@ static struct {
     int host, warned, done;             /* the host's seed (co-op guest; bm.o and bm.str are its, not saved); the CLI
                                            digest warning was asked; it was generated */
     char dig[16];                       /* the host's CLI digest, first hex digits ("" unknown) */
-    int flow, flow_d;                   /* GAME SETUP's dialogs alone (pc_biorand_flow): 1 START GAME (difficulty flow_d), 2 check for updates */
+    int flow, flow_d;                   /* GAME SETUP's dialogs alone (pc_biorand_flow): 1 START GAME (difficulty flow_d), 2 check for updates,
+                                           3 the co-op host's seed, 4 Import BioRand Pack, 5 BIORAND_NO_PACK's message (Android) */
+    int imp;                            /* Import BioRand Pack (Android): 1 the file dialog is up, 2 the ZIP unpacks (BS_WORK) */
+    BrZipInfo zi;                       /* ... the chosen ZIP's pack (brzip_check) */
 } bm;
 
 static Row rows[MAX_ROWS];
@@ -177,6 +180,7 @@ static const char* const ask_text[] = {
     "Your BioRand version differs from the host's. Download the latest version first? The host should update too. No uses your installed version.",
     NULL,   /* A_DISK: disk_text() */
     NULL,   /* A_FLOW: flow_text() */
+    NULL,   /* A_IMPORT: imp_text() */
 };
 
 static void ask(int a) { bm.state = BS_ASK; bm.ask = a; bm.sel = 1; }   /* No first */
@@ -196,7 +200,7 @@ static int to_menu(void)
     look_mods();
     bm.have = biorand_cli_present();
     bm.state = BS_MENU;
-    return !bm.have || bm.host;
+    return (BIORAND_GENERATES && !bm.have) || bm.host;   /* (Android: never a CLI, the screen stays) */
 }
 
 static void say(const char* m, int err);
@@ -325,10 +329,82 @@ static void work(int install)
     result(s.state == BRDL_ERROR ? s.error : "Download is finishing. Try again shortly.", 1);
 }
 
+/* ---------------------------------------------------------------- Import BioRand Pack (Android: biorand.h, biorand_zip.c) */
+static void pack_opts(void)   /* Android: the options shown are the pack's (read-only), the defaults without one */
+{
+    const char* ps = biorand_seed_string();
+    if (!ps[0] || biorand_seed_decode(ps, &bm.o)) biorand_opts_default(&bm.o);
+    biorand_seed_encode(&bm.o, bm.str, sizeof(bm.str));
+}
+#ifdef __ANDROID__
+static char imp_zip[1024];   /* the ZIP chosen (a content:// URI) */
+static void imp_pick(void)   /* the system's file dialog (lobby_io.c), in BS_WORK until it answers */
+{
+    g_lobby_io.file[0] = 0;
+    g_lobby_io.file_src = LOBBY_FILE_ZIP;
+    __atomic_store_n(&g_lobby_io.file_req, 1, __ATOMIC_RELEASE);
+    bm.imp = 1;
+    bm.cancelling = 0;
+    bm.state = BS_WORK;
+    host_log("biorand menu: Import BioRand Pack: the file dialog\n");
+}
+static const char* imp_text(void)
+{
+    static char t[240];
+    snprintf(t, sizeof(t), tr("Replace the BioRand pack here with this one (seed %d, %d room files)?"), bm.zi.seed, bm.zi.rooms);
+    return t;
+}
+static void imp_start(void)
+{
+    const char* mods = getenv("RECVX_MODS") ? getenv("RECVX_MODS") : "mods";   /* (android.c: the app folder's mods) */
+    bm.cancelling = 0;
+    if (!brzip_import(imp_zip, mods)) { result("Cannot start the import.", 1); return; }
+    bm.imp = 2;
+    bm.state = BS_WORK;
+    host_log("biorand menu: importing %s into %s/biorand\n", imp_zip, mods);
+}
+/* BS_WORK while importing: the file dialog's answer, then the thread's end; 1 back to GAME SETUP */
+static int imp_end(void)
+{
+    int64_t d, t;
+    const char* err;
+    char m[200];
+    int s;
+    if (bm.imp == 1) {
+        int f = __atomic_load_n(&g_lobby_io.file_req, __ATOMIC_ACQUIRE);
+        if (f < 3) return 0;
+        snprintf(imp_zip, sizeof(imp_zip), "%s", f == 3 ? g_lobby_io.file : "");
+        __atomic_store_n(&g_lobby_io.file_req, 0, __ATOMIC_RELEASE);
+        bm.imp = 0;
+        if (f == 4) { bm.state = BS_MENU; return bm.flow != 0; }   /* (no file chosen) */
+        if ((err = brzip_check(imp_zip, &bm.zi))) result(err, 1);
+        else if (biorand_pack()) ask(A_IMPORT);
+        else imp_start();
+        return 0;
+    }
+    if ((s = brzip_status(&d, &t, &err)) == BZ_BUSY) return 0;
+    bm.imp = 0;
+    biorand_scan();   /* (the new pack, or the old one kept) */
+    pack_opts();
+    if (s == BZ_DONE) {
+        snprintf(m, sizeof(m), tr("BioRand pack imported: seed %d, %d room files."), bm.zi.seed, bm.zi.rooms);
+        result(m, 0);
+    } else if (s == BZ_ERROR) result(err, 1);
+    else { bm.state = BS_MENU; say("Import cancelled.", 0); return bm.flow != 0; }
+    return 0;
+}
+#else   /* (the desktop generates packs) */
+static void imp_pick(void) {}
+static const char* imp_text(void) { return ""; }
+static void imp_start(void) {}
+static int imp_end(void) { return 1; }
+#endif
+
 /* BS_WORK: the thread's end */
 static int work_end(void)
 {
     BrdlStatus s;
+    if (!BIORAND_GENERATES && bm.imp) return imp_end();
     biorand_cli_status(&s);
     if (s.state < BRDL_INSTALLED) return 0;
     host_log("biorand menu: %s ended in state %d\n", bm.gen ? "generate" : bm.install ? "install" : "check", s.state);
@@ -357,11 +433,19 @@ static int choose(int yes)
         if (yes && (bm.ask == A_GEN || bm.ask == A_DISK)) { gen_start(); return 0; }
         if (bm.ask == A_HOST) return yes ? host_next() : to_menu();
         if (bm.ask == A_FLOW) return yes ? flow_next() : 1;
+        if (bm.ask == A_IMPORT) { if (yes) imp_start(); else bm.state = BS_MENU; return !yes && bm.flow; }
         if (!yes && bm.ask == A_DIGEST) return host_next();   /* with our CLI */
         if (yes) { work(bm.ask != A_CHECK); return 0; }
         return bm.ask == A_DOWNLOAD ? 1 : to_menu();
     }
     if (bm.state == BS_RESULT) return to_menu();
+#ifdef __ANDROID__
+    if (bm.imp) {   /* (the file dialog's own answer comes; the unpacking stops at the next file) */
+        if (bm.imp == 2) brzip_cancel();
+        bm.cancelling = bm.imp == 2;
+        return 0;
+    }
+#endif
     if (!bm.cancelling) biorand_cli_cancel();   /* BS_WORK */
     bm.cancelling = 1;
     return 0;
@@ -384,7 +468,12 @@ static void build_rows(void)
 {
     nrows = 0;
     add(K_PAGE, 0);
-    if (bm.page == PG_SEED) {
+    if (bm.page == PG_SEED && !BIORAND_GENERATES) {   /* (Android: the pack's seed and options, read-only; its import) */
+        add(K_OPT, bm.seed_i);
+        add(K_COPY, 0);
+        add(K_IMPORT, 0);
+        add(K_START, 0);
+    } else if (bm.page == PG_SEED) {
         add(K_OPT, bm.seed_i);
         add(K_RANDOM, 0);
         add(K_COPY, 0);
@@ -459,15 +548,16 @@ static const char* row_why(const Row* r)
         if (pc_in_game()) return "Only at the title screen.";
         if (coop_biorand() >= 0 && !bm.host) return "Only the co-op host can generate here.";   /* (the host's own seed: S5b) */
         return NULL;
+    case K_IMPORT: return pc_in_game() ? "Only at the title screen." : coop_biorand() >= 0 ? "Not while joined to a co-op host." : NULL;
     case K_START:
-        if (!biorand_pack()) return "Generate a BioRand game first.";
+        if (!biorand_pack()) return BIORAND_NO_PACK;
         if (coop_biorand() >= 0) return "Not while joined to a co-op host.";
         return NULL;
     case K_SET:   /* APPEARANCE's model rows: BioRand's random model comes first */
         if (g_settings[r->idx].page == SP_APPEAR && g_biorand_appear) return "Randomize Character Model is on (RANDOMIZER page).";
         return settings_locked(&g_settings[r->idx]);
     case K_OPT: {
-        const char* l = biorand_opt[r->idx].group == BOG_ENEMIES ? enemy_why : biorand_opt_locked(&bm.o, r->idx);
+        const char* l = biorand_opt[r->idx].group == BOG_ENEMIES ? enemy_why : !BIORAND_GENERATES ? BIORAND_NO_PACK : biorand_opt_locked(&bm.o, r->idx);
         if (l) return l;
         if (biorand_opt_active(&bm.o, r->idx)) return NULL;
         for (int p = biorand_opt_find(biorand_opt[r->idx].parent); p >= 0; p = biorand_opt_find(biorand_opt[p].parent))
@@ -666,8 +756,13 @@ static int activate(const Row* r)
 {
     switch (r->kind) {
     case K_PAGE: change(r, 1); return 0;
+    case K_IMPORT:
+        if (row_why(r)) refuse(row_why(r));
+        else { CallSystemSe(0, 3); imp_pick(); }
+        return 0;
     case K_OPT:
-        if (r->idx == bm.seed_i) edit_begin(NULL);
+        if (!BIORAND_GENERATES) refuse(row_why(r));   /* (the pack's: read-only) */
+        else if (r->idx == bm.seed_i) edit_begin(NULL);
         else if (biorand_opt[r->idx].type == BO_BOOL || biorand_opt[r->idx].type == BO_ENUM) change(r, 1);
         else if (row_why(r)) refuse(row_why(r));
         else CallSystemSe(0, 1);   /* a slider: left/right */
@@ -771,7 +866,7 @@ static int click(int i, float x)
 }
 
 /* the dialog's texts and box (the box as tall as its text; the progress one fixed, its text changes) */
-static const char* ask_msg(void) { return bm.ask == A_GEN || bm.ask == A_HOST ? gen_text() : bm.ask == A_DISK ? disk_text() : bm.ask == A_FLOW ? flow_text() : ask_text[bm.ask]; }
+static const char* ask_msg(void) { return bm.ask == A_GEN || bm.ask == A_HOST ? gen_text() : bm.ask == A_DISK ? disk_text() : bm.ask == A_FLOW ? flow_text() : bm.ask == A_IMPORT ? imp_text() : ask_text[bm.ask]; }
 static const char* result_head(void) { return bm.err ? "BIORAND - ERROR" : "BIORAND"; }
 /* START's question: the pack's seed; whether the options shown are not what it was generated with */
 static const char* pick_text(void)
@@ -928,7 +1023,7 @@ static void draw_row(int i)
     unsigned int col = !live ? (sel ? 0xFF909090 : 0xFF686868) : sel ? 0xFFFFFFFF : 0xFFB0B0B0;
     static const char* const names[] = { "", "", "RANDOM SEED", "COPY SEED STRING", "PASTE SEED STRING", "GENERATE", "START",
                                          "CHECK FOR UPDATES", "Randomize Character Model", "", "Choose Models", "RANDOMIZER", "RANDOM SEED", "", "BACK",
-                                         "Enemy Rates" };
+                                         "Enemy Rates", "IMPORT BIORAND PACK" };
     char v[96];
     if (r->kind == K_HEAD) { pc_ui_text(ROW_X - 6, y + 5, heads[r->idx], 0.45f, 0xFFE0C080); return; }   /* (as ENHANCED SETTINGS' groups; text only) */
     if (sel) pc_ui_rect(ROW_X - 8, y - 3, 600, y + ROW_H - 4, bm.edit ? 0x60406080 : 0x50FFFFFF, Z_ROW);
@@ -1087,6 +1182,11 @@ static void help_text(char* t, int n, unsigned int* col)
         if (why) *col = 0xFFFFC060;
         return;
     case K_CHECK: snprintf(t, n, tr("Check GitHub for the latest BioRand generator and offer to download it.")); return;
+    case K_IMPORT:
+        snprintf(t, n, "%s%s%s", why ? why : "", why ? " " : "",
+                 tr("Choose the ZIP file of a BioRand pack generated on a PC (its mods/biorand folder, zipped). It replaces the pack here."));
+        if (why) *col = 0xFFFFC060;
+        return;
     case K_APPEAR:   /* (its Model Selection: as the cast's) */
         snprintf(t, n, "%s", r->idx == 1 ? tr("Cutscene Models have animated faces. All Models includes creatures and others with still faces. Custom uses only the models you check.")
                  : tr("Choose a character model for each generated seed: the same one for Claire and Chris, or one for each character. Saved separately from the seed string."));
@@ -1140,6 +1240,17 @@ static void draw_work(void)
     biorand_cli_status(&s);
     dlg_box(&y0, &y1);
     line[0] = 0;
+#ifdef __ANDROID__
+    if (bm.imp) {   /* (the file dialog is up, or the ZIP unpacks) */
+        int64_t d = 0, t = 0;
+        brzip_status(&d, &t, NULL);
+        pc_ui_dialog(y0, y1, Z_BOX, "IMPORT BIORAND PACK", bm.cancelling ? "Cancelling..." : bm.imp == 1 ? "Choose the ZIP file of a BioRand pack."
+                     : "Unpacking the BioRand pack...", 0.55f, 0xFFC0C0C0, 2, "CANCEL", NULL, 0, 0);
+        if (bm.imp == 1) return;
+        f = t > 0 ? (float)((double)d / t) : 0;
+        if (t > 0) snprintf(line, sizeof(line), tr("%.1f / %.1f MB"), d / 1048576.0, t / 1048576.0);
+    } else
+#endif
     if (bm.gen) {
         const char* m = s.msg;
         char head[48];
@@ -1171,6 +1282,9 @@ void pc_biorand_menu_close(void)
 {
     if (!bm.open) return;
     if (bm.state == BS_WORK) biorand_cli_cancel();   /* the title ends (a soft reset): the download with it */
+#ifdef __ANDROID__
+    if (bm.state == BS_WORK && bm.imp == 2) brzip_cancel();   /* (an import too: the pack there stays) */
+#endif
     if (bm.host) coop_biorand_reply(bm.done ? 2 : 0);   /* the lobby again: the pack compared, or we leave */
     g_lobby_io.text_on = 0;
     g_lobby_io.list_on = 0;
@@ -1197,11 +1311,12 @@ int pc_biorand_menu(void)
             snprintf(bm.str, sizeof(bm.str), "%s", hs);
             snprintf(bm.dig, sizeof(bm.dig), "%s", dig);
         }
+        else if (!BIORAND_GENERATES) pack_opts();
         __atomic_store_n(&g_lobby_io.paste_req, 0, __ATOMIC_RELEASE);
         look_mods();
         bm.have = biorand_cli_present();
         if (bm.host) ask(A_HOST);
-        else if (!bm.have) ask(A_DOWNLOAD);
+        else if (!bm.have && BIORAND_GENERATES) ask(A_DOWNLOAD);
         host_log("biorand menu: open, the CLI is %s, seed string %s%s\n", bm.have ? "there" : "missing", bm.str, bm.host ? " (the co-op host's)" : "");
     }
     bm.blink++;
@@ -1240,7 +1355,7 @@ int pc_biorand_menu(void)
 
 /* GAME SETUP (setup_glue.c): its dialogs alone, over its screen. what 1: START GAME with difficulty d (the options are
    recvx.ini's biorand_seed, as GAME SETUP saved them): asks once, then downloads BioRand if needed, generates and starts;
-   2: Check for BioRand Updates */
+   2: Check for BioRand Updates; 3 the co-op lobby's GENERATE; Android: 4 Import BioRand Pack, 5 BIORAND_NO_PACK as a message */
 void pc_biorand_flow_open(int what, int d)
 {
     memset(&bm, 0, sizeof(bm));
@@ -1265,6 +1380,8 @@ void pc_biorand_flow_open(int what, int d)
             return;
         }
     }
+    if (what == 4) { imp_pick(); return; }   /* (Android: Import BioRand Pack) */
+    if (what == 5) { result(BIORAND_NO_PACK, 1); return; }   /* (Android: a BioRand game without a pack) */
     ask(what == 1 ? A_FLOW : bm.have ? A_CHECK : A_DOWNLOAD);
     host_log("biorand menu: GAME SETUP's %s, the CLI is %s, seed string %s\n", what == 1 ? "START GAME" : "update check", bm.have ? "there" : "missing", bm.str);
 }

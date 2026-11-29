@@ -22,9 +22,10 @@ typedef struct LobbyIO {
     volatile int file_req;          /* game thread sets 1 (file: the folder or file to start in, or ""); the main thread opens
                                        the system's file dialog (2), then file is the chosen one and 3, or 4 cancelled */
     char file[1024];
-    int file_src;                   /* the file dialog's filter: the disc images of import source file_src (import.h import_filter_*) */
+    int file_src;                   /* the file dialog's filter: the disc images of import source file_src (import.h import_filter_*); LOBBY_FILE_ZIP a ZIP (Android: Import BioRand Pack) */
 } LobbyIO;
 extern LobbyIO g_lobby_io;
+#define LOBBY_FILE_ZIP (-2)
 /* game thread: keys[tail] taken. A release (as head's): the main thread writes that slot again only after the read
    (arm64 orders a load before a later store only so). The requests likewise: clip_req, paste_req and file_req are stored
    with release and loaded with acquire on the other side. */

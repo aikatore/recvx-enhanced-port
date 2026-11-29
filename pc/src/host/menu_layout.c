@@ -289,6 +289,9 @@ const MenuRow menu_rows[] = {
       .help = "Moves mouths for new lines where the original had none. Yours alone: each co-op screen has its own." },
 
     /* ---------------------------------------------------------------- GAME SETUP > BIORAND (Game Type BioRand; biorand_opts.c's rows by key) */
+    { MC_BIORAND, "BIORAND PACK", ML_ACTION, NULL, SA_BIO_IMPORT, "Import BioRand Pack",   /* (Android: it cannot generate; setup_glue.c) */
+      .help = "Choose the ZIP file of a BioRand pack generated on a PC (its mods/biorand folder, zipped). It replaces the pack here." },
+    { MC_BIORAND, NULL, ML_INFO, NULL, SI_BIO_PC },
     { MC_BIORAND, "SEED", ML_BIO, "Seed" },
     { MC_BIORAND, NULL, ML_ACTION, NULL, SA_BIO_RANDOM, "RANDOM SEED", .help = "Pick a new seed. START GAME generates the game for it (about 20 s) if needed." },
     { MC_BIORAND, NULL, ML_ACTION, NULL, SA_BIO_COPY, "COPY SEED STRING", .help = "Copy the seed string to share the seed and BioRand options." },

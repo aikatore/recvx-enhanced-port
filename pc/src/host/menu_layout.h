@@ -55,8 +55,8 @@ enum {
 enum { SV_GAME_TYPE, SV_DIFFICULTY, SV_PRESET, SV_LOOK, SV_LOOK_MODE, SV_RANDOM_FROM, SV_GAME_UC, SV_GAME_OB, SV_GAME_DC, SV_STORY, SV_MONSTERS,
        SV_START_FROM, SV_SHOW_PICKS };   /* (SV_START_FROM: the co-op lobby's, g_coop.start; SV_SHOW_PICKS: D17, in game; SV_GAME_*: an imported
                                         game checked in the lists, actors.h g_import_hidden, shown while it has models) */
-enum { SA_START, SA_ENEMY_SEED, SA_BIO_RANDOM, SA_BIO_COPY, SA_BIO_PASTE, SA_BIO_CHECK };
-enum { SI_MODIFIERS, SI_BIO_ENEMIES };
+enum { SA_START, SA_ENEMY_SEED, SA_BIO_RANDOM, SA_BIO_COPY, SA_BIO_PASTE, SA_BIO_CHECK, SA_BIO_IMPORT };   /* (SA_BIO_IMPORT, SI_BIO_PC: Android only, biorand.h) */
+enum { SI_MODIFIERS, SI_BIO_ENEMIES, SI_BIO_PC };
 enum {
     MLF_ALWAYS = 1,     /* shown even when the row's shown() says no (LANGUAGE: Language without an imported one) */
     MLF_VIBRATION = 2,  /* Vibration Strength merged with OPTION > VIBRATION: 0 = the game's vibration off */

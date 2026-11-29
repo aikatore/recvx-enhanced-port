@@ -47,7 +47,7 @@ int pc_ui_text_wrap(float x, float y, float w, const char* s, float sc, unsigned
 void pc_title_word_newgame(float cx, float y, unsigned int col, unsigned int shadow);   /* lobby_glue.c */
 void pc_lobby_models(const Setting* s, int c);   /* lobby_glue.c: the 3D model page for a look row */
 unsigned coop_partner_import_id(void);           /* coop_glue.c: the partner's cast_import_id (the cast's imports, cast_glue.c) */
-void pc_biorand_flow_open(int what, int d);      /* biorand_menu.c: its dialogs for START GAME (1) or the update check (2) */
+void pc_biorand_flow_open(int what, int d);      /* biorand_menu.c: its dialogs for START GAME (1), the update check (2), Import BioRand Pack (4), a message (5) */
 int  pc_biorand_flow(void);
 void pc_biorand_menu_close(void);
 void overlay_request(int which);                 /* overlay.cpp: an F-key window (4: F9, import) */
@@ -120,7 +120,7 @@ static int val_of(const char* label) { return val(menu_setting(label)); }
 /* ---------------------------------------------------------------- BioRand's options */
 static BioOpts* bio(void)
 {
-    if (ctx() == SC_INGAME && biorand_active()) {   /* the game's: its pack's seed string */
+    if (!BIORAND_GENERATES || (ctx() == SC_INGAME && biorand_active())) {   /* the game's (Android: always the pack's): its pack's seed string */
         const char* ps = biorand_seed_string();
         if (strcmp(ps, gs.game_str)) {
             snprintf(gs.game_str, sizeof(gs.game_str), "%s", ps);
@@ -134,7 +134,7 @@ static BioOpts* bio(void)
 static void bio_saved(void) { biorand_opts_save(&gs.bio); }
 static const char* bio_string(char* buf, int n) { biorand_seed_encode(bio(), buf, (size_t)n); return buf; }
 /* the installed pack is this setup's (START GAME plays it as it is) */
-static int bio_ready(void) { char t[BIORAND_SEED_CAP]; return biorand_pack() && !strcmp(biorand_seed_string(), bio_string(t, sizeof(t))); }
+static int bio_ready(void) { char t[BIORAND_SEED_CAP]; return biorand_pack() && (!BIORAND_GENERATES || !strcmp(biorand_seed_string(), bio_string(t, sizeof(t)))); }
 static int bio_at(const MenuRow* m) { return m->kind == ML_BIO ? biorand_opt_find(m->ref) : -1; }
 
 /* ---------------------------------------------------------------- the looks (YOU) */
@@ -263,6 +263,9 @@ int setup_row_shown(const MenuRow* m, int shown)
     const char* r = m->ref ? m->ref : "";
     int look = look_now();
     if (m->kind == ML_SHORTCUT) return 1;
+    if (m->kind == ML_INFO && m->arg == SI_BIO_PC) return !BIORAND_GENERATES;   /* (Android: BIORAND_NO_PACK, Import BioRand Pack at the title) */
+    if (m->kind == ML_ACTION && m->arg == SA_BIO_IMPORT) return !BIORAND_GENERATES && ctx() == SC_NEWGAME;
+    if (m->kind == ML_ACTION && (m->arg == SA_BIO_RANDOM || m->arg == SA_BIO_PASTE || m->arg == SA_BIO_CHECK)) return BIORAND_GENERATES;
     if (m->kind == ML_ACTION && m->arg == SA_START) return ctx() == SC_NEWGAME || ctx() == SC_LOBBY_HOST;
     if (m->kind == ML_VAR)
         switch (m->arg) {
@@ -305,6 +308,7 @@ const char* setup_row_lock(const MenuRow* m)
     if (c == SC_INGAME && ((m->kind == ML_VAR && (m->arg == SV_GAME_TYPE || m->arg == SV_DIFFICULTY)) || m->kind == ML_BIO
                            || (m->kind == ML_ACTION && (m->arg == SA_BIO_RANDOM || m->arg == SA_BIO_PASTE || m->arg == SA_BIO_CHECK))))
         return "Set when the game started.";
+    if (!BIORAND_GENERATES && m->kind == ML_BIO) return BIORAND_NO_PACK;   /* (the pack's options, read-only) */
     if (c == SC_LOBBY_HOST && g_coop.start >= 3 && m->kind == ML_VAR && (m->arg == SV_GAME_TYPE || m->arg == SV_DIFFICULTY))
         return "Set by the save: Start From is a save.";
     if (m->ref && !strcmp(m->ref, "Quick Start")) {   /* (proposal §2.2, §2.4) */
@@ -474,6 +478,8 @@ const char* setup_help(const MenuRow* m)
 {
     static char t[400];
     int i = bio_at(m);
+    if (!BIORAND_GENERATES && m->kind == ML_VAR && m->arg == SV_GAME_TYPE)
+        return "Standard: the game with the modifiers below. BioRand: doors and items randomized by an imported BioRand pack (the BIORAND category).";
     if (m->help) return m->help;
     if (i < 0) return NULL;
     snprintf(t, sizeof(t), "%s", tr(biorand_opt[i].help ? biorand_opt[i].help : "Choose a starting weapon type: None, Random, Sidearm, Primary or Powerful."));
@@ -495,6 +501,7 @@ static int start_game(void)
     int d = pc_newgame_difficulty(-1);
     if (ctx() == SC_LOBBY_HOST) return UR_START;   /* (the lobby starts it: a save, or setup_lobby_start) */
     if (ctx() != SC_NEWGAME) return UR_STAY;
+    if (gs.type && !bio_ready() && !BIORAND_GENERATES) { ui_rows_say(tr(BIORAND_NO_PACK)); CallSystemSe(0, 1); return UR_STAY; }   /* (Android) */
     if (gs.type && !bio_ready()) {   /* BioRand's dialogs: generate (and download it first), then start */
         bio_saved();
         gs.flow = 1;
@@ -539,6 +546,7 @@ int setup_action(const MenuRow* m)
     }
     case SA_BIO_PASTE: __atomic_store_n(&g_lobby_io.paste_req, 1, __ATOMIC_RELEASE); gs.pasting = 1; CallSystemSe(0, 3); return UR_STAY;
     case SA_BIO_CHECK: gs.flow = 2; pc_biorand_flow_open(2, 0); CallSystemSe(0, 3); return UR_FLOW;
+    case SA_BIO_IMPORT: gs.flow = 4; pc_biorand_flow_open(4, 0); CallSystemSe(0, 3); return UR_FLOW;
     }
     return UR_STAY;
 }
@@ -626,8 +634,8 @@ int setup_info(const MenuRow* m, int line, char* buf, int n, unsigned int* col)
 {
     char mods[MOD_MAX][128], lines[MOD_MAX + 4][128];
     int k = 0, nm, i, boxed;
-    if (m->arg == SI_BIO_ENEMIES) {
-        if (buf) { snprintf(buf, n, "%s", tr("BioRand does not change this game's enemies: see ENEMIES.")); *col = C_GREY; }
+    if (m->arg == SI_BIO_ENEMIES || m->arg == SI_BIO_PC) {
+        if (buf) { snprintf(buf, n, "%s", tr(m->arg == SI_BIO_PC ? BIORAND_NO_PACK : "BioRand does not change this game's enemies: see ENEMIES.")); *col = C_GREY; }
         return 1;
     }
     nm = modifiers(mods, 0);
@@ -639,7 +647,7 @@ int setup_info(const MenuRow* m, int line, char* buf, int n, unsigned int* col)
     for (i = 0; i < nm && k < MOD_MAX; i++) snprintf(lines[k++], 128, "%s", mods[i]);
     boxed = k;
     /* below the box, grey: BioRand's state or the seed the modifiers use, and when rules can change */
-    if (ctx() == SC_NEWGAME && gs.type) snprintf(lines[k++], 128, "%s", tr(bio_ready() ? "BioRand: ready." : "BioRand: will generate at start (about 20 s)."));
+    if (ctx() == SC_NEWGAME && gs.type) snprintf(lines[k++], 128, "%s", tr(bio_ready() ? "BioRand: ready." : BIORAND_GENERATES ? "BioRand: will generate at start (about 20 s)." : BIORAND_NO_PACK));
     else if (eo()->rand || eo()->place || eo()->extra || eo()->cast || look_now() == 2) snprintf(lines[k++], 128, tr("Enemy Randomizer Seed: %d"), eo()->seed);
     snprintf(lines[k++], 128, "%s", tr(guest() ? "Set by the host; your look (YOU) is yours." : ctx() == SC_INGAME ? "Rules apply from the next room."
                                                                                     : "Rules can also be changed later from the pause menu."));
@@ -722,7 +730,7 @@ int setup_preview(const MenuRow* m, float x, float y, float w)
         int n = modifiers(mods, 1);
         static const char* const diff[] = { "Normal", "Easy", "Very Easy" };
         int ready = !gs.type || bio_ready();
-        pc_ui_text(x, y, tr(ready ? "READY" : "BIORAND: GENERATES FIRST"), 0.46f, C_GOLD);
+        pc_ui_text(x, y, tr(ready ? "READY" : BIORAND_GENERATES ? "BIORAND: GENERATES FIRST" : "BIORAND: NO PACK"), 0.46f, C_GOLD);
         snprintf(t, sizeof(t), tr("%s game, %s"), tr(gs.type ? "BioRand" : "Standard"), tr(diff[pc_newgame_difficulty(-1) % 3]));
         line_at(x, y + 16, w, t, 0.42f, C_HELP);
         snprintf(t, sizeof(t), tr(n == 1 ? "%d modifier active" : "%d modifiers active"), n);
@@ -733,6 +741,11 @@ int setup_preview(const MenuRow* m, float x, float y, float w)
     if (m->kind == ML_ACTION && m->arg == SA_BIO_CHECK) {
         pc_ui_text(x, y, tr("BIORAND PROGRAM"), 0.46f, C_GOLD);
         line_at(x, y + 16, w, tr(biorand_cli_present() ? "Installed." : "Not installed: START GAME downloads it."), 0.42f, C_HELP);
+        return 1;
+    }
+    if ((m->kind == ML_ACTION && m->arg == SA_BIO_IMPORT) || (m->kind == ML_INFO && m->arg == SI_BIO_PC)) {   /* (Android) */
+        pc_ui_text(x, y, tr("BIORAND PACK"), 0.46f, C_GOLD);
+        line_at(x, y + 16, w, biorand_pack() ? biorand_seed() >= 0 ? biorand_seed_text() : tr("seed unknown") : tr(BIORAND_NO_PACK), 0.42f, C_HELP);
         return 1;
     }
     if (m->cat == MC_BIO_POOL || (m->ref && (!strcmp(m->ref, "RandomItems") || !strcmp(m->ref, "AlternativeRoutes") || !strcmp(m->ref, "HiddenKeyItems")))
@@ -773,7 +786,7 @@ int setup_preview(const MenuRow* m, float x, float y, float w)
     snprintf(t, sizeof(t), "%.34s", s);   /* (68 characters: two lines) */
     line_at(x, y + 15, w, t, 0.42f, 0xFFFFFFFF);
     line_at(x, y + 27, w, strlen(s) > 34 ? s + 34 : "", 0.42f, 0xFFFFFFFF);
-    line_at(x, y + 41, w, tr(ctx() == SC_INGAME ? "This game's BioRand options." : bio_ready() ? "Status: ready (installed)." : "Status: will generate at start."), 0.4f, C_HELP);
+    line_at(x, y + 41, w, tr(ctx() == SC_INGAME ? "This game's BioRand options." : bio_ready() ? "Status: ready (installed)." : BIORAND_GENERATES ? "Status: will generate at start." : BIORAND_NO_PACK), 0.4f, C_HELP);
     return 1;
 }
 
@@ -895,7 +908,7 @@ int setup_flow_frame(void)
    on or off for it), 1 BioRand's dialogs first (setup_flow_frame: generate, then start) */
 int setup_lobby_start(int d)
 {
-    if (gs.type && !bio_ready()) { bio_saved(); gs.flow = 1; pc_biorand_flow_open(1, d); return 1; }
+    if (gs.type && !bio_ready()) { bio_saved(); gs.flow = BIORAND_GENERATES ? 1 : 5; pc_biorand_flow_open(gs.flow, d); return 1; }   /* (Android: why not) */
     biorand_game(gs.type);
     sys->gm_mode = d;
     host_log("setup: the lobby's START GAME: %s, difficulty %d\n", gs.type ? "BioRand (the installed game)" : "Standard", d);

@@ -15,6 +15,21 @@ and the importers are shown to everyone (`g_dev_mode` on; `--dev` now only switc
 The options, the seed string's codec and the menu's row table are `pc/src/host/biorand_opts.c/.h`
 (S4a), with no game data. S1's catalogue `biorand_options.json` was folded into it and deleted.
 
+**Android (2026-11-29):** no download, update or generation (the CLI is an x64 desktop program, Android has no
+curl or tar, and Android 10+ runs no downloaded program); playing a pack is unchanged. `biorand.h`
+`BIORAND_GENERATES` is 0 there: GAME SETUP hides RANDOM SEED, PASTE SEED STRING and Check for BioRand Updates,
+shows the pack's options read-only (`setup_glue.c bio()`), says `BIORAND_NO_PACK` ("Generate BioRand packs on a
+PC, then import the pack here.") where it would generate (START GAME without a pack, the lobby's START, the
+previews), and has **Import BioRand Pack** (BIORAND PACK, at the title): the system file picker (`lobby_io.c`,
+`LOBBY_FILE_ZIP`), then `pc/src/host/biorand_zip.c` (built for Android only; ctest `biorand_zip`) checks the ZIP
+(the pack at its top or in one folder; the names of "Pack (checked)" below only, written under our own spelling;
+`..`/absolute/drive paths refuse it; stored or deflated, CRC-32 checked, no ZIP64/encryption/split; 64 MB a file,
+4 GB in all; `log_pl0.txt` with a decodable `Seed:` and at least one room file) and unpacks it on a thread into
+`mods/biorand.tmp-import/`, renamed into place (the old pack to `biorand.bak-import/` and deleted after). The
+legacy BIORAND screen: IMPORT BIORAND PACK instead of GENERATE, no download question. A co-op guest is not
+offered the host's seed (`coop_glue.c biorand_from_host`): it leaves with the usual reason. Player's steps:
+[ANDROID.md "BioRand"](ANDROID.md#biorand).
+
 ## The CLI (researched 2026-10-26, nightly = BioRand 3.3.2, commit c8df994)
 
 ### Release and download

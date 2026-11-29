@@ -4432,7 +4432,7 @@ static int takeover(const NetAddr* from, const unsigned char* buf, int n)
    session (coop_biorand); while the host plays its pack, ours must be the same one (seed, options, files), else we
    leave with why. At the title (the lobby or the title menu; --dev, as the BIORAND screen), with the host's seed string
    (EV_BRSEED), the BIORAND screen first offers to generate it (protocol 30, docs/BIORAND_INGAME.md S5b): the join waits
-   meanwhile, the poses keep the session. */
+   meanwhile, the poses keep the session. Android cannot generate (biorand.h BIORAND_GENERATES): no offer, we leave with why. */
 static void biorand_from_host(void)
 {
     static char why[200];
@@ -4444,7 +4444,7 @@ static void biorand_from_host(void)
         return;
     }
     if (br_offer == BR_ASK || br_offer == BR_GEN) return;
-    if (br_offer == BR_NONE && br_str[0] && biorand_shown() && sys && !in_session_game()) {
+    if (br_offer == BR_NONE && br_str[0] && biorand_shown() && BIORAND_GENERATES && sys && !in_session_game()) {
         if (!(sys->tk_flg & 0x8)) return;   /* (starting up, the attract demo: the title comes) */
         br_offer = BR_ASK;
         host_log("coop: the host plays BioRand %s; ours differs: the BIORAND screen offers to generate it\n", br_str);

@@ -177,7 +177,7 @@ file(GLOB_RECURSE PLATFORM_SOURCES CONFIGURE_DEPENDS
     ${CMAKE_CURRENT_SOURCE_DIR}/src/*.c
     ${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp)
 if(NOT ANDROID)   # (the Android app's glue: lifecycle, the disc image through the system's file picker, logcat)
-    list(FILTER PLATFORM_SOURCES EXCLUDE REGEX "/src/host/android\\.c$")
+    list(FILTER PLATFORM_SOURCES EXCLUDE REGEX "/src/host/(android|biorand_zip)\\.c$")   # (and Import BioRand Pack: the desktop generates packs)
 endif()
 add_library(recvx_platform OBJECT ${PLATFORM_SOURCES})
 # xxHash (BSD-2-Clause, header only): XXH3, the hash PCSX2 names its texture replacements by (src/gs/hdpack.c)
@@ -431,6 +431,11 @@ add_executable(test_biorand_dl tests/test_biorand_dl.c src/net/biorand_dl.c src/
 target_compile_options(test_biorand_dl PRIVATE -std=gnu11 -Wall)
 target_link_libraries(test_biorand_dl PRIVATE SDL3::SDL3 $<$<BOOL:${WIN32}>:winhttp>)
 add_test(NAME biorand_dl COMMAND test_biorand_dl)
+# a BioRand pack from a ZIP (pc/src/host/biorand_zip.c, Android's Import BioRand Pack): made-up ZIPs imported and refused
+add_executable(test_biorand_zip tests/test_biorand_zip.c src/host/biorand_zip.c src/import/gdrom.c src/host/fileio.c src/net/biorand_dl.c src/net/sha256.c)
+target_compile_options(test_biorand_zip PRIVATE -std=gnu11 -Wall)
+target_link_libraries(test_biorand_zip PRIVATE SDL3::SDL3 $<$<BOOL:${WIN32}>:winhttp>)
+add_test(NAME biorand_zip COMMAND test_biorand_zip ${CMAKE_CURRENT_BINARY_DIR}/biorand_zip_test)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_test(NAME biorand_dl_install COMMAND test_biorand_dl ${CMAKE_CURRENT_BINARY_DIR}/biorand_dl_test)
     set_tests_properties(biorand_dl_install PROPERTIES SKIP_RETURN_CODE 77)   # no curl or tar
