@@ -29,11 +29,21 @@
 
 /* ---------------------------------------------------------------- files */
 
-void android_home(void)
+/* the app's folder (NULL: none). SDL's file functions (SDL_GetPathInfo, SDL_CreateDirectory, SDL_EnumerateDirectory,
+   SDL_IOFromFile, ...) take a relative path from the app's internal folder (getFilesDir), not from the working
+   directory: save/ (host.c home_dir) and mods/ (RECVX_MODS, read wherever the mods are) become absolute paths here */
+const char* android_home(void)
 {
     const char* d = (SDL_GetAndroidExternalStorageState() & SDL_ANDROID_EXTERNAL_STORAGE_WRITE) ? SDL_GetAndroidExternalStoragePath() : NULL;
     if (!d) d = SDL_GetAndroidInternalStoragePath();   /* (no shared storage mounted: the app's private folder) */
-    if (!d || !pc_chdir(d)) __android_log_print(ANDROID_LOG_ERROR, "recvx", "cannot use the app folder %s", d ? d : "(none)");
+    if (!d || !pc_chdir(d)) { __android_log_print(ANDROID_LOG_ERROR, "recvx", "cannot use the app folder %s", d ? d : "(none)"); return NULL; }
+    if (!SDL_getenv("RECVX_MODS")) {
+        char m[1100];
+        SDL_snprintf(m, sizeof(m), "%s/mods", d);
+        SDL_SetEnvironmentVariable(SDL_GetEnvironment(), "RECVX_MODS", m, false);   /* (SDL_getenv) */
+        setenv("RECVX_MODS", m, 0);   /* (getenv: variants.c) */
+    }
+    return d;
 }
 
 typedef struct { int fd; off64_t pos; } CFile;

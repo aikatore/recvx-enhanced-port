@@ -24,7 +24,8 @@ void render_loop(void);
 #include <SDL3/SDL.h>
 #ifdef __ANDROID__
 #include <SDL3/SDL_main.h>   /* main is SDL_main, which SDL's Java activity calls (docs/ANDROID.md) */
-void android_init(void), android_start(void), android_home(void), android_event(const SDL_Event* e);   /* android.c */
+void android_init(void), android_start(void), android_event(const SDL_Event* e);   /* android.c */
+const char* android_home(void);
 #endif
 #include <stdarg.h>
 #include <stdio.h>
@@ -265,6 +266,7 @@ static void usage(void)
 static char log_path[1024], profile_path[1024];
 static int iso_given;   /* image from the command line / RECVX_ISO: no file selector */
 static int save_given;  /* --save-dir */
+static char save_default[1024] = "save";   /* Android: the app folder's, absolute (home_dir) */
 static int voice_plan = -1;          /* --voice-plan SEED (cast.h voice_plan_export) */
 static char voice_plan_out[1024];    /* --out */
 int ADXF_LoadPartitionNw(int ptid, const char* fname, void* dir, void* ptinfo);   /* audio/adx.c */
@@ -284,7 +286,12 @@ static void iso_from(const char* s)
 static void home_dir(void)
 {
 #ifdef __ANDROID__
-    if (!save_given) android_home();   /* the app's folder on the shared storage (android.c) */
+    if (!save_given) {   /* the app's folder on the shared storage (android.c); save/ in it by its full path (SDL takes a
+                            relative one from the app's internal folder) */
+        const char* home = android_home();
+        if (home) SDL_snprintf(save_default, sizeof(save_default), "%s/save", home);
+        SDL_strlcpy(g_config.save_dir, save_default, sizeof(g_config.save_dir));
+    }
     return;
 #endif
     const char* base;
@@ -297,7 +304,7 @@ static void parse_args(int argc, char** argv)
 {
     const char* env = SDL_getenv("RECVX_ISO");   /* UTF-8 on Windows too */
     if (env) iso_from(env);
-    SDL_strlcpy(g_config.save_dir, "save", sizeof(g_config.save_dir));
+    SDL_strlcpy(g_config.save_dir, save_default, sizeof(g_config.save_dir));
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--save-dir") && i + 1 < argc) { SDL_strlcpy(g_config.save_dir, argv[++i], sizeof(g_config.save_dir)); save_given = 1; }
         else if (!strcmp(argv[i], "--size") && i + 1 < argc) sscanf(argv[++i], "%dx%d", &g_config.window_w, &g_config.window_h);
@@ -351,6 +358,7 @@ static void pick_iso(void)
     static const SDL_DialogFileFilter filters[] = { { "PS2 disc image (*.iso)", "iso" }, { "All files", "*" } };
     static SDL_AtomicInt done;
     SDL_PropertiesID props = SDL_CreateProperties();
+    SDL_SetAtomicInt(&done, 0);   /* (Android asks again after a wrong image) */
     g_config.iso_path[0] = 0;
     SDL_SetPointerProperty(props, SDL_PROP_FILE_DIALOG_FILTERS_POINTER, (void*)filters);
     SDL_SetNumberProperty(props, SDL_PROP_FILE_DIALOG_NFILTERS_NUMBER, SDL_arraysize(filters));
