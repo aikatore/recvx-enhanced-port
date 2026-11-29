@@ -80,7 +80,8 @@ The title menu has **LOAD GAME**, **NEW GAME**, **OPTION**, **EXTRA**, **MULTIPL
 ## Controls
 
 Everything can be rebound ([Rebinding](#rebinding)). The tables show the defaults with the game's
-KEY CONFIG type A; other types move the game's actions between the PS2 buttons.
+KEY CONFIG type A; other types move the game's actions between the PS2 buttons. On Android an on-screen
+pad plays without a controller ([ANDROID.md](ANDROID.md#touch-controls)).
 
 ### Fixed cameras (the original view)
 
