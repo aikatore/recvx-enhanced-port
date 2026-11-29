@@ -821,6 +821,11 @@ static void tri(float cx, float cy, float r, int dir, unsigned int col, float z)
     for (int i = 0; i < 6; i++) p[i] = (i & 1 ? cy : cx) + r * u[dir][i];
     poly(p, 3, col, z);
 }
+/* the shapes for other screens (touch_glue.c: the on-screen pad) */
+void pc_ui_poly(const float* p, int n, unsigned int col, float z) { poly(p, n, col, z); }
+void pc_ui_disc(float cx, float cy, float r, unsigned int col, float z) { disc(cx, cy, r, col, z); }
+void pc_ui_rrect(float x0, float y0, float x1, float y1, float r, unsigned int col, float z) { rrect(x0, y0, x1, y1, r, r, col, z); }
+void pc_ui_bar(float x0, float y0, float x1, float y1, float w, unsigned int col, float z) { bar(x0, y0, x1, y1, w, col, z); }
 void pc_ui_text_flat(float x, float y, const char* s, float sc, unsigned int argb);   /* lobby_glue.c: no shadow */
 static void ic_text(float cx, float y, const char* s, float sc, unsigned int col) { pc_ui_text_flat(cx - pc_ui_text_w(s, sc) / 2, y, s, sc, col); }
 static void ring(float cx, float cy, float r, unsigned int body) { disc(cx, cy, r, C_EDGE, Z_IC); disc(cx, cy, r - 0.9f, body, Z_IC + Z_ICD); }

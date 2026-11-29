@@ -17,6 +17,7 @@
 #include "../import/import.h"
 #include "lang.h"
 #include "cast.h"
+#include "touch.h"
 extern char g_lang_us_iso[1024];   /* import/lang.c */
 #include "../net/update.h"
 void render_loop(void);
@@ -164,11 +165,13 @@ void host_pump_events(void)
 {
     SDL_Event ev;
     bind_test_frame();
+    touch_pump();
     while (SDL_PollEvent(&ev)) {
 #ifdef __ANDROID__
         android_event(&ev);
 #endif
         if (ev.type == SDL_EVENT_GAMEPAD_ADDED || ev.type == SDL_EVENT_GAMEPAD_REMOVED) { extern void pad_devices_changed(void); pad_devices_changed(); }
+        if (touch_event(&ev)) continue;   /* the on-screen pad's (touch.c) */
         if (bind_event(&ev)) continue;   /* a "press a key" of the settings */
         if (overlay_event(&ev)) continue;
         bind_latch_event(&ev);
@@ -462,6 +465,7 @@ int main(int argc, char** argv)
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD))
         host_fatal("Cannot start the game: %s", SDL_GetError());
     bind_apply_source();   /* Gamepad only: gamepads also in the background */
+    touch_init();   /* the on-screen pad (Android, RECVX_TOUCH_SIM) */
 #ifdef __ANDROID__
     android_start();
     /* first start (docs/ANDROID.md): the player's own disc image through the system's file picker, checked; a wrong one

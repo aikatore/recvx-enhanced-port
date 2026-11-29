@@ -7,6 +7,7 @@
 #include "../host/lobby.h"
 #include "../host/bindings.h"
 #include "../host/cheat.h"
+#include "../host/touch.h"
 #include <SDL3/SDL.h>
 #include <string.h>
 #include <stdlib.h>
@@ -70,8 +71,9 @@ static void ensure_gamepad(void)
 {
     static int source = -1, pad = -1;
     SDL_JoystickID want;
-    int ok = gamepad && SDL_GamepadConnected(gamepad);
-    if (ok && g_input_source != INPUT_KBM && !g_input_pad) return;
+    int ok = gamepad && SDL_GamepadConnected(gamepad), touch;
+    unsigned tp = touch_pad_id(&touch);   /* the on-screen pad's gamepad: read while it is shown, never else (touch.c) */
+    if (ok && g_input_source != INPUT_KBM && !g_input_pad && !(tp && (SDL_GetGamepadID(gamepad) == tp) != touch)) return;
     if (!SDL_SetAtomicInt(&pads_changed, 0) && source == g_input_source && pad == g_input_pad && ok == (gamepad != NULL)) return;
     source = g_input_source; pad = g_input_pad;
     want = bind_pick_pad();
@@ -202,6 +204,7 @@ static void build_report(unsigned char* r)
 
     bind_latch_end();
     b |= scripted_buttons();
+    b |= touch_pad_bits();   /* a tap where the on-screen pad is hidden: confirm, skip (touch.c) */
 #ifdef __ANDROID__
     { extern uint32_t android_pad_bits(void); b |= android_pad_bits(); }   /* the back button, the corner tap: Select (android.c) */
 #endif
@@ -209,10 +212,12 @@ static void build_report(unsigned char* r)
     quickturn_on = qbits != 0;
     b |= qbits;
     report_bits = b;
-    {   /* RECVX_PAD_TRACE=1: log the DS2 buttons when they change */
+    {   /* RECVX_PAD_TRACE=1: log the DS2 buttons and the left stick when they change */
         static int trace = -1; static uint32_t last;
         if (trace < 0) trace = SDL_getenv("RECVX_PAD_TRACE") != NULL;
+        static uint8_t last_lx = 128, last_ly = 128;
         if (trace && b != last) { host_log("pad: frame %llu buttons %04x\n", (unsigned long long)gs_frame_count(), b); last = b; }
+        if (trace && (lx != last_lx || ly != last_ly)) { host_log("pad: frame %llu left stick %d %d\n", (unsigned long long)gs_frame_count(), lx, ly); last_lx = lx; last_ly = ly; }
     }
     memset(r, 0, 32);
     r[0] = 0;          /* success */

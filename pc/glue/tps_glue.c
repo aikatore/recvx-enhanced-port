@@ -19,6 +19,7 @@
 #include "../src/host/modern.h"
 #include "../src/host/bindings.h"
 #include "../src/host/menu_mouse.h"
+#include "../src/host/touch.h"
 #include "pc_rules.h"
 
 TpsConfig g_tps = { .fov = 75, .aim_fov = 65, .dist = 140, .aim_dist = 100, .height = 165, .shoulder = 35,
@@ -1008,7 +1009,7 @@ static int pad_sticks(unsigned int* pad)
     float lx, ly, rx, ry, m;
     int stick = g_tps.pad_play && tps_pad_sticks(&lx, &ly, &rx, &ry), run;
     if (tps_pad_touched()) pad_cam = g_tps.pad_modern;
-    else if (mouse_moved || tps_kbm_touched()) pad_cam = 0;
+    else if ((mouse_moved && !touch_looking()) || tps_kbm_touched()) pad_cam = 0;   /* (the on-screen pad's look area is no mouse) */
     if (!g_tps.pad_modern) pad_cam = 0;
     stick_yaw = stick_pitch = 0;
     stick_moved = pad_move = 0;
