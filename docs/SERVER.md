@@ -15,18 +15,32 @@ when no direct path works.
 
 ## For players
 
-The game comes with a server address filled in: **eu.cvxenhanced.de** (UDP 7141;
-`COOP_DEFAULT_SERVER` in `pc/src/host/coop.h`). The game contacts it only when you host or join
-through it, never at startup or at the title. To use your own server (below), both players enter
-its address instead; to use none, clear the field (it stays empty):
+The setting **Co-op Server** picks the server: **EU** (eu.cvxenhanced.de), **US**
+(us.cvxenhanced.de, the default; `COOP_EU_SERVER`, `COOP_US_SERVER`, `COOP_DEFAULT_SERVER` in
+`pc/src/host/coop.h`), **Custom** (a **Custom Server** row appears: type `host` or `host:port`) or
+**None (Direct Only)**. Both use UDP 7141; the project's maintainer runs them. The game contacts the
+chosen server only when you host or join through it, never at startup or at the title. Both players
+need the same server. To use your own server (below), both choose Custom and enter its address:
 
 | where | setting |
 |---|---|
-| Lobby (co-op screen) | mode **VIA SERVER** / **DIRECT**, row **SERVER**, **PASSWORD**, **RELAY** (*Only if needed* / *Always*), **COPY ROOM CODE** |
-| F3 window | **Connection**, **Co-op Server**, **Room code** / **Join address** |
-| ENHANCED SETTINGS > CO-OP (F1) | **Connection** (Automatic, Direct, Server Relay) |
-| recvx.ini | `coop_conn` (0 Automatic, 1 Direct, 2 Server Relay), `coop_server` (`host` or `host:port`; empty = no server; a file from before the default, without the `coop_server_version` line, gets the default once in place of an empty value) |
+| SETTINGS > CO-OP (new menu) | **Connection**, **Co-op Server** (EU / US / Custom / None), with Custom **Custom Server** (typed on the character grid; on Android with touch) |
+| Lobby (old menu) | mode **VIA SERVER** / **DIRECT**, row **SERVER** (EU / US / Custom / None), with Custom **ADDRESS**, **PASSWORD**, **RELAY** (*Only if needed* / *Always*), **COPY ROOM CODE** |
+| F3 window | **Connection**, **Co-op Server**, with Custom **Custom Server**, **Room code** / **Join address** |
+| ENHANCED SETTINGS > CO-OP (old menu) | **Connection** (Automatic, Direct, Server Relay), **Co-op Server** (the address of Custom: lobby or F3) |
+| recvx.ini | `coop_conn` (0 Automatic, 1 Direct, 2 Server Relay), `coop_server_choice` (`eu`, `us`, `custom`, `none`), `coop_server_custom` (Custom's `host` or `host:port`), `coop_server` (see below) |
 | command line | `--coop-server ADDR`, `--coop-conn auto\|direct\|server`, `--coop-pw PASSWORD`, `--coop-join ROOMCODE` |
+
+The server and its address cannot change during a session; a change counts from the next one.
+
+`coop_server` holds the server in effect (empty: none), written for older versions, which read only
+that key and so use the same server. A `recvx.ini` without `coop_server_choice` (written by an older
+version) is read from `coop_server`: `eu.cvxenhanced.de`, the old default that every older version
+wrote whether chosen or not, becomes **US**, the new default (any case, without a port or with
+`:7141`; a player who wants EU chooses it again); `us.cvxenhanced.de` is US; an empty value is None
+(but the default, US, in a file from before `coop_server_version`); anything else is Custom with that
+address. `--coop-server ADDR` sets the choice the same way, except that it keeps `eu.cvxenhanced.de` as EU.
+An older version that saves the file drops the new keys; the next start reads `coop_server` again (EU then becomes US).
 
 The port 7141 is implied when the address has none. The password is never saved. With
 **Automatic** the games punch a direct path and use the relay only if that fails; **Server Relay**

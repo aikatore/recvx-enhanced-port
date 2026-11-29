@@ -1492,7 +1492,7 @@ static void row_text(int r, char* label, char* val, int n)
     case R_RCOPY: strcpy(label, g_coop.room[0] ? "COPY ROOM CODE" : "WAITING FOR ROOM CODE"); break;
     case R_ADDR: strcpy(label, lb.mode ? "CODE" : "ADDRESS"); snprintf(val, n, "%.*s", n - 1, lb.edit == F_ADDR ? lb.buf : coop_shown(g_coop.join)); break;
     case R_SERVER: strcpy(label, "SERVER"); settings_value(eset(&g_coop.server_choice), val, n); break;
-    case R_SRVCUSTOM: strcpy(label, "CUSTOM SERVER"); snprintf(val, n, "%.*s", n - 1, lb.edit == F_SERVER ? lb.buf : g_coop.server_custom[0] ? coop_shown(g_coop.server_custom) : "-"); break;   /* a name: public, never masked */
+    case R_SRVCUSTOM: strcpy(label, "ADDRESS"); snprintf(val, n, "%.*s", n - 1, lb.edit == F_SERVER ? lb.buf : g_coop.server_custom[0] ? coop_shown(g_coop.server_custom) : "-"); break;   /* a name: public, never masked */
     case R_PW: {   /* shown as stars, also while typing */
         int k, len = (int)strlen(lb.edit == F_PW ? lb.buf : g_coop.password);
         strcpy(label, "PASSWORD");

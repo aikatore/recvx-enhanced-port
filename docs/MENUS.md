@@ -25,7 +25,7 @@ under the panel). Eight categories on the left:
 | GRAPHICS | Preset (Original Look / Enhanced / Custom), QUALITY, MOTION, TEXTURE PACK, Advanced ▸ (renderer) |
 | AUDIO | volumes, Output (Stereo / Mono, the game's AUDIO SETUP) |
 | LANGUAGE | always shown (Language reads English without an imported one), Import Languages ▸ (IMPORT's LANGUAGES in place) |
-| CO-OP | PERSONAL (Player Name, name tag, ping, hide IP, follow host), HOSTING, CONNECTION (Connection, Co-op Server) |
+| CO-OP | PERSONAL (Player Name, name tag, ping, hide IP, follow host), HOSTING, CONNECTION (Connection, Co-op Server: EU / US / Custom / None, with Custom its Custom Server) |
 
 The rows' values, ranges, locks and help are the settings table's (the same as F1 and ENHANCED SETTINGS; the 28 rows the
 table has no help for get theirs from the layout, ctest `menu_help`); some rows have new names (Banding Reduction, Shoulder Right / Left, Smooth Motion, Active Controller, ...). Vibration is one row:
@@ -155,12 +155,12 @@ SETTINGS > LANGUAGE's Import Languages ▸, GAME SETUP > CHARACTERS' Import Char
 Saves ▸ show the same screen in place, on their category (at the title and in a game; the breadcrumb goes on from the
 row's: "OPTION ▸ LANGUAGE ▸ IMPORT ▸ LANGUAGES"); Back returns to the row. F9 (the import window) is unchanged.
 
-**Text fields** (Room Code or Address, Password, Room Password, Player Name, Co-op Server, the Enemy Randomizer Seed,
+**Text fields** (Room Code or Address, Password, Room Password, Player Name, Custom Server, the Enemy Randomizer Seed,
 BioRand's Seed) open the **character grid**: A-Z (SHIFT: a-z), 0-9, `. - :` and the signs the game's font draws as signs
 (`_ # ! ? ' ( ) + / , ; % ~`), SPACE, DELETE, PASTE, OK. The controller moves on it and types the cell; Triangle (Y)
 deletes the last character, Start is OK, Cancel leaves the text as it was. The keyboard types at the same time (Backspace,
 Enter, Esc, Ctrl+V), the mouse clicks cells. A seed and the room code start empty (OK on nothing keeps the old one); a
-name starts with the old one. Player Name and Co-op Server are typed in SETTINGS > CO-OP now (before: the F3 window).
+name starts with the old one. Player Name and Custom Server are typed in SETTINGS > CO-OP now (before: the F3 window).
 
 **PAUSE > CO-OP** (in a session; before P3 it opened the F3 window): TRADE ITEMS, Show Addresses (with Hide IP
 Addresses), REMOVE PARTNER (host), END SESSION (host) or LEAVE (guest), each of those two with a second press, Co-op
@@ -392,7 +392,7 @@ seed ... -> Steve`); `RECVX_CHEAT_SAVE=frame` saves in game, LOAD GAME brings th
 Co-op (two instances on one machine, never the public co-op server): run both under one `unshare -rn` with `lo` up;
 direct with `coop_conn = 1` in each `recvx.ini` (the guest on another `coop_port`), `RECVX_COOP_CODE=TESTKEYS` on the
 host so the guest can type `127.0.0.1:PORT#TESTKEYS`; a relay through a local `build/pc/server/recvx-server --port 47141
---listen 127.0.0.1` with `coop_server = 127.0.0.1:47141`. `RECVX_LOBBY_KEYS="frame:text|"` types on the character grid
+--listen 127.0.0.1` with `coop_server_choice = custom` and `coop_server_custom = 127.0.0.1:47141`. `RECVX_LOBBY_KEYS="frame:text|"` types on the character grid
 with the keyboard (`|` Enter); `RECVX_VPAD` moves on it (`dpright`, `south` types, `start` is OK). MULTIPLAYER is the
 title's fifth row (four downs from LOAD GAME with EXTRA shown).
 

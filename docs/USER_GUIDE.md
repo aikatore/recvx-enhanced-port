@@ -512,7 +512,8 @@ COOP.md, "Settings".
 | Quick Start | Off | start with the manual read and the knife in the bag |
 | Pause Enemies During Trades, Remember Partner Items | On | |
 | Shared Enemy Control | Off | each enemy runs in the game of the player fighting it, so hits and grabs react at once for both players (new: not yet tested much on Windows and over the internet); the host can change it until the game starts |
-| Connection | Automatic | or Direct, Server Relay. Automatic: room codes through the co-op server (eu.cvxenhanced.de unless changed; direct first, then its relay), addresses directly; without a server, as Direct |
+| Connection | Automatic | or Direct, Server Relay. Automatic: room codes through the co-op server (direct first, then its relay), addresses directly; without a server, as Direct |
+| Co-op Server | US | EU (eu.cvxenhanced.de), US (us.cvxenhanced.de), Custom (then Custom Server: type `host` or `host:port`) or None (Direct Only). Both players need the same server; a change counts from the next session |
 | Host Port, Automatic Port Forwarding | 7140, On | |
 
 ## Difficulty select
@@ -564,8 +565,8 @@ LAN.
 3. Host: **START GAME**.
 
 **Connection** (SETTINGS > CO-OP, also MULTIPLAYER -> Co-op Settings) decides the way: Automatic (the default)
-makes the room on the co-op server **eu.cvxenhanced.de** (filled in; the game contacts it only when you host or
-join this way), tries a direct connection and else plays through the server's relay. **Direct** needs no server:
+makes the room on the co-op server chosen in **Co-op Server** (US, us.cvxenhanced.de, unless you choose EU,
+Custom or None; both players need the same; the game contacts it only when you host or join this way), tries a direct connection and else plays through the server's relay. **Direct** needs no server:
 the lobby shows a **JOIN ADDRESS** (`ip:port#CODE`) to copy instead, which the partner pastes into Room Code or
 Address; over the internet UDP port 7140 must then reach the host. Automatic Port Forwarding tries this; otherwise
 forward it in your router and allow it in the firewall, or use a VPN such as Tailscale or your own co-op server

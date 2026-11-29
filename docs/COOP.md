@@ -184,7 +184,7 @@ PORT and open the lobby again.
 ## The F3 window
 
 F3 opens the co-op window at the title and in game: the lobby's settings in compact form
-(Connection first; Co-op Server and Room Password only when not Direct; **Starting Inventory** adds
+(Connection first; Co-op Server, with Custom its Custom Server, and Room Password only when not Direct; **Starting Inventory** adds
 *Current Inventory*), the buttons **Host**, **Join**, **Disconnect** and **Remove Partner**
 (host), the status (ping, the partner's room), the join or room code with **Copy Join Address** /
 **Copy Room Code**, and the F3 trade (see "Trading from the F3 window").
@@ -199,7 +199,7 @@ at the title is pulled into that game.
 | `--coop-host PORT` | Host on this UDP port. |
 | `--coop-join HOST:PORT#CODE` | Join a host directly. |
 | `--coop-join ROOMCODE` | Join a room through the co-op server. |
-| `--coop-server ADDR` | The co-op server (`host` or `host:port`, UDP 7141 implied). |
+| `--coop-server ADDR` | The co-op server (`host` or `host:port`, UDP 7141 implied): sets Co-op Server (an official name EU or US, "" None, else Custom). |
 | `--coop-conn auto\|direct\|server` | Connection mode. |
 | `--coop-pw PASSWORD` | Room password. |
 | `--save-dir DIR` | Saves and `recvx.ini` folder (two instances on one PC). |
@@ -208,7 +208,7 @@ at the title is pulled into that game.
 
 | Mode (`coop_conn`) | What it does |
 |---|---|
-| **Automatic** (0, default; lobby RELAY *Only if needed*) | With a server set (the default, eu.cvxenhanced.de): the host opens a room on the server and still takes direct joins; a joiner with a room code tries a direct path first (UDP hole punching, about 2 s), then the server's relay; a direct path found later is taken over without reconnecting, and a direct path that dies mid-session (1.5 s silent) moves to the relay the same way, then back to direct if punching works again ([SERVER.md](SERVER.md) "Connection flow"). A joiner with an address connects directly. Without a server (the field cleared): exactly Direct. |
+| **Automatic** (0, default; lobby RELAY *Only if needed*) | With a server set (Co-op Server; the default US, us.cvxenhanced.de): the host opens a room on the server and still takes direct joins; a joiner with a room code tries a direct path first (UDP hole punching, about 2 s), then the server's relay; a direct path found later is taken over without reconnecting, and a direct path that dies mid-session (1.5 s silent) moves to the relay the same way, then back to direct if punching works again ([SERVER.md](SERVER.md) "Connection flow"). A joiner with an address connects directly. Without a server (Co-op Server None, or Custom left empty): exactly Direct. |
 | **Direct** (1) | Address and join code only; never contacts a server. |
 | **Server Relay** (2; RELAY *Always*) | Always through the relay: predictable, slower. |
 
@@ -264,20 +264,25 @@ network).
 ## Playing through a co-op server
 
 When neither player can open a port, a co-op server introduces the two games by a room code and,
-only if no direct path is found, relays their traffic. The game comes with **eu.cvxenhanced.de**
-filled in as the server, so nothing has to be set up. One of you (or a friend with a small Linux
-server or VPS) can also run `recvx-server` ([SERVER.md](SERVER.md)); both then enter its address.
+only if no direct path is found, relays their traffic. The setting **Co-op Server** chooses it:
+**EU** (eu.cvxenhanced.de), **US** (us.cvxenhanced.de, the default), **Custom** or **None (Direct
+Only)**, so nothing has to be set up; both players choose the same. One of you (or a friend with a
+small Linux server or VPS) can also run `recvx-server` ([SERVER.md](SERVER.md)); both then choose
+Custom and enter its address in **Custom Server** (the lobby's **ADDRESS**).
 The game contacts the server only while hosting or joining through it, never at startup or at the
 title screen, and Direct never does.
 
-The default and older settings files: a first start gets the default; a `recvx.ini` from before it
-(no `coop_server_version` line) with an empty `coop_server` gets it once, in place of the empty
-value; a server you entered stays. Clear the field to use no server: from then on it stays empty
-(Automatic then works as Direct).
+The default and older settings files: a first start gets US. A `recvx.ini` from before the choice
+(no `coop_server_choice` line) is read from its `coop_server`: eu.cvxenhanced.de (the old default,
+written whether chosen or not) becomes US, us.cvxenhanced.de stays US, an empty one is None (the
+default in a file from before `coop_server_version`), any other server you entered becomes Custom
+with that address. `coop_server` is still written (the server in effect), so an older version uses
+the same server ([SERVER.md](SERVER.md) "For players"). With None, Automatic works as Direct.
 
-1. Both: lobby **CONNECT** *Via server*, HOST A GAME or JOIN A GAME, **SERVER** the server's
-   address (`host` or `host:port`). Without a server address, opening or joining is refused
-   ("Enter the co-op server address first."). Or F3 / F1 / OPTION > ENHANCED SETTINGS > CO-OP.
+1. Both: lobby **CONNECT** *Via server*, HOST A GAME or JOIN A GAME, **SERVER** EU, US or Custom
+   (then **ADDRESS**: `host` or `host:port`). Without a server, opening or joining is refused
+   ("Choose a co-op server first.", with Custom "Enter the co-op server address first."). Or
+   SETTINGS > CO-OP, F3, OPTION > ENHANCED SETTINGS > CO-OP.
 2. Host: **OPEN THE LOBBY**. The room code appears in the info lines and F3 (`ROOM CODE XXXX-XXXX`);
    copy it with COPY ROOM CODE / Copy Room Code. Optional PASSWORD before opening.
 3. Joiner: **CODE** the room code (case and dash do not matter), the PASSWORD if one is set, **JOIN**.
@@ -478,7 +483,7 @@ screenshots. With it on, no IP address shows on screen, yours or the partner's:
   next to **Copy Join Address**) show each address as
   `xxx.xxx.xxx.xxx`. Ports, the join code and the room code stay visible, e.g.
   `xxx.xxx.xxx.xxx:7140#ABCDEFGH`. A host name typed as the join address is masked the same way.
-* The co-op server's name (lobby SERVER, F3 Co-op Server, and status lines such as "Contacting
+* The co-op server's name (lobby ADDRESS, F3 Custom Server, and status lines such as "Contacting
   co-op server ...") is never masked: it is a public server, not a player's address. A server
   entered as a bare IPv4 address (a self-hosted one may be a home's) is masked like any address
   there.
@@ -878,7 +883,7 @@ and the APPEARANCE page's Character Models (Same for Both / Per Character) with 
 | Headshots & Piercing (THIRD PERSON page; co-op: host) | `tps_headshots` | 0/1 (1); see [THIRDPERSON.md](THIRDPERSON.md#headshots-and-piercing) |
 
 Kept in `recvx.ini` without a menu row of their own: `coop_join` (last address or room code),
-`coop_server` (eu.cvxenhanced.de; with `coop_server_version`, see "Playing through a co-op server"), `coop_name`, `coop_items` (-3.., a save as in the ITEMS table), `coop_start` (0..2
+`coop_server_choice` (eu, us, custom, none; Co-op Server), `coop_server_custom` (Custom Server), `coop_server` (the server in effect, for older versions; with `coop_server_version`, see "Playing through a co-op server"), `coop_name`, `coop_items` (-3.., a save as in the ITEMS table), `coop_start` (0..2
 new game normal/easy/very easy, 3 + n save n: native number - 1 or card slot), `coop_player_id`, `coop_player_key`. The room password is never saved.
 
 ---
