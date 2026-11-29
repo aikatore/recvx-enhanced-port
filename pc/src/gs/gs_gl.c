@@ -1903,6 +1903,13 @@ void gs_flush(void)
             glBufferData(GL_ARRAY_BUFFER, VBO_VERTS * sizeof(GlVertex), NULL, GL_STREAM_DRAW);   /* orphan */
             vbo_next = 0;
         }
+        if (g_gles) {   /* OpenGL ES: the batch in a fresh store (glBufferData with the data: the driver renames the buffer
+                           instead of waiting; mapping or glBufferSubData cost ~0.75 ms a batch on an Adreno 710). The gaps of
+                           the static runs are uploaded too: their vertices are drawn from svbo, the bytes are unused */
+            glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)vcount * (GLsizeiptr)sizeof(GlVertex), vbuf, GL_STREAM_DRAW);
+            vbo_first = 0;
+            vbo_next = VBO_VERTS;   /* (desktop's ring starts over with an orphan if ES is left) */
+        } else {
         vbo_first = vbo_next;
         if (!nsruns) vbo_put(vbo_first, vbuf, vcount);
         else for (int r = 0, at = 0; r <= nsruns; r++) {   /* the parts between the static runs */
@@ -1911,6 +1918,7 @@ void gs_flush(void)
             if (r < nsruns) at = sruns[r].start + sruns[r].count;
         }
         vbo_next += vcount;
+        }
     }
     afail = (test >> 12) & 3;
     gp_mark(vbuf[0].w != 1.0f || nsruns ? (((st->prim >> 6) & 1) ? GP_3D_BLEND : GP_3D_OPAQUE) :
