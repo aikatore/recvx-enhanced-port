@@ -1479,6 +1479,7 @@ defaults. What can differ and what the port does about it:
 | `qsort` of equal elements | glibc 2.44's is a stable merge sort (also on arm64); Windows', Android's and Apple's are not | `pc_sort` (`pc_stable_sort`, glibc's order) where a comparator has ties: the median cut of imported textures, the voice plan, the voice list. The others order totally |
 | `fminf`/`fmaxf` | only for signalling NaNs: glibc i686's are IEEE `minNum`/`maxNum` (`-0 < +0`, a quiet NaN loses), as arm64's `fminnm`/`fmaxnm` | none |
 | `long`, `lroundf`, `lrintf` out of range | (as x86-64: 64-bit `long`) | the call sites clamp or are bounded |
+| arrays' alignment | yes: x86 GCC aligns arrays of 32 bytes and more to 32 (x86-64's ABI arrays of 16 to 16), arm64 GCC to 8, clang to their element's alignment; the game's `lq`/`sq` (`ee_lqp`/`ee_sqp`) ignore an address's low 4 bits as the EE does | every compiler-placed buffer an `lq`/`sq` reaches is declared `aligned(32)` (the decomp: the strip and prim buffers, the matrices `njInvertMatrix` reads); found by tracing every unaligned `lq`/`sq` in the scenarios (an i686 build: all seven, a clang arm64 one: five). Before, clang arm64 sorted a new game's first room otherwise (frames 269 to 301) |
 | struct layouts, padding, `memcmp` | no for the pinned layouts (AAPCS64 lays out these types as x86-64's SysV ABI) | `layout32.c` and the wire layouts' static asserts; `memcmp` of padding only decides whether to resend |
 
 **pc_math.c** has only IEEE double operations (each rounded once), integer arithmetic and tables, so every
