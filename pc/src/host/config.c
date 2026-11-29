@@ -56,7 +56,8 @@ static const struct { const char* key; int* val; int lo, hi; } keys[] = {
     { "gamma", &g_config.gamma, 5, 20 },
     { "anti_aliasing", &g_config.anti_aliasing, 0, 2 },   /* 0 off, 1 FXAA, 2 SMAA */
     { "dithering", &g_config.dithering, 0, 2 },   /* 0 off, 1 on, 2 deband */
-    { "dyn_res", &g_config.dyn_res, 0, 1 },       /* with scale = 0 (Auto): lowered while the GPU cannot keep up */
+    { "dyn_res", &g_config.dyn_res, 0, 1 },
+    { "perf_log", &g_config.perf_log, 0, 3600 },  /* the perf log every n seconds, 0 off (render.c; a diagnosis aid, ini only) */       /* with scale = 0 (Auto): lowered while the GPU cannot keep up */
     { "skip_doors", &g_config.skip_doors, 0, 2 },     /* 0 off, 1 instant, 2 skippable */
     { "fast_loading", &g_config.fast_loading, 0, 1 },
     { "quick_knife", &g_config.quick_knife, 0, 1 },
@@ -303,6 +304,7 @@ void config_load(void)
         else if (sscanf(line, " dev_cutscene_overlay = %d", &g_devcine_show) == 1) { g_devcine_show = g_devcine_show != 0; continue; }   /* --dev cutscene log (devcine.h) */
         else if (!strncmp(line, "cast_custom_off =", 17) || !strncmp(line, "appear_custom_off =", 19) || !strncmp(line, "enemy_custom_off =", 18)) continue;   /* (below, once the imports are listed) */
         else if (sscanf(line, " %63[a-z_0-9] = %127[^\r\n]", k, val) == 2 && bind_ini_line(k, trim(val))) continue;
+        else if (sscanf(line, " %63[a-z_0-9] = %127[^\r\n]", k, val) == 2 && touch_ini_line(k, val)) continue;   /* the touch layout (touch.h) */
         else if (sscanf(line, " %63[a-z_0-9] = %127[^\r\n]", k, val) == 2 && wpn_ini_line(k, val)) continue;   /* weapon shortcuts (weapons.h) */
         else if (sscanf(line, " %63[a-z_0-9] = %d", k, &v) == 2)
             for (size_t i = 0; i < SDL_arraysize(keys); i++)
@@ -413,6 +415,7 @@ static int write_ini(FILE* f, void* ud)
     emodel_ini_write(emodel_line, f);   /* "Enemy Models": a line per category not Original */
     bind_ini_write(f);
     wpn_ini_write(f);
+    touch_ini_write(f);
     return 0;
 }
 

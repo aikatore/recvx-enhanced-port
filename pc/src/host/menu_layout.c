@@ -102,6 +102,7 @@ const MenuRow menu_rows[] = {
     { MC_CONTROLS, NULL, ML_SET, "Touch Stick", .label = "Stick" },
     { MC_CONTROLS, NULL, ML_SET, "Touch Look Sensitivity", .label = "Look Sensitivity" },
     { MC_CONTROLS, NULL, ML_SET, "Touch Vibration", .label = "Vibration on Press" },
+    { MC_CONTROLS, NULL, ML_SET, "Edit Touch Layout" },
     { MC_CONTROLS, "INPUT", ML_SET, "Fixed Camera Controls", .label = "Fixed-camera Movement" },
     { MC_CONTROLS, NULL, ML_SET, "Input Devices" },
     { MC_CONTROLS, NULL, ML_SET, "Gamepad", .label = "Active Controller" },

@@ -7,6 +7,8 @@
  *   U_WORK  the download, its check and the install (update_install): the stage, a bar, MB, CANCEL
  *   U_DONE  RESTART NOW (update_restart: the new executable with the same arguments) or LATER
  *   U_FAIL  the error (the old files are kept): OPEN RELEASE PAGE (the browser) or CLOSE
+ * Android (an app does not install itself): U_ASK only, saying where the new APK is; OPEN RELEASE PAGE, LATER or SKIP
+ * THIS VERSION.
  * Game thread. */
 #include "../../decomp/include/ps2/veronica/prog/types.h"
 #include "../../decomp/include/ps2/veronica/prog/main.h"
@@ -57,8 +59,12 @@ int pc_update_menu_offer(void) { return update_offer(um.ver, sizeof(um.ver)); }
 /* the state's answers, translated (pc_ui_dialog_btns: made smaller when they do not fit); their number in *n */
 static const char* const* btns(int* n)
 {
+#ifdef __ANDROID__
+    static const char* const en[4][3] = { { "OPEN RELEASE PAGE", "LATER", "SKIP THIS VERSION" } };
+#else
     static const char* const en[4][3] = { { "INSTALL", "LATER", "SKIP THIS VERSION" }, { "CANCEL" }, { "RESTART NOW", "LATER" },
                                           { "OPEN RELEASE PAGE", "CLOSE" } };
+#endif
     static const char* b[3];
     *n = um.state == U_ASK ? 3 : um.state == U_WORK ? 1 : 2;
     for (int i = 0; i < *n; i++) b[i] = tr(en[um.state][i]);
@@ -73,9 +79,15 @@ static const char* head(void)
 static const char* text(void)
 {
     BrdlStatus s;
+#ifdef __ANDROID__
+    if (um.state == U_ASK)
+        snprintf(um.msg, sizeof(um.msg), tr("A new version is available: %s (you have %s). Get its APK from the releases page and install it: %s"),
+                 um.ver + 1, update_installed() + 1, &RECVX_UPDATE_RELEASES[8]);   /* (without "https://") */
+#else
     if (um.state == U_ASK)
         snprintf(um.msg, sizeof(um.msg), tr("A new version is available: %s (you have %s). Download and install it now?"),
                  um.ver + 1, update_installed() + 1);
+#endif
     else if (um.state == U_DONE) snprintf(um.msg, sizeof(um.msg), tr("Version %s is installed. Restart the game now to use it?"), um.ver + 1);
     else if (um.state == U_WORK) {
         update_install_status(&s);
@@ -116,6 +128,9 @@ static int choose(int i)
     CallSystemSe(0, i == 0 && um.state != U_WORK ? 3 : 0);
     switch (um.state) {
     case U_ASK:
+#ifdef __ANDROID__
+        if (i == 0) { update_open_page(); return 1; }   /* (the browser; no download) */
+#endif
         if (i == 0) {
             um.cancelling = 0;
             if (update_install()) { um.state = U_WORK; return 0; }

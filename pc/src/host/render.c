@@ -63,7 +63,7 @@ static void test_context_loss(uint64_t executed)
     host_log("render: GL context lost and restored after executed frame %llu (test)\n", (unsigned long long)executed);
 }
 
-/* The perf log: every few seconds (Android always, every 5 s; elsewhere RECVX_PERF_LOG=<seconds>) two lines in the log
+/* The perf log: every few seconds (recvx.ini perf_log = <seconds>, or RECVX_PERF_LOG=<seconds>; off by default) two lines in the log
    with where the time went: the game's and the shown frame rates, the game thread's wait for the render thread, the
    render thread's milliseconds per executed frame and per image (the swap apart), its event handling, the GPU's
    (timestamps), and the GL calls that can wait for the GPU or copy much, per executed frame (gl_loader.h census). */
@@ -72,9 +72,7 @@ static struct { uint64_t t0, games0, exec_ns, exec_max, pres_ns, swap_ns, swap_m
 static void perf_init(void)
 {
     const char* e = SDL_getenv("RECVX_PERF_LOG");
-#ifdef __ANDROID__
-    perf_every = 5;
-#endif
+    perf_every = g_config.perf_log;
     if (e) perf_every = SDL_atof(e);
     if (perf_every <= 0) return;
     gl_census_start();

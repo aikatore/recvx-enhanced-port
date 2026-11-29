@@ -52,6 +52,9 @@ static int screen(void)
     return NONE;
 }
 
+/* the game's own menu screens are up (the on-screen pad's compact set, touch_glue.c), with or without the mouse */
+int pc_game_menu(void) { return screen() != NONE; }
+
 /* the cursor is on sprite p as StatusMain/SpriteSet2D draw it (pos + cen_pos, texanim size) */
 static int over(const PARTS* p)
 {

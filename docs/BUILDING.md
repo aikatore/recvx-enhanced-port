@@ -269,6 +269,11 @@ Gradle, the Android Gradle plugin and, per ABI, CMake's dependencies (FetchConte
 stripped `libmain.so`, the unstripped one stays in `app/build/intermediates/cxx/` (for
 `llvm-addr2line -f -e libmain.so <offset>` on a crash report's lines).
 
+A debug APK takes the desktop's test aids as environment variables from its start intent
+(`RecvxActivity`, ignored by a release build), `;`-separated:
+`adb shell am start -n de.cvxenhanced.recvx/.RecvxActivity --es recvx_env "'RECVX_PERF_LOG=5;RECVX_TELEPORT=60:0:11:0'"`
+(start it from stopped: `adb shell am force-stop de.cvxenhanced.recvx` first).
+
 **Release build.** There is no release keystore in the repository. Make one once and keep it (an
 update must be signed with the same key):
 

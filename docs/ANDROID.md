@@ -69,7 +69,8 @@ PlayStation controller does (with the game's KEY CONFIG type A and the default b
 | L1 L2 / R1 R2 | left and right edges, above the stick and the buttons | R1 aims, L1 changes the target, L2 aims without auto-aim, R2 the quick knife |
 | R3 | left of ✕ | hold: the weapon shortcuts (then the stick picks) |
 | SELECT / START | top corners | the PAUSE menu / the inventory |
-| F | beside START | a list of the F1, F2 and F3 windows (settings, cheats, co-op); F again closes the window |
+| F | beside START | a list of the F1, F2 and F3 windows (settings, cheats, co-op) and Edit Touch Layout; F again closes the window |
+| CLOSE | bottom right, in the game's menus | leaves the inventory, the item box, the files or the map (a step back where one is open) |
 
 - Small words under the shoulder buttons, R3, SELECT and START say what they do now: in Over Shoulder
   and First Person the [third-person controller layout](USER_GUIDE.md#third-person-with-a-gamepad) takes
@@ -78,17 +79,30 @@ PlayStation controller does (with the game's KEY CONFIG type A and the default b
   Sensitivity sets how fast.
 - Each finger keeps the control it landed on until it is lifted, so the stick, a shoulder button and a
   face button can be held at once (aim with R1, fire with ✕).
-- In the menus a tap on a row, a button of the menu or an item is a click; a tap on the pad is the pad's.
-  In play a tap that misses the pad does nothing.
+- In the menus a tap on a row, a button of the menu or an item is a click; a tap on the pad is the pad's
+  (with every Input Devices choice: the screen is not the mouse). In play a tap that misses the pad does
+  nothing.
+- In the game's own menus (inventory, item box, files, map, a question's answers) the pad shrinks to the
+  stick, ✕, ○ and CLOSE: tap the items; CLOSE leaves. The stick stays for what taps cannot do there
+  (turning a file's pages).
 - The pad hides in cutscenes, movies, doors and events; there a tap confirms, and in a cutscene or movie
   skips it.
 - A short vibration answers each button press (Vibration on Press). The game's own vibration (OPTION >
   VIBRATION, on by default) also runs the phone's vibrator.
-- Playing with a controller hides the pad (Touch Controls Auto); touching the screen brings it back.
+- Playing with a controller makes it the one the game reads and hides the pad (Touch Controls Auto; On
+  keeps it drawn); touching the screen makes the pad the one read again and brings it back. In the game's
+  menus ✕, ○ and CLOSE stay while the pad is hidden.
+- The pad's buttons and stick sit above the HUD of the new HUD styles (a bottom corner) at every size.
 
 **SETTINGS > CONTROLS > TOUCH** (only on Android): Touch Controls (Off, Auto, On; Off: taps are clicks
 everywhere, as without the pad), Size (50-130%), Opacity (20-100%), Stick (Floating: where the thumb
-lands on the left half in play; Fixed: its ring), Look Sensitivity, Vibration on Press.
+lands on the left half in play; Fixed: its ring), Look Sensitivity, Vibration on Press, Edit Touch Layout.
+
+**Edit Touch Layout** (also in the F list; in play it opens over the PAUSE menu, so the game waits):
+drag a control to move it, pinch it or tap - and + to resize the chosen one (50-200% of Size), HIDE /
+SHOW, RESET (the default layout), DONE. The layout is kept in `recvx.ini` (`touch_pos_<control> = <x>
+<y> <size> <shown>`, x and y as parts of the screen's width and height, so another resolution or aspect
+keeps it). The floating stick works on the side its ring is on; the look area is the other half.
 
 ### Other controls
 
@@ -112,11 +126,11 @@ Auto goes up to 2x (1280x1024, about 1080p; a 1600-pixel-high screen would ask 4
 90 or 120 Hz screen gets one in-between image of Smoother Motion per game frame instead of three. A
 `recvx.ini` from an earlier start keeps its values.
 
-Every 5 seconds `recvx.log` gets two `perf:` lines: the game's frame rate and how long the game waited
-for the renderer, the frame rate shown, the renderer's milliseconds per game frame and per image, the
-buffer swap, the GPU's time, the internal resolution, and the GL calls that can wait for the GPU, per
-game frame. Send them with a report of a slow game. SETTINGS > DISPLAY > Performance Graph shows the
-frame times on screen.
+For a report of a slow game, `perf_log = 5` in `recvx.ini` (off by default: it costs a few percent)
+writes two `perf:` lines to `recvx.log` every 5 seconds: the game's frame rate and how long the game
+waited for the renderer, the frame rate shown, the renderer's milliseconds per game frame and per
+image, the buffer swap, the GPU's time, the internal resolution, and the GL calls that can wait for the
+GPU, per game frame. SETTINGS > DISPLAY > Performance Graph shows the frame times on screen.
 
 ## Known limits
 
@@ -125,9 +139,11 @@ frame times on screen.
   changes what they do.
 - A second finger on a menu while the first holds the pad's stick is no click (Android turns only the
   first finger into the pointer).
-- The update check names a newer version at the title (asked of the project's server; GitHub's
-  release list needs curl or wget, which Android has not); install it by downloading the new APK
-  (installing over the app keeps your files when it is signed with the same key).
+- The update check names a newer version at the title (asked of the project's server); with Check For
+  Updates on Ask to Install the title also says where to get it once per start (OPEN RELEASE PAGE:
+  github.com/aikatore/recvx-enhanced-port/releases in the browser, LATER, SKIP THIS VERSION). The app
+  downloads and installs nothing itself: install the new APK over the app (that keeps your files when
+  it is signed with the same key).
 - The BioRand generator does not run on Android (it is a desktop program); a seed made on a computer,
   copied into `mods/biorand/`, plays.
 - Imports (EXTRA > IMPORT): single-file images work (Outbreak File 2 `.iso`, Umbrella Chronicles

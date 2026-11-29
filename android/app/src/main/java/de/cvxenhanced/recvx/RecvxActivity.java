@@ -2,6 +2,8 @@ package de.cvxenhanced.recvx;
 
 import android.content.ClipData;
 import android.content.Intent;
+import android.content.pm.ApplicationInfo;
+import android.os.Bundle;
 import android.media.AudioAttributes;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
@@ -15,6 +17,19 @@ public class RecvxActivity extends SDLActivity {
     @Override
     protected String[] getLibraries() {
         return new String[] { "main" };
+    }
+
+    /** Test aid, debug builds only: environment variables for the game from the start intent, as on the desktop
+     *  (adb shell am start -n de.cvxenhanced.recvx/.RecvxActivity --es recvx_env "RECVX_PERF_LOG=5;RECVX_UPDATE_FAKE=v9.0.0"). */
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        String env = getIntent() != null ? getIntent().getStringExtra("recvx_env") : null;
+        if (env == null || mBrokenLibraries || (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) == 0) return;
+        for (String kv : env.split(";")) {
+            int i = kv.indexOf('=');
+            if (i > 0) nativeSetenv(kv.substring(0, i), kv.substring(i + 1));
+        }
     }
 
     /** Audio focus while in front (SDL does not ask for it): other apps' music pauses as with other games; in the background

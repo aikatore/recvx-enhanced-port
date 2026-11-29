@@ -27,6 +27,7 @@ extern "C" {
 #include "../import/import.h"
 #include "lang.h"
 #include "devcine.h"
+#include "touch.h"
 #include <SDL3/SDL.h>
 #include <imgui.h>
 #include <imgui_impl_sdl3.h>
@@ -1484,7 +1485,7 @@ static void overlay_frame(void)
         if (!g || !SDL_GetGamepadButton(g, (SDL_GamepadButton)(pad_hold - 1))) pad_hold = 0;
     }
     bool windows = visible || cheats_visible || coop_visible || import_visible || (g_dev_tools && devcine_visible);
-    pad_set_game_input_enabled(!windows && !pad_hold);
+    pad_set_game_input_enabled(!windows && !pad_hold && !touch_editing());   /* (the touch layout editor takes the touches) */
     tps_update_mouse_mode(win, windows);
     menu_mouse_update(win, windows);
     /* without a window ImGui leaves the cursor alone (menu_mouse_update shows/hides it) */

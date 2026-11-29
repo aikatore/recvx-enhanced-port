@@ -19,14 +19,18 @@ typedef struct TouchConfig {
 } TouchConfig;
 extern TouchConfig g_touch;
 
-/* controls, game 2D space (640x480, hor+ margins outside 0..640) */
+/* controls, game 2D space (640x480, hor+ margins outside 0..640); the layout editor moves, resizes and hides the first
+   TC_EDIT_N (the F list follows the F key) */
 enum { TC_STICK, TC_CROSS, TC_CIRCLE, TC_SQUARE, TC_TRIANGLE, TC_L1, TC_R1, TC_L2, TC_R2, TC_R3, TC_START, TC_SELECT,
-       TC_FKEY, TC_F1, TC_F2, TC_F3, TC_LOOK, TC_N };
+       TC_FKEY, TC_CLOSE, TC_EDIT_N, TC_F1 = TC_EDIT_N, TC_F2, TC_F3, TC_FEDIT, TC_LOOK, TC_N };
 typedef struct TouchCtl { float x, y, w, h; } TouchCtl;   /* centre; a circle when h == 0 (w: its radius), else a w x h pill */
 /* the game's state as the pad sees it (touch_glue.c, each frame hand-off) */
-enum { TM_HIDDEN, TM_MENU, TM_PLAY, TM_LOOK, TM_CUT };   /* TM_MENU: a screen with mouse support; TM_LOOK: play with the
-    third-person camera (the look area); TM_HIDDEN: no pad (a door, an event), a tap confirms; TM_CUT: a cutscene (also a
-    movie), a tap confirms and skips */
+enum { TM_HIDDEN, TM_MENU, TM_PLAY, TM_LOOK, TM_CUT, TM_GMENU };   /* TM_MENU: a screen with mouse support; TM_LOOK: play with
+    the third-person camera (the look area); TM_HIDDEN: no pad (a door, an event), a tap confirms; TM_CUT: a cutscene (also a
+    movie), a tap confirms and skips; TM_GMENU: the game's own inventory, item box, files or a message's choices (a few
+    controls and CLOSE; also while a gamepad plays) */
+/* the layout editor's buttons (touch_edit_ui) */
+enum { TE_SMALLER, TE_BIGGER, TE_HIDE, TE_RESET, TE_DONE, TE_N };
 
 int  touch_available(void);                     /* Android, or RECVX_TOUCH_SIM */
 void touch_init(void);                          /* main thread, after SDL_Init */
@@ -36,16 +40,32 @@ int  touch_mouse(float* x, float* y, int* held);   /* menu_mouse.c: -1 a finger 
                                                       pointer (window points, held), 0 the mouse's own */
 int  touch_take_look(float* dx, float* dy);     /* game thread (tps_input.c): the look area's drag since the last call, as mouse pixels */
 int  touch_looking(void);                       /* a finger is on the look area */
-unsigned touch_pad_id(int* wanted);             /* the virtual gamepad's SDL id (0: none); wanted: the pad is shown, so it is the
-                                                   gamepad to read (bind_pick_pad, pad.c), else it is never picked */
-unsigned touch_pad_bits(void);                  /* game thread (pad.c): the DS2 bits of a tap without the pad */
-void touch_set_mode(int mode, unsigned confirm, unsigned skip);   /* game thread, each frame: TM_*, the key type's DS2 bits */
+unsigned touch_pad_id(int* wanted);             /* the virtual gamepad's SDL id (0: none); wanted: it is the gamepad to read (shown
+                                                   and no real gamepad played since the last touch: bind_pick_pad, pad.c), else it is
+                                                   never picked */
+unsigned touch_pad_bits(void);                  /* game thread (pad.c): the DS2 bits of a tap without the pad, or of CLOSE */
+void touch_set_mode(int mode, unsigned confirm, unsigned skip, unsigned cancel, int pause_start);   /* game thread, each frame:
+                                                   TM_*, the key type's DS2 bits; START opens the PAUSE menu (the modern
+                                                   third-person rows play), else Select does */
 int  touch_visible(int* mode);                  /* the pad is drawn (its mode); with an overlay window open only its F key */
-void touch_layout(TouchCtl* c, float left, float right);   /* the controls at the size setting, between the screen's edges */
+void touch_layout(TouchCtl* c, float left, float right);   /* the controls at the size setting and the player's layout, between
+                                                              the screen's edges */
 int  touch_live(int ctl);                       /* the control is shown and takes touches now */
 int  touch_state(int ctl, float* dx, float* dy);   /* held; the stick: its knob's offset (-1..1) */
 int  touch_stick_base(float* x, float* y);      /* the floating stick's base while held */
 int  touch_fmenu(void);                         /* the F key's list is open */
+
+/* the layout editor (SETTINGS > CONTROLS > TOUCH "Edit Touch Layout", the F list): drag a control to move it, pinch or
+   - / + to resize it, HIDE / SHOW; saved in recvx.ini as touch_pos_<control> = <x> <y> <size%> <shown> (x, y:
+   0..1 of the screen's width and height, so a resolution or aspect change keeps it) */
+void touch_edit_begin(void);                    /* any thread */
+int  touch_editing(void);                       /* the editor is up: the controls show as edited, no touch reaches the game */
+int  touch_edit_sel(void);                      /* the selected control (TC_*), -1 none */
+int  touch_hidden(int ctl);                     /* the player hid it */
+int  touch_scale(int ctl);                      /* its size, percent of the Size setting */
+void touch_edit_ui(TouchCtl* b);                /* the editor's buttons (TE_N pills) */
+int  touch_ini_line(const char* key, const char* value);   /* config.c: 1 = a touch_pos_ line */
+void touch_ini_write(void* FILE_ptr);           /* config.c */
 
 #ifdef __cplusplus
 }

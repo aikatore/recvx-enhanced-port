@@ -158,8 +158,16 @@ int update_offer(char* ver, int cap)
 {
     static int offered;
 #ifdef __ANDROID__
-    (void)ver; (void)cap;
-    return 0;   /* (no install over an app: the player installs the release's APK, docs/ANDROID.md) */
+    {   /* no download and no install over an app: the dialog says where the release's APK is (update_menu.c, docs/ANDROID.md) */
+        char nv[32];
+        if (offered || g_config.update_check != UPD_SET_ASK || update_newest(nv, sizeof(nv)) != UPD_KNOWN || !upd_newer(nv, update_installed()) ||
+            (g_update_skip[0] && !upd_newer(nv, g_update_skip)))
+            return 0;
+        offered = 1;
+        SDL_strlcpy(ver, nv, cap);
+        host_log("update: %s is out, the title tells where to get it\n", nv);
+        return 1;
+    }
 #endif
     if (offered || g_config.update_check != UPD_SET_ASK || env_off() || SDL_GetAtomicInt(&state) != UPD_KNOWN || !asset.url[0] ||
         !upd_newer(newest, update_installed()) || (g_update_skip[0] && !upd_newer(newest, g_update_skip)))
@@ -173,6 +181,9 @@ int update_offer(char* ver, int cap)
 const char* update_page(void)
 {
     static char p[128];
+#ifdef __ANDROID__
+    return RECVX_UPDATE_RELEASES;   /* (the server names the version; its GitHub release may come a little later) */
+#endif
     SDL_snprintf(p, sizeof(p), RECVX_UPDATE_PAGE "%s", newest);
     return p;
 }

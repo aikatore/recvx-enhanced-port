@@ -18,6 +18,7 @@
 
 float pc_hor_scale(void);
 int pc_in_game(void);
+int pc_game_menu(void);   /* menu_glue.c */
 void pc_ui_text(float x, float y, const char* s, float sc, unsigned int argb);
 float pc_ui_text_w(const char* s, float sc);
 void pc_ui_poly(const float* p, int n, unsigned int col, float z);
@@ -25,9 +26,9 @@ void pc_ui_disc(float cx, float cy, float r, unsigned int col, float z);
 void pc_ui_rrect(float x0, float y0, float x1, float y1, float r, unsigned int col, float z);
 void pc_ui_bar(float x0, float y0, float x1, float y1, float w, unsigned int col, float z);
 
-#define Z 0.6f    /* in front of the game's 2D and the menus' (their icons: 0.45) */
+#define Z (0.6f + zb)   /* in front of the game's 2D and the menus' (their icons: 0.45); the editor's buttons over the controls */
 #define ZD 0.002f
-static float alpha;
+static float alpha, zb;
 /* the texture state the game's next frame may go on with (the OPTION screen's title draws without setting its texture):
    the font's letters change it, so it is put back after the pad */
 extern unsigned int Ps2_current_gindex;
@@ -50,6 +51,7 @@ static int game_mode(void)
     int play;
     if (!sys) return TM_HIDDEN;
     if (sys->cb_flg & 0x4) return TM_CUT;
+    if (pc_game_menu()) return TM_GMENU;   /* the inventory, the item box, the files, the map, a message's choices */
     if (g_menu_mouse.active && !g_menu_mouse.play) return TM_MENU;
     /* play: the game running, no event, door or pause (hits and grabs too, where the stick and buttons break free) */
     play = g_menu_mouse.play || (pc_in_game() && (sys->sp_flg & 0x40) && !(sys->ss_flg & 0x400000) && !(sys->cb_flg & 0x5) &&
@@ -105,66 +107,119 @@ static void pill(const TouchCtl* c, const char* name, const char* act, int act_a
     pc_ui_rrect(x0, y0, x1, y1, c->h / 2, col(0.9f, 0xC8C8C8), Z);
     pc_ui_rrect(x0 + 1.5f, y0 + 1.5f, x1 - 1.5f, y1 - 1.5f, c->h / 2 - 1.5f, col(down ? 0.8f : 0.55f, down ? 0x5A5A5A : 0x202020), Z + ZD);
     if (left) pc_ui_text(x0 + 12 * s, c->y - 8 * s, name, 0.5f * s, col(1, 0xFFFFFF));
-    else text_c(c->x, c->y - 8 * s, name, 0.55f * s, col(1, 0xFFFFFF));
+    else {   /* (a long word made smaller to fit) */
+        float sc = 0.55f * s, tw = pc_ui_text_w(name, sc);
+        if (tw > c->w - 10 * s) sc *= (c->w - 10 * s) / tw;
+        text_c(c->x, c->y - 8 * s, name, sc, col(1, 0xFFFFFF));
+    }
     if (act && act[0]) text_c(c->x, act_above ? y0 - 15 * s : y1 + 3 * s, act, 0.4f * s, col(1, 0xFFFFFF));
 }
 
-void pc_frame_2d(void)
+/* control i at c (held: down, the stick's knob dx, dy); acts: the words under the buttons */
+static void draw_ctl(int i, const TouchCtl* c, int down, float dx, float dy, int mode, float s, int acts)
 {
     static const int code[TC_N] = { [TC_L1] = 1 + 9 /* leftshoulder */, [TC_R1] = 1 + 10, [TC_L2] = BIND_AXIS + 4 * 2, [TC_R2] = BIND_AXIS + 5 * 2,
                                     [TC_R3] = 1 + 8 /* rightstick */, [TC_START] = 1 + 6, [TC_SELECT] = 1 + 4 /* back */ };
     static const char* const names[TC_N] = { [TC_L1] = "L1", [TC_R1] = "R1", [TC_L2] = "L2", [TC_R2] = "R2", [TC_R3] = "R3",
                                              [TC_START] = "START", [TC_SELECT] = "SELECT" };
-    TouchCtl c[TC_N];
-    int mode, ok = pc_keytype_mask(11), skip = pc_keytype_mask(16);
-    float l, r, s = g_touch.size / 100.0f, dx, dy;
     char buf[96];
+    float ts = s * touch_scale(i) / 100.0f;   /* the label's scale: the player's size of this control */
+    switch (i) {
+    case TC_STICK: {
+        float bx = c->x, by = c->y, rad = c->w, idle = !down && !g_touch.stick && mode != TM_MENU && mode != TM_GMENU;
+        touch_stick_base(&bx, &by);
+        if (!down) bx = c->x, by = c->y;
+        pc_ui_disc(bx, by, rad, col(idle ? 0.35f : 0.7f, 0xC8C8C8), Z);
+        pc_ui_disc(bx, by, rad - 1.5f, col(idle ? 0.2f : 0.35f, 0x202020), Z + ZD);
+        pc_ui_disc(bx + dx * rad * 0.8f, by + dy * rad * 0.8f, rad * 0.45f, col(0.9f, 0xC8C8C8), Z + 2 * ZD);
+        pc_ui_disc(bx + dx * rad * 0.8f, by + dy * rad * 0.8f, rad * 0.45f - 1.5f, col(down ? 0.85f : 0.6f, down ? 0x6A6A6A : 0x383838), Z + 3 * ZD);
+        break;
+    }
+    case TC_CROSS: case TC_CIRCLE: case TC_SQUARE: case TC_TRIANGLE:
+        face(i, c->x, c->y, c->w, down);
+        break;
+    case TC_R3:
+        pc_ui_disc(c->x, c->y, c->w, col(0.9f, 0xC8C8C8), Z);
+        pc_ui_disc(c->x, c->y, c->w - 1.5f, col(down ? 0.8f : 0.55f, down ? 0x5A5A5A : 0x202020), Z + ZD);
+        text_c(c->x, c->y - 8 * ts, "R3", 0.5f * ts, col(1, 0xFFFFFF));
+        if (acts) text_c(c->x, c->y - c->w - 15 * s, action(code[i], buf, sizeof(buf)), 0.4f * s, col(1, 0xFFFFFF));
+        break;
+    case TC_FKEY:
+        pc_ui_disc(c->x, c->y, c->w, col(0.9f, 0xC8C8C8), Z);
+        pc_ui_disc(c->x, c->y, c->w - 1.5f, col(down || touch_fmenu() ? 0.8f : 0.55f, down || touch_fmenu() ? 0x5A5A5A : 0x202020), Z + ZD);
+        text_c(c->x, c->y - 8 * ts, "F", 0.55f * ts, col(1, 0xFFFFFF));
+        break;
+    case TC_F1: case TC_F2: case TC_F3: {
+        int row = B_SETTINGS + i - TC_F1;
+        char key[32], name[64];
+        snprintf(buf, sizeof(buf), "%s  %s", bind_code_name(BIND_KB, bind_get(row, BIND_KB, 0), key, sizeof(key)), bind_row_label(row, name, sizeof(name)));
+        pill(c, buf, NULL, 0, down, s, 1);
+        break;
+    }
+    case TC_FEDIT:
+        pill(c, tr("Edit Touch Layout"), NULL, 0, down, s, 1);
+        break;
+    case TC_CLOSE:
+        pill(c, tr("CLOSE"), NULL, 0, down, ts, 0);
+        break;
+    default:
+        pill(c, names[i], acts ? action(code[i], buf, sizeof(buf)) : NULL, i == TC_L2 || i == TC_R2, down, ts, 0);
+    }
+}
+
+/* the layout editor (touch.h): every control as placed, the hidden ones faint, the selected one outlined; its buttons */
+static void draw_editor(const TouchCtl* c, float l, float r, float s)
+{
+    static const char* const bn[TE_N] = { "-", "+", "HIDE", "RESET", "DONE" };
+    TouchCtl b[TE_N];
+    int sel = touch_edit_sel();
+    float ty;
+    char buf[96];
+    pc_ui_rrect(l, 0, r, 480, 0, 0x90000000, Z - 0.05f);
+    for (int i = 0; i < TC_EDIT_N; i++) {
+        alpha = touch_hidden(i) ? 0.3f : 0.95f;
+        if (i == sel) {   /* the outline */
+            if (c[i].h) {
+                pc_ui_rrect(c[i].x - c[i].w / 2 - 4, c[i].y - c[i].h / 2 - 4, c[i].x + c[i].w / 2 + 4, c[i].y + c[i].h / 2 + 4, c[i].h / 2 + 4, 0xFFFFD040, Z - 2 * ZD);
+                pc_ui_rrect(c[i].x - c[i].w / 2, c[i].y - c[i].h / 2, c[i].x + c[i].w / 2, c[i].y + c[i].h / 2, c[i].h / 2, 0xFF000000, Z - ZD);
+            } else {
+                pc_ui_disc(c[i].x, c[i].y, c[i].w + 4, 0xFFFFD040, Z - 2 * ZD);
+                pc_ui_disc(c[i].x, c[i].y, c[i].w, 0xFF000000, Z - ZD);   /* (a ring: a faint hidden one does not turn yellow) */
+            }
+        }
+        draw_ctl(i, &c[i], 0, 0, 0, TM_MENU, s, 0);
+    }
+    alpha = 1;
+    zb = 0.02f;
+    touch_edit_ui(b);
+    for (int i = 0; i < TE_N; i++) pill(&b[i], i < TE_HIDE ? bn[i] : tr(i == TE_HIDE && touch_hidden(sel) ? "SHOW" : bn[i]), NULL, 0, i < TE_RESET && sel < 0, 1, 0);
+    ty = b[0].y > 160 ? b[0].y - 62 : b[0].y + 26;   /* the words above the buttons (below them near the top) */
+    text_c((l + r) / 2, ty, tr("EDIT TOUCH LAYOUT"), 0.6f, 0xFFFFD040);
+    if (sel >= 0) snprintf(buf, sizeof(buf), tr("Size %d%%. Drag to move, pinch to resize."), touch_scale(sel));
+    else snprintf(buf, sizeof(buf), "%s", tr("Tap a control to choose it."));
+    text_c((l + r) / 2, ty + 18, buf, 0.45f, 0xFFFFFFFF);
+    zb = 0;
+}
+
+void pc_frame_2d(void)
+{
+    TouchCtl c[TC_N];
+    int mode, ok = pc_keytype_mask(11), skip = pc_keytype_mask(16), cancel = pc_keytype_mask(12);
+    float l, r, s = g_touch.size / 100.0f, dx, dy;
     if (!touch_available()) return;
-    touch_set_mode(game_mode(), ok < 0 ? 0x4000 | 0x8 /* Cross, Start */ : (unsigned)ok, skip < 0 ? 0 : (unsigned)skip);
+    touch_set_mode(game_mode(), ok < 0 ? 0x4000 | 0x8 /* Cross, Start */ : (unsigned)ok, skip < 0 ? 0 : (unsigned)skip, cancel < 0 ? 0x2000 /* Circle */ : (unsigned)cancel,
+                   pc_in_game() && g_tps.pad_play);
     if (!touch_visible(&mode)) return;
     alpha = g_touch.opacity / 100.0f;
     tex_list = Ps2_current_texlist; tex_no = Ps2_current_texno; tex_mem = Ps2_current_texmemlist; tex_now = Ps2_now_tex; tex_g = Ps2_current_gindex;
     l = 320.0f - 320.0f * pc_hor_scale();
     r = 320.0f + 320.0f * pc_hor_scale();
     touch_layout(c, l, r);
-    for (int i = 0; i < TC_LOOK; i++) {
-        int down = touch_state(i, &dx, &dy);
-        if (!touch_live(i)) continue;
-        switch (i) {
-        case TC_STICK: {
-            float bx = c[i].x, by = c[i].y, rad = c[i].w, idle = !down && !g_touch.stick && mode != TM_MENU;
-            touch_stick_base(&bx, &by);
-            if (!down) bx = c[i].x, by = c[i].y;
-            pc_ui_disc(bx, by, rad, col(idle ? 0.35f : 0.7f, 0xC8C8C8), Z);
-            pc_ui_disc(bx, by, rad - 1.5f, col(idle ? 0.2f : 0.35f, 0x202020), Z + ZD);
-            pc_ui_disc(bx + dx * rad * 0.8f, by + dy * rad * 0.8f, rad * 0.45f, col(0.9f, 0xC8C8C8), Z + 2 * ZD);
-            pc_ui_disc(bx + dx * rad * 0.8f, by + dy * rad * 0.8f, rad * 0.45f - 1.5f, col(down ? 0.85f : 0.6f, down ? 0x6A6A6A : 0x383838), Z + 3 * ZD);
-            break;
+    if (touch_editing()) draw_editor(c, l, r, s);
+    else
+        for (int i = 0; i < TC_LOOK; i++) {
+            int down = touch_state(i, &dx, &dy);
+            if (touch_live(i)) draw_ctl(i, &c[i], down, dx, dy, mode, s, 1);
         }
-        case TC_CROSS: case TC_CIRCLE: case TC_SQUARE: case TC_TRIANGLE:
-            face(i, c[i].x, c[i].y, c[i].w, down);
-            break;
-        case TC_R3:
-            pc_ui_disc(c[i].x, c[i].y, c[i].w, col(0.9f, 0xC8C8C8), Z);
-            pc_ui_disc(c[i].x, c[i].y, c[i].w - 1.5f, col(down ? 0.8f : 0.55f, down ? 0x5A5A5A : 0x202020), Z + ZD);
-            text_c(c[i].x, c[i].y - 8 * s, "R3", 0.5f * s, col(1, 0xFFFFFF));
-            text_c(c[i].x, c[i].y - c[i].w - 15 * s, action(code[i], buf, sizeof(buf)), 0.4f * s, col(1, 0xFFFFFF));
-            break;
-        case TC_FKEY:
-            pc_ui_disc(c[i].x, c[i].y, c[i].w, col(0.9f, 0xC8C8C8), Z);
-            pc_ui_disc(c[i].x, c[i].y, c[i].w - 1.5f, col(down || touch_fmenu() ? 0.8f : 0.55f, down || touch_fmenu() ? 0x5A5A5A : 0x202020), Z + ZD);
-            text_c(c[i].x, c[i].y - 8 * s, "F", 0.55f * s, col(1, 0xFFFFFF));
-            break;
-        case TC_F1: case TC_F2: case TC_F3: {
-            int row = B_SETTINGS + i - TC_F1;
-            char key[32], name[64];
-            snprintf(buf, sizeof(buf), "%s  %s", bind_code_name(BIND_KB, bind_get(row, BIND_KB, 0), key, sizeof(key)), bind_row_label(row, name, sizeof(name)));
-            pill(&c[i], buf, NULL, 0, down, s, 1);
-            break;
-        }
-        default:
-            pill(&c[i], names[i], action(code[i], buf, sizeof(buf)), i == TC_L2 || i == TC_R2, down, s, 0);
-        }
-    }
     tex_restore();
 }

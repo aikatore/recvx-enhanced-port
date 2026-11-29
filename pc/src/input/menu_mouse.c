@@ -26,8 +26,8 @@ static void move_to(float px, float py)   /* window pixels */
     __atomic_store_n(&g_menu_mouse.y, (int)(y * 16.0f), __ATOMIC_RELAXED);
 }
 
-/* the option, and the mouse plays (not "Gamepad only": a stale cursor would point at items) */
-int menu_mouse_on(void) { return g_menu_mouse.on && g_input_source != INPUT_PAD; }
+/* the option, and the mouse plays (not "Gamepad only": a stale cursor would point at items; a touch screen's taps do, touch.c) */
+int menu_mouse_on(void) { return g_menu_mouse.on && (g_input_source != INPUT_PAD || touch_available()); }
 int menu_mouse_cursor(void) { return menu_mouse_on() && g_menu_mouse.active && !g_menu_mouse.play; }
 
 void menu_mouse_event(const void* e)

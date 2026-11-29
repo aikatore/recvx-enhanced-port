@@ -309,8 +309,8 @@ unsigned bind_pick_pad(void)
     SDL_JoystickID* ids = SDL_GetGamepads(&n);
     SDL_JoystickID r = 0;
     int touch;
-    unsigned tp = touch_pad_id(&touch);   /* the on-screen pad's gamepad while it is shown, else never (touch.c) */
-    if (tp && touch && g_input_source != INPUT_KBM) { SDL_free(ids); return tp; }
+    unsigned tp = touch_pad_id(&touch);   /* the on-screen pad's gamepad while it plays (any input source: it is the screen), else never (touch.c) */
+    if (tp && touch) { SDL_free(ids); return tp; }
     for (int i = 0; ids && i < n && !r; i++)
         if (ids[i] != tp && input_accept(g_input_source, g_input_pad, BIND_PAD, SDL_GetGamepadPlayerIndexForID(ids[i]))) r = ids[i];
     SDL_free(ids);

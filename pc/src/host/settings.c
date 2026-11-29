@@ -529,6 +529,8 @@ const Setting g_settings[] = {
       .help = "How fast dragging on the right side turns the third-person and first-person camera." },
     { SP_CONTROLS, "Touch Vibration", V(g_touch.vibrate), 0, 1, 1, .shown = touch_available,
       .help = "A short vibration when you press an on-screen button." },
+    { SP_CONTROLS, "Edit Touch Layout", NULL, .flags = SET_ACTION | SET_NOW, .apply = touch_edit_begin, .shown = touch_available,
+      .help = "Move, resize or hide each on-screen control: drag it, pinch it or use - and +. DONE keeps the layout." },
     { SP_CONTROLS, "Input Devices", V(g_input_source), 0, 2, 1, sources, .apply = bind_apply_source,
       .help = "Choose active devices. Gamepad Only works in the background for local co-op; hotkeys still work." },
     { SP_CONTROLS, "Gamepad", V(g_input_pad), 0, 4, 1, .name = bind_pad_choice,

@@ -21,6 +21,7 @@
    file:/// URL there also allows file:// for the archive, Linux curl only). */
 #define RECVX_UPDATE_GITHUB "https://api.github.com/repos/aikatore/recvx-enhanced-port/releases?per_page=5"
 #define RECVX_UPDATE_PAGE "https://github.com/aikatore/recvx-enhanced-port/releases/tag/"   /* + the tag: the browser fallback */
+#define RECVX_UPDATE_RELEASES "https://github.com/aikatore/recvx-enhanced-port/releases"   /* Android: where the APKs are */
 /* this build's archive: recvx-enhanced-port-<version><UPD_TAIL>, one folder of that name (without the extension) with
    UPD_EXE in it; the -debug archives and the server's never match */
 #ifdef _WIN32
@@ -44,7 +45,8 @@ void update_start(void);                    /* main thread: at start, and the se
 int  update_newest(char* out, int cap);     /* any thread: UPD_*; UPD_KNOWN fills out ("v0.7.0") */
 const char* update_installed(void);         /* "v0.6.9": RECVX_VERSION's release part (test aid: RECVX_UPDATE_FAKE_VERSION) */
 /* game thread, at the title menu: 1 once per run when the dialog should ask (Ask to Install, a newer release on
-   GitHub with this build's archive, not skipped); its version in ver */
+   GitHub with this build's archive, not skipped; Android: a newer version, the dialog only says where its APK is);
+   its version in ver */
 int  update_offer(char* ver, int cap);
 int  update_install(void);                  /* starts the download and install of the offered release; 0 if one runs */
 void update_install_cancel(void);

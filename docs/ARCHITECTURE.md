@@ -703,7 +703,7 @@ shaders, and the desktop path compiles and runs exactly the shaders and calls it
   draws with PSMT4, two `TEX0` changes a letter). An Adreno 710 (Snapdragon 7s Gen 2) ran the title
   at 6-12 game frames a second and SETTINGS at 1-2 at 1x, about 0.5-0.8 ms per batch by its log's frame
   times (desktop GPUs and llvmpipe: microseconds); which of the two calls it was the next log's perf
-  lines say (`RECVX_PERF_LOG`, Android always: these calls counted and timed per game frame).
+  lines say (`RECVX_PERF_LOG` or the ini's `perf_log`: these calls counted and timed per game frame).
 - **A lost context** (Android may drop the GL context while the app is in the background; SDL then
   makes a new one current and sends `SDL_EVENT_RENDER_DEVICE_RESET`): `gs_gl_context_lost()` forgets
   every GL name without a GL call (the objects are gone, and the new context may already be current;
@@ -1063,11 +1063,23 @@ village, collision. The render thread (GS emulation, replays: `r_exec`, `r_inter
   `RECVX_TOUCH_SIM=1`; for players [ANDROID.md](ANDROID.md#touch-controls)): the on-screen pad is a virtual
   SDL gamepad (`SDL_AttachVirtualJoystick`, a DualSense's ids so the menus' icons are PlayStation's), so
   every gamepad path (DS2 rows, the modern third-person rows, free aim, quick knife, the wheel, the menus'
-  button bar) works unchanged. `bind_pick_pad` and `pad.c ensure_gamepad` read it while the pad is shown
-  and never otherwise; Auto hides the pad on a real gamepad's press (`touch.c` opens the real ones to see
-  it) and shows it again on a touch. Each finger owns the control it landed on until lifted (hit order:
-  the F list, the buttons, the stick's ring or, in play with Floating, the left 45% below the top row,
-  then the look area: the right half with the third-person camera). A button tap is held at least 70 ms,
+  button bar) works unchanged. `bind_pick_pad` and `pad.c ensure_gamepad` read it (with every input
+  source: it is the screen, not a chosen controller) until a real gamepad's press (`touch.c` opens the
+  real ones to see it; a stick past half or a trigger, not a pad's first values in its first 1.5 s) makes
+  that one the gamepad read; a touch makes the pad the one read again. Auto also hides the pad meanwhile,
+  On keeps it drawn. Each finger owns the control it landed on until lifted (hit order:
+  the F list, CLOSE, the buttons, the stick's ring or, in play with Floating, 45% of the width on the
+  stick's side below the top row, then the look area: the other half with the third-person camera). The
+  game's own menus (`menu_glue.c pc_game_menu`: the status screen with the item box and files, the map,
+  a message's choices) are their own mode: the stick, ✕, ○, CLOSE and F where taps work there (the menu
+  mouse: taps are clicks, also with Gamepad Only on a touch screen, `menu_mouse_on`), else the whole pad
+  and CLOSE; ✕, ○ and CLOSE also while Auto hides the pad. CLOSE is a right click (the item grid closes,
+  other states step back; without the menu mouse the key type's cancel bits). The layout: the default
+  (`touch_layout`) keeps the stick and the face buttons above y 362 of the 2D screen and the face buttons
+  in from the edge, clear of the HUD's corner (`overlay.cpp hud_draw`); the editor (`touch_edit_*`,
+  drawn by `touch_glue.c draw_editor`, the game's input off meanwhile; from the F list in play it first
+  opens the PAUSE menu) keeps per control a position as parts of the screen, a size and hidden
+  (`touch_pos_<control>` in `recvx.ini`, written only when changed). A button tap is held at least 70 ms,
   so a game frame sees it. The look area's drag goes into the mouse look (`tps_take_mouse`), but does not
   switch the third-person camera to the keyboard/mouse style (`tps_glue.c pad_cam`). SDL turns the
   first finger into mouse events (`SDL_TOUCH_MOUSEID`) before the finger event: `touch_event`, first in
@@ -1257,7 +1269,7 @@ options: [ENEMIES.md](ENEMIES.md#enemy-options); bindings: [Binding ini format](
 | Show Randomized Item Models | `biorand_item_models` ([BIORAND_INGAME.md](BIORAND_INGAME.md#item-models-2026-11-21)) |
 | Input Devices, Gamepad | `input_source` (0 Auto, 1 Keyboard and Mouse, 2 Gamepad Only), `input_pad` (0 Any, 1-4) |
 | Vibration Strength, Mouse In Menus, Fixed Camera Controls | `rumble_strength`, `menu_mouse`, `fixed_cam_controls` (0 Classic, 1 Modern, 2 Combined) |
-| Touch Controls, Size, Opacity, Stick, Look Sensitivity, Vibration on Press (Android) | `touch_controls` (0 Off, 1 Auto, 2 On), `touch_size`, `touch_opacity` (percent), `touch_stick` (0 Floating, 1 Fixed), `touch_look` (percent), `touch_vibration` |
+| Touch Controls, Size, Opacity, Stick, Look Sensitivity, Vibration on Press (Android) | `touch_controls` (0 Off, 1 Auto, 2 On), `touch_size`, `touch_opacity` (percent), `touch_stick` (0 Floating, 1 Fixed), `touch_look` (percent), `touch_vibration`; Edit Touch Layout: `touch_pos_<control> = <x> <y> <size%> <shown>` (touch.c) |
 | Move While Aiming (Fixed Cameras) | `fixed_aim_walk` ([THIRDPERSON.md](THIRDPERSON.md#moving-while-aiming)) |
 | Weapon Shortcuts; (no row) their slots | `weapon_shortcuts`; `weapon_slots_claire`, `_chris`, `_steve`, `_wesker` (eight item ids, 0 none; assigned in the inventory) |
 | Music And Voice, Sound Effects | `music_volume`, `sfx_volume` |
@@ -1863,7 +1875,7 @@ and game frames for game-state aids, as noted. Co-op test aids (`RECVX_COOP_*`,
 | `RECVX_ZROW_CHECK=1` (or `=2`) | before each whole-target clear and after a replay puts back a reload, read back the rows a target's (and its depth's) `zrow` say are 0 and log any that is not (`zrow: ... not 0`). `=2` also reloads the draw target from GS memory at the draw after each executed frame's whole-target clear (other pictures), so replays go through clear, reload put back, clear: `RECVX_ZROW_CHECK=2 MODES=enhanced pc/tools/layout_check.sh build/pc/recvx build/pc/recvx scratch/zrow` and `grep -c 'zrow: ' scratch/zrow/*/log.txt` must find none |
 | `RECVX_AB=mask` | with `RECVX_GPU_TIME`: the optimizations in mask (1 clear, 8 whole-target clear, 16 capture pool) off in every other 2-second interval (`gputime: ab 0/1`) |
 | `RECVX_MOVIE_TRACE=file` | one line per game frame of a movie: time, vblanks, frame shown, game-thread time, sound position and queue, sound minus picture (ms); at the end decode times and frames shown before they were decoded; when the movie opens, starts and ends a `#` line with its sound (open, rate, seconds queued, paused, gain, RMS at that gain) and the room's (BGM, background SE, playing MIDI ports) |
-| `RECVX_PERF_LOG=s` | every s seconds (Android: always, 5 s) two `perf:` lines: game frames and shown images a second, the game thread's wait for the render thread (`blocked`, a frame in flight or a download) and how late its vblank sleeps woke, the render thread's ms per executed frame, per image and in the swap, its event handling, the GPU's ms (timestamps), the internal resolution; then per executed frame the GL calls that can wait for the GPU, copy or compile (draws, vertex uploads, texture uploads, framebuffer binds and rebinds of the bound one, blits, clears, readbacks, fence waits, glFinish, glGetError, compiles): count, ms, MB, worst call (`gl_loader.h` census) |
+| `RECVX_PERF_LOG=s` | every s seconds (also `perf_log = s` in `recvx.ini`; off by default, the census's wrappers and the GPU timestamps only then) two `perf:` lines: game frames and shown images a second, the game thread's wait for the render thread (`blocked`, a frame in flight or a download) and how late its vblank sleeps woke, the render thread's ms per executed frame, per image and in the swap, its event handling, the GPU's ms (timestamps), the internal resolution; then per executed frame the GL calls that can wait for the GPU, copy or compile (draws, vertex uploads, texture uploads, framebuffer binds and rebinds of the bound one, blits, clears, readbacks, fence waits, glFinish, glGetError, compiles): count, ms, MB, worst call (`gl_loader.h` census) |
 | `RECVX_AUTO_SCALE_MAX=n` | Internal Resolution Auto at most n (Android: 2, elsewhere 8) |
 | `RECVX_GPU_TIME=1` | every 2 s: frames and in-between images per second, render-thread CPU and GPU time; GL draws, GS-path sprites and other primitives, native triangles per frame and per in-between image |
 | `RECVX_GPU_TIME=2` | also a timestamp and a samples-passed query at every pass boundary (each GS draw, copy, filter, present), one `gpupass:` line per executed frame / in-between / frame image: GPU ms and million pixels written per kind of pass (3D opaque/blended, GS-path draws reading a render target, textured, flat, clears, the final-image copy, replay start copies, captures, reloads, AA, present, overlay). The queries cost time per draw: the totals are only roughly comparable with `=1` |

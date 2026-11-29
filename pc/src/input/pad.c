@@ -72,7 +72,7 @@ static void ensure_gamepad(void)
     static int source = -1, pad = -1;
     SDL_JoystickID want;
     int ok = gamepad && SDL_GamepadConnected(gamepad), touch;
-    unsigned tp = touch_pad_id(&touch);   /* the on-screen pad's gamepad: read while it is shown, never else (touch.c) */
+    unsigned tp = touch_pad_id(&touch);   /* the on-screen pad's gamepad: read while it plays, never else (touch.c) */
     if (ok && g_input_source != INPUT_KBM && !g_input_pad && !(tp && (SDL_GetGamepadID(gamepad) == tp) != touch)) return;
     if (!SDL_SetAtomicInt(&pads_changed, 0) && source == g_input_source && pad == g_input_pad && ok == (gamepad != NULL)) return;
     source = g_input_source; pad = g_input_pad;
