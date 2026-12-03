@@ -16,6 +16,8 @@
   files no longer cost the disc image its access permission.
 - **Android**: HD texture packs use far less memory on devices without texture compression.
 - **Co-op**: fewer stalls when the connection loses packets in only one direction.
+- A cutscene that starts while an enemy is holding the player (for example with Extra Enemies in the music box
+  room on Rockfort) no longer leaves doors, documents and menus blocked afterwards.
 
 ## 0.8.2 (2026-11-30)
 
