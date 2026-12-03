@@ -452,6 +452,9 @@ int main(int argc, char** argv)
 #endif
     menu_choice_apply();   /* the new menus, or the old ones (Menu Style Legacy, --legacy-menu) */
     { extern void variants_load(void); variants_load(); enemy_rates_load(); }   /* mods/enemies.ini: custom enemies (variants.h), then "Custom"'s rates of them (enemies.h) */
+#ifdef __ANDROID__
+    brzip_recover(SDL_getenv("RECVX_MODS") ? SDL_getenv("RECVX_MODS") : "mods");
+#endif
     biorand_scan();   /* mods/biorand: BioRand's pack (biorand.h) */
     if (SDL_getenv("RECVX_IMPORT")) {   /* headless import (docs/IMPORT_OUTBREAK.md): RECVX_IMPORT=outbreak2, then exit */
         int src = -1, what = SDL_getenv("RECVX_IMPORT_WHAT") ? atoi(SDL_getenv("RECVX_IMPORT_WHAT")) : IMPORT_PLAYERS;
