@@ -69,23 +69,25 @@ def load(side):
             d[int(k)] = (tl, float(v[0]), float(v[1]), int(v[2]), 'D' in v[4:] or 'H' in v[4:])
         s.append((int(m.group(2)), m.group(1), bool(fl & 2), d))
     return s
-def steps(s):   # slot -> [(frame a, frame b, room, step per 5 frames, visible)]
+def steps(s):   # slot -> [(frame a, frame b, room, step per 5 frames, visible)]; samples closer than 5 frames (the guest's host
+                #   clock steps) count as 5 apart: a snapshot's small correction is not scaled up into a jump
     out = {}
     for (fa, ra, va, a), (fb, rb, vb, b) in zip(s, s[1:]):
         if ra != rb or fb - fa > 10 or fb == fa: continue
         for k in set(a) & set(b):
             if a[k][4] or b[k][4] or a[k][0] != b[k][0]: continue
-            out.setdefault(k, []).append((fa, fb, ra, (abs(a[k][1] - b[k][1]) + abs(a[k][2] - b[k][2])) * 5.0 / (fb - fa), vb))
+            out.setdefault(k, []).append((fa, fb, ra, (abs(a[k][1] - b[k][1]) + abs(a[k][2] - b[k][2])) * 5.0 / max(fb - fa, 5), vb))
     return out
-# a jump: a step of a shown enemy more than 6 units (per 5 frames) over the fastest step the other side shows of it within 10
-# frames (it moves that fast there: a Hunter's leap, a dog's run), or over 30 where the other side does not show it
+# a jump: a step of a shown enemy more than 12 units (per 5 frames) over the fastest step the other side shows of it within 10
+# frames (it moves that fast there: a Hunter's leap, a dog's run), or over 30 where the other side does not show it. (12, not 6:
+# a Black Widow let go mid-attack at a hand-over (L1) takes up to 10 at once, by design; the jumps this catches were 17-47)
 def jumps(s, o):
     worst, at = 0.0, ''
     for k, l in s.items():
         for fa, fb, r, d, v in l:
             if not v: continue
             ref = [e[3] for e in o.get(k, []) if e[2] == r and e[0] >= fa - 10 and e[1] <= fb + 10]
-            over = d - (max(ref) + 6 if ref else 30)
+            over = d - (max(ref) + 12 if ref else 30)
             if over > 0 and d > worst: worst, at = d, 'slot %d %d->%d (the other side: %s)' % (k, fa, fb, '%.1f' % max(ref) if ref else '-')
     return worst, at
 h, g = load('host'), load('guest')
