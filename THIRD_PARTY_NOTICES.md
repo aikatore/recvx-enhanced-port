@@ -35,7 +35,7 @@ with any binary release.
 
 | Component | Path | Source | License |
 |---|---|---|---|
-| SDL 3's Java sources (its Android activity), copied unchanged from SDL's `android-project` at the version above; they must match the native SDL | `android/app/src/main/java/org/libsdl/app/` | https://github.com/libsdl-org/SDL (release-3.4.16) | zlib |
+| SDL 3's Java sources (its Android activity), copied from SDL's `android-project` at the version above, unchanged but for the lines marked `recvx:`; they must match the native SDL | `android/app/src/main/java/org/libsdl/app/` | https://github.com/libsdl-org/SDL (release-3.4.16) | zlib |
 | Gradle wrapper 8.12 (`gradlew`, `gradlew.bat`, `gradle-wrapper.jar`, sha256 2db75c40...8046 as Gradle publishes it) | `android/gradlew*`, `android/gradle/wrapper/` | https://gradle.org | Apache-2.0 |
 
 ## Text from other projects

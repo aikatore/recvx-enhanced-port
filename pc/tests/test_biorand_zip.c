@@ -120,6 +120,14 @@ int main(int argc, char** argv)
         CHECK(has("biorand/RM_0010.RDX") && has("biorand/SYSTEM.AFS/11") && has("biorand/log_pl0.txt") && !has("biorand/RM_0000.RDX"));
         CHECK(!has("biorand.tmp-import") && !has("biorand.bak-import"));
     }
+    {   /* killed between the swap's renames: the old pack, only as biorand.bak-import, goes back */
+        char a[900], b[900];
+        snprintf(a, sizeof(a), "%s/biorand", mods);
+        snprintf(b, sizeof(b), "%s/biorand.bak-import", mods);
+        CHECK(SDL_RenamePath(a, b));
+        brzip_recover(mods);
+        CHECK(has("biorand/RM_0010.RDX") && !has("biorand.bak-import"));
+    }
     {   /* refused: each leaves the pack there as it was */
         static const struct { F f[3]; int n, cut; const char* why; } bad[] = {
             { { { "RM_0000.RDX", "room" } }, 1, 0, "not a BioRand pack" },                                     /* no log */

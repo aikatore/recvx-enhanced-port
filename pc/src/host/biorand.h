@@ -73,6 +73,7 @@ const char* brzip_check(const char* zip, BrZipInfo* inf);
 int  brzip_import(const char* zip, const char* mods);
 int  brzip_status(int64_t* done, int64_t* total, const char** error);   /* error: BZ_ERROR's (English or translated) */
 void brzip_cancel(void);
+void brzip_recover(const char* mods);   /* the start: an interrupted import's old pack back into <mods>/biorand */
 /* generating (docs/BIORAND_INGAME.md S5; the BIORAND screen, game thread) */
 int  biorand_mods_free_mb(void);      /* the mods folder (created) has this much free space in MB; -1 unknown */
 int  biorand_iso_known(void);         /* the game's disc image path is set */

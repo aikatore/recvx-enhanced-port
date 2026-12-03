@@ -503,7 +503,7 @@ int touch_ini_line(const char* key, const char* value)
     int s, shown_;
     if (strncmp(key, "touch_pos_", 10)) return 0;
     for (int i = 0; i < TC_EDIT_N; i++)
-        if (!strcmp(key + 10, pos_name[i]) && sscanf(value, "%f %f %d %d", &x, &y, &s, &shown_) == 4)
+        if (!strcmp(key + 10, pos_name[i]) && sscanf(value, "%f %f %d %d", &x, &y, &s, &shown_) == 4 && isfinite(x) && isfinite(y))   /* (not "nan"/"inf") */
             pos[i] = (TouchPos){ clampf(x, 0, 1), clampf(y, 0, 1), s < 50 ? 50 : s > 200 ? 200 : s, !shown_, 1 };
     return 1;
 }

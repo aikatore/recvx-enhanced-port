@@ -3,6 +3,8 @@ package de.cvxenhanced.recvx;
 import android.content.ClipData;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
+import android.database.Cursor;
+import android.provider.OpenableColumns;
 import android.os.Bundle;
 import android.media.AudioAttributes;
 import android.media.AudioFocusRequest;
@@ -63,12 +65,26 @@ public class RecvxActivity extends SDLActivity {
         super.onActivityResult(requestCode, resultCode, data);   // (SDL's file dialog: the URIs to SDL_main)
     }
 
+    /** A disc image's grant is kept; a ZIP's (Import BioRand Pack, read once) only for this run: the system caps the kept
+     *  grants and drops the oldest first, which would be the disc's. */
     private void keep(Uri uri) {
         if (uri == null) return;
         try {
-            getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            if (isZip(uri)) getContentResolver().releasePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);   // (one an older version kept)
+            else getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
         } catch (SecurityException e) {
-            // (a provider without persistable grants: readable for this run only)
+            // (a provider without persistable grants, or a ZIP's that was never kept: readable for this run only)
         }
+    }
+
+    private boolean isZip(Uri uri) {
+        String type = getContentResolver().getType(uri), name = null;
+        if (type != null && type.contains("zip")) return true;
+        try (Cursor c = getContentResolver().query(uri, new String[] { OpenableColumns.DISPLAY_NAME }, null, null, null)) {
+            if (c != null && c.moveToFirst()) name = c.getString(0);
+        } catch (Exception e) {
+            // (no name: kept as a disc)
+        }
+        return name != null && name.toLowerCase(java.util.Locale.ROOT).endsWith(".zip");
     }
 }

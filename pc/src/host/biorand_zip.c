@@ -165,13 +165,13 @@ bad:
 
 const char* brzip_check(const char* zip, BrZipInfo* inf)
 {
-    static Entry e[ENTRIES_MAX];   /* (game thread only: the check before the thread, or the thread itself) */
+    Entry* e = malloc(ENTRIES_MAX * sizeof(Entry));   /* (the game thread's check and the import thread's at once) */
     FILE* f = pc_fopen(zip, "rb");
     const char* why;
-    int ne, skipped, log = -1;
+    int ne = 0, skipped = 0, log = -1;
     memset(inf, 0, sizeof(*inf));
     inf->seed = -1;
-    if (!f) return "Cannot read the file.";
+    if (!f || !e) { if (f) fclose(f); free(e); return "Cannot read the file."; }
     why = read_dir(f, e, &ne, &skipped);
     for (int i = 0; !why && i < ne; i++) {
         inf->bytes += e[i].usize;
@@ -197,6 +197,7 @@ const char* brzip_check(const char* zip, BrZipInfo* inf)
         } else if (!why) why = DAMAGED;
     }
     fclose(f);
+    free(e);
     inf->entries = ne;
     inf->skipped = skipped;
     if (why) host_log("biorand import: %s: %s\n", zip, why);
@@ -223,6 +224,17 @@ static int write_file(const char* path, const unsigned char* d, size_t n)
     return ok;
 }
 
+/* an import killed between its two renames left the old pack only as biorand.bak-import: back into its place (the start,
+   each import) */
+void brzip_recover(const char* mods)
+{
+    char bak[1200], dst[1200];
+    snprintf(bak, sizeof(bak), "%s/biorand.bak-import", mods);
+    snprintf(dst, sizeof(dst), "%s/biorand", mods);
+    if (!SDL_GetPathInfo(dst, NULL) && SDL_GetPathInfo(bak, NULL) && SDL_RenamePath(bak, dst))
+        host_log("biorand import: the pack of an interrupted import was put back (%s)\n", dst);
+}
+
 static int import(void)
 {
     static Entry e[ENTRIES_MAX];
@@ -237,6 +249,7 @@ static int import(void)
     snprintf(dst, sizeof(dst), "%s/biorand", bz.mods);
     SDL_CreateDirectory(bz.mods);
     brdl_rm_tree(tmp);   /* (a killed import's) */
+    brzip_recover(bz.mods);
     brdl_rm_tree(bak);
     free_mb = biorand_free_mb(bz.mods);
     if (free_mb >= 0 && (long long)free_mb < (long long)(inf.bytes >> 20) + 64) {

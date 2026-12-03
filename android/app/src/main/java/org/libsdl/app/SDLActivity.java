@@ -2042,7 +2042,7 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
         try {
             ParcelFileDescriptor pfd = mSingleton.getContentResolver().openFileDescriptor(Uri.parse(uri), mode);
             return pfd != null ? pfd.detachFd() : -1;
-        } catch (FileNotFoundException e) {
+        } catch (Exception e) {   // recvx: not only FileNotFoundException (SecurityException: no grant; SDL's C side reads a thrown call as fd 0)
             e.printStackTrace();
             return -1;
         }
