@@ -24,7 +24,8 @@ online co-op and much more, most of it optional.
 - Your own disc image of *Resident Evil Code: Veronica X*, PS2, US release (**SLUS-20184**), as an
   `.iso` file. Other regions don't work as the main game (their languages can be imported, see below).
 - **Windows** 10 or later, or **Linux** with glibc 2.34 or newer. The 32-bit builds need the 32-bit
-  (multilib) OpenGL, X11/Wayland and audio libraries on Linux; the 64-bit builds (experimental) don't.
+  (multilib) OpenGL, X11/Wayland and audio libraries on Linux; the 64-bit builds (experimental) don't. Linux on
+  64-bit ARM (arm64): the arm64 build (experimental).
 - A graphics card with **OpenGL 3.3**.
 - Or **Android** 10 or later (experimental): a 64-bit (arm64) phone or tablet with OpenGL ES 3.0. Touch controls
   or a gamepad; see [docs/ANDROID.md](docs/ANDROID.md).
@@ -39,6 +40,7 @@ Get the newest release from the [Releases](https://github.com/aikatore/recvx-enh
 | `recvx-enhanced-port-<version>-linux-i686.tar.gz` | Linux (32-bit, the tested build): unpack and run `./recvx` |
 | `recvx-enhanced-port-<version>-windows-x64.zip` | Windows 64-bit (experimental) |
 | `recvx-enhanced-port-<version>-linux-x86_64.tar.gz` | Linux 64-bit (experimental): needs no 32-bit libraries, e.g. Steam Deck |
+| `recvx-enhanced-port-<version>-linux-arm64.tar.gz` | Linux on 64-bit ARM (arm64, experimental): unpack and run `./recvx` |
 | `recvx-enhanced-port-<version>-android-arm64_experimental.apk` | Android (experimental): install the APK, pick your disc image on the first start |
 | `recvx-server-<version>-linux-x86_64.tar.gz` | optional: your own co-op server ([docs/SERVER.md](docs/SERVER.md)) |
 | `...-debug` archives | not needed for playing (they help us read crash logs) |

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Changes
+
+- **Linux arm64 build (experimental)**: a build for Linux on 64-bit ARM processors, next to the 64-bit
+  builds. It plays the same game, shares saves and plays co-op with all other builds.
+
 ### Fixes
 
 - **64-bit**: BioRand's randomized item models no longer revert to the original ones, and spawned enemies no longer

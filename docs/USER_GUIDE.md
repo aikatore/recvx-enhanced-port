@@ -20,9 +20,10 @@ How to start the game, play it and change its settings, alone or in co-op. Docum
 | `windows-x86` (32-bit) | Windows; the tested build |
 | `linux-i686` (32-bit) | Linux with the 32-bit (multilib) libraries; the tested build |
 | `windows-x64`, `linux-x86_64` (64-bit, experimental, where a release has them) | the same game as a 64-bit program; on Linux it needs no 32-bit libraries (a Steam Deck or a distribution without multilib) |
+| `linux-arm64` (experimental, where a release has it) | Linux on a 64-bit ARM processor (arm64), OpenGL 3.3; the same game, played so far only under emulation |
 
 All builds play the same game. Saves, memory cards and settings work in any of them (copy the
-`save/` folder over). In co-op, 32-bit and 64-bit builds of the same
+`save/` folder over). In co-op, 32-bit, 64-bit and arm64 builds of the same
 version play together, on Windows and Linux alike. If a 64-bit build misbehaves where the 32-bit
 one does not, please report it with its `recvx.log`.
 
