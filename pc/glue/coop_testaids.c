@@ -247,8 +247,10 @@ void coop_test_aids(CoopTest* t)
    logged ("pointer on the wire"). The image holds the code, its tables and data and all the game's memory (.bss: eff[], ene[],
    ply, sys, the arena Ps2_malloc_mem, room, pool, Ps2_tex_mem). A Windows and a Linux build (or two builds of other commits)
    place them elsewhere: none may cross (docs/COOP.md "Windows and Linux"; pc/tools/coop_crossplay_check.sh).
-   - 64-bit: an 8-byte pointer (its high word the image's) anywhere in the image; and a pointer cut to its low 4 bytes, when
-     the image's low words are no common int or float (0x50000000..0xAFFFFFFF; setarch -R puts a PIE at 0x555555554000).
+   - 64-bit: an 8-byte pointer (its high word the image's) anywhere in the image; and a pointer cut to its low 4 bytes (to an
+     8-aligned address: an object's), when the image's low words are no common int or float (0x50000000..0x7EFFFFFF: not
+     0x7FFF.... int16 pairs, NaN, 0x80000000; setarch -R puts a PIE at 0x555555554000). Two 16-bit values (angles) can
+     still look like one (about 1 in 500 such words): a hit names the word, to be checked by hand.
    - 32-bit: the image is 0x30000000..0x3FFFFFFF, which as floats is 4.7e-10..2.0: up to PTR_FLOAT_MIN (7.6e-6) a hit is an
      address (the code, data, eff[], ene[], Ps2_tex_mem, the first 30 MB of the arena); higher up (the rest of the arena,
      room, pool) a word reads as an ordinary float and the 64-bit side of a mixed pair or own_types' table keeps those. */
@@ -270,7 +272,7 @@ void ptr_scan(const void* p, int n, const char* what, int idx)
     if (on < 0) {
         on = getenv("RECVX_COOP_PTRSCAN") && atoi(getenv("RECVX_COOP_PTRSCAN"));
 #if UINTPTR_MAX > 0xFFFFFFFFu
-        cut = (uint32_t)lo >= 0x50000000u && (uint64_t)(uint32_t)lo + size <= 0xB0000000u;
+        cut = (uint32_t)lo >= 0x50000000u && (uint64_t)(uint32_t)lo + size <= 0x7F000000u;
         if (on) host_log("coop: test: pointer scan of %p..%p (cut to 4 bytes: %s)\n", (void*)lo, (void*)_end, cut ? "too" : "not checked, run with setarch -R");
 #endif
     }
@@ -281,7 +283,7 @@ void ptr_scan(const void* p, int n, const char* what, int idx)
         if (w2 == hi && ((uint64_t)w2 << 32 | w) - lo < size) {
             host_log("coop: test: pointer on the wire: %s (slot %d) word 0x%X = 0x%08X%08X\n", what, idx, k, w2, w);
             k += 4;
-        } else if (cut && (uint32_t)(w - (uint32_t)lo) < size)
+        } else if (cut && !(w & 7) && (uint32_t)(w - (uint32_t)lo) < size)
             host_log("coop: test: pointer on the wire (4 bytes of it): %s (slot %d) word 0x%X = 0x%08X\n", what, idx, k, w);
     }
 #else
