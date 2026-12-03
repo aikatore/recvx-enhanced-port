@@ -1548,6 +1548,7 @@ static int convert(const unsigned char* arc, uint32_t an, const char* key, const
         free(W);
         uc_fit(key, rest, &fit);
         snprintf(path, sizeof(path), "%s/%s.cvxm", dir, key);
+        r.join_see = 1;   /* (hair and lashes: Carlos ~1000 see-through strips, each drawn and depth-sorted on its own) */
         if (imp_write_cvxm(&r, path, 1.0f, gindex, &fit, e2, sizeof(e2))) it->player = 1;
         else snprintf(err, en, "Not playable: %s", e2);
         if (it->player && u->held) snprintf(err, en, "Weapons held in the hands left out (%d).", u->held);

@@ -33,6 +33,8 @@ typedef struct ImpModel {
     float jaw_gain;         /* the jaw turned this times the game's angle (0: 1; uc.c: half, its mouths open wider than Outbreak's) */
     int see_cut;            /* a strip is see-through (drawn last, blended) where a texel under it has alpha (0..255) below
                                this; 0: 255. The high-detail models' skin has 250..254 in places (ob2.c hd_face) */
+    int join_see;           /* uc.c: the see-through strips of a texture joined into strips of at most 60 corners (impmodel.c see_pack),
+                               their single triangles first joined like the opaque ones (any order) */
     int nn;
     ImpNode node[IMP_NODES];
     int nv;                 /* vertices in model space (the bind pose), weights per node */

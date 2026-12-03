@@ -183,6 +183,22 @@ Per model, in this order:
    (where two triangles meet: the corners come in another order), none further. **Import again** for it: the manifest
    says `# recvx import manifest 2`; an Umbrella Chronicles import of version 1 shows "An older import: import again."
    on its IMPORT page and logs it (`import.c import_old`).
+   **See-through strips joined** (manifest 3, `ImpModel.join_see`, `impmodel.c see_pack`; Umbrella Chronicles only,
+   Outbreak's files stay byte for byte): the game draws each see-through strip through its CPU path (`njCnkCsUvh` ->
+   `vu1DrawTriangleStripTransDouble`: per vertex VU0 `CALC_COLOR`, per strip an ordering-table entry, a CLUT load and two
+   GL draws for the two-pass alpha test). Carlos's hair and lashes were 1014 such strips (~2100 draws an image), Jill's
+   (2003) 425. Now per texture: the single triangles joined in any order (as the opaque ones), then strips of at most 60
+   corners (one ordering-table entry each; longer ones the game splits) through degenerate triangles (both sides are drawn:
+   the turn does not matter): each takes the first strip left, then one beginning or ending where the last ended (the same
+   lock) or else the nearest; inside it the strips nearest the texture's centre first (layers inside out). The whole model is
+   one skinned mesh on the pelvis (`actor_glue.c` skins every vertex), the material is the same for all: the texture is the
+   only key. Carlos 1014 -> 132 strips, Jill 425 -> 66, Chris (2003) 53 -> 9, the zombie EZ00 485 -> 30; the strips' corners
+   (VU0 work): Carlos 5812 -> 7358, Jill 3111 -> 3803, EZ00 1871 -> 1701. Draws an image (layout_check's 0/6 walk, third
+   person): Carlos ~1100 -> ~300, Jill ~560 -> ~190. Looks: the old per-strip depth sort becomes one per joined strip, so
+   overlapping translucent strand edges blend in another order in places: close-ups differ by at most 13 levels of 255
+   (mostly 1..5) on the hair, Jill's large back cards most. Measured over 24 close-ups (Jill, Carlos, Ada, 8 views) the
+   chosen order differs least from the old look (sum of differences 1.39 M; the source order 2.41 M). Strips that could be
+   drawn opaque: an exact test of the texels the triangles filter from found 2 of Carlos's 1014 (Jill 5, EZ00 4): not done.
 
 ### `.cvxm` version 5 and the vertex limit
 
