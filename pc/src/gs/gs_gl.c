@@ -63,7 +63,7 @@ enum { GP_OTHER, GP_3D_OPAQUE, GP_3D_BLEND, GP_GS_RTREAD, GP_GS_TEX, GP_GS_FLAT,
 void gp_mark(int cat);
 /* RECVX_AB=mask (test aid, with RECVX_GPU_TIME): the optimizations in mask (1 fast clear, 8 the
    whole-target clear, 16 the capture pool, 32 same-value rewrites kept in the batch, 64 FB_ONLY
-   alpha-test batches in two draws) are off in
+   alpha-test batches in two draws, 128 two-pass groups apart on screen sharing their draws) are off in
    every other 2-second log interval ("gputime: ab 0" on, "ab 1" off), so one run compares both
    under the same load */
 static int ab_mask = -1, ab_phase;
@@ -1721,6 +1721,31 @@ static int fast_clear(const DrawState* st, int tme)
     return 1;
 }
 
+/* the screen box (GS pixels) of batch positions v0..v1-1 (triangles; a static run's from the executed frame's
+   vertices); 0: not known (a vertex at or behind the eye, not finite) */
+static GlVertex* ncache;
+typedef struct { float x0, y0, x1, y1; } GroupBox;
+#define GROUP_MERGE 32   /* ponytail: groups checked pairwise, at most this many share draws */
+static int group_box(int v0, int v1, GroupBox* b)
+{
+    int r = 0;
+    b->x0 = b->y0 = INFINITY; b->x1 = b->y1 = -INFINITY;
+    for (int k = v0; k < v1; k++) {
+        const GlVertex* v = &vbuf[k];
+        while (r < nsruns && sruns[r].start + sruns[r].count <= k) r++;
+        if (r < nsruns && sruns[r].start <= k) v = &ncache[sruns[r].first + (k - sruns[r].start)];
+        float x = v->x / v->w, y = v->y / v->w;
+        if (!(v->w > 0) || !isfinite(x) || !isfinite(y)) return 0;
+        b->x0 = fminf(b->x0, x); b->x1 = fmaxf(b->x1, x); b->y0 = fminf(b->y0, y); b->y1 = fmaxf(b->y1, y);
+    }
+    return 1;
+}
+/* no pixel (sample) in both: a pixel's margin between them */
+static int boxes_apart(const GroupBox* a, const GroupBox* b)
+{
+    return a->x1 + 1 < b->x0 || b->x1 + 1 < a->x0 || a->y1 + 1 < b->y0 || b->y1 + 1 < a->y0;
+}
+
 void gs_flush(void)
 {
     const DrawState* st = &batch_state;
@@ -1945,10 +1970,25 @@ void gs_flush(void)
             draw_batch(0, 0, vcount);
         }
     } else if (two_pass(test)) {
-        /* alpha-test fail still writes some buffers: second pass for failing pixels, group by group */
-        for (int g = 0, v0 = 0, v1; g <= npgrp; g++, v0 = v1) {
+        /* alpha-test fail still writes some buffers: second pass for failing pixels, group by group. Consecutive groups
+           whose pixels cannot meet (screen boxes apart) share their two draws: each pixel still sees its one group's
+           passes in order, the same picture (an imported model's see-through strips: a group each, ~1000 a frame) */
+        for (int g = 0, v0 = 0, v1; g <= npgrp; v0 = v1) {
+            GroupBox box[GROUP_MERGE];
+            int nb = 0;
             v1 = g < npgrp ? pgrp[g] : vcount;
+            g++;
             if (v1 <= v0) continue;
+            if (batch_mode == GL_TRIANGLES && !ab_off(128) && group_box(v0, v1, &box[0]))
+                for (nb = 1; g <= npgrp && nb < GROUP_MERGE; g++) {
+                    int e = g < npgrp ? pgrp[g] : vcount, k;
+                    if (e <= v1) continue;
+                    if (!group_box(v1, e, &box[nb])) break;
+                    for (k = 0; k < nb && boxes_apart(&box[k], &box[nb]); k++) {}
+                    if (k < nb) break;
+                    nb++;
+                    v1 = e;
+                }
             if (v0) { glDepthMask(dmask); glColorMask(cmask[0], cmask[1], cmask[2], cmask[3]); }
             draw_batch(0, v0, v1);
             glDepthMask(GL_FALSE);
