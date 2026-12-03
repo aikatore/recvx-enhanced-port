@@ -76,6 +76,8 @@ static int drop_to_client_type;   /* a CVXS type the network holds back on the w
 static uint8_t held[RDV_DGRAM_MAX];
 static int held_n;
 static int drop_punches;          /* punches between client and partner are lost */
+static int drop_to_peer;          /* everything the client sends straight to the partner is lost (one-way loss) */
+static int cli_relayed;           /* RELAY frames the client sent to the server */
 
 /* the test's partner (a second game, played by hand) */
 typedef struct { NetAddr addr; uint8_t sk[32], pk[32], other_pk[32], cookie[16], token[16]; RdvSession ses; uint32_t room_id, ctr; int have; } Peer;
@@ -109,7 +111,8 @@ static void pump(void)
         memcpy(s, srv_out, ns * sizeof(Pkt)); nsrv = 0;
         for (i = 0; i < nc; i++) {
             moved = 1;
-            if (same(&c[i].to, &SRV)) { RdvAddr f = ra(&CLI); srv_input(&f, c[i].b, c[i].n, clk); }
+            if (same(&c[i].to, &SRV)) { RdvAddr f = ra(&CLI); cli_relayed += c[i].n > 6 && c[i].b[6] == RDV_RELAY; srv_input(&f, c[i].b, c[i].n, clk); }
+            else if (drop_to_peer && same(&c[i].to, &p1.addr)) continue;
             else if (drop_punches && c[i].n == 8 + 21 && !memcmp(c[i].b, "CVXS", 4)) continue;
             else if (same(&c[i].to, &p1.addr)) deliver_to_peer(&p1, c[i].b, c[i].n);
             else if (same(&c[i].to, &p2.addr)) deliver_to_peer(&p2, c[i].b, c[i].n);
@@ -232,6 +235,30 @@ static int peer_send(Peer* p, int relayed, const char* text)
     k = rdv_input(&from, b, n, sizeof(b));
     if (k > 0) { memcpy(o, b, k); CHECK(!strcmp((char*)o, text) && same(&from, &rdv_peer)); }
     return k;
+}
+
+/* the partner bridges: the same sealed datagram direct, then through the relay (a replay for the client) */
+static void peer_send_both(Peer* p, const char* text)
+{
+    uint8_t b[RDV_DGRAM_MAX + 64], d[RDV_DGRAM_MAX + 64];
+    int n = rdv_seal(&p->ses, b + RDV_RELAY_HDR, RDV_DGRAM_MAX, text, (int)strlen(text) + 1);
+    NetAddr from = p->addr;
+    RdvAddr f = ra(&p->addr);
+    memcpy(d, b + RDV_RELAY_HDR, n);
+    CHECK(rdv_input(&from, d, n, sizeof(d)) > 0);
+    n = rdv_relay_seal(b, n, p->room_id, ++p->ctr, p->token);
+    srv_input(&f, b, n, clk);
+    pump();
+}
+
+/* a frame: time, the partner's datagram (bridged or direct), ours */
+static void frame_both(int bridged)
+{
+    clk += 33; srv_tick(clk); rdv_frame();
+    if (bridged) peer_send_both(&p1, "COOP both");
+    else CHECK(peer_send(&p1, 0, "COOP direct") > 0);
+    rdv_send("COOPus", 7);
+    pump();
 }
 
 static RdvConfig base(int host)
@@ -500,6 +527,45 @@ static void test_paths(void)
     rdv_send("COOPd", 6);
     pump();
     CHECK(srv_stats()->relay_out_dgrams == 3);
+    rdv_stop();
+
+    /* one-way loss: only our direct datagrams to the partner are lost. It hears nothing from us and bridges after
+       BRIDGE_MS: each of its datagrams comes direct and as a relayed copy (a replay here). Ours go through the relay too
+       at the first copy (~0.3 s), not after FALLBACK_MS + RELAYS_MS. No ping-pong: the copies that answer our hold do
+       not renew it; after the cool-down a copy bridges again */
+    reset_server();
+    rdv_start(&c);
+    run(200);
+    snprintf(room, sizeof(room), "%s", rdv_room());
+    peer_new(&p1, PEER);
+    CHECK(peer_join(&p1, room, NULL) == RDV_INTRO);
+    pump();
+    CHECK(peer_send(&p1, 0, "COOP direct") > 0 && rdv_state() == RDV_ST_DIRECT);
+    run(1000);   /* the partner's relay budget fills */
+    CHECK(peer_send(&p1, 0, "COOP direct") > 0);
+    {
+        uint32_t t0 = clk, t_first = 0, t_last = 0;
+        int i;
+        drop_to_peer = 1;
+        peer_got = 0;
+        for (i = 0; i < 30 && !peer_got; i++) frame_both(clk - t0 > 200);   /* it bridges once it missed us for 200 ms */
+        CHECK(peer_got == 1 && clk - t0 <= 300 && rdv_state() == RDV_ST_DIRECT);
+        /* healed; the partner answers our copies with its own (its hold) for longer than ours */
+        drop_to_peer = 0;
+        cli_relayed = 0;
+        t0 = clk;
+        while (clk - t0 < 1600) {
+            int r = cli_relayed;
+            frame_both(1);
+            if (cli_relayed > r) { if (!t_first) t_first = clk; t_last = clk; }
+        }
+        CHECK(t_first && t_last - t_first < 1000 + 33);   /* one hold, not renewed */
+        for (i = 0; i < 25; i++) frame_both(0);
+        cli_relayed = 0;
+        frame_both(1);   /* well after the cool-down: a copy is news again */
+        CHECK(cli_relayed == 1);
+    }
+    drop_to_peer = 0;
     rdv_stop();
 
     /* the direct path dies mid-session (docs/SERVER.md "Direct to relay"): the relay takes over with

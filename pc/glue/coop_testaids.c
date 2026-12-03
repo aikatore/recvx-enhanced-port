@@ -243,32 +243,53 @@ void coop_test_aids(CoopTest* t)
     }
 }
 
-/* test aid RECVX_COOP_PTRSCAN=1 (Linux): every word of an event and of an enemy state we send that points into the first
-   16 MB of our image is logged ("pointer on the wire"): the code, its tables and data, and eff[], ene[], ply, sys. A float
-   there is below 2e-9, so a hit is an address. A Windows and a Linux build (or two builds of other commits) place them
-   elsewhere: none may cross (docs/COOP.md "Windows and Linux"; pc/tools/coop_crossplay_check.sh). (Pointers into the game's
-   arena, higher up - an enemy's work, the room's collision - read as ordinary floats: own_types' table keeps those) */
+/* test aid RECVX_COOP_PTRSCAN=1 (Linux): every word of an event and of an enemy state we send that points into our image is
+   logged ("pointer on the wire"). The image holds the code, its tables and data and all the game's memory (.bss: eff[], ene[],
+   ply, sys, the arena Ps2_malloc_mem, room, pool, Ps2_tex_mem). A Windows and a Linux build (or two builds of other commits)
+   place them elsewhere: none may cross (docs/COOP.md "Windows and Linux"; pc/tools/coop_crossplay_check.sh).
+   - 64-bit: an 8-byte pointer (its high word the image's) anywhere in the image; and a pointer cut to its low 4 bytes (to an
+     8-aligned address: an object's), when the image's low words are no common int or float (0x50000000..0x7EFFFFFF: not
+     0x7FFF.... int16 pairs, NaN, 0x80000000; setarch -R puts a PIE at 0x555555554000). Two 16-bit values (angles) can
+     still look like one (about 1 in 500 such words): a hit names the word, to be checked by hand.
+   - 32-bit: the image is 0x30000000..0x3FFFFFFF, which as floats is 4.7e-10..2.0: up to PTR_FLOAT_MIN (7.6e-6) a hit is an
+     address (the code, data, eff[], ene[], Ps2_tex_mem, the first 30 MB of the arena); higher up (the rest of the arena,
+     room, pool) a word reads as an ordinary float and the 64-bit side of a mixed pair or own_types' table keeps those. */
 #ifdef __linux__
-extern char __executable_start[];
+extern char __executable_start[], _end[];
 #endif
+#define PTR_FLOAT_MIN 0x37000000u
 void ptr_scan(const void* p, int n, const char* what, int idx)
 {
 #ifdef __linux__
     static int on = -1;
-    uint32_t lo = (uint32_t)(uintptr_t)__executable_start, w;
+    uintptr_t lo = (uintptr_t)__executable_start, size = (uintptr_t)_end - lo;
+    uint32_t w;
     int k;
-    if (on < 0) on = getenv("RECVX_COOP_PTRSCAN") && atoi(getenv("RECVX_COOP_PTRSCAN"));
-#if UINTPTR_MAX > 0xFFFFFFFFu   /* 64-bit: a pointer's low word, then its high word */
-    uint32_t hi = (uint32_t)((uint64_t)(uintptr_t)__executable_start >> 32), w2;
-    for (k = 0; on && k + 8 <= n; k += 4) {
+#if UINTPTR_MAX > 0xFFFFFFFFu
+    static int cut;   /* the truncated pattern is looked for (the image's low words are distinctive) */
+    uint32_t hi = (uint32_t)(lo >> 32), w2;
+#endif
+    if (on < 0) {
+        on = getenv("RECVX_COOP_PTRSCAN") && atoi(getenv("RECVX_COOP_PTRSCAN"));
+#if UINTPTR_MAX > 0xFFFFFFFFu
+        cut = (uint32_t)lo >= 0x50000000u && (uint64_t)(uint32_t)lo + size <= 0x7F000000u;
+        if (on) host_log("coop: test: pointer scan of %p..%p (cut to 4 bytes: %s)\n", (void*)lo, (void*)_end, cut ? "too" : "not checked, run with setarch -R");
+#endif
+    }
+#if UINTPTR_MAX > 0xFFFFFFFFu
+    for (k = 0; on && k + 4 <= n; k += 4) {
         memcpy(&w, (const char*)p + k, 4);
-        memcpy(&w2, (const char*)p + k + 4, 4);
-        if (w - lo < (16u << 20) && w2 == hi) host_log("coop: test: pointer on the wire: %s (slot %d) word 0x%X = 0x%08X%08X\n", what, idx, k, w2, w);
+        if (k + 8 <= n) memcpy(&w2, (const char*)p + k + 4, 4); else w2 = ~hi;
+        if (w2 == hi && ((uint64_t)w2 << 32 | w) - lo < size) {
+            host_log("coop: test: pointer on the wire: %s (slot %d) word 0x%X = 0x%08X%08X\n", what, idx, k, w2, w);
+            k += 4;
+        } else if (cut && !(w & 7) && (uint32_t)(w - (uint32_t)lo) < size)
+            host_log("coop: test: pointer on the wire (4 bytes of it): %s (slot %d) word 0x%X = 0x%08X\n", what, idx, k, w);
     }
 #else
     for (k = 0; on && k + 4 <= n; k += 4) {
         memcpy(&w, (const char*)p + k, 4);
-        if (w - lo < (16u << 20)) host_log("coop: test: pointer on the wire: %s (slot %d) word 0x%X = 0x%08X\n", what, idx, k, w);
+        if (w - lo < size && w < PTR_FLOAT_MIN) host_log("coop: test: pointer on the wire: %s (slot %d) word 0x%X = 0x%08X\n", what, idx, k, w);
     }
 #endif
 #else

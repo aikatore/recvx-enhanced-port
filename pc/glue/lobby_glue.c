@@ -998,7 +998,7 @@ static struct {
     int spin;
     int want_chr, want_ply, chr_stable; /* debounce while the model choice is cycled */
     int items_sent;                     /* the joining items handed to coop_glue.c */
-    char msg[320];
+    char msg[COOP_MSG_MAX];
     int msg_t;
 } lb = { .items_sent = -2 };
 
@@ -1084,7 +1084,7 @@ static const Setting* lset(const char* label)
     return NULL;
 }
 
-static void say(const char* m) { snprintf(lb.msg, sizeof(lb.msg), "%s", m); lb.msg_t = 150; }
+static void say(const char* m) { tr_snprintf(lb.msg, sizeof(lb.msg), "%s", m); lb.msg_t = 150; }
 
 /* the enemy options' entries of the settings table (F1 and the OPTION pages edit the same) */
 static const Setting* eset(const int* var) { return settings_of(var); }
@@ -1905,8 +1905,10 @@ static void draw_info(void)
     rect(0, 384, 640, 480, 0x60000000, Z_FRONT);
     if (lb.msg_t > 0) { lb.msg_t--; text(24, y, lb.msg, 0.55f, 0xFFFFE080); y += 17; }
     else y += 15 * text_wrap(24, y, 584, lb.step == 8 ? cast_list_help() : lb.step == 9 ? rate_list_help() : row_help(lb.row), 0.5f, 0xFFA0D0FF, 2);
-    /* without a session a status is why (busy port, the host left): highlighted */
-    y += 16 * text_wrap(24, y, 592, g_coop.status[0] ? coop_shown(g_coop.status) : "Not connected", 0.52f, !session_on() && g_coop.status[0] ? 0xFFFFC060 : col, 2);
+    /* without a session a status is why (busy port, the host left): highlighted. A guest's may say what to do (a BioRand
+       pack from a PC): the rest of the panel */
+    y += 16 * text_wrap(24, y, 592, g_coop.status[0] ? coop_shown(g_coop.status) : "Not connected", 0.52f, !session_on() && g_coop.status[0] ? 0xFFFFC060 : col,
+                        hosting() ? 2 : (int)((480 - y) / 16));
     if (!hosting()) return;
     if (g_coop.room[0]) {
         snprintf(line, sizeof(line), tr("ROOM CODE %.4s-%.4s (via server)"), g_coop.room, g_coop.room + 4);

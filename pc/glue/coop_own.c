@@ -1537,14 +1537,15 @@ int hit_send(int i, BH_PWORK* ep, int keep)
     return 1;
 }
 /* at the hand-off: our hits on puppets go to the side that runs them (and are cleared here: the puppets do not run their own
-   damage code) */
+   damage code); so do our hits on one we are handing over (giving): the partner runs it from the state we sent, which has not
+   seen them (taken here, they were lost when its snapshots came, as a received hit on it is passed on) */
 void capture_hits(void)
 {
     int i;
     if (!sys || !plp || !coop_on || echo_delay) return;
     for (i = 0; i < (int)sys->ewk_n && i < PC_ENE_SLOTS; i++) {
         BH_PWORK* ep = &ene[i];
-        if (!(ep->flg & 0x1) || !ep->mode0 || we_run(i)) continue;
+        if (!(ep->flg & 0x1) || !ep->mode0 || (we_run(i) && !giving[i])) continue;
         hit_send(i, ep, take_at[i] != 0);
     }
 }
@@ -1714,10 +1715,12 @@ static void claim_room(void)
         BH_PWORK* ep = &ene[k];
         Event e = { 0 };
         int dead = (ep->flg & 0x2) != 0;
-        if ((ep->flg & 0x81) != 0x1 || !we_run(k) || own_grab[k]) continue;
+        if ((ep->flg & 0x81) != 0x1 || !we_run(k)) continue;
         c = own_child(ep);
-        if ((dead && !gone_dead(ep)) || !own_work(ep) || !ep->mode0 || event_driven(ep) || !hin_wanted(ep) ||
-            (ep->id == 1 && !(c < PC_ENE_SLOTS && (ene[c].flg & 0x81) == 0x81 && ene[c].exp0 && we_run(c)))) {
+        /* (one grabbing us is claimed as it is: its grab runs here and it runs on here after it, grab_check. Left out, the host
+           took it as unclaimed and both games ran it until a hand-over was refused: a jump) */
+        if (!own_grab[k] && ((dead && !gone_dead(ep)) || !own_work(ep) || !ep->mode0 || event_driven(ep) || !hin_wanted(ep) ||
+            (ep->id == 1 && !(c < PC_ENE_SLOTS && (ene[c].flg & 0x81) == 0x81 && ene[c].exp0 && we_run(c))))) {
             own_set(k, 0); own_set(c, 0); giving[k] = 0;   /* the host's: our copy shows its state from now */
             if (trace) host_log("coop: own: enemy %d (id %d) not claimed: the host's\n", k, ep->id);
             continue;

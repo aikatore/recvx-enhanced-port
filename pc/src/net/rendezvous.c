@@ -40,7 +40,9 @@ static int st, relay, heard, confirmed, path_lan, have_ses, e2e, pw_used, n_cand
 static uint32_t t_start, t_sent, t_ka, t_ack, t_intro, t_punch, t_rx, relay_ctr;
 static uint32_t t_unans, t_frame;       /* the first keepalive since the server's last answer (0: none); the last rdv_frame */
 static uint32_t t_dir;                  /* the last authenticated datagram (punch or game) straight from the partner */
-static uint32_t t_bridge;               /* the last relayed datagram (new, not a copy of a direct one) while direct */
+static uint32_t t_bridge;               /* the last relayed datagram from the partner (a copy of a direct one too) while direct */
+static uint32_t t_held;                 /* the last datagram rdv_send bridged for BRIDGE_HOLD_MS: the partner's copies within
+                                           that + BRIDGE_HOLD_MS + BRIDGE_MS may answer ours (no ping-pong of holds) */
 static uint32_t nonce, room_id, member_seq;
 static uint32_t kick_seq;               /* host: the member we removed (its KICK goes again while the server still shows it) */
 static uint64_t req_id;
@@ -431,6 +433,7 @@ static void on_intro(const RdvMsg* m)
     lan_cand = -1;
     t_ack = t_rx = t_dir = net_ms();
     t_bridge = 0;
+    __atomic_store_n(&t_held, 0, __ATOMIC_RELAXED);
     if (from_rdv(&m->pub, &pub)) {
         same_nat = m->pub.fam == my_pub.fam && !memcmp(m->pub.ip, my_pub.ip, 16);
         if (same_nat && from_rdv(&m->lan, &lan) && lan.ip) { lan_cand = n_cand; cand[n_cand++] = lan; }   /* behind the same router */
@@ -570,12 +573,21 @@ int rdv_input(NetAddr* from, unsigned char* buf, int n, int cap)
                 crypto_wipe(m.token, 16);
             }
             return -1;
-        case RDV_RELAY:
-            if (!room_id || m.room_id != room_id || (n = game_in(buf, cap, m.payload, m.payload_len)) < 0) return -1;
+        case RDV_RELAY: {
+            static uint8_t tmp[RDV_DGRAM_MAX];
+            uint32_t held = __atomic_load_n(&t_held, __ATOMIC_RELAXED);
+            if (!room_id || m.room_id != room_id) return -1;
+            n = game_in(buf, cap, m.payload, m.payload_len);
+            /* from the partner while direct, also a copy of a datagram that came direct (a replay, n < 0): it does not hear
+               us, ours go through the relay too (rdv_send). Not while our own hold may be what it answers. */
+            if (confirmed && (n >= 0 || (e2e && rdv_from_peer(&ses, tmp, sizeof(tmp), m.payload, m.payload_len))) &&
+                (!held || (int32_t)(net_ms() - held) > BRIDGE_HOLD_MS + BRIDGE_MS))
+                t_bridge = net_ms() | 1;
+            if (n < 0) return -1;
             if (confirmed && net_ms() - t_dir > RELAYS_MS) fall_back("the partner relays, nothing direct");   /* our direct datagrams likely do not reach it either */
-            else if (confirmed) t_bridge = net_ms() | 1;   /* it does not hear us: ours go through the relay too (rdv_send) */
             *from = rdv_peer;
             return n;
+        }
         default: return -1;
         }
     }
@@ -613,9 +625,11 @@ int rdv_send(const void* buf, int n)
            replay window; without e2e the game's own sequence numbers) */
         uint32_t now = net_ms();
         int r = net_send(&path, p, k);
-        if (confirmed && !orphan && !cfg.force_relay && now - t_ack < SERVER_OK_MS &&
-            (now - t_dir > BRIDGE_MS || (t_bridge && now - t_bridge < BRIDGE_HOLD_MS)))
+        int hold = t_bridge && (int32_t)(now - t_bridge) < BRIDGE_HOLD_MS;   /* (signed: t_bridge | 1 may lie 1 ms ahead) */
+        if (confirmed && !orphan && !cfg.force_relay && now - t_ack < SERVER_OK_MS && (now - t_dir > BRIDGE_MS || hold)) {
             net_send(&cfg.server, b, rdv_relay_seal(b, k, room_id, __atomic_add_fetch(&relay_ctr, 1, __ATOMIC_RELAXED), token));
+            if (hold) __atomic_store_n(&t_held, now | 1, __ATOMIC_RELAXED);
+        }
         return r;
     }
 }

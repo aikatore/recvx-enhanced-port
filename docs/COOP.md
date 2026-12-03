@@ -630,7 +630,8 @@ screen's START, or a loaded BioRand save) counts as it is. On, both play the hos
   Pack), seed N." (`coop_biorand_need_pc`) instead of starting a game the partner cannot join. The partner's lobby
   chooses its row **COPY THE HOST'S SEED** (the seed string to the clipboard, for PASTE SEED STRING on a PC) and says
   "The host plays BioRand seed N, which Android cannot generate. Make the pack on a PC (COPY THE HOST'S SEED),
-  import it here (Import BioRand Pack) and join again."; it asks for no game state meanwhile. With the same pack it
+  import it here (Import BioRand Pack) and join again." (the old lobby and F3 add it to the status line); it asks for no
+  game state meanwhile. With the same pack it
   joins as any partner. A host already in its game: the partner leaves with "Generate the host's BioRand seed N on a
   PC and import it here (Import BioRand Pack), or ask them to turn BioRand off.". An Android host plays BioRand only
   with an imported pack; a desktop partner without it is offered to generate it as above.
@@ -2086,9 +2087,13 @@ Windows and Linux builds of the same `COOP_VERSION` play together (a Steam Deck 
 | `OR_WORK.free4` (`FX_BURST`, 18 words) | none (counts, floats, colours) | as is |
 | `SYS_WORK` save region (`EV_BLOB`) | none | as is |
 
-Test aid `RECVX_COOP_PTRSCAN=1` logs every word we send in an event or an enemy state that points into the first 16 MB
-of our image (code, tables, data, `eff[]`, `ene[]`, `ply`, `sys`: a float there is below 2e-9). Pointers into the arena
-higher up read as ordinary floats, which is why the table above is kept by hand (`own_types`; any new hand-over type
+Test aid `RECVX_COOP_PTRSCAN=1` logs every word we send in an event or an enemy state that points into our image, which
+holds all the game's memory (code, tables, data, `eff[]`, `ene[]`, `ply`, `sys`, the arena, `room`, `pool`,
+`Ps2_tex_mem`). A 64-bit build finds an 8-byte pointer anywhere in it, and one cut to its low 4 bytes when the image's
+low words are no common int or float (run without address randomisation, `setarch -R`, as the check below does). A
+32-bit build's image reads as floats of 4.7e-10..2.0: it logs the words below 7.6e-6 (the code, data, `Ps2_tex_mem`,
+the arena's first 30 MB); pointers higher up (the rest of the arena, `room`, `pool`) read as ordinary floats there, so
+the 64-bit side of a mixed pair and the table above, kept by hand, cover them (`own_types`; any new hand-over type
 needs its pointer fields in `keep` or `atr`). `pc/tools/coop_crossplay_check.sh OUT [PORT]` (about two minutes; needs
 `build/pc/recvx_shift`, this build relinked with `-Ttext-segment=0x30100000`): the guest runs the relocated build, the
 host this one, a zombie scene with grabs and a Tyrant handed over with its state; it fails on a crash or any pointer on
@@ -2298,7 +2303,7 @@ Environment variables for headless and scripted runs. Frames are co-op frames un
 | `RECVX_COOP_KILL="hostframe:slot[:damage],..."` | A lethal hit (or one of that damage) on our enemy in that slot, as the weapon code leaves it. |
 | `RECVX_COOP_OWNERSHIP=0\|1` | Host: forces "Shared Enemy Control" (engaged-player ownership) off (0: the host runs the enemies, only zombie grabs of the joiner go over) or on (1), whatever the setting says; the joiner follows the host's rule either way. |
 | `RECVX_COOP_SCENE="hostframe:slot:frames"` | Host: from that frame its game stops its enemies as a scene does (`Pose.busy` `BUSY_PAUSED`; after `PAUSE_LEAVE` frames they go to the joiner, leaving), and in the frame it hands `slot` over the scene's event takes that one back (`EV_ENEOWN` 2 in the same datagram as the hand-over; `coop_scene_check.sh`). |
-| `RECVX_COOP_PTRSCAN=1` | Linux: log every word we send in an event or an enemy state that points into the first 16 MB of our image ("pointer on the wire"; "Windows and Linux", `coop_crossplay_check.sh`). |
+| `RECVX_COOP_PTRSCAN=1` | Linux: log every word we send in an event or an enemy state that points into our image ("pointer on the wire"; 64-bit: also cut to 4 bytes; "Windows and Linux", `coop_crossplay_check.sh`). |
 | `RECVX_COOP_ALIVE="hostframe,..."` | Log the room's living, shown enemies (slot:type), how many `ed_flg` bits are set, and `rm_flg` (a kill-count door's bit). |
 | `RECVX_COOP_ENEPOS="hostframe,..."` | Log the room's enemies (not linked parts): slot:type.look@x,z,hp,mode0, `D` dead, `H` hidden (also one of ours waiting for the runner's state, protocol 56; `coop_handin_check.sh`, `coop_owner_check.sh`), `G` the guest's game runs it. |
 | `RECVX_COOP_WARP="hostframe:x:z,..."` | Both players to x/z at that host frame. |

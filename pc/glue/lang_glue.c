@@ -485,10 +485,10 @@ char* lang_join(char* out, int n, const char* a, const char* sep, const char* b)
 {
     char r[8];
     int k = (int)strlen(sep);
-    if (!lang_rtl_text() || k >= (int)sizeof(r)) { snprintf(out, n, "%s%s%s", a, sep, b); return out; }
+    if (!lang_rtl_text() || k >= (int)sizeof(r)) { tr_snprintf(out, n, "%s%s%s", a, sep, b); return out; }
     for (int i = 0; i < k; i++) r[i] = sep[k - 1 - i];   /* (": " -> " :") */
     r[k] = 0;
-    snprintf(out, n, "%s%s%s", b, r, a);
+    tr_snprintf(out, n, "%s%s%s", b, r, a);
     return out;
 }
 

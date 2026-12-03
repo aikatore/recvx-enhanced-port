@@ -101,6 +101,7 @@ int rdv_replayed(uint64_t top, uint64_t win, uint64_t ctr);
 void rdv_replay_mark(uint64_t* top, uint64_t* win, uint64_t ctr);
 int rdv_seal(RdvSession* s, uint8_t* out, int cap, const void* in, int n);        /* the datagram length, 0 if it does not fit */
 int rdv_open(RdvSession* s, uint8_t* out, int cap, const uint8_t* in, int n);     /* plaintext length, -1 forged/replayed/malformed */
+int rdv_from_peer(const RdvSession* s, uint8_t* out, int cap, const uint8_t* in, int n);   /* 1: sealed by the partner (a replay too), out scratch */
 
 #ifdef __cplusplus
 }
