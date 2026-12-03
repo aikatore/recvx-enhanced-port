@@ -22,6 +22,8 @@ bin2=${RECVX_BIN2:-$root/build/pc/recvx_shift}
 [ -n "$NETEM" ] && { tc qdisc add dev lo root netem $NETEM || exit 2; }
 newgame="100:down,103:-,110:cross,113:-,160:cross,163:-,200:cross,203:-,240:cross,243:-,280:cross,283:-"
 fire="1300:r1"; for f in $(seq 1310 25 2600); do fire="$fire,$f:r1+cross,$((f + 4)):r1"; done; fire="$fire,2600:-"
+# without address randomisation a 64-bit PIE sits at 0x555555554000: ptr_scan looks for pointers cut to 4 bytes too
+norand=; setarch "$(uname -m)" -R true 2>/dev/null && norand="setarch $(uname -m) -R"
 fail=0
 check() { if eval "$2"; then echo "ok:   $1"; else echo "FAIL: $1"; fail=1; fi; }
 run() {   # run DIR BIN INI exitframe args...
@@ -30,7 +32,7 @@ run() {   # run DIR BIN INI exitframe args...
     printf "show_fps = 0\n$ini" > "$d/save/recvx.ini"
     SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy RECVX_SKIP_MOVIES=1 RECVX_UPDATE_CHECK=0 RECVX_MODS="$d/mods" \
     RECVX_EXIT_FRAME=$x RECVX_INF_HEALTH=1 RECVX_COOP_PTRSCAN=1 \
-    timeout -s KILL 600 "$b" "$iso" --skip-intro --legacy-menu --size 320x240 --vanilla --save-dir "$d/save" --coop-conn direct "$@" > "$d/log.txt" 2>&1
+    timeout -s KILL 600 $norand "$b" "$iso" --skip-intro --legacy-menu --size 320x240 --vanilla --save-dir "$d/save" --coop-conn direct "$@" > "$d/log.txt" 2>&1
     echo $? > "$d/exit"
 }
 rates="enemy_random = 1\nenemy_seed = 88119\nenemy_variety = 2\nenemy_rates = 1:0 4:0 9:0 5.0:0 5.1:0 3:0 26:0 19:5 23:0 7:0 11:0 v1:0\n"
