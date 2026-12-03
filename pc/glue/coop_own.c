@@ -1537,14 +1537,15 @@ int hit_send(int i, BH_PWORK* ep, int keep)
     return 1;
 }
 /* at the hand-off: our hits on puppets go to the side that runs them (and are cleared here: the puppets do not run their own
-   damage code) */
+   damage code); so do our hits on one we are handing over (giving): the partner runs it from the state we sent, which has not
+   seen them (taken here, they were lost when its snapshots came, as a received hit on it is passed on) */
 void capture_hits(void)
 {
     int i;
     if (!sys || !plp || !coop_on || echo_delay) return;
     for (i = 0; i < (int)sys->ewk_n && i < PC_ENE_SLOTS; i++) {
         BH_PWORK* ep = &ene[i];
-        if (!(ep->flg & 0x1) || !ep->mode0 || we_run(i)) continue;
+        if (!(ep->flg & 0x1) || !ep->mode0 || (we_run(i) && !giving[i])) continue;
         hit_send(i, ep, take_at[i] != 0);
     }
 }
