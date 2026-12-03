@@ -126,10 +126,10 @@ void srv_defaults(SrvConfig* c)
     c->creates_per_min = 6;     /* a game opens one room per lobby; a loop of them fills the code grace table */
     c->req_total_per_sec = 5000;    /* ~5000 games starting at once; a flood from many (spoofed) addresses stops here */
     c->joins_total_per_min = 600;   /* guessing with many addresses: 600 a minute against 2^40 codes */
-    c->relay_kbps = 512;    /* per player: ~3x the measured worst case (docs/SERVER.md "Sizing the relay") */
-    c->relay_pps = 600;     /* per player: ~3x the measured worst case */
-    c->ip_kbps = 1024;      /* per address: two busy players behind one router, or ~6 hosts */
-    c->ip_pps = 1200;
+    c->relay_kbps = 768;    /* per player: ~4.5x the measured worst case (docs/SERVER.md "Sizing the relay") */
+    c->relay_pps = 1000;    /* per player: ~5x the measured worst case */
+    c->ip_kbps = 1536;      /* per address: two busy players behind one router, or ~6 hosts */
+    c->ip_pps = 2000;
     c->total_kbps = 25600;  /* 25 MB/s (~210 Mbit/s): ~150 busy relayed rooms; raise it for a bigger line */
     c->total_pps = 50000;
     c->room_timeout_s = 30;

@@ -222,10 +222,10 @@ need a restart. A file with an error on reload is refused and the running settin
 | `failed_joins_per_min` | `--joins-per-min` | 5 | 1-1000000 | Failed joins (unknown code, wrong password) per IP address and minute. |
 | `requests_total_per_sec` | | 5000 | 1-100000000 | Requests from all addresses together (floods from many or spoofed addresses). |
 | `failed_joins_total_per_min` | | 600 | 1-100000000 | Failed joins from all addresses together; when used up, joins wait for the next minute. |
-| `relay_kb_per_sec` | `--relay-kbps` | 512 | 1-10000000 | Relay bandwidth per player, KB/s (1024 bytes) of UDP payload; a bucket holding 1 s. |
-| `relay_datagrams_per_sec` | `--relay-pps` | 600 | 1-10000000 | Relayed datagrams per player and second; a bucket holding 1 s. |
-| `relay_address_kb_per_sec` | | 1024 | 1-10000000 | Per IP address, all its players and rooms; leaving and rejoining does not refill it. |
-| `relay_address_datagrams_per_sec` | | 1200 | 1-10000000 | The same in datagrams. |
+| `relay_kb_per_sec` | `--relay-kbps` | 768 | 1-10000000 | Relay bandwidth per player, KB/s (1024 bytes) of UDP payload; a bucket holding 1 s. |
+| `relay_datagrams_per_sec` | `--relay-pps` | 1000 | 1-10000000 | Relayed datagrams per player and second; a bucket holding 1 s. |
+| `relay_address_kb_per_sec` | | 1536 | 1-10000000 | Per IP address, all its players and rooms; leaving and rejoining does not refill it. |
+| `relay_address_datagrams_per_sec` | | 2000 | 1-10000000 | The same in datagrams. |
 | `relay_total_kb_per_sec` | `--total-kbps` | 25600 | 0-100000000 | All relayed traffic (25 MB/s, ~210 Mbit/s each way, ~150 busy rooms). 0 = no limit. |
 | `relay_total_datagrams_per_sec` | | 50000 | 0-100000000 | All relayed datagrams. 0 = no limit. |
 | `room_timeout` | `--timeout` | 30 | 5-86400 s | Host silent this long: the room closes. |
@@ -247,7 +247,7 @@ Only relayed rooms cost bandwidth. Typical game traffic through the relay (30 fr
 | host, protocol ceiling (16 events + 48 snapshots per frame) | ~210 | ~213 KB/s |
 | joiner (pose only) | ~30 | ~6 KB/s |
 
-The per-player defaults leave about 3x headroom; buckets hold a second's worth, so bursts pass.
+The per-player defaults leave about 4-5x headroom; buckets hold a second's worth, so bursts pass.
 Over a limit, datagrams are dropped (the game resends what matters), the room is logged at most
 every 10 s, and the room stays. 1 TB of egress a month is roughly 1,600-2,400 relayed room-hours.
 Server CPU is a few microseconds per relayed datagram; memory stays around 1 MB.

@@ -80,16 +80,16 @@ failed_joins_total_per_min = 600
 # resends what matters) and the room is logged once per 10 s.
 
 # Relay bandwidth per player, KB/s (1 KB = 1024 bytes), counted as the UDP payload.
-relay_kb_per_sec = 512
+relay_kb_per_sec = 768
 
 # Relayed datagrams per player and second.
-relay_datagrams_per_sec = 600
+relay_datagrams_per_sec = 1000
 
 # Per IP address, all its players and rooms together. This budget outlives rooms and
 # memberships, so leaving and joining again (or opening a new room) does not refill it. Fits two
 # busy players behind one router (or ~6 hosts); raise it for LAN parties relayed from one address.
-relay_address_kb_per_sec = 1024
-relay_address_datagrams_per_sec = 1200
+relay_address_kb_per_sec = 1536
+relay_address_datagrams_per_sec = 2000
 
 # All relayed traffic of the server together: the production safety cap for the bandwidth bill
 # and the line. 25600 KB/s = 25 MB/s, ~210 Mbit/s each way, ~150 busy relayed rooms. 0 = no limit.
