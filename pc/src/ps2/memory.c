@@ -394,14 +394,16 @@ uint32_t ps2_dma_addr(const void* p)
 /* PC_SLOT's cells (pc_prelude.h): the pointer kept in a 4-byte slot of an untyped work area (or a texture name's
    texaddr), by the slot's address. Open addressing; pc_slot_clear (the allocators of such areas, the model
    conversions of disc64.c) removes the cells of what it clears, so a later area at the same address starts with NULL
-   pointers as the PS2's calloc'd work did, and the table holds the live cells only. A removed cell stays as a
-   tombstone (no other cell moves: a cell PC_SLOT handed out stays valid while an allocator runs in the same
-   expression) until pc_slot_compact, at a room change, rebuilds the table. The game thread only.
+   pointers as the PS2's calloc'd work did. A removed cell stays as a tombstone (no other cell moves: a cell PC_SLOT
+   handed out stays valid while an allocator runs in the same expression) until pc_slot_compact rebuilds the table: at
+   a room change, and at the start of a game frame (pc_slot_tidy, main.c) once tombstones and fresh cells pass a
+   quarter of it. A miss makes a cell too (PC_SLOT is an lvalue: a read cannot be told from a write), so a NULL test of
+   a never-written slot leaves a NULL cell; the rebuild drops every NULL cell (the same as none). The game thread only.
    ponytail: one fixed table of 64K cells (1 MB); grow it if a room ever fills it. */
 #define SLOT_CELLS 65536u
 #define SLOT_TOMB ((const void*)1)
 static struct { const void* key; void* val; } slot_tab[SLOT_CELLS];
-static uint32_t slot_tombs;
+static uint32_t slot_tombs, slot_fresh, slot_kept;
 static uint32_t slot_hash(const void* k) { return (uint32_t)(((uintptr_t)k >> 2) * 0x9E3779B97F4A7C15ull >> 48) & (SLOT_CELLS - 1); }
 void** pc_slot_cell(const void* slot)
 {
@@ -413,6 +415,7 @@ void** pc_slot_cell(const void* slot)
     }
     if (free_at == SLOT_CELLS) host_fatal("Too many pointers in work areas.");
     if (slot_tab[free_at].key == SLOT_TOMB) slot_tombs--;
+    slot_fresh++;
     slot_tab[free_at].key = slot;
     slot_tab[free_at].val = NULL;
     return &slot_tab[free_at].val;
@@ -430,11 +433,21 @@ void pc_slot_compact(void)
 {
     static struct { const void* key; void* val; } live[SLOT_CELLS];
     uint32_t n = 0, i;
-    if (!slot_tombs) return;
+    if (!slot_tombs && !slot_fresh) return;
     for (i = 0; i < SLOT_CELLS; i++)
-        if (slot_tab[i].key && slot_tab[i].key != SLOT_TOMB) { live[n].key = slot_tab[i].key; live[n++].val = slot_tab[i].val; }
+        if (slot_tab[i].key && slot_tab[i].key != SLOT_TOMB && slot_tab[i].val) { live[n].key = slot_tab[i].key; live[n++].val = slot_tab[i].val; }
     memset(slot_tab, 0, sizeof(slot_tab));
     slot_tombs = 0;
     for (i = 0; i < n; i++) *pc_slot_cell(live[i].key) = live[i].val;
+    slot_fresh = 0;
+    slot_kept = n;
+}
+void pc_slot_tidy(void)
+{
+    static int said;
+    uint32_t t = slot_tombs, f = slot_fresh;
+    if (t + f <= SLOT_CELLS / 4) return;
+    pc_slot_compact();
+    if (said++ < 4) host_log("slot: table rebuilt at a frame start (%u tombstones, %u new cells): %u cells kept\n", t, f, slot_kept);
 }
 #endif
