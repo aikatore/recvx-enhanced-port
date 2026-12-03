@@ -1714,10 +1714,12 @@ static void claim_room(void)
         BH_PWORK* ep = &ene[k];
         Event e = { 0 };
         int dead = (ep->flg & 0x2) != 0;
-        if ((ep->flg & 0x81) != 0x1 || !we_run(k) || own_grab[k]) continue;
+        if ((ep->flg & 0x81) != 0x1 || !we_run(k)) continue;
         c = own_child(ep);
-        if ((dead && !gone_dead(ep)) || !own_work(ep) || !ep->mode0 || event_driven(ep) || !hin_wanted(ep) ||
-            (ep->id == 1 && !(c < PC_ENE_SLOTS && (ene[c].flg & 0x81) == 0x81 && ene[c].exp0 && we_run(c)))) {
+        /* (one grabbing us is claimed as it is: its grab runs here and it runs on here after it, grab_check. Left out, the host
+           took it as unclaimed and both games ran it until a hand-over was refused: a jump) */
+        if (!own_grab[k] && ((dead && !gone_dead(ep)) || !own_work(ep) || !ep->mode0 || event_driven(ep) || !hin_wanted(ep) ||
+            (ep->id == 1 && !(c < PC_ENE_SLOTS && (ene[c].flg & 0x81) == 0x81 && ene[c].exp0 && we_run(c))))) {
             own_set(k, 0); own_set(c, 0); giving[k] = 0;   /* the host's: our copy shows its state from now */
             if (trace) host_log("coop: own: enemy %d (id %d) not claimed: the host's\n", k, ep->id);
             continue;
