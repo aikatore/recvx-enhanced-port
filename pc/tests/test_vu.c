@@ -1,5 +1,5 @@
 /* VU0 core self-check: macro ops and microprograms against hand-computed values, the native
-   paths (CALCPOINT, inline macro ops, strip clip) against the interpreter.
+   paths (CALCPOINT, CALC_COLOR, inline macro ops, strip clip) against the interpreter.
    Build/run: ctest (target test_vu). */
 #include "../src/ps2/vu0.h"
 #include "../src/ps2/vu0_labels.h"
@@ -124,7 +124,31 @@ int main(void)
             g_vu0.vi[1] = (uint16_t)(k & 1 ? RND() % 11 : RND());
             vu0_callms(VU0_ADDR_VU0_INIT_CALC_COLOR);
         }
-        CHECK(vu_check_mismatches() == 0, "CALCPOINT native path: %ld calls differ from the interpreter", vu_check_mismatches());
+        /* CALC_COLOR and CLIP_VIEW_VOLUME_ALL (vu.c calc_color_fast): strips of five vertices in
+           every colour mode, TestColor and a non-routine address at 187 (the microcode runs),
+           random leftover state, overflow, denormal and odd values */
+        for (int k = 0; k < 40000; k++) {
+            for (int r = 1; r < 32; r++) for (int c = 0; c < 4; c++) g_vu0.vf[r].f[c] = RF(-3, 3);
+            for (int r = 1; r < 16; r++) g_vu0.vi[r] = (uint16_t)RND();
+            g_vu0.clip = (RND() << 8 | RND()) & 0xFFFFFF; g_vu0.mac = RND(); g_vu0.i = RF(-9, 9);
+            if (k % 7 == 3) g_vu0.vf[1 + RND() % 31].u[RND() & 3] = ODD();
+            g_vu0.vi[1] = (uint16_t)(RND() % 11);
+            vu0_callms(VU0_ADDR_VU0_INIT_CALC_COLOR);
+            if (k % 50 == 7) g_vu0.mem[187].u[0] = VU0_ADDR_vu0TestColor;
+            if (k % 97 == 11) g_vu0.mem[187].u[0] = VU0_ADDR_VU0_CALC_COLOR_END;
+            for (int v = 0; v < 5; v++) {
+                for (int c = 0; c < 4; c++) { g_vu0.vf[4].f[c] = RF(-0.5, 2); g_vu0.vf[14].f[c] = RF(-200, 200); }
+                if (k % 5 == 1) g_vu0.vf[14].f[v % 3] *= 1e37f;
+                if (k % 5 == 2) g_vu0.vf[4].f[v % 3] *= 1e-38f;
+                if (k % 5 == 3) g_vu0.vf[4 + (v & 1) * 10].u[RND() & 3] = ODD();
+                /* the first two FCOR masks also ask for bits 20-23 (y+ and y- of the CLIP before the
+                   program's three): never from CLIPs, so from a clip flag register set at random (the
+                   other four ask for z+ and z- of one of the program's CLIPs: unreachable) */
+                if (v >= 2 && (RND() & 1)) g_vu0.clip = (uint32_t)(RND() << 8 | RND() | 0x3C) & 0xFFFFFF;
+                vu0_callms(v < 2 ? VU0_ADDR_VU0_CALC_COLOR : VU0_ADDR_VU0_CLIP_VIEW_VOLUME_ALL);
+            }
+        }
+        CHECK(vu_check_mismatches() == 0, "native VU0 programs: %ld calls differ from the interpreter", vu_check_mismatches());
 #undef RF
 #undef ODD
 #undef RND
