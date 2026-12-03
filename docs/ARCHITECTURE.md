@@ -758,7 +758,7 @@ Rendering" off (`RECVX_NATIVE3D=0`) keeps the fully emulated renderer, the origi
 | `Ps2AddPrim3D`, `3DMod`, particles | with native 3D: native records of the vertices (`NATIVE_RAW_GS`), into the stream as the GS register writes the packet made (the in-between images blend those); the asm2c projection stays (game logic: its VU0 state); "Hardware 3D Rendering" off: GS packets |
 | DMA chain walker (`dma.c`), VIF1 (`vif.c`) | the ordering table no longer goes through it: its chain holds entry numbers instead of addresses and `ps2_dummy.c` (`pc_ot_send`) hands it to the GIF in the DMA's order; so are the texture and CLUT uploads (`LoadToVram`, `Send_1024_Clut_data`: no image address in a tag) and the one-tag chains of the shadow and the movie frame (`pc_send_end`). Still walked by it: the VU microcode uploads at start and, with "Hardware 3D Rendering" off, the scratchpad packets (EE address `0xF0000000`; with native 3D they are register writes, `pc_send_regs`) and the emulated renderer's VIF1 packets. With native 3D nothing goes to VIF1 (the per-mesh VU1 constants upload is skipped, `ps2_NinjaCnk.c`) |
 | VU1 microcode | runs only with "Hardware 3D Rendering" off |
-| VU0 programs | CALCPOINT, CALCPOINT_INIT, CALCPOINT_END and INIT_CALC_COLOR are native C (`vu.c`; the last three have no stall that changes a value). The others run as static C generated from the microcode (`vu_static.inc`, with the pipeline's timing): with native 3D, per frame of the opening cutscene CLIP_VIEW_VOLUME_ALL about 117 calls and CALC_COLOR 57 (WAVE in water rooms), together a few hundredths of a ms. Not hand-written: CLIP_VIEW_VOLUME_ALL calls a subroutine through an address in VU memory and reads the clip flags with their latency, CALC_COLOR jumps (JALR) into one of eleven colour routines with the MADD chain's results still in flight; a C version would have to reproduce that timing per routine, for well under 0.05 ms a frame. `RECVX_VU_CHECK` / ctest `vu` check the native programs against the interpreter |
+| VU0 programs | CALCPOINT, CALCPOINT_INIT, CALCPOINT_END, INIT_CALC_COLOR, CALC_COLOR and CLIP_VIEW_VOLUME_ALL are native C (`vu.c`; no stall in them changes a value). The others run as static C generated from the microcode (`vu_static.inc`, with the pipeline's timing): WAVE_INIT/WAVE_CALC in water rooms (0.05-0.1 ms a frame there), and the scissor programs of the emulated renderer. `RECVX_VU_CHECK` / ctest `vu` check the native programs against the interpreter, `RECVX_VU_NATIVE=0` turns them off |
 | asm2c output | 165 sites in 16 files run translated EE/VU0 asm on `g_vu0`. Operand registers that are only base addresses are C pointers (`pc/tools/asm2c_ptr.py`, which `asm2c.py` applies too), and so are, by hand, the registers copied or combined from them in the game logic and the native 3D paths (`face_bh.c`, `njplus.c`, `ps2_NaMath.c`, `ps2_NaMatrix.c`, `njCnkCvVnPs2`, the CPU strips and scissor set-up of `ps2_Vu1Strip.c`); integer operands are plain casts. Of the code's 758 32-bit address idioms (`EE_PTR`, `(int32_t)(uintptr_t)`) 46 are left, all on the emulated renderer's paths (the VU1 packet loops of `njCnkCsUvh`/`njCnkCsUvn`, `DrawScissorPolygon*`), plus 20 loads and stores at 32-bit addresses: those paths and `bhObj005` (water), which keeps a pointer in a vertex's x (a data layout for the 64-bit work) |
 | GS register file and local memory | kept by design: the texture and CLUT formats, render targets by FBP, the HD-pack keys |
 | sprites, lines, points, full-screen operations (fades, copies, the 16-bit shadow) | with native 3D handed to the stream directly: `Ps2AddPrim`'s as raw records, `Ps2AddPrim3D`'s as `NATIVE_RAW_GS` records, the state packets and full-screen sprites as their register writes; drawn by the GS rules of `gs.c`/`gs_gl.c` (the renderer's state model, kept with GS memory) |
@@ -806,16 +806,29 @@ resulting VU state:
 `CALCPOINT_INIT`, `CALCPOINT_END` and `INIT_CALC_COLOR` are native too (`calcpoint_init_fast`,
 `calcpoint_end_fast`, `init_calc_color_fast`: stores, loads and constants, and one and three
 FMAC ops whose results nothing waits for; the MAC flags are the last op's; ctest `vu` runs them
-on random states against the interpreter). The other VU0 programs
-(`CLIP_VIEW_VOLUME_ALL`, `CALC_COLOR`, ...) take
-about 0.1 ms a frame and stay on the static path, as do the VU1 programs (unused while the
-native 3D paths are on).
+on random states against the interpreter).
+
+`CALC_COLOR` and `CLIP_VIEW_VOLUME_ALL` (`calc_color_fast`): the per-vertex VU0 work of the
+see-through strips (`vu1DrawTriangleStripTransDouble`, the only caller: hair, lashes and other
+alpha parts: 100-400 calls a frame in most retail rooms, up to ~2200 in the Antarctic Base,
+~4400 with an imported Umbrella Chronicles model; 160-185 ns a call static, 12-21 native). The
+transform, the CLIPs, one of the eleven colour routines that `INIT_CALC_COLOR` put at VU memory
+187 (JALR: `cc_routine`, all of them, the Spe3 ones' 17-step MUL loop included) and the six FCOR
+tests. The routine runs with the transform's results still in flight, but VF reads interlock (a
+stall only delays), and the FCORs come at least five cycles after the last CLIP (the shortest
+routine is two pairs), so they see all three: the timing changes no value. (The FCOR masks also
+ask for flags that exclude each other, y+ and y- of one CLIP: none fires in the game.) Any other
+address at 187 (the game never writes one) runs the microcode.
+
+The other VU0 programs (WAVE in water rooms, the emulated renderer's scissor programs) stay on
+the static path, as do the VU1 programs (unused while the native 3D paths are on).
 
 Exactness: `RECVX_VU_CHECK=1` runs every microprogram call and every CALCPOINT run both ways
 and compares the whole VU state (and the run's outputs); `RECVX_VU_INTERP=1` runs all
-microprograms (CALCPOINT runs too) through the interpreter. `pc/tests/test_vu.c` (ctest `vu`,
-`vu_portable`) compares CALCPOINT, the runs and every macro op (op, field mask, broadcast,
-overlapping registers) against the interpreter on random states with overflow, denormal,
+microprograms (CALCPOINT runs too) through the interpreter, `RECVX_VU_NATIVE=0` the ones with a
+native version through the static code (A/B). `pc/tests/test_vu.c` (ctest `vu`,
+`vu_portable`) compares CALCPOINT, the runs, CALC_COLOR/CLIP_VIEW_VOLUME_ALL in every colour
+mode and every macro op (op, field mask, broadcast, overlapping registers) against the interpreter on random states with overflow, denormal,
 zero, -0, Inf and NaN inputs, in SSE2, AVX, NEON and plain C. With two NaN operands of ADD or MUL,
 which NaN (and so which clamped sign) survives depends on the compiler's operand order, in the
 interpreter too; the PS2 has no NaN, and the tests use negative NaNs.
@@ -1751,8 +1764,9 @@ Command-line options override the saved settings for that run.
   threads each have an alternate signal stack (`crash_thread_init`), so a stack overflow is reported too.
 - `--profile[=file]` writes one CSV line per game frame: total frame time and exclusive time in
   game logic, VU0, VU1, GS emulation + GL submission, interpolation, presentation and idle wait.
-  F1 -> Performance shows the same live. The native `CALCPOINT` (single calls and runs) is not
-  timed separately and counts as game logic; VU0 is the other microprograms.
+  F1 -> Performance shows the same live. The native VU0 programs (`CALCPOINT` single calls and
+  runs, `CALC_COLOR`, `CLIP_VIEW_VOLUME_ALL`, ...) are not timed separately (two clock reads cost
+  as much as the program) and count as game logic; VU0 is the other microprograms.
 - `--profile-samples=file` (Linux, same as `RECVX_PROFILE=file`) samples each thread at 1 kHz of
   its own CPU time; `pc/tools/profile.py build/pc/recvx file [top] [r|g]` summarises by function,
   optionally for the render (`r`) or game (`g`) thread only. `file.maps` lets it name libraries.
@@ -1886,6 +1900,7 @@ and game frames for game-state aids, as noted. Co-op test aids (`RECVX_COOP_*`,
 | `RECVX_TRACE_DMA=1` | log GIF DMA chain tags |
 | `RECVX_STREAM_HASH=file`, `RECVX_STREAM_HASH_DUMP=n,...` | one line per submitted frame: event, pool, native and raw vertex counts and an XXH3 of everything the render thread gets (tags by order of appearance, an upload by the bytes its transfer takes); the dump list writes frame n's events to `file.n` (`pc/tools/identity_check.sh`) |
 | `RECVX_VU_CHECK=1`, `RECVX_VU_INTERP=1` | compare the static and native VU code with the interpreter on every call / use the interpreter |
+| `RECVX_VU_NATIVE=0` | the VU0 programs with a native version (CALCPOINT, CALC_COLOR, ...) run the static microcode instead (A/B) |
 | `RECVX_VU_AVX=0` | the CALCPOINT run kernel in SSE2 instead of AVX |
 | `RECVX_DUMP_CALCPOINT=n`, `RECVX_DUMP_VU1=n` | dump VU0/VU1 state at the n-th call |
 | `RECVX_EFF_TRACE=1` | log live effects each frame |

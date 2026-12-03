@@ -708,6 +708,104 @@ static void init_calc_color_fast(VuState* s)
     s->vi[1] = (uint16_t)s->mem[s->vi[1] & mm].u[0];         /* ILW.x vi01, 0(vi01) */
     s->mem[187].u[0] = s->vi[1];                               /* ISW.x */
 }
+
+/* CLIPw.xyz vfR, vfRw */
+static inline void cc_clip(VuState* s, int r)
+{
+    const float w = fabsf(s->vf[r].f[3]), x = s->vf[r].f[0], y = s->vf[r].f[1], z = s->vf[r].f[2];
+    s->clip = ((s->clip << 6) | (uint32_t)((x > w) | (x < -w) << 1 | (y > w) << 2 | (y < -w) << 3 | (z > w) << 4 | (z < -w) << 5)) & 0xFFFFFF;
+}
+
+static int cc_is_routine(uint32_t a)
+{
+    switch (a) {
+    case VU0_ADDR_vu0TestColor: case VU0_ADDR_vu0GetVertexColorDifAmb: case VU0_ADDR_vu0GetVertexColorIgnore:
+    case VU0_ADDR_vu0GetVertexColor: case VU0_ADDR_vu0GetVertexColorCM: case VU0_ADDR_vu0GetVertexColorDif:
+    case VU0_ADDR_vu0GetVertexColorDifSpe1: case VU0_ADDR_vu0GetVertexColorDifSpe2: case VU0_ADDR_vu0GetVertexColorDifSpe3:
+    case VU0_ADDR_vu0GetVertexColorDifSpe1Amb: case VU0_ADDR_vu0GetVertexColorDifSpe2Amb: case VU0_ADDR_vu0GetVertexColorDifSpe3Amb: return 1;
+    }
+    return 0;
+}
+
+/* the vertex colour routines (vsm/ps2_vu0.vsm vu0TestColor .. vu0GetVertexColorDifSpe3Amb; a:
+   the address INIT_CALC_COLOR put at 187): vf04 in (the lighting) and out (the colour, w the
+   alpha), vf05, vi01 (the Spe3 loops' counter: 0), I (mode 0's LOI); each ends with a .w FMAC,
+   whose MAC flags stay. MAX/MINI set none. In program order: values only wait on each other. */
+static void cc_routine(VuState* s, uint32_t a)
+{
+    const V4 zero = V4BC(LD(0), 0), one = V4BC(LD(0), 3);
+    V4 v4 = LD(4), v5 = LD(5), w;
+#define XYZ(v, e) v = v4sel(v, (e), VU_XYZ)
+#define CLAMP01(v) do { XYZ(v, v4min(v, one)); XYZ(v, v4max(v, zero)); } while (0)   /* MINIw.xyz, MAXx.xyz */
+#define TAIL_SPE() do { XYZ(v4, v4mul(v4, LD(20))); XYZ(v5, v4mul(v5, LD(21))); XYZ(v4, v4add(v4, v5)); } while (0)
+    switch (a) {
+    case VU0_ADDR_vu0TestColor: XYZ(v4, v4add(LD(0), V4BC(LD(3), 0))); w = v4mul(LD(0), V4BC(LD(3), 0)); break;
+    case VU0_ADDR_vu0GetVertexColorDifAmb:
+        XYZ(v4, v4add(v4, LD(22))); XYZ(v4, v4max(v4, zero)); XYZ(v4, v4min(v4, one)); XYZ(v4, v4mul(v4, LD(20)));
+        w = v4mul(LD(0), LD(23)); break;
+    case VU0_ADDR_vu0GetVertexColorIgnore: XYZ(v4, v4add(LD(0), V4BC(LD(3), 0))); w = v4mul(LD(0), LD(23)); break;
+    case VU0_ADDR_vu0GetVertexColor: XYZ(v4, v4mul(v4, V4BC(LD(3), 0))); s->i = 255.0f; w = v4mul(v4, V4BC(LD(3), 1)); break;
+    case VU0_ADDR_vu0GetVertexColorCM: XYZ(v4, v4add(LD(0), LD(20))); w = v4mul(LD(0), LD(23)); break;
+    case VU0_ADDR_vu0GetVertexColorDif: CLAMP01(v4); XYZ(v4, v4mul(v4, LD(20))); w = v4mul(LD(0), LD(23)); break;
+    case VU0_ADDR_vu0GetVertexColorDifSpe1:
+        XYZ(v5, v4sub(v4, one)); CLAMP01(v4); CLAMP01(v5); TAIL_SPE(); w = v4mul(LD(0), LD(23)); break;
+    case VU0_ADDR_vu0GetVertexColorDifSpe2:
+        XYZ(v5, v4add(v4, LD(22))); XYZ(v5, v4sub(v5, one)); CLAMP01(v4); CLAMP01(v5); TAIL_SPE(); w = v4mul(LD(0), LD(23)); break;
+    case VU0_ADDR_vu0GetVertexColorDifSpe3:   /* vf05 = vf01^17, 17 MULs */
+        XYZ(v5, v4add(LD(0), one));
+        for (int k = 0; k < 17; k++) XYZ(v5, v4mul(v5, LD(1)));
+        s->vi[1] = 0; CLAMP01(v4); CLAMP01(v5); TAIL_SPE(); w = v4mul(LD(0), LD(23)); break;
+    case VU0_ADDR_vu0GetVertexColorDifSpe1Amb:   /* vf18: the previous vertex's vf15 */
+        XYZ(v5, v4sub(v4, one)); CLAMP01(v5); XYZ(v4, v4add(v4, LD(18))); CLAMP01(v4); TAIL_SPE(); w = v4mul(LD(0), LD(23)); break;
+    case VU0_ADDR_vu0GetVertexColorDifSpe2Amb:
+        XYZ(v4, v4add(v4, LD(22))); XYZ(v5, v4sub(v4, one)); CLAMP01(v4); CLAMP01(v5); TAIL_SPE(); w = v4mul(LD(0), LD(23)); break;
+    default:   /* vu0GetVertexColorDifSpe3Amb: vf05 = (vf04 + 1) * vf04^17 */
+        XYZ(v4, v4add(v4, LD(22))); XYZ(v5, v4add(v4, one));
+        for (int k = 0; k < 17; k++) XYZ(v5, v4mul(v5, v4));
+        s->vi[1] = 0; CLAMP01(v4); CLAMP01(v5); TAIL_SPE(); w = v4mul(LD(0), LD(23)); break;
+    }
+#undef XYZ
+#undef CLAMP01
+#undef TAIL_SPE
+    ST(4, v4sel(v4, w, VU_W)); ST(5, v5);
+    s->mac = v4mac(w, VU_W);
+}
+
+/* VU0_CALC_COLOR (all = 0: a strip's first two vertices) and VU0_CLIP_VIEW_VOLUME_ALL (all = 1:
+   every further vertex), vu1DrawTriangleStripTransDouble's per-vertex VU0 work (the see-through
+   strips): vf19 = vf18, vf18 = vf15, vf15 = the transform of vf14 (ACC its MADDAz), CLIPw of vf15
+   (of vf19 and vf18 before it: all = 1), the colour routine at 187 through JALR (vi15 the link);
+   then (all = 1) vi02 = 0 and six FCORs, vi01 = 1 at the first whose bits are all set, else
+   vi01 = 0 and vi02 = 1 (the masks are 20 bits or fewer, so each also asks for flags that
+   exclude each other, e.g. y+ and y- of one CLIP: from CLIPs alone none ever fires). Timing:
+   a stall only delays (VF reads interlock), and the FCORs see all three CLIPs (the shortest
+   routine is two pairs). 0 (nothing done) when 187 holds no routine's address: the caller runs
+   the microcode. */
+static int calc_color_fast(VuState* s, int all)
+{
+    static const uint32_t fcor[6] = { 0xDF7DF, 0xEFBEF, 0x7DF7, 0xBEFB, 0xDF7D, 0xEFBE };
+    const uint32_t a = (uint16_t)s->mem[187 & s->mem_mask].u[0];   /* ILW.x vi01, 187(vi00) */
+    V4 acc;
+    if (!cc_is_routine(a)) return 0;
+    s->vf[19] = s->vf[18]; s->vf[18] = s->vf[15];
+    acc = v4mul(LD(24), V4BC(LD(14), 0));
+    acc = v4madd(acc, LD(25), V4BC(LD(14), 1));
+    acc = v4madd(acc, LD(26), V4BC(LD(14), 2));
+    ST(15, v4madd(acc, LD(27), V4BC(LD(0), 3)));
+    v4st(&s->acc, acc);
+    if (all) { cc_clip(s, 19); cc_clip(s, 18); }
+    s->vi[1] = (uint16_t)a;
+    s->vi[15] = all ? VU0_ADDR_VU0_CLIP_VIEW_VOLUME_ALL + 10 : VU0_ADDR_VU0_CALC_COLOR_END;
+    cc_clip(s, 15);
+    cc_routine(s, a);
+    if (all) {
+        s->vi[2] = 0;
+        for (int k = 0; k < 6; k++)
+            if ((s->vi[1] = ((s->clip | fcor[k]) & 0xFFFFFF) == 0xFFFFFF)) return 1;
+        s->vi[2] = 1;
+    }
+    return 1;
+}
 #undef LD
 #undef LM
 #undef ST
@@ -720,6 +818,29 @@ static int use_interp(void)
     static int v = -1;
     if (v < 0) v = getenv("RECVX_VU_INTERP") && atoi(getenv("RECVX_VU_INTERP"));
     return v;
+}
+
+/* RECVX_VU_NATIVE=0: the VU0 programs that have a native version (CALCPOINT, CALC_COLOR, ...)
+   run the statically recompiled microcode instead (A/B); off with RECVX_VU_INTERP too */
+static int vu_native(void)
+{
+    static int v = -1;
+    if (v < 0) v = !use_interp() && !(getenv("RECVX_VU_NATIVE") && !atoi(getenv("RECVX_VU_NATIVE")));
+    return v;
+}
+
+/* runs VU0 program addr natively: 1, or 0 when it has no native version (nothing done) */
+static int vu0_native(VuState* s, int addr)
+{
+    switch (addr) {
+    case VU0_ADDR_VU0_CALCPOINT: calcpoint_fast(s); return 1;
+    case VU0_ADDR_VU0_CALCPOINT_INIT: calcpoint_init_fast(s); return 1;
+    case VU0_ADDR_VU0_CALCPOINT_END: calcpoint_end_fast(s); return 1;
+    case VU0_ADDR_VU0_INIT_CALC_COLOR: init_calc_color_fast(s); return 1;
+    case VU0_ADDR_VU0_CALC_COLOR: return calc_color_fast(s, 0);
+    case VU0_ADDR_VU0_CLIP_VIEW_VOLUME_ALL: return calc_color_fast(s, 1);
+    }
+    return 0;
 }
 
 /* RECVX_VU_CHECK=1: run every program both ways and compare the whole VU state */
@@ -779,19 +900,12 @@ void vu0_callms(int addr)
     }
     g_vu0.cmsar0 = (uint32_t)addr;
     if (!g_vu0.mem_mask) g_vu0.mem_mask = 0xFF;
-    /* ~100 ns: not timed (the clock reads cost as much), so it counts as game logic */
-    if (addr == VU0_ADDR_VU0_CALCPOINT && !vu_check() && !use_interp()) { calcpoint_fast(&g_vu0); return; }
-    if (addr == VU0_ADDR_VU0_CALCPOINT_INIT && !vu_check() && !use_interp()) { calcpoint_init_fast(&g_vu0); return; }
-    if (addr == VU0_ADDR_VU0_CALCPOINT_END && !vu_check() && !use_interp()) { calcpoint_end_fast(&g_vu0); return; }
-    if (addr == VU0_ADDR_VU0_INIT_CALC_COLOR && !vu_check() && !use_interp()) { init_calc_color_fast(&g_vu0); return; }
+    /* 10-100 ns: not timed (the clock reads cost as much), so it counts as game logic */
+    if (!vu_check() && vu_native() && vu0_native(&g_vu0, addr)) return;
     prof_push(PROF_VU0);   /* (the time: --profile) */
     if (vu_check()) { vu_ref = g_vu0; vu_micro_run_k(&vu_ref, vu0_micro_code, VU0_MICRO_COUNT, addr, 0, 1); }
     if (use_interp()) vu_micro_run(&g_vu0, vu0_micro_code, VU0_MICRO_COUNT, addr, 0);
-    else if (addr == VU0_ADDR_VU0_CALCPOINT) calcpoint_fast(&g_vu0);
-    else if (addr == VU0_ADDR_VU0_CALCPOINT_INIT) calcpoint_init_fast(&g_vu0);
-    else if (addr == VU0_ADDR_VU0_CALCPOINT_END) calcpoint_end_fast(&g_vu0);
-    else if (addr == VU0_ADDR_VU0_INIT_CALC_COLOR) init_calc_color_fast(&g_vu0);
-    else vu0_static_run(&g_vu0, addr);
+    else if (!vu_native() || !vu0_native(&g_vu0, addr)) vu0_static_run(&g_vu0, addr);
     if (vu_check()) check_against(&g_vu0, 0, addr);
     prof_pop();
 }
@@ -967,15 +1081,15 @@ static void calcpoint_n_native(const float* in, uint8_t* out, int n)
 /* VU0_CALCPOINT for n vertices: the vertex loop of njCnkCvVnPs2 after its first vertex
    (ps2_NinjaCnk.c). in: 8 floats per vertex (position, normal); out: 64 bytes per vertex
    (VU1_STRIP_BUF), +16 vf07, +32 vf18 with vf11.x (the fog input) in its w slot, +48 vf06.
-   The VU state afterwards is that of n calls. RECVX_VU_INTERP and RECVX_DUMP_CALCPOINT go
-   through vu0_callms per vertex; RECVX_VU_CHECK compares this with the per-vertex calls
+   The VU state afterwards is that of n calls. RECVX_VU_INTERP, RECVX_VU_NATIVE=0 and
+   RECVX_DUMP_CALCPOINT go through vu0_callms per vertex; RECVX_VU_CHECK compares this with the per-vertex calls
    (each of them checked against the interpreter). */
 void vu0_calcpoint_n(const float* in, void* out, int n)
 {
     static uint8_t* ref;
     static int ref_n;
-    if (!use_interp() && !vu_check() && !dump_calcpoint()) { calcpoint_n_native(in, (uint8_t*)out, n); return; }
-    if (vu_check() && !use_interp() && n > 0) {
+    if (vu_native() && !vu_check() && !dump_calcpoint()) { calcpoint_n_native(in, (uint8_t*)out, n); return; }
+    if (vu_check() && vu_native() && n > 0) {
         VuState before = g_vu0, after;
         if (ref_n < n) { free(ref); ref_n = n; ref = (uint8_t*)malloc((size_t)n * 64); }
         memcpy(ref, out, (size_t)n * 64);
