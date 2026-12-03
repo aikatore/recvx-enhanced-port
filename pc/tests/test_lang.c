@@ -4,8 +4,11 @@
    Korean one the Hangul syllables its fan translation uses).
    Lists the texts and letters otherwise. Arabic (in display order, lang_shape): the printf placeholders are filled
    left to right on screen, so they must come out in the English order; the other languages' formats (an English text
-   with a placeholder) too, as printf takes them in order. */
+   with a placeholder) too, as printf takes them in order: the whole placeholder but its flags and width (a "%.4s" or
+   "%lu" read as "%s" or "%u" would read the wrong argument). The co-op messages formatted into fixed buffers
+   (coop.h COOP_MSG_MAX) fit in every language with their longest arguments; tr_snprintf cuts at a whole character. */
 #include "../src/host/lang.h"
+#include "../src/host/coop.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -18,18 +21,32 @@ static const char* const codes[LANG_COUNT] = { "en", "fr", "de", "es", "ja", "ru
 int g_lang;                                        /* (lang_glue.c) */
 int lang_installed(int l) { return l >= 0 && l < LANG_COUNT; }
 
-/* the conversions of the printf placeholders of s, in order ("%d", "%.4s": 'd' 's'; %% not) */
+/* the printf placeholders of s, in order, without their flags and width ("%d", "%-5.4s", "%*lu": "d.4s*lu"; %% not) */
 static void conversions(const char* s, char* out, int n)
 {
     int k = 0;
-    for (; *s && k < n - 1; s++) {
+    for (; *s && k < n - 8; s++) {
+        int k0 = k;
         if (*s != '%') continue;
         s++;
-        while (*s && strchr("-+ #0123456789.*hlLqjzt", *s)) s++;
+        while (*s && strchr("-+ #0", *s)) s++;
+        while (*s && strchr("0123456789*", *s)) { if (*s == '*') out[k++] = '*'; s++; }   /* (width: a '*' takes an argument) */
+        if (*s == '.') do out[k++] = *s++; while (*s && strchr("0123456789*", *s) && k < n - 8);
+        while (*s && strchr("hlLqjzt", *s) && k < n - 4) out[k++] = *s++;
         if (*s && strchr("diouxXeEfFgGaAcspn", *s)) out[k++] = *s;   /* (a "%" in a sentence, "100% keeps": none) */
+        else k = k0;
         if (!*s) break;
     }
     out[k] = 0;
+}
+
+/* the longest translation of en (bytes, as tr() gives it: Arabic shaped) */
+static size_t longest(const char* en)
+{
+    size_t m = 0;
+    for (g_lang = 0; g_lang < LANG_COUNT; g_lang++) if (strlen(tr(en)) > m) m = strlen(tr(en));
+    g_lang = 0;
+    return m;
 }
 
 static int check(const char* got, const char* want, const char* what)
@@ -45,7 +62,7 @@ int main(void)
     int bad = 0;
     for (int l = 1; l < LANG_COUNT; l++)
         for (size_t i = 0; i < sizeof(rows) / sizeof(rows[0]); i++) {
-            char miss[256], a[64], b[64];
+            char miss[256], a[128], b[128];
             const char* t = rows[i].t[l - 1];
             if (!t || !*t) continue;
             lang_missing(l, t, miss, sizeof(miss));
@@ -57,6 +74,11 @@ int main(void)
             if (strcmp(a, b)) { printf("%s: placeholders %s, the English %s: %s\n    (%s)\n", codes[l], b, a, t, rows[i].en); bad++; }
         }
     if (bad) printf("%d translations use letters their game font lacks or other placeholders: reword them (docs/LANGUAGES.md \"Letters\")\n", bad);
+    {
+        char c[32];
+        conversions("%-5.4s %*lu %% 100% keeps %03d", c, sizeof(c));
+        bad += check(c, ".4s*lud", "conversions()");
+    }
     /* the shaping and the display order (glyphs.c lang_shape): joined forms, lam-alef, the line reversed, Latin and
        placeholders left to right, brackets mirrored, lines kept in order */
     bad += check(lang_shape("\xD8\xA7\xD9\x84\xD8\xB9\xD8\xB1\xD8\xA8\xD9\x8A\xD8\xA9", sh, sizeof(sh)),   /* العربية (lang.c lang_names) */
@@ -100,5 +122,47 @@ int main(void)
             if (g_lang == LANG_AR && t && *t) want = lang_shape(t, sh, sizeof(sh));
             if (strcmp(tr(rows[i].en), want)) { printf("%s: tr(\"%s\") is \"%s\", the table says \"%s\"\n", codes[g_lang], rows[i].en, tr(rows[i].en), want); bad++; }
         }
+    /* the co-op messages (coop_glue.c) in COOP_MSG_MAX with their longest arguments: a seed %u (10 digits), a name
+       (COOP_NAME_MAX - 1 bytes or "Your partner"), the join address (127), the translated reasons */
+    {
+        static const char* const bad_state[] = { "incompatible save data", "room unavailable", "invalid weapon data",
+                                                 "invalid item data", "invalid event item data" };   /* (coop_glue.c blob_valid) */
+        size_t name = longest("Your partner"), reason = 0;
+        for (size_t i = 0; i < sizeof(bad_state) / sizeof(bad_state[0]); i++) if (longest(bad_state[i]) > reason) reason = longest(bad_state[i]);
+        if (name < COOP_NAME_MAX - 1) name = COOP_NAME_MAX - 1;
+        const struct { const char* en; size_t args; } msg[] = {
+            { "Generate the host's BioRand seed %u on a PC and import it here (Import BioRand Pack), or ask them to turn BioRand off.", 10 },
+            { "BioRand games do not match. Generate the host's seed and options, or ask them to turn BioRand off.", 0 },
+            { "BioRand seed %u differs. Match the host's options and BioRand version, or ask them to turn BioRand off.", 10 },
+            { "Generate the host's BioRand seed %u, or ask them to turn BioRand off.", 10 },
+            { "The host plays BioRand seed %u, which Android cannot generate. Make the pack on a PC "
+              "(COPY THE HOST'S SEED), import it here (Import BioRand Pack) and join again.", 10 },
+            { "%s plays on Android and cannot generate BioRand packs. Generate the pack on a PC and import it on the "
+              "Android device (Import BioRand Pack), seed %u.", name + 10 },
+            { "Cannot find host %s%s. Check the address and connection.", 127 + longest(" (lookup timed out)") },
+            { "Cannot load the host's game (%s). Disconnected.", reason },
+        };
+        for (size_t i = 0; i < sizeof(msg) / sizeof(msg[0]); i++) {
+            int found = 0;
+            for (size_t r = 0; r < sizeof(rows) / sizeof(rows[0]); r++) found |= !strcmp(rows[r].en, msg[i].en);
+            if (!found) { printf("no row \"%s\" (keep this list as coop_glue.c has it)\n", msg[i].en); bad++; }
+            if (longest(msg[i].en) + msg[i].args >= COOP_MSG_MAX) {
+                printf("\"%s\": %zu bytes with its arguments in some language, its buffer COOP_MSG_MAX %d\n", msg[i].en,
+                       longest(msg[i].en) + msg[i].args, COOP_MSG_MAX);
+                bad++;
+            }
+        }
+    }
+    {   /* a cut text ends at a whole character */
+        char b[8];
+        tr_snprintf(b, 6, "%s", "ab\xE3\x81\x82\xE3\x81\x82");   /* abあ + あ cut whole */
+        bad += check(b, "ab\xE3\x81\x82", "tr_snprintf(6, ab + 2 kana)");
+        tr_snprintf(b, 5, "%s", "ab\xE3\x81\x82");   /* あ cut in two: gone */
+        bad += check(b, "ab", "tr_snprintf(5, ab + kana)");
+        tr_snprintf(b, 4, "%s", "a\xD0\x96\xD0\x96");   /* aЖ fits exactly */
+        bad += check(b, "a\xD0\x96", "tr_snprintf(4, a + 2 Cyrillic)");
+        tr_snprintf(b, 8, "%u", 42u);
+        bad += check(b, "42", "tr_snprintf(no cut)");
+    }
     return bad != 0;
 }

@@ -7,6 +7,7 @@
    (docs/ARCHITECTURE.md "Data model and memory"; Linux: section .trtab, linked at 0x40000000; Windows: a resource,
    res/recvx.rc) and tr_init reads its rows into the heap. */
 #include "lang.h"
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -57,6 +58,24 @@ static size_t parse(char* p, char* end, TrRow* out)
         if (k) n++;
     }
     return n;
+}
+
+int tr_snprintf(char* out, size_t n, const char* fmt, ...)
+{
+    va_list a;
+    int r;
+    va_start(a, fmt);
+    r = vsnprintf(out, n, fmt, a);
+    va_end(a);
+    if (r >= 0 && (size_t)r >= n && n) {   /* cut: a character's lead byte without all its continuation bytes goes */
+        size_t k = n - 1, j = k;
+        while (j && ((unsigned char)out[j - 1] & 0xC0) == 0x80) j--;
+        if (j && (unsigned char)out[j - 1] >= 0xC0) {
+            unsigned c = (unsigned char)out[j - 1];
+            if (k - (j - 1) < (c >= 0xF0 ? 4u : c >= 0xE0 ? 3u : 2u)) out[j - 1] = 0;
+        }
+    }
+    return r;
 }
 
 static int cmp_row(const void* a, const void* b) { return strcmp(((const TrRow*)a)->en, ((const TrRow*)b)->en); }

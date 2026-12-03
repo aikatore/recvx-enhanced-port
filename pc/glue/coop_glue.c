@@ -1306,8 +1306,8 @@ static int apply_session_event(const Event* e)
         if (coop_xfer_chunk(&blob_x, e->u.blob.tid, e->u.blob.total, e->u.blob.off, e->u.blob.len, e->u.blob.data) == 1) {
             const char* bad = blob_valid(blob_in);
             if (bad) {   /* the host would only send the same again: the session ends, and both sides say why */
-                static char why[160];
-                snprintf(why, sizeof(why), tr("Cannot load the host's game (%s). Disconnected."), tr(bad));
+                static char why[COOP_MSG_MAX];
+                tr_snprintf(why, sizeof(why), tr("Cannot load the host's game (%s). Disconnected."), tr(bad));
                 host_log("coop: the host's game state is not valid here: %s\n", bad);
                 coop_xfer_reset(&blob_x);
                 if (!bye_reason) { bye_reason = why; bye_code = COOP_REJ_STATE; }
@@ -4146,7 +4146,7 @@ static unsigned int gone_sid;           /* host: the session of the partner that
 static char code_rx[COOP_CODE_LEN + 1];   /* the session's code (host: ours; joining: from the address) */
 static CoopDirect direct;               /* the direct session's handshakes and keys (none through a server) */
 static char ver_msg[256];               /* a sender of another protocol version (shown while waiting) */
-static char srv_msg[160];               /* host: why there is no room on the server (shown while waiting) */
+static char srv_msg[COOP_MSG_MAX];       /* host: why there is no room on the server (shown while waiting) */
 
 /* Through the server (docs/SERVER.md) the partner is rdv_peer, whatever the path (punched,
    relayed): rendezvous.c frames, encrypts and routes what goes there. Directly, CoopDirect seals it. */
@@ -4305,10 +4305,10 @@ static void join_resolve(void)
     int r = net_resolve_poll(join_dns, &peer);
     if (r > 0) { join_dns = NULL; join_at = net_ms(); join_frame = frame_no; return; }
     if (r < 0 || net_ms() - join_at > 5000) {
-        static char why[200];
+        static char why[COOP_MSG_MAX];
         if (!r) net_resolve_cancel(join_dns);
         join_dns = NULL;
-        snprintf(why, sizeof(why), tr("Cannot find host %s%s. Check the address and connection."), join_host, r ? "" : tr(" (lookup timed out)"));
+        tr_snprintf(why, sizeof(why), tr("Cannot find host %s%s. Check the address and connection."), join_host, r ? "" : tr(" (lookup timed out)"));
         bye_reason = why;
     }
 }
@@ -4342,7 +4342,7 @@ static int rdv_begin(int host, const char* room)
         else g_coop.status[0] = 0;
     }
     if (g_coop.status[0]) {
-        if (host) { snprintf(srv_msg, sizeof(srv_msg), "%s", g_coop.status); host_log("coop: no room on the server: %s\n", srv_msg); g_coop.status[0] = 0; }
+        if (host) { tr_snprintf(srv_msg, sizeof(srv_msg), "%s", g_coop.status); host_log("coop: no room on the server: %s\n", srv_msg); g_coop.status[0] = 0; }
         rdv_wipe(&c, sizeof(c));
         return 0;
     }
@@ -4470,7 +4470,7 @@ static int takeover(const NetAddr* from, const unsigned char* buf, int n)
    meanwhile, the poses keep the session. Android cannot generate (biorand.h BIORAND_GENERATES): no offer, we leave with why. */
 static void biorand_from_host(void)
 {
-    static char why[200];
+    static char why[COOP_MSG_MAX];
     host_br = rx_ext.br;
     if (bye_reason) return;
     if (!rx_ext.br || (biorand_pack() && rx_ext.br_id == biorand_id())) {
@@ -4496,11 +4496,11 @@ static void biorand_from_host(void)
         br_offer = BR_NOGEN;
         return;
     }
-    if (!can_generate()) snprintf(why, sizeof(why), tr("Generate the host's BioRand seed %u on a PC and import it here (Import BioRand Pack), or ask them to turn BioRand off."), rx_ext.br_seed);
-    else if (rx_ext.br_seed == 0xFFFFFFFFu) snprintf(why, sizeof(why), tr("BioRand games do not match. Generate the host's seed and options, or ask them to turn BioRand off."));
+    if (!can_generate()) tr_snprintf(why, sizeof(why), tr("Generate the host's BioRand seed %u on a PC and import it here (Import BioRand Pack), or ask them to turn BioRand off."), rx_ext.br_seed);
+    else if (rx_ext.br_seed == 0xFFFFFFFFu) tr_snprintf(why, sizeof(why), tr("BioRand games do not match. Generate the host's seed and options, or ask them to turn BioRand off."));
     else if (biorand_pack() && (uint32_t)biorand_seed() == rx_ext.br_seed)
-        snprintf(why, sizeof(why), tr("BioRand seed %u differs. Match the host's options and BioRand version, or ask them to turn BioRand off."), rx_ext.br_seed);
-    else snprintf(why, sizeof(why), tr("Generate the host's BioRand seed %u, or ask them to turn BioRand off."), rx_ext.br_seed);
+        tr_snprintf(why, sizeof(why), tr("BioRand seed %u differs. Match the host's options and BioRand version, or ask them to turn BioRand off."), rx_ext.br_seed);
+    else tr_snprintf(why, sizeof(why), tr("Generate the host's BioRand seed %u, or ask them to turn BioRand off."), rx_ext.br_seed);
     bye_reason = why;
     bye_code = COOP_REJ_BIORAND;
 }
@@ -4510,19 +4510,19 @@ int coop_biorand(void) { return coop_on && !is_host ? host_br : -1; }
    this (host), the guest's lobby says what to do (BR_NOGEN, guest); else NULL. *seed: the host's seed string ("" unknown) */
 const char* coop_biorand_need_pc(const char** seed)
 {
-    static char m[320];
+    static char m[COOP_MSG_MAX];
     if (seed) *seed = "";
     if (!coop_on || g_coop.state != COOP_CONNECTED || !have_rx) return NULL;
     if (!is_host) {
         if (br_offer != BR_NOGEN) return NULL;
         if (seed) *seed = br_str;
-        snprintf(m, sizeof(m), tr("The host plays BioRand seed %u, which Android cannot generate. Make the pack on a PC "
+        tr_snprintf(m, sizeof(m), tr("The host plays BioRand seed %u, which Android cannot generate. Make the pack on a PC "
                                   "(COPY THE HOST'S SEED), import it here (Import BioRand Pack) and join again."), rx_ext.br_seed);
         return m;
     }
     if (!biorand_next() || (rx_ext.caps & COOP_CAP_BIORAND_GEN) || (rx_ext.br && rx_ext.br_id == biorand_id())) return NULL;
     if (seed) *seed = biorand_seed_string();
-    snprintf(m, sizeof(m), tr("%s plays on Android and cannot generate BioRand packs. Generate the pack on a PC and import it on the "
+    tr_snprintf(m, sizeof(m), tr("%s plays on Android and cannot generate BioRand packs. Generate the pack on a PC and import it on the "
                               "Android device (Import BioRand Pack), seed %u."),
              g_coop.peer_name[0] ? g_coop.peer_name : tr("Your partner"), biorand_seed() >= 0 ? (unsigned)biorand_seed() : 0u);
     return m;
@@ -4820,7 +4820,7 @@ static void publish(void)
     snprintf(g_coop.room, sizeof(g_coop.room), "%s", rdv_active() ? rdv_room() : "");
     switch (g_coop.state) {
     case COOP_HOSTING:
-        snprintf(g_coop.status, sizeof(g_coop.status), tr("%s%sHosting on port %d. Waiting for a partner.%s%s%s%s"), left_msg, left_msg[0] ? " - " : "", g_coop.port,
+        tr_snprintf(g_coop.status, sizeof(g_coop.status), tr("%s%sHosting on port %d. Waiting for a partner.%s%s%s%s"), left_msg, left_msg[0] ? " - " : "", g_coop.port,
                  ver_msg[0] ? " - " : "", ver_msg, rdv_active() || srv_msg[0] ? tr(" - server: ") : "", rdv_active() ? rdv_status() : srv_msg);
         break;
     case COOP_JOINING:   /* the hint after 5 s and 30 frames sent (a frame may take seconds while loading) */
@@ -5205,7 +5205,7 @@ void coop_frame(void)
             host_log("coop: session ended: %s\n", why);
             gameover_ended();
             stop();
-            snprintf(g_coop.status, sizeof(g_coop.status), "%s", tr(why));
+            tr_snprintf(g_coop.status, sizeof(g_coop.status), "%s", tr(why));
             tx_in_game = 0;
             p2_show = p2_drawn = 0;
             return;

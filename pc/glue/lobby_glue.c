@@ -998,7 +998,7 @@ static struct {
     int spin;
     int want_chr, want_ply, chr_stable; /* debounce while the model choice is cycled */
     int items_sent;                     /* the joining items handed to coop_glue.c */
-    char msg[320];
+    char msg[COOP_MSG_MAX];
     int msg_t;
 } lb = { .items_sent = -2 };
 
@@ -1084,7 +1084,7 @@ static const Setting* lset(const char* label)
     return NULL;
 }
 
-static void say(const char* m) { snprintf(lb.msg, sizeof(lb.msg), "%s", m); lb.msg_t = 150; }
+static void say(const char* m) { tr_snprintf(lb.msg, sizeof(lb.msg), "%s", m); lb.msg_t = 150; }
 
 /* the enemy options' entries of the settings table (F1 and the OPTION pages edit the same) */
 static const Setting* eset(const int* var) { return settings_of(var); }

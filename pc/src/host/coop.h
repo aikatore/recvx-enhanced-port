@@ -23,6 +23,7 @@ enum { COOP_SRV_EU, COOP_SRV_US, COOP_SRV_CUSTOM, COOP_SRV_NONE, COOP_SRV_N };  
 #define COOP_E2E 1                      /* hosting through the server: encrypt end to end (the joiner follows the host) */
 enum { COOP_CONN_AUTO, COOP_CONN_DIRECT, COOP_CONN_SERVER };   /* ini coop_conn */
 #define COOP_NAME_MAX 16                /* a player name, with its terminator */
+#define COOP_MSG_MAX 512                /* a status or leave message (translated: ctest lang checks the longest fits) */
 
 typedef struct CoopState {
     /* settings (overlay / command line, saved in recvx.ini) */
@@ -39,7 +40,7 @@ typedef struct CoopState {
     int remote_visible;             /* partner drawn in this frame */
     int at_title;                   /* the title screen is up (the overlay shows the lobby hint) */
     int loot_now;                   /* the session's loot mode (the host's setting) */
-    char status[400];
+    char status[COOP_MSG_MAX];
     /* trade (M8): overlay requests (taken by the game thread), game thread publishes the rest */
     volatile int trade_req;         /* COOP_TRADE_* */
     int trade_slot, trade_count;    /* offer: inventory slot (2..), count (0 = all) */
@@ -115,7 +116,7 @@ enum { COOP_ITEMS_CURRENT = -3,     /* our game in progress (F3 in game); at the
 typedef struct CoopStatus {
     int state, ping_ms, host, at_title, lobby, loot_now;
     int peer_stg, peer_rom, peer_chr, peer_in_game, remote_visible;
-    char status[400];
+    char status[COOP_MSG_MAX];
     int trade_near, trade_slots;
     unsigned int trade_inv[12], trade_out, trade_in;
     char trade_msg[256];
