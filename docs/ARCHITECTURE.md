@@ -1572,8 +1572,9 @@ It needs the disc image and a GPU, so it is not a ctest.
 `pc/tools/identity_check.sh BIN_A BIN_B OUT [ISO]` runs scripted scenarios in both binaries (the new
 game's opening cutscene with its voices and music; layout_check's run in 0/6 with shots and zombies;
 the door from 0/6 to 0/7; the rain and fire of the courtyard 0/3 with a full-screen distortion; on request
-(`SCENARIOS`) also the opening movie played, the water room 1/13 (VU0 `WAVE`) and a tour of rooms) and
-compares three records per scenario: the frame stream's hash per game frame (`RECVX_STREAM_HASH`, all
+(`SCENARIOS`) also the opening movie played, the water room 1/13 (VU0 `WAVE`), a tour of rooms and
+`spawn`, enemies of four types spawned in 0/6 across six room changes, whose room arrivals' texture
+entries and heap free are compared too) and compares three records per scenario: the frame stream's hash per game frame (`RECVX_STREAM_HASH`, all
 the render thread gets: events, pool, camera; mesh and strip tags by order of appearance, so it does
 not depend on the layout), the audio mix sample for sample (`RECVX_AUDIO_DUMP`) and every 10th frame
 as a BMP. The audio dump makes the mix in step with the game: the streams are not bound to the output
