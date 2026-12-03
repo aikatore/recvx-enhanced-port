@@ -1362,8 +1362,10 @@ What the options do in detail, beyond [USER_GUIDE.md](USER_GUIDE.md#settings):
 - **Update check** (`net/update.c`, `update.h`): once per start on its own thread, never waited for.
   First GitHub's API, `releases?per_page=5` (one HTTPS GET per attempt: WinHTTP on Windows, curl
   else wget on Linux, as the BioRand download; pre-releases count, drafts never): the highest tag that
-  is a version, and that release's archive for this build, `recvx-enhanced-port-<v>-windows-x86.zip` or
-  `-linux-i686.tar.gz` (exact names: the `-debug` archives and the server's never match), with its
+  is a version, and that release's archive for this build's OS and architecture (`UPD_PLATFORM`),
+  `recvx-enhanced-port-<v>-windows-x86.zip` / `-windows-x64.zip` / `-windows-arm64.zip` or `-linux-i686.tar.gz` /
+  `-linux-x86_64.tar.gz` / `-linux-arm64.tar.gz` (exact names: the `-debug` archives and the server's never match;
+  an unknown architecture does not compile; `test_update` checks them against `package.sh`), with its
   size and `sha256:` digest. Three attempts 0, 5 and 30 s apart (no answer, an HTTP error, the rate
   limit's 403/429 JSON, anything that is not a release list); then the same with our server
   (`RECVX_UPDATE_URL`, a plain HTTP GET with `User-Agent: recvx-enhanced-port/<version>`), whose
