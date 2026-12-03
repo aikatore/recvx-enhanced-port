@@ -421,9 +421,9 @@ target_compile_options(test_net PRIVATE $<$<COMPILE_LANGUAGE:C>:-std=gnu11>)
 target_link_libraries(test_net PRIVATE SDL3::SDL3 miniupnpc::miniupnpc natpmp $<$<BOOL:${WIN32}>:ws2_32>)
 add_test(NAME net COMMAND test_net)
 
-# update check (pc/src/net/update.h): the URL, the server's answer (status, body, junk), version comparison
+# update check (pc/src/net/update.h): the URL, the server's answer (status, body, junk), version comparison, each build's archive
 add_executable(test_update tests/test_update.c)
-add_test(NAME update COMMAND test_update)
+add_test(NAME update COMMAND test_update ${PROJECT_SOURCE_DIR})   # (+ package.sh and CI name the same archives)
 
 # BioRand CLI download (pc/src/net/biorand_dl.h): SHA-256 vectors, the release JSON scan, the URL allowlist;
 # biorand_dl_install (Linux, curl and tar): the whole install from a made-up release over file://

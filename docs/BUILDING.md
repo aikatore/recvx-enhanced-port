@@ -360,7 +360,7 @@ top-level `CMakeLists.txt` (`project(recvx_pc VERSION ...)`):
 | `recvx-enhanced-port-VER-linux-x86_64.tar.gz`, `...-windows-x64.zip` | the experimental [64-bit builds](#64-bit-configuration), as above (`x86_64-w64-mingw32-strip`: `WIN64_STRIP` or `$MINGW_PREFIX/bin`) |
 | `recvx-enhanced-port-VER-linux-arm64.tar.gz`, `...-windows-arm64.zip` | the experimental [arm64 builds](#arm64), as above (`aarch64-linux-gnu-strip`: `ARM64_STRIP`; `aarch64-w64-mingw32-strip`: `WINARM64_STRIP` or `$LLVM_MINGW/bin`) |
 | `recvx-server-VER-linux-x86_64.tar.gz` | `recvx-server` (static), `recvx-client`, example config, systemd unit, `docs/SERVER.md` |
-| `...-linux-i686-debug.tar.gz`, `...-windows-x86-debug.zip` (and the 64-bit ones) | the unstripped binaries, for `addr2line` on crash-log addresses |
+| `...-linux-i686-debug.tar.gz`, `...-windows-x86-debug.zip` (and the 64-bit ones) | the unstripped binaries, for `addr2line` on crash-log addresses (Android's `...-android-arm64_experimental-debug.tar.gz`, the unstripped `libmain.so`, comes from the [Android job](#the-android-job)) |
 
 It also writes `RELEASE_NOTES.md` (this version's CHANGELOG section, requirements and first start,
 a note on the 64-bit and the arm64 builds when their archives are in `OUT_DIR`, the README's AI note) and `SHA256SUMS`. No disc image or game data goes into any archive.
@@ -372,8 +372,8 @@ last CMake configure.
 `.github/workflows/build.yml` runs on pushes to `main`, pull requests, `v*` tags and by hand:
 `linux-i686` (Ubuntu 24.04, GCC 13 multilib and the `:i386` SDL backend libraries; build, tests,
 package), `windows-x86` (cross build with Ubuntu's `mingw-w64` POSIX-thread GCC; package) and
-`server` (standalone build, `rdv_paths`/`rdv_nat`, package). The [64-bit builds](#64-bit-configuration)
-have no job yet (see below). A `v*` tag whose version matches
+`server` (standalone build, `rdv_paths`/`rdv_nat`, package), plus the experimental
+[64-bit jobs](#the-64-bit-jobs) and the [Android job](#the-android-job). A `v*` tag whose version matches
 `CMakeLists.txt` (`v0.1.0`, or `v0.1.0-rc1`) also creates a GitHub release with the archives,
 `SHA256SUMS` and the generated notes; `-rc` tags and 0.x versions are marked as pre-releases.
 
@@ -400,14 +400,26 @@ and `package.sh dist` adds the 64-bit note to the release notes.
 
 `android_experimental` builds the arm64-v8a APK with Gradle (JDK 17 from `actions/setup-java`, the SDK packages
 `platforms;android-35`, `build-tools;35.0.1`, `ndk;28.2.13676358`, `cmake;3.31.6` installed with the runner's
-`sdkmanager`) and uploads `recvx-enhanced-port-VER-android-arm64_experimental.apk`; the release job needs it and
-publishes the APK with the other downloads (and in `SHA256SUMS`).
+`sdkmanager`; the Gradle wrapper's JAR checked first by `gradle/actions/wrapper-validation`) and uploads
+`recvx-enhanced-port-VER-android-arm64_experimental.apk` and `...-android-arm64_experimental-debug.tar.gz` (the
+unstripped `libmain.so`, as the desktop `-debug` archives: `ndk-stack` / `addr2line` on crash-log addresses); the
+release job needs it and publishes both with the other downloads (and in `SHA256SUMS`).
 
 Signing: with the repository secrets `ANDROID_KEYSTORE` (the release `.jks`, base64: `base64 -w0 recvx-release.jks`),
 `ANDROID_KEY_ALIAS`, `ANDROID_STORE_PASSWORD` and `ANDROID_KEY_PASSWORD` the job builds `assembleRelease` signed with
 that key. Without them it builds `assembleDebug`, signed with the runner's throwaway debug key: such an APK installs,
-but every release has a different key, so an update needs the old app uninstalled first (its saves in
-`Android/data/...` are removed with it). Keep the release keystore safe: every later update must be signed with it.
+but every build has a different key, so an update needs the old app uninstalled first (its saves in
+`Android/data/...` are removed with it). On a `v*` tag a missing `ANDROID_KEYSTORE` fails the job (and with it the
+release): a release never carries a debug-signed APK. Keep the release keystore safe: every later update must be
+signed with it.
+
+### Archive names and the updater
+
+The in-game updater (`pc/src/net/update.h`, `UPD_PLATFORM`) looks for exactly the archive of its own OS and
+architecture: `-linux-i686`, `-linux-x86_64`, `-linux-arm64` (`.tar.gz`), `-windows-x86`, `-windows-x64`,
+`-windows-arm64` (`.zip`); Android names `-android-arm64_experimental.apk` (only a notice, no install). Renaming an
+archive in `package.sh` or the APK in `build.yml` strands that build's installs: the `update` test compares the
+names in `package.sh` and `build.yml` with the updater's.
 
 ## CMake options
 

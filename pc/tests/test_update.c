@@ -19,7 +19,108 @@ static int resp(const char* r, const char* want)   /* want NULL: refused */
     return want ? ok && !strcmp(v, want) : !ok;
 }
 
-int main(void)
+#define DIG "sha256:3de1aa22ba31a459fd9d0ac38a7f73b3b1ac9203bbdb6055a3481f352d7a3816"
+/* every build's archive (package.sh's names; Android: CI's APK); the one this build uses is UPD_PLATFORM + UPD_TAIL */
+static const struct { const char *plat, *tail; } archs[] = {
+    {"-linux-i686", ".tar.gz"}, {"-linux-x86_64", ".tar.gz"}, {"-linux-arm64", ".tar.gz"},
+    {"-windows-x86", ".zip"}, {"-windows-x64", ".zip"}, {"-windows-arm64", ".zip"},
+    {"-android-arm64_experimental", ".apk"},
+};
+#define NARCH (int)(sizeof(archs) / sizeof(archs[0]))
+
+/* a release v0.9.0 with every build's archive (size 1000 * (i + 1)), each also as -debug (size 1), and the server's;
+   each build picks exactly its own */
+static void per_arch(void)
+{
+    static char list[16384];
+    int i, n = snprintf(list, sizeof(list), "[{\"tag_name\":\"v0.9.0\",\"draft\":false,\"assets\":[");
+    for (i = 0; i < NARCH; i++) {
+        const char* f = "{\"name\":\"recvx-enhanced-port-0.9.0%s%s%s\",\"size\":%d,\"digest\":\"" DIG "\","
+                        "\"browser_download_url\":\"https://github.com/aikatore/recvx-enhanced-port/releases/download/v0.9.0/x\"},";
+        n += snprintf(list + n, sizeof(list) - n, f, archs[i].plat, "-debug", archs[i].tail, 1);
+        n += snprintf(list + n, sizeof(list) - n, f, archs[i].plat, "", archs[i].tail, 1000 * (i + 1));
+    }
+    n += snprintf(list + n, sizeof(list) - n, "{\"name\":\"recvx-server-0.9.0-linux-x86_64.tar.gz\",\"size\":7,\"digest\":\"" DIG "\","
+                  "\"browser_download_url\":\"https://github.com/aikatore/recvx-enhanced-port/releases/download/v0.9.0/s\"}]}]");
+    CHECK(n < (int)sizeof(list));
+    for (i = 0; i < NARCH; i++) {
+        char v[32];
+        BrdlAsset a;
+        CHECK(upd_pick_release(list, n, archs[i].plat, archs[i].tail, 0, v, sizeof(v), &a) && !strcmp(v, "v0.9.0") &&
+              a.url[0] && a.size == 1000 * (i + 1));
+    }
+}
+
+/* this build's name: by the compile target, and in the table above */
+static void this_build(void)
+{
+    int i, found = 0;
+#if defined(__ANDROID__)
+    CHECK(!strcmp(UPD_PLATFORM UPD_TAIL, "-android-arm64_experimental.apk"));
+#elif defined(_WIN32) && defined(__aarch64__)
+    CHECK(!strcmp(UPD_PLATFORM UPD_TAIL, "-windows-arm64.zip"));
+#elif defined(_WIN32) && defined(__x86_64__)
+    CHECK(!strcmp(UPD_PLATFORM UPD_TAIL, "-windows-x64.zip"));
+#elif defined(_WIN32)
+    CHECK(!strcmp(UPD_PLATFORM UPD_TAIL, "-windows-x86.zip"));
+#elif defined(__aarch64__)
+    CHECK(!strcmp(UPD_PLATFORM UPD_TAIL, "-linux-arm64.tar.gz"));
+#elif defined(__x86_64__)
+    CHECK(!strcmp(UPD_PLATFORM UPD_TAIL, "-linux-x86_64.tar.gz"));
+#else
+    CHECK(!strcmp(UPD_PLATFORM UPD_TAIL, "-linux-i686.tar.gz"));
+#endif
+    for (i = 0; i < NARCH; i++) found += !strcmp(archs[i].plat, UPD_PLATFORM) && !strcmp(archs[i].tail, UPD_TAIL);
+    CHECK(found == 1);
+}
+
+static char* slurp(const char* root, const char* rel)
+{
+    char path[1024];
+    FILE* f;
+    char* s = NULL;
+    long n;
+    snprintf(path, sizeof(path), "%s/%s", root, rel);
+    if (!(f = fopen(path, "rb"))) return NULL;
+    if (fseek(f, 0, SEEK_END) == 0 && (n = ftell(f)) > 0 && fseek(f, 0, SEEK_SET) == 0 && (s = malloc((size_t)n + 1))) {
+        n = (long)fread(s, 1, (size_t)n, f);
+        s[n] = 0;
+    }
+    fclose(f);
+    return s;
+}
+
+/* the table above == the archives pc/tools/package.sh makes (`linux_pkg "$2" ARCH`, `windows_pkg "$2" ARCH`) and the
+   APK name of .github/workflows/build.yml */
+static void package_names(const char* root)
+{
+    char *pkg = slurp(root, "pc/tools/package.sh"), *ci = slurp(root, ".github/workflows/build.yml");
+    int i, n = 0;
+    CHECK(pkg && ci);
+    if (!pkg || !ci) { free(pkg); free(ci); return; }
+    CHECK(strstr(pkg, "n=recvx-enhanced-port-$ver-linux-$2;") && strstr(pkg, "tgz \"$n\"\n"));   /* .tar.gz */
+    CHECK(strstr(pkg, "n=recvx-enhanced-port-$ver-windows-$2;") && strstr(pkg, "zip -qrX \"$out/$n.zip\" \"$n\""));
+    for (i = 0; i < 2; i++) {
+        const char* key = i ? "windows_pkg \"$2\" " : "linux_pkg \"$2\" ";
+        const char* p;
+        for (p = strstr(pkg, key); p; p = strstr(p + 1, key)) {
+            char arch[32], name[64];
+            int j, hit = 0;
+            if (sscanf(p + strlen(key), "%31[a-z0-9_]", arch) != 1) continue;
+            snprintf(name, sizeof(name), "-%s-%s", i ? "windows" : "linux", arch);
+            for (j = 0; j < NARCH; j++) hit += !strcmp(archs[j].plat, name) && !strcmp(archs[j].tail, i ? ".zip" : ".tar.gz");
+            if (!hit) printf("FAIL package.sh makes %s, the updater has no such name\n", name);
+            CHECK(hit == 1);
+            n++;
+        }
+    }
+    CHECK(n == NARCH - 1);   /* every desktop name of the table is made, Android is CI's */
+    CHECK(strstr(ci, "recvx-enhanced-port-$ver-android-arm64_experimental.apk") != NULL);
+    free(pkg);
+    free(ci);
+}
+
+int main(int argc, char** argv)
 {
     char h[8], p[8];
     int po;
@@ -94,7 +195,6 @@ int main(void)
     }
     /* GitHub's release list: the highest non-draft version, its archive for the platform (not -debug, not the server) */
     {
-#define DIG "sha256:3de1aa22ba31a459fd9d0ac38a7f73b3b1ac9203bbdb6055a3481f352d7a3816"
 #define AS(n, sz) "{\"name\":\"" n "\",\"size\":" #sz ",\"digest\":\"" DIG "\",\"uploader\":{\"login\":\"x\"}," \
                   "\"browser_download_url\":\"https://github.com/aikatore/recvx-enhanced-port/releases/download/" n "\"}"
 #define REL(tag, draft, assets) "{\"tag_name\":\"" tag "\",\"draft\":" draft ",\"prerelease\":true,\"body\":\"a \\\"b\\\"\",\"assets\":[" assets "]}"
@@ -120,6 +220,9 @@ int main(void)
             CHECK(upd_pick_release(bad, (int)strlen(bad), "-linux-i686", ".tar.gz", 0, v, sizeof(v), &a) && !strcmp(v, "v0.8.0") && !a.url[0]);
         }
     }
+    per_arch();
+    this_build();
+    if (argc > 1) package_names(argv[1]);
     /* the archive's files that are installed */
     CHECK(upd_installable("recvx") && upd_installable("recvx.exe") && upd_installable("LICENSE") && upd_installable("CHANGELOG.md"));
     CHECK(upd_installable("docs/USER_GUIDE.md") && upd_installable("mods/README.txt") && upd_installable("mods/textures/README.txt"));

@@ -655,8 +655,9 @@ box opens only while your partner doesn't have it open ("Your partner is using t
 - **Off**: no network at all outside co-op; the title shows "off". Also `update_check = 0` in
   `recvx.ini`.
 
-**INSTALL** downloads the release for your system (Windows or Linux) from the project's GitHub
-releases, with a progress bar you can cancel. It checks the download against the checksum GitHub
+**INSTALL** downloads the release for your system from the project's GitHub releases: the same
+build you run (Windows or Linux; 32-bit, 64-bit or arm64, e.g. `-linux-x86_64` for the 64-bit
+Linux build), with a progress bar you can cancel. It checks the download against the checksum GitHub
 lists and refuses it if they differ. Then it replaces the program files in the game's folder: the
 executable (under whatever name you gave it), `LICENSE`, `README.md`, `CHANGELOG.md`,
 `THIRD_PARTY_NOTICES.md`, `docs/` and the `README.txt` files in `mods/`. **RESTART NOW** starts the

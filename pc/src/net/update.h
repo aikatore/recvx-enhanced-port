@@ -22,20 +22,37 @@
 #define RECVX_UPDATE_GITHUB "https://api.github.com/repos/aikatore/recvx-enhanced-port/releases?per_page=5"
 #define RECVX_UPDATE_PAGE "https://github.com/aikatore/recvx-enhanced-port/releases/tag/"   /* + the tag: the browser fallback */
 #define RECVX_UPDATE_RELEASES "https://github.com/aikatore/recvx-enhanced-port/releases"   /* Android: where the APKs are */
-/* this build's archive: recvx-enhanced-port-<version><UPD_TAIL>, one folder of that name (without the extension) with
-   UPD_EXE in it; the -debug archives and the server's never match */
-#ifdef _WIN32
-#define UPD_TAIL ".zip"
-#define UPD_PLATFORM "-windows-x86"
-#define UPD_EXE "recvx.exe"
-#elif defined(__ANDROID__)   /* the check names the newest version at the title; the system installs an APK (update_offer: none) */
+/* this build's archive: recvx-enhanced-port-<version><UPD_PLATFORM><UPD_TAIL>, one folder of that name (without the
+   extension) with UPD_EXE in it; per OS and architecture, as pc/tools/package.sh and CI name them (test_update checks
+   both); the -debug archives and the server's never match */
+#if defined(__ANDROID__)   /* the check names the newest version at the title; the system installs an APK (update_offer: none) */
 #define UPD_TAIL ".apk"
-#define UPD_PLATFORM "-android-arm64"
+#define UPD_PLATFORM "-android-arm64_experimental"
 #define UPD_EXE "libmain.so"
+#elif defined(_WIN32)
+#define UPD_TAIL ".zip"
+#define UPD_EXE "recvx.exe"
+#if defined(__aarch64__)
+#define UPD_PLATFORM "-windows-arm64"
+#elif defined(__x86_64__)
+#define UPD_PLATFORM "-windows-x64"
+#elif defined(__i386__)
+#define UPD_PLATFORM "-windows-x86"
+#else
+#error "update.h: no release archive for this architecture"
+#endif
 #else
 #define UPD_TAIL ".tar.gz"
-#define UPD_PLATFORM "-linux-i686"
 #define UPD_EXE "recvx"
+#if defined(__aarch64__)
+#define UPD_PLATFORM "-linux-arm64"
+#elif defined(__x86_64__)
+#define UPD_PLATFORM "-linux-x86_64"
+#elif defined(__i386__)
+#define UPD_PLATFORM "-linux-i686"
+#else
+#error "update.h: no release archive for this architecture"
+#endif
 #endif
 
 enum { UPD_OFF, UPD_CHECKING, UPD_UNKNOWN, UPD_KNOWN };
