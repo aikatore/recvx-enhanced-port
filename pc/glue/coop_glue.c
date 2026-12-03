@@ -4226,6 +4226,7 @@ static void stop(void)
     if (p2_chr >= 0) release_textures();
     forget();
     have_peer = have_rx = 0;
+    memset(&rx_ext, 0, sizeof(rx_ext));
     coop_ring_reset(&ring); in_last = 0; snaps_reset(); proxy_ok = 0; ver_msg[0] = 0;
     coop_xfer_init(&blob_x, blob_in, sizeof(blob_in));
     coop_xfer_init(&estate_x, estate_zin, sizeof(estate_zin)); estate_tid = 0;
@@ -4272,6 +4273,7 @@ static void kick(void)
     partner_gone(0);   /* its next session is a rejoin: its saved items */
     gone_sid = peer_sid;
     have_peer = have_rx = 0;
+    memset(&rx_ext, 0, sizeof(rx_ext));
     snaps_reset();
     snprintf(left_msg, sizeof(left_msg), tr("%s removed"), who[0] ? who : tr("The partner"));
     g_coop.state = COOP_HOSTING;
@@ -4647,6 +4649,7 @@ static void receive(void)
             if (is_host) partner_gone(0);   /* a new session without a goodbye before: the same player rejoins (or another one) */
             peer_sid = p.sid;
             have_rx = 0;
+            memset(&rx_ext, 0, sizeof(rx_ext));   /* (its platform, caps, BioRand: the old partner's until its first ext) */
             session_reset();
         }
         if (p.type == PKT_BYE) {   /* sent three times: the copies after the first find no partner */
