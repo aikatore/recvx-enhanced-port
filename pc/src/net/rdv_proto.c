@@ -355,6 +355,16 @@ int rdv_open(RdvSession* s, uint8_t* out, int cap, const uint8_t* in, int n)
     return len;
 }
 
+int rdv_from_peer(const RdvSession* s, uint8_t* out, int cap, const uint8_t* in, int n)
+{
+    R r = { in, n, 0 };
+    uint8_t nonce[24];
+    int len = n - RDV_E2E_OVER;
+    if (len < 0 || len > cap || r32(&r) != RDV_E2E_MAGIC) return 0;
+    nonce_of(r64(&r), nonce);
+    return !crypto_aead_unlock(out, in + 12 + len, s->rx, nonce, in, 12, in + 12, len);
+}
+
 int rdv_replayed(uint64_t top, uint64_t win, uint64_t ctr) { return ctr == 0 || (ctr <= top && (top - ctr >= 64 || (win >> (top - ctr) & 1))); }
 void rdv_replay_mark(uint64_t* top, uint64_t* win, uint64_t ctr)
 {
