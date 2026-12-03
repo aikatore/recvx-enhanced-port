@@ -16,6 +16,8 @@
   files no longer cost the disc image its access permission.
 - **Android**: HD texture packs use far less memory on devices without texture compression.
 - **Co-op**: fewer stalls when the connection loses packets in only one direction.
+- **Umbrella Chronicles imports**: characters with lots of hair (Carlos, Jill) and the UC zombie draw much faster.
+  Import again with F9 to get it; older imports keep working.
 - A cutscene that starts while an enemy is holding the player (for example with Extra Enemies in the music box
   room on Rockfort) no longer leaves doors, documents and menus blocked afterwards.
 
