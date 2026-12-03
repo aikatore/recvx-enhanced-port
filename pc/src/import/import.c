@@ -89,8 +89,10 @@ int import_present(int src)
 /* <dir>/<source>/manifest.txt: a header, then one line per model:
    item|id|name|variant|ok|nodes|meshes|verts|tris|textures|player|female|note
    The header's version: 2 since the models' single triangles are joined into strips (impmodel.c join_tris; Umbrella
-   Chronicles' zombie EZ00 drew 5631 one-triangle strips, its Smoother Motion and draws cost 4 x a frame: import_old) */
-#define MANIFEST_VERSION 2
+   Chronicles' zombie EZ00 drew 5631 one-triangle strips, its Smoother Motion and draws cost 4 x a frame: import_old);
+   3 since Umbrella Chronicles' see-through strips are joined per texture (impmodel.c see_pack; Carlos's hair and lashes:
+   1014 strips, each drawn and depth-sorted on its own, -> 132) */
+#define MANIFEST_VERSION 3
 typedef struct Save { int src, n; const ImportItem* it; const char* iso; } Save;
 
 static int write_manifest(FILE* f, void* ud)
@@ -224,7 +226,7 @@ void import_registry_load(void)
     for (int src = 0; src < IMPORT_SOURCES; src++) {
         char dir[1100];
         int n = import_results(src, items, ITEMS_MAX, NULL, 0);
-        if (n && import_old(src)) host_log("import: %s: an older import; import it again (F9) for the zombie EZ00's faster drawing\n", import_sources[src].key);
+        if (n && import_old(src)) host_log("import: %s: an older import; import it again (F9) for faster drawing (hair, the zombie EZ00)\n", import_sources[src].key);
         source_dir(src, dir, sizeof(dir));
         for (int g = 0; g < IMPORT_GROUPS; g++)   /* grouped (the manifest is in disc order): the lobby's list shows the groups */
         for (int i = 0; i < n; i++) {

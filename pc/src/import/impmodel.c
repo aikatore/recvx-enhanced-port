@@ -677,6 +677,67 @@ static int join_tris(Corner* c, int* len, int* ns, int keep_order)
     return ok;
 }
 
+/* ---------------------------------------------------------------- see-through strips (ImpModel.join_see)
+   The see-through strips of a texture (c, len[*ns] as join_tris) joined into strips of at most SEE_STRIP corners through
+   degenerate triangles (2 corners repeated; none where one strip ends on the vertex the next begins with; both sides are
+   drawn, so a strip may run backwards). The game draws and depth-sorts each strip on its own (njCnkCsUvh: per 60 corners a
+   vu1DrawTriangleStripTransDouble, one ordering-table entry; Carlos's hair and lashes: 1014 of them, ~2000 draws an image).
+   A joined strip takes the first strip left, then, while they fit, one that begins or ends at the last one's end (the same
+   lock or layer) or else the one nearest to the first (strip centres; sk: the vertices): the depth sort still orders the
+   model's places and layers. Inside it the strips nearest the centre of the texture's go first (hair layers inside out: what
+   lies further out is drawn over what lies under it, from any side). Measured against the old per-strip sort (Jill, Carlos,
+   Ada, 8 views each: the sum of the pixels' differences): 1.39 M, 2.41 M in that chain's order, 2.08 M with only the nearest
+   taken and sorted, 3.15 M with any strip touching either end taken and sorted. 0: out of memory */
+#define SEE_STRIP 60
+static int see_pack(Corner* c, int* len, int* ns, const CvxmSkin* sk)
+{
+    int n = *ns, nc = 0, no = 0, oc = 0;
+    for (int s = 0; s < n; s++) nc += len[s];
+    int *first = malloc(sizeof(int) * (size_t)(n ? n : 1)), *olen = malloc(sizeof(int) * (size_t)(n ? n : 1)), *bin = malloc(sizeof(int) * (size_t)(n ? n : 1));
+    float (*mid)[3] = malloc(sizeof(*mid) * (size_t)(n ? n : 1)), *in = malloc(sizeof(float) * (size_t)(n ? n : 1)), cen[3] = { 0, 0, 0 };
+    Corner* out = malloc(sizeof(Corner) * (size_t)(3 * nc + 1));   /* (at most 2 more per strip) */
+    unsigned char *used = calloc(n ? n : 1, 1), *rev = calloc(n ? n : 1, 1);
+    int ok = first && olen && bin && mid && in && out && used && rev;
+    for (int s = 0, at = 0; ok && s < n; at += len[s++]) {
+        first[s] = at;
+        mid[s][0] = mid[s][1] = mid[s][2] = 0;
+        for (int i = 0; i < len[s]; i++) for (int k = 0; k < 3; k++) mid[s][k] += sk[c[at + i].x].pos[k] / (float)len[s];
+        for (int k = 0; k < 3; k++) cen[k] += mid[s][k] / (float)n;
+    }
+    for (int s = 0; ok && s < n; s++) { in[s] = 0; for (int k = 0; k < 3; k++) in[s] += (mid[s][k] - cen[k]) * (mid[s][k] - cen[k]); }
+    for (int s0 = 0; ok && s0 < n; s0++) {
+        if (used[s0]) continue;
+        int nb = 0, fill = len[s0], w = oc, t = s0;
+        rev[s0] = 0;
+        while (t >= 0) {   /* t taken, then the next */
+            used[t] = 1; bin[nb++] = t;
+            int tail = rev[t] ? c[first[t]].x : c[first[t] + len[t] - 1].x, chain = 0;
+            float bd = 0;
+            t = -1;
+            for (int u = s0 + 1; u < n; u++) {
+                if (used[u] || fill + 2 + len[u] > SEE_STRIP) continue;
+                int a = c[first[u]].x == tail, z = c[first[u] + len[u] - 1].x == tail;
+                float d = 0;
+                for (int j = 0; j < 3; j++) d += (mid[u][j] - mid[s0][j]) * (mid[u][j] - mid[s0][j]);
+                if (t < 0 || (a || z) > chain || ((a || z) == chain && d < bd)) { t = u; chain = a || z; bd = d; rev[u] = !a && z; }
+            }
+            if (t >= 0) fill += 2 + len[t];
+        }
+        for (int i = 1; i < nb; i++)   /* inside out (equal: in their order) */
+            for (int j = i; j > 0 && (in[bin[j - 1]] > in[bin[j]] || (in[bin[j - 1]] == in[bin[j]] && bin[j - 1] > bin[j])); j--) { int x = bin[j]; bin[j] = bin[j - 1]; bin[j - 1] = x; }
+        for (int i = 0; i < nb; i++) {
+            const Corner* q = c + first[bin[i]];
+            int L = len[bin[i]], r = rev[bin[i]];
+            if (i && out[oc - 1].x != q[r ? L - 1 : 0].x) { out[oc] = out[oc - 1]; oc++; out[oc++] = q[r ? L - 1 : 0]; }   /* a b | b c c d e: (b b c), (b c c), (c c d) */
+            for (int k = 0; k < L; k++) out[oc++] = q[r ? L - 1 - k : k];
+        }
+        olen[no++] = oc - w;
+    }
+    if (ok) { memcpy(c, out, sizeof(Corner) * (size_t)oc); memcpy(len, olen, sizeof(int) * (size_t)no); *ns = no; }
+    free(first); free(olen); free(bin); free(mid); free(in); free(out); free(used); free(rev);
+    return ok;
+}
+
 int imp_write_cvxm(const ImpModel* m, const char* path, float scale, unsigned gindex, const ImpFit* fit, char* err, int en)
 {
     int map[IMP_NODES], kept[CV_MAX], par[CV_MAX], nk = 0, order[CV_MAX], no = 0, ok = 0;
@@ -845,8 +906,8 @@ int imp_write_cvxm(const ImpModel* m, const char* path, float scale, unsigned gi
             }
             len[ns++] = st->n;
         }
-        /* (alpha-blended strips keep their order: they show through each other) */
-        if (!join_tris(c, len, &ns, pass)) { free(c); free(len); mlb.bad = 1; break; }
+        /* (alpha-blended strips keep their order: they show through each other; join_see: see_pack orders them) */
+        if (!join_tris(c, len, &ns, pass && !m->join_see) || (pass && m->join_see && !see_pack(c, len, &ns, sk))) { free(c); free(len); mlb.bad = 1; break; }
         int s = 0, at = 0;
         while (s < ns) {   /* one chunk of strips, at most ~60000 shorts */
             size_t head = plist.n;
