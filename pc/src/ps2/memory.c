@@ -350,14 +350,13 @@ void* ps2_dma_ptr(uint32_t addr)
 }
 
 #if UINTPTR_MAX > 0xFFFFFFFFu
-/* 64-bit (docs/ARCHITECTURE.md "64-bit: pointers in the game's data"). Built, not yet run: the 64-bit game does not
-   link before M3.
+/* 64-bit (docs/ARCHITECTURE.md "64-bit: pointers in the game's data").
    DMA addresses: a DMA tag has 32 bits for an address, the emulated path (RECVX_NATIVE3D=0) walks chains of them.
    There is no address window on 64-bit, so a host pointer the game hands the DMA (PS2_DMA_ADDR) becomes a handle:
    the regions registered here (the image's data, the heaps, the game thread's stack: ps2_dma_region) get handle
-   ranges from 0x10000000 up, 16-byte steps kept (a quadword's address is a quadword's handle). The scratchpad
-   (below 2 GB on every build) and the ps2_dma_alloc blocks (below 4 GB) are their own handles; an EE address
-   given as a constant (0x70000000, the SPR bit) is one already. */
+   ranges from 0x10000000 up, 16-byte steps kept (a quadword's address is a quadword's handle). The scratchpad's
+   handle is its EE address, the ps2_dma_alloc blocks' are 0x30000000 + k * 64 MB; an EE scratchpad address given as
+   a constant (0x70000000, the SPR bit) is one already. Anything else is fatal where it is converted. */
 static struct { uintptr_t host; uint32_t len, ee; } dma_reg[16];
 static int dma_reg_n;
 static uint32_t dma_reg_next = 0x10000000u;
@@ -384,22 +383,27 @@ uint32_t ps2_dma_addr(const void* p)
     if (a - ps2_spr_base < PS2_SPR_SIZE) return PS2_SPR_EE | (uint32_t)(a & (PS2_SPR_SIZE - 1));
     for (int i = 0; i < 4; i++)
         if (a - (uintptr_t)dma_host[i].host < dma_host[i].len) return dma_host[i].base + (uint32_t)(a - (uintptr_t)dma_host[i].host);
-    if (a <= 0xFFFFFFFFu) return (uint32_t)a;   /* an EE address as a constant */
-    host_fatal("DMA from memory without a DMA address (%p).", p);
+    if (a <= 0xFFFFFFFFu) {   /* an EE scratchpad address as a constant: 0x70000000 + off, the SPR bit (+ 0x70000000) + off */
+        uint32_t e = (uint32_t)a & ~(0x80000000u | (PS2_SPR_SIZE - 1));
+        if (e == PS2_SPR_EE || (e == 0 && (a & 0x80000000u))) return (uint32_t)a;
+    }
+    host_fatal("DMA from memory without a DMA address (%p).", p);   /* (a host pointer below 4 GB too: it would alias a handle) */
     return 0;
 }
 
 /* PC_SLOT's cells (pc_prelude.h): the pointer kept in a 4-byte slot of an untyped work area (or a texture name's
    texaddr), by the slot's address. Open addressing; pc_slot_clear (the allocators of such areas, the model
    conversions of disc64.c) removes the cells of what it clears, so a later area at the same address starts with NULL
-   pointers as the PS2's calloc'd work did, and the table holds the live cells only. A removed cell stays as a
-   tombstone (no other cell moves: a cell PC_SLOT handed out stays valid while an allocator runs in the same
-   expression) until pc_slot_compact, at a room change, rebuilds the table. The game thread only.
+   pointers as the PS2's calloc'd work did. A removed cell stays as a tombstone (no other cell moves: a cell PC_SLOT
+   handed out stays valid while an allocator runs in the same expression) until pc_slot_compact rebuilds the table: at
+   a room change, and at the start of a game frame (pc_slot_tidy, main.c) once tombstones and fresh cells pass a
+   quarter of it. A miss makes a cell too (PC_SLOT is an lvalue: a read cannot be told from a write), so a NULL test of
+   a never-written slot leaves a NULL cell; the rebuild drops every NULL cell (the same as none). The game thread only.
    ponytail: one fixed table of 64K cells (1 MB); grow it if a room ever fills it. */
 #define SLOT_CELLS 65536u
 #define SLOT_TOMB ((const void*)1)
 static struct { const void* key; void* val; } slot_tab[SLOT_CELLS];
-static uint32_t slot_tombs;
+static uint32_t slot_tombs, slot_fresh, slot_kept;
 static uint32_t slot_hash(const void* k) { return (uint32_t)(((uintptr_t)k >> 2) * 0x9E3779B97F4A7C15ull >> 48) & (SLOT_CELLS - 1); }
 void** pc_slot_cell(const void* slot)
 {
@@ -411,6 +415,7 @@ void** pc_slot_cell(const void* slot)
     }
     if (free_at == SLOT_CELLS) host_fatal("Too many pointers in work areas.");
     if (slot_tab[free_at].key == SLOT_TOMB) slot_tombs--;
+    slot_fresh++;
     slot_tab[free_at].key = slot;
     slot_tab[free_at].val = NULL;
     return &slot_tab[free_at].val;
@@ -428,11 +433,21 @@ void pc_slot_compact(void)
 {
     static struct { const void* key; void* val; } live[SLOT_CELLS];
     uint32_t n = 0, i;
-    if (!slot_tombs) return;
+    if (!slot_tombs && !slot_fresh) return;
     for (i = 0; i < SLOT_CELLS; i++)
-        if (slot_tab[i].key && slot_tab[i].key != SLOT_TOMB) { live[n].key = slot_tab[i].key; live[n++].val = slot_tab[i].val; }
+        if (slot_tab[i].key && slot_tab[i].key != SLOT_TOMB && slot_tab[i].val) { live[n].key = slot_tab[i].key; live[n++].val = slot_tab[i].val; }
     memset(slot_tab, 0, sizeof(slot_tab));
     slot_tombs = 0;
     for (i = 0; i < n; i++) *pc_slot_cell(live[i].key) = live[i].val;
+    slot_fresh = 0;
+    slot_kept = n;
+}
+void pc_slot_tidy(void)
+{
+    static int said;
+    uint32_t t = slot_tombs, f = slot_fresh;
+    if (t + f <= SLOT_CELLS / 4) return;
+    pc_slot_compact();
+    if (said++ < 4) host_log("slot: table rebuilt at a frame start (%u tombstones, %u new cells): %u cells kept\n", t, f, slot_kept);
 }
 #endif

@@ -284,6 +284,18 @@ target_compile_options(test_vu_portable PRIVATE -std=gnu11 ${RECVX_FP_FLAGS})
 target_link_libraries(test_vu_portable PRIVATE m)
 add_test(NAME vu_portable COMMAND test_vu_portable)
 
+# PC_SLOT's side table (64-bit: pc/src/ps2/memory.c): NULL cells dropped by a rebuild, the frame-start rebuild's threshold
+if(RECVX_64BIT)
+    add_executable(test_slot tests/test_slot.c)
+    target_include_directories(test_slot PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}/include/sdk
+                               ${CMAKE_CURRENT_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR}/src/ps2)
+    target_compile_options(test_slot PRIVATE -std=gnu11)
+    if(NOT WIN32)
+        target_link_libraries(test_slot PRIVATE pthread)
+    endif()
+    add_test(NAME slot COMMAND test_slot)
+endif()
+
 # pc/src/host/pc_math.c, the libm's float functions in plain C: the i686 libm's bits on any architecture
 # (docs/ARCHITECTURE.md "Determinism across architectures"; also run under the CMAKE_CROSSCOMPILING_EMULATOR)
 add_executable(test_pc_math tests/test_pc_math.c src/host/pc_math.c)

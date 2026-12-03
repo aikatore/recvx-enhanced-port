@@ -15,6 +15,9 @@
 #   water  1/13, its water surface (bhObj005: the VU0 WAVE programs), walking; 1200 frames, enhanced
 #   tour   14 rooms of every stage, 140 game frames each, walking (texture and effect variety: the CPU strips, scissor,
 #          point projection); 2500 frames, vanilla
+#   spawn  RECVX_SPAWN of four enemy types (Cerberus, Hunter, Bandersnatch, Bat) between 0/6 and 0/7, six room
+#          changes: the spawned types' textures uploaded and released with the rooms; also compares each room arrival's
+#          "texture entries and heap free" (64-bit: texture lists kept by copy keep their PC_SLOT cells); 2300 frames, vanilla
 # Env: SCENARIOS (default the first four), EVERY (default 10), MAX_SECS per run (default 900), ENV (extra environment for both, e.g.
 #      "RECVX_NATIVE3D=0", "RECVX_GLES=1"; ENV_A / ENV_B for one), ARGS (extra arguments for both), MENU legacy (default) or new,
 #      INI (extra recvx.ini settings for both, e.g. "anti_aliasing=2 dithering=2").
@@ -54,6 +57,7 @@ scenario() { # NAME BIN SIDE
   fx)    run "$2" "$d" 1200 enhanced "$NG,400:up,460:right,500:-,700:down,760:-" RECVX_TELEPORT=1:0:3:0 RECVX_EFFECT=500:110:0:1 ;;
   movie) movies=1 run "$2" "$d" 1500 vanilla "$NG" ;;
   water) run "$2" "$d" 1200 enhanced "$NG,400:up,520:up+right,600:-,700:down,800:left,900:-" RECVX_TELEPORT=1:1:13:0 ;;
+  spawn) run "$2" "$d" 2300 vanilla "$NG" RECVX_TELEPORT=1:0:6:0,300:0:7:0,300:0:6:0,300:0:7:0,300:0:6:0,300:0:7:0,300:0:6:0 RECVX_SPAWN=450:4,750:5,1050:9,1350:7,1650:4,1950:5 ;;
   tour)  run "$2" "$d" 2500 vanilla "$NG,340:up,380:up+left,405:up,435:-,490:up,530:up+left,555:up,585:-,640:up,680:up+left,705:up,735:-,790:up,830:up+left,855:up,885:-,940:up,980:up+left,1005:up,1035:-,1090:up,1130:up+left,1155:up,1185:-,1240:up,1280:up+left,1305:up,1335:-,1390:up,1430:up+left,1455:up,1485:-,1540:up,1580:up+left,1605:up,1635:-,1690:up,1730:up+left,1755:up,1785:-,1840:up,1880:up+left,1905:up,1935:-,1990:up,2030:up+left,2055:up,2085:-,2140:up,2180:up+left,2205:up,2235:-,2290:up,2330:up+left,2355:up,2385:-" RECVX_TELEPORT=1:0:11:0,140:1:2:0,140:1:13:0,140:2:1:0,140:3:6:0,140:3:19:0,140:4:1:0,140:6:5:0,140:6:9:0,140:7:10:0,140:7:23:0,140:9:5:0,140:9:13:0,140:9:16:0 ;;
   esac
 }
@@ -71,6 +75,12 @@ for s in ${SCENARIOS:-intro play door fx}; do
   if cmp -s "$a/audio.raw" "$b/audio.raw"; then au="identical"; else au="DIFFER ($(cmp "$a/audio.raw" "$b/audio.raw" 2>&1 | head -1))"; status=1; fi
   echo "$s: frames $same identical, $diff differ${list:+:$list}; stream $(wc -l < "$a/stream.txt") frames, $sd differ${first:+ (first: frame $first)}; audio $(($(stat -c %s "$a/audio.raw") / 4)) samples, $au"
   [ $diff -eq 0 ] && [ $same -gt 0 ] && [ "$sd" -eq 0 ] || status=1
+  tex() { sed -n 's/^test: game frame [0-9]* in \(RM_[0-9]*: [0-9]* texture entries and [0-9]* KB heap free\).*/\1/p' "$1/log.txt"; }
+  ta=$(tex "$a"); tb=$(tex "$b")
+  if [ -n "$ta$tb" ]; then   # (RECVX_SPAWN's room arrivals; the room memory free differs by architecture: 64-bit works are larger)
+    if [ "$ta" = "$tb" ]; then echo "$s: texture budgets identical over $(echo "$ta" | wc -l) room arrivals, last $(echo "$ta" | tail -1)"
+    else echo "$s: texture budgets DIFFER:"; diff <(echo "$ta") <(echo "$tb") | sed 's/^/  /'; status=1; fi
+  fi
 done
 ls "$OUT"/*/MISSING >/dev/null 2>&1 && status=1
 exit $status
