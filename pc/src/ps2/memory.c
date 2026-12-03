@@ -350,14 +350,13 @@ void* ps2_dma_ptr(uint32_t addr)
 }
 
 #if UINTPTR_MAX > 0xFFFFFFFFu
-/* 64-bit (docs/ARCHITECTURE.md "64-bit: pointers in the game's data"). Built, not yet run: the 64-bit game does not
-   link before M3.
+/* 64-bit (docs/ARCHITECTURE.md "64-bit: pointers in the game's data").
    DMA addresses: a DMA tag has 32 bits for an address, the emulated path (RECVX_NATIVE3D=0) walks chains of them.
    There is no address window on 64-bit, so a host pointer the game hands the DMA (PS2_DMA_ADDR) becomes a handle:
    the regions registered here (the image's data, the heaps, the game thread's stack: ps2_dma_region) get handle
-   ranges from 0x10000000 up, 16-byte steps kept (a quadword's address is a quadword's handle). The scratchpad
-   (below 2 GB on every build) and the ps2_dma_alloc blocks (below 4 GB) are their own handles; an EE address
-   given as a constant (0x70000000, the SPR bit) is one already. */
+   ranges from 0x10000000 up, 16-byte steps kept (a quadword's address is a quadword's handle). The scratchpad's
+   handle is its EE address, the ps2_dma_alloc blocks' are 0x30000000 + k * 64 MB; an EE scratchpad address given as
+   a constant (0x70000000, the SPR bit) is one already. Anything else is fatal where it is converted. */
 static struct { uintptr_t host; uint32_t len, ee; } dma_reg[16];
 static int dma_reg_n;
 static uint32_t dma_reg_next = 0x10000000u;
@@ -384,8 +383,11 @@ uint32_t ps2_dma_addr(const void* p)
     if (a - ps2_spr_base < PS2_SPR_SIZE) return PS2_SPR_EE | (uint32_t)(a & (PS2_SPR_SIZE - 1));
     for (int i = 0; i < 4; i++)
         if (a - (uintptr_t)dma_host[i].host < dma_host[i].len) return dma_host[i].base + (uint32_t)(a - (uintptr_t)dma_host[i].host);
-    if (a <= 0xFFFFFFFFu) return (uint32_t)a;   /* an EE address as a constant */
-    host_fatal("DMA from memory without a DMA address (%p).", p);
+    if (a <= 0xFFFFFFFFu) {   /* an EE scratchpad address as a constant: 0x70000000 + off, the SPR bit (+ 0x70000000) + off */
+        uint32_t e = (uint32_t)a & ~(0x80000000u | (PS2_SPR_SIZE - 1));
+        if (e == PS2_SPR_EE || (e == 0 && (a & 0x80000000u))) return (uint32_t)a;
+    }
+    host_fatal("DMA from memory without a DMA address (%p).", p);   /* (a host pointer below 4 GB too: it would alias a handle) */
     return 0;
 }
 
