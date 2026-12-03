@@ -134,21 +134,11 @@ static StaticRun* sruns; static int nsruns, csruns;
 static int* pgrp; static int npgrp, cpgrp;
 static GLenum batch_mode = GL_TRIANGLES;
 extern int g_gles;   /* (below: the context is OpenGL ES) */
-/* n vertices into the stream at vertex `at`, a part no draw has used since the buffer was last orphaned. OpenGL ES:
-   written unsynchronized through a mapping, as GPU emulators on phones do: glBufferSubData into a buffer the GPU still
-   reads from may make the driver wait for it (or copy the buffer), once per batch (the title menu ~250 a frame, the
-   SETTINGS screen ~1,000) */
+/* n vertices into the stream at vertex `at`, a part no draw has used since the buffer was last orphaned (desktop GL;
+   ES puts each batch in a fresh store, gs_flush) */
 static void vbo_put(int at, const GlVertex* v, int n)
 {
-    GLintptr o = (GLintptr)at * (GLintptr)sizeof(GlVertex);
-    GLsizeiptr len = (GLsizeiptr)n * (GLsizeiptr)sizeof(GlVertex);
-    void* p;
-    if (g_gles && glMapBufferRange && glUnmapBuffer &&
-        (p = glMapBufferRange(GL_ARRAY_BUFFER, o, len, GL_MAP_WRITE_BIT | GL_MAP_INVALIDATE_RANGE_BIT | GL_MAP_UNSYNCHRONIZED_BIT))) {
-        memcpy(p, v, (size_t)len);
-        if (glUnmapBuffer(GL_ARRAY_BUFFER)) return;   /* (GL_FALSE: the store was lost, as after a display mode change) */
-    }
-    glBufferSubData(GL_ARRAY_BUFFER, o, len, v);
+    glBufferSubData(GL_ARRAY_BUFFER, (GLintptr)at * (GLintptr)sizeof(GlVertex), (GLsizeiptr)n * (GLsizeiptr)sizeof(GlVertex), v);
 }
 static int batch_full_cover; /* batch is a single opaque sprite covering x 0..fbw*64, y 0..>=448 */
 static int batch_sprite_first; /* batch starts with a sprite, no alpha test, no FBMSK (rt_first_draw) */
@@ -397,17 +387,16 @@ static void es_init(void)
     const char* v = (const char*)glGetString(GL_VERSION);
     GLuint t, f;
     GLenum st;
+    GLint rtype = 0, rfmt = 0;
     if (!v || strlen(v) < 11 || v[10] < '3') host_fatal("OpenGL ES 3.0 is required (this device has %s).", v ? v : "none");
     es_clear_depthf = (PFN_ClearDepthf)SDL_GL_GetProcAddress("glClearDepthf");
     es_invalidate = (PFN_InvalidateFramebuffer)SDL_GL_GetProcAddress("glInvalidateFramebuffer");
     if (!es_clear_depthf) host_fatal("OpenGL ES 3.0 is required. Update your graphics driver.");
     gl_ClearDepth = es_clear_depth;
     es_clipd = gs_gl_has_ext("GL_EXT_clip_cull_distance");
-    {   /* ES 3.0 promises 2048-texel textures, older Android GPUs have 4096 (gs_wanted_scale caps the scale) */
-        void (GLAPIENTRY *get)(GLenum, GLint*) = (void (GLAPIENTRY *)(GLenum, GLint*))SDL_GL_GetProcAddress("glGetIntegerv");
-        if (get) get(0x0D33 /* GL_MAX_TEXTURE_SIZE */, &es_max_tex);
-        if (es_max_tex < 2048) es_max_tex = 2048;
-    }
+    if (glGetIntegerv) glGetIntegerv(0x0D33 /* GL_MAX_TEXTURE_SIZE */, &es_max_tex);   /* ES 3.0 promises 2048, older Android GPUs
+                                                                                        have 4096 (gs_wanted_scale caps the scale) */
+    if (es_max_tex < 2048) es_max_tex = 2048;
     /* render targets are RGBA16F (blend factors up to 2.0): ES 3.2, or ES 3.0/3.1 with GL_EXT_color_buffer_half_float or
        GL_EXT_color_buffer_float. Asked of the driver itself: a small target, complete or not */
     glGenTextures(1, &t);
@@ -417,11 +406,17 @@ static void es_init(void)
     glBindFramebuffer(GL_FRAMEBUFFER, f);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t, 0);
     st = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+    if (st == GL_FRAMEBUFFER_COMPLETE && glGetIntegerv) {   /* the second read type it allows (RGBA/FLOAT, read_rgba8, needs ES 3.2 or
+                                                               color_buffer_float: with only half_float this may be HALF_FLOAT) */
+        glGetIntegerv(0x8B9A /* GL_IMPLEMENTATION_COLOR_READ_TYPE */, &rtype);
+        glGetIntegerv(0x8B9B /* GL_IMPLEMENTATION_COLOR_READ_FORMAT */, &rfmt);
+    }
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glDeleteFramebuffers(1, &f);
     glDeleteTextures(1, &t);
-    host_log("gl: OpenGL ES: 16F targets %s (ext half_float %d, float %d), clip distances %d, s3tc %d, bptc %d, timer queries %d\n",
+    host_log("gl: OpenGL ES: 16F targets %s (ext half_float %d, float %d; read type %#x format %#x), clip distances %d, s3tc %d, bptc %d, timer queries %d\n",
              st == GL_FRAMEBUFFER_COMPLETE ? "yes" : "NO", gs_gl_has_ext("GL_EXT_color_buffer_half_float"), gs_gl_has_ext("GL_EXT_color_buffer_float"),
+             (unsigned)rtype, (unsigned)rfmt,
              es_clipd, gs_gl_has_ext("GL_EXT_texture_compression_s3tc"), gs_gl_has_ext("GL_EXT_texture_compression_bptc"),
              gs_gl_has_ext("GL_EXT_disjoint_timer_query"));
     if (st != GL_FRAMEBUFFER_COMPLETE)
@@ -1265,9 +1260,17 @@ static void gt_collect(int s, int wait)
     if (!k) return;
     if (!wait) gt.geti(gt.q[s][GT_PRES1], GL_QUERY_RESULT_AVAILABLE, &avail);
     if (!avail) return;
+    if (g_gles && glGetIntegerv) {   /* EXT_disjoint_timer_query: after a disjoint event (a clock or power state change, common
+                                        on phones) the pending timestamps are undefined: all dropped */
+        GLint dis = 0;
+        glGetIntegerv(0x8FBB /* GL_GPU_DISJOINT_EXT */, &dis);
+        if (dis) { memset(gt.kind, 0, sizeof(gt.kind)); return; }
+    }
     gp_collect(s);
     for (int i = (k & 4) ? GT_EXEC0 : GT_PRES0; i < GT_N; i++)
         if ((k & 3) == 1 || i < GT_RB || i == GT_PRES1) gt.get64(gt.q[s][i], GL_QUERY_RESULT, &t[i]);
+    if (t[GT_PRES1] < t[GT_PRES0] || t[GT_PRES1] - t[GT_PRES0] > 1000000000u ||   /* backwards or over 1 s: not a GPU time */
+        ((k & 4) && (t[GT_EXEC1] < t[GT_EXEC0] || t[GT_EXEC1] - t[GT_EXEC0] > 1000000000u))) { gt.kind[s] = 0; return; }
     if ((k & 3) == 1) for (int i = 0; i < 4; i++) gt.part[i] += (t[GT_RB + i] - t[GT_PRES0 + i]) / 1e6;
     if (k & 4) { gt.sum_gpu[0] += (t[GT_EXEC1] - t[GT_EXEC0]) / 1e6; gt.n_gpu[0]++; drs_sample(1, (t[GT_EXEC1] - t[GT_EXEC0]) / 1e6);
                  perf_gpu[0] += (t[GT_EXEC1] - t[GT_EXEC0]) / 1e6; perf_gpu_n[0]++; }
@@ -1742,11 +1745,8 @@ void gs_flush(void)
         if (!batch_full_cover) { rt_load_from_mem(cur_rt); stat_reloads++; reload_record(cur_rt, st->epoch); rt_touch(cur_rt); }
     }
     if (!gs_replaying && first[cur_rt - rts].how == FIRST_NONE) rt_first_draw(cur_rt, st, fbw, fpsm);
-    {   /* OpenGL ES: not bound again when it is (a tiled GPU's driver may end its render pass at a bind) */
-        GLint d = -1, r = -1;
-        if (g_gles && glGetIntegerv) { glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &d); glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &r); }
-        if ((GLuint)d != cur_rt->fbo || (GLuint)r != cur_rt->fbo) glBindFramebuffer(GL_FRAMEBUFFER, cur_rt->fbo);
-    }
+    /* OpenGL ES: not bound again when it is (a tiled GPU's driver may end its render pass at a bind); gl_loader tracks it */
+    if (!g_gles || gl_fb_draw != cur_rt->fbo || gl_fb_read != cur_rt->fbo) glBindFramebuffer(GL_FRAMEBUFFER, cur_rt->fbo);
     depth_for(st->ctx.zbuf & 0x1FF, cur_rt->fbo, cur_rt->pw, cur_rt->ph);
     glViewport(0, 0, cur_rt->pw, cur_rt->ph);
     {
@@ -1900,17 +1900,16 @@ void gs_flush(void)
     glBindBuffer(GL_ARRAY_BUFFER, vbo);
     {
         static int vbo_next;
-        if (!g_gles && vbo_next + vcount > VBO_VERTS) {   /* (ES: no orphan first, its glBufferData below is the new store) */
-            glBufferData(GL_ARRAY_BUFFER, VBO_VERTS * sizeof(GlVertex), NULL, GL_STREAM_DRAW);   /* orphan */
-            vbo_next = 0;
-        }
         if (g_gles) {   /* OpenGL ES: the batch in a fresh store (glBufferData with the data: the driver renames the buffer
                            instead of waiting; mapping or glBufferSubData cost ~0.75 ms a batch on an Adreno 710). The gaps of
                            the static runs are uploaded too: their vertices are drawn from svbo, the bytes are unused */
             glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)vcount * (GLsizeiptr)sizeof(GlVertex), vbuf, GL_STREAM_DRAW);
             vbo_first = 0;
-            vbo_next = VBO_VERTS;   /* (desktop's ring starts over with an orphan if ES is left) */
         } else {
+        if (vbo_next + vcount > VBO_VERTS) {
+            glBufferData(GL_ARRAY_BUFFER, VBO_VERTS * sizeof(GlVertex), NULL, GL_STREAM_DRAW);   /* orphan */
+            vbo_next = 0;
+        }
         vbo_first = vbo_next;
         if (!nsruns) vbo_put(vbo_first, vbuf, vcount);
         else for (int r = 0, at = 0; r <= nsruns; r++) {   /* the parts between the static runs */
