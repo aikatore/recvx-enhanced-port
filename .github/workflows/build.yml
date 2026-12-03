@@ -206,6 +206,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           submodules: recursive
+      - uses: gradle/actions/wrapper-validation@v6   # android/gradle/wrapper/gradle-wrapper.jar is a genuine Gradle release
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -218,11 +219,13 @@ jobs:
             "ndk;28.2.13676358" "cmake;3.31.6" >/dev/null
       - name: Release key
         # the repository secrets ANDROID_KEYSTORE (base64 of the .jks), ANDROID_KEY_ALIAS, ANDROID_STORE_PASSWORD,
-        # ANDROID_KEY_PASSWORD; without them the APK is signed with this run's debug key (an update then needs an uninstall)
+        # ANDROID_KEY_PASSWORD; without them the APK is signed with this run's debug key (an update then needs an uninstall),
+        # which a v* tag refuses: a release never publishes a debug-signed APK
         env:
           KS: ${{ secrets.ANDROID_KEYSTORE }}
         run: |
-          if [ -n "$KS" ]; then echo "$KS" | base64 -d > "$RUNNER_TEMP/recvx-release.jks"; echo "SIGNED=1" >> "$GITHUB_ENV"; fi
+          if [ -n "$KS" ]; then echo "$KS" | base64 -d > "$RUNNER_TEMP/recvx-release.jks"; echo "SIGNED=1" >> "$GITHUB_ENV"
+          elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then echo "::error::ANDROID_KEYSTORE is not set: a release needs the signed APK"; exit 1; fi
       - name: Build
         env:
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -233,17 +236,24 @@ jobs:
           if [ "${SIGNED:-0}" = 1 ]; then
             ./gradlew --no-daemon assembleRelease -PrecvxAbis=arm64-v8a -PrecvxKeystore="$RUNNER_TEMP/recvx-release.jks" \
               -PrecvxKeyAlias="$KEY_ALIAS" -PrecvxStorePassword="$STORE_PW" -PrecvxKeyPassword="$KEY_PW"
-            apk=app/build/outputs/apk/release/app-release.apk
+            v=release V=Release
           else
             ./gradlew --no-daemon assembleDebug -PrecvxAbis=arm64-v8a
-            apk=app/build/outputs/apk/debug/app-debug.apk
+            v=debug V=Debug
           fi
           ver=$(sed -n 's/^project(recvx_pc VERSION \([0-9.]*\).*/\1/p' ../CMakeLists.txt)
-          mkdir -p ../dist && cp "$apk" "../dist/recvx-enhanced-port-$ver-android-arm64_experimental.apk"
+          mkdir -p ../dist && cp "app/build/outputs/apk/$v/app-$v.apk" "../dist/recvx-enhanced-port-$ver-android-arm64_experimental.apk"
+          # the unstripped libmain.so (the APK's copy is stripped; same build ID), as the desktop -debug archives
+          n=recvx-enhanced-port-$ver-android-arm64_experimental-debug
+          mkdir -p "$RUNNER_TEMP/$n"
+          cp "app/build/intermediates/merged_native_libs/$v/merge${V}NativeLibs/out/lib/arm64-v8a/libmain.so" "$RUNNER_TEMP/$n/"
+          tar -C "$RUNNER_TEMP" --owner=0 --group=0 --numeric-owner --sort=name -czf "../dist/$n.tar.gz" "$n"
       - uses: actions/upload-artifact@v7
         with:
           name: android_experimental
-          path: dist/*.apk
+          path: |
+            dist/*.apk
+            dist/*.tar.gz
           if-no-files-found: error
 
   server:
