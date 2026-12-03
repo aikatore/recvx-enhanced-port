@@ -346,10 +346,11 @@ static uint32_t tag_id(uint32_t v)
 {
     uint32_t h = (v * 2654435761u) >> 16;
     if (!v) return 0;
-    for (;; h = (h + 1) & 0xFFFF) {
+    for (uint32_t i = 0; i <= 0xFFFF; i++, h = (h + 1) & 0xFFFF) {
         if (tag_gen[h] != tag_cur) { tag_gen[h] = tag_cur; tag_key[h] = v; return tag_val[h] = ++tag_next; }
         if (tag_key[h] == v) return tag_val[h];
     }
+    return UINT32_MAX;   /* (over 65536 tags in a frame: the table is full) */
 }
 static uint64_t pool_hash(const uint8_t* p, uint32_t n, size_t stride, size_t used)
 {
@@ -820,13 +821,17 @@ static uint64_t vtx(const Frame* f, uint32_t i) { return f->ev[f->vx[i]].v; }
 /* screen position of vertex v of a group in GS XYZ form (x | y << 16, 1/16 pixel); native
    strips are projected here (NO_POS: behind the camera) */
 #define NO_POS UINT64_MAX
+static int32_t to_i32(float f)   /* as x86 converts (cvttss2si): out of range or NaN is INT32_MIN (arm64 would saturate) */
+{
+    return f >= -2147483648.0f && f < 2147483648.0f ? (int32_t)f : INT32_MIN;
+}
 static uint64_t project(const NativeVertex* nv)
 {
     float iw;
     long x, y;
     if (nv->w <= 0.0f) return NO_POS;
     iw = 16.0f / nv->w;
-    x = (int32_t)(nv->x * iw); y = (int32_t)(nv->y * iw);   /* (32 bits, as i686 converts: out of range is 0x80000000 there, clamped to 0) */
+    x = to_i32(nv->x * iw); y = to_i32(nv->y * iw);   /* (out of range: clamped to 0, below) */
     x = x < 0 ? 0 : x > 0xFFFF ? 0xFFFF : x; y = y < 0 ? 0 : y > 0xFFFF ? 0xFFFF : y;
     return (uint64_t)x | ((uint64_t)y << 16);
 }

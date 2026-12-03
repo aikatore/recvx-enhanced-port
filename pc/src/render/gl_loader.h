@@ -281,22 +281,14 @@ extern PFN_glClientWaitSync gl_ClientWaitSync;
 typedef void (GLAPIENTRY *PFN_glDeleteSync)(GLsync sync);
 extern PFN_glDeleteSync gl_DeleteSync;
 #define glDeleteSync gl_DeleteSync
-/* optional (gl_load does not fail without them): the vertex stream's unsynchronized writes on OpenGL ES (gs_gl.c vbo_put) */
-#define GL_MAP_WRITE_BIT 0x0002
-#define GL_MAP_INVALIDATE_RANGE_BIT 0x0004
-#define GL_MAP_UNSYNCHRONIZED_BIT 0x0020
-#define GL_DRAW_FRAMEBUFFER_BINDING 0x8CA6
-#define GL_READ_FRAMEBUFFER_BINDING 0x8CAA
-typedef void* (GLAPIENTRY *PFN_glMapBufferRange)(GLenum target, GLintptr offset, GLsizeiptr length, GLbitfield access);
-extern PFN_glMapBufferRange gl_MapBufferRange;
-#define glMapBufferRange gl_MapBufferRange
-typedef GLboolean (GLAPIENTRY *PFN_glUnmapBuffer)(GLenum target);
-extern PFN_glUnmapBuffer gl_UnmapBuffer;
-#define glUnmapBuffer gl_UnmapBuffer
+/* optional (gl_load does not fail without it) */
 typedef void (GLAPIENTRY *PFN_glGetIntegerv)(GLenum pname, GLint* data);
 extern PFN_glGetIntegerv gl_GetIntegerv;
 #define glGetIntegerv gl_GetIntegerv
 int gl_load(void* (*getproc)(const char*));
+/* the bound draw / read framebuffers, as glBindFramebuffer / glDeleteFramebuffers through these pointers left them (0 after
+   gl_load: a new context): gs_gl.c skips a bind of what is bound on ES without asking the driver, the census counts such binds */
+extern GLuint gl_fb_draw, gl_fb_read;
 
 /* The GL call census (the perf log, host/render.c): the calls that can wait for the GPU, copy much or compile, counted
    with the render thread's time in them (and bytes, where known), by wrappers put over the pointers above. On from

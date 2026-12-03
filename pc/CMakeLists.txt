@@ -348,6 +348,13 @@ add_executable(test_ntex tests/test_ntex.c src/gs/textures.c)
 target_compile_options(test_ntex PRIVATE -std=gnu11)
 add_test(NAME ntex COMMAND test_ntex)
 
+# HD textures decoded on the CPU (pc/src/gs/hdpack.c, OpenGL ES without S3TC / BPTC): capped at CPU_MAX_TEXELS
+add_executable(test_hdpack tests/test_hdpack.c src/host/parse.c)
+target_compile_options(test_hdpack PRIVATE -std=gnu11)
+target_include_directories(test_hdpack PRIVATE ${xxhash_SOURCE_DIR} ${bcdec_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/include/sdk)
+target_link_libraries(test_hdpack PRIVATE SDL3::SDL3)
+add_test(NAME hdpack COMMAND test_hdpack)
+
 # GS memory (pc/src/gs/gs_mem.c): texture decodes and CLUT loads against per-pixel reads
 # (it #includes gs_mem.c: built with the game's flags for it, -O3 as above)
 add_executable(test_gsmem tests/test_gsmem.c)

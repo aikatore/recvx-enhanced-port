@@ -64,12 +64,26 @@ PFN_glFinish gl_Finish;
 PFN_glFenceSync gl_FenceSync;
 PFN_glClientWaitSync gl_ClientWaitSync;
 PFN_glDeleteSync gl_DeleteSync;
-PFN_glMapBufferRange gl_MapBufferRange;
-PFN_glUnmapBuffer gl_UnmapBuffer;
 PFN_glGetIntegerv gl_GetIntegerv;
 GlCensus gl_census[GLC_N];
 static int census_on;
 static void census_install(void);
+
+/* the framebuffer bindings (gl_loader.h), by a wrapper always put over glBindFramebuffer / glDeleteFramebuffers */
+GLuint gl_fb_draw, gl_fb_read;
+static PFN_glBindFramebuffer trk_BindFramebuffer;
+static PFN_glDeleteFramebuffers trk_DeleteFramebuffers;
+static void GLAPIENTRY t_BindFramebuffer(GLenum a, GLuint fb)
+{
+    trk_BindFramebuffer(a, fb);
+    if (a != GL_READ_FRAMEBUFFER) gl_fb_draw = fb;
+    if (a != GL_DRAW_FRAMEBUFFER) gl_fb_read = fb;
+}
+static void GLAPIENTRY t_DeleteFramebuffers(GLsizei n, const GLuint* fb)
+{
+    for (GLsizei i = 0; i < n; i++) { if (fb[i] == gl_fb_draw) gl_fb_draw = 0; if (fb[i] == gl_fb_read) gl_fb_read = 0; }   /* (deleting the bound one binds 0) */
+    trk_DeleteFramebuffers(n, fb);
+}
 
 int gl_load(void* (*getproc)(const char*))
 {
@@ -136,9 +150,12 @@ int gl_load(void* (*getproc)(const char*))
     if (!(gl_FenceSync = (PFN_glFenceSync)getproc("glFenceSync"))) ok = 0;
     if (!(gl_ClientWaitSync = (PFN_glClientWaitSync)getproc("glClientWaitSync"))) ok = 0;
     if (!(gl_DeleteSync = (PFN_glDeleteSync)getproc("glDeleteSync"))) ok = 0;
-    gl_MapBufferRange = (PFN_glMapBufferRange)getproc("glMapBufferRange");
-    gl_UnmapBuffer = (PFN_glUnmapBuffer)getproc("glUnmapBuffer");
     gl_GetIntegerv = (PFN_glGetIntegerv)getproc("glGetIntegerv");
+    if (ok) {   /* (a new context: the default framebuffer) */
+        trk_BindFramebuffer = gl_BindFramebuffer; gl_BindFramebuffer = t_BindFramebuffer;
+        trk_DeleteFramebuffers = gl_DeleteFramebuffers; gl_DeleteFramebuffers = t_DeleteFramebuffers;
+        gl_fb_draw = gl_fb_read = 0;
+    }
     if (census_on) census_install();
     return ok;
 }
@@ -157,16 +174,13 @@ static void census_time(int c, uint64_t t0)   /* time only (the second half of a
     gl_census[c].ns += d;
     if (d > gl_census[c].max_ns) gl_census[c].max_ns = d;
 }
-static GLuint fb_draw, fb_read;   /* the bindings as the wrappers saw them (a bind of what is bound counts as GLC_FBO_SAME) */
 #define REAL(name) static PFN_gl##name real_##name
-REAL(DrawArrays); REAL(BufferSubData); REAL(BufferData); REAL(MapBufferRange); REAL(TexImage2D); REAL(TexSubImage2D);
-REAL(BindFramebuffer); REAL(DeleteFramebuffers); REAL(BlitFramebuffer); REAL(Clear); REAL(ReadPixels); REAL(ClientWaitSync);
-REAL(Finish); REAL(GetError); REAL(CompileShader); REAL(LinkProgram); REAL(UnmapBuffer);
+REAL(DrawArrays); REAL(BufferSubData); REAL(BufferData); REAL(TexImage2D); REAL(TexSubImage2D);
+REAL(BindFramebuffer); REAL(BlitFramebuffer); REAL(Clear); REAL(ReadPixels); REAL(ClientWaitSync);
+REAL(Finish); REAL(GetError); REAL(CompileShader); REAL(LinkProgram);
 static void GLAPIENTRY c_DrawArrays(GLenum m, GLint f, GLsizei n) { uint64_t t = census_t0(); real_DrawArrays(m, f, n); census_add(GLC_DRAW, t, 0); }
 static void GLAPIENTRY c_BufferSubData(GLenum a, GLintptr o, GLsizeiptr n, const void* d) { uint64_t t = census_t0(); real_BufferSubData(a, o, n, d); census_add(GLC_VBO, t, (uint64_t)n); }
 static void GLAPIENTRY c_BufferData(GLenum a, GLsizeiptr n, const void* d, GLenum u) { uint64_t t = census_t0(); real_BufferData(a, n, d, u); census_add(GLC_VBO, t, d ? (uint64_t)n : 0); }
-static void* GLAPIENTRY c_MapBufferRange(GLenum a, GLintptr o, GLsizeiptr n, GLbitfield f) { uint64_t t = census_t0(); void* p = real_MapBufferRange(a, o, n, f); census_add(GLC_VBO, t, (uint64_t)n); return p; }
-static GLboolean GLAPIENTRY c_UnmapBuffer(GLenum a) { uint64_t t = census_t0(); GLboolean r = real_UnmapBuffer(a); census_time(GLC_VBO, t); return r; }
 static void GLAPIENTRY c_TexImage2D(GLenum a, GLint l, GLint i, GLsizei w, GLsizei h, GLint b, GLenum f, GLenum ty, const void* p)
 { uint64_t t = census_t0(); real_TexImage2D(a, l, i, w, h, b, f, ty, p); census_add(GLC_TEXUP, t, p ? (uint64_t)w * h * 4 : 0); }
 static void GLAPIENTRY c_TexSubImage2D(GLenum a, GLint l, GLint x, GLint y, GLsizei w, GLsizei h, GLenum f, GLenum ty, const void* p)
@@ -174,16 +188,9 @@ static void GLAPIENTRY c_TexSubImage2D(GLenum a, GLint l, GLint x, GLint y, GLsi
 static void GLAPIENTRY c_BindFramebuffer(GLenum a, GLuint fb)
 {
     uint64_t t = census_t0();
-    int same = (a == GL_READ_FRAMEBUFFER || fb_draw == fb) && (a == GL_DRAW_FRAMEBUFFER || fb_read == fb);
-    real_BindFramebuffer(a, fb);
-    if (a != GL_READ_FRAMEBUFFER) fb_draw = fb;
-    if (a != GL_DRAW_FRAMEBUFFER) fb_read = fb;
+    int same = (a == GL_READ_FRAMEBUFFER || gl_fb_draw == fb) && (a == GL_DRAW_FRAMEBUFFER || gl_fb_read == fb);
+    real_BindFramebuffer(a, fb);   /* (t_BindFramebuffer) */
     census_add(same ? GLC_FBO_SAME : GLC_FBO, t, 0);
-}
-static void GLAPIENTRY c_DeleteFramebuffers(GLsizei n, const GLuint* fb)
-{
-    for (GLsizei i = 0; i < n; i++) { if (fb[i] == fb_draw) fb_draw = 0; if (fb[i] == fb_read) fb_read = 0; }   /* (deleting the bound one binds 0) */
-    real_DeleteFramebuffers(n, fb);
 }
 static void GLAPIENTRY c_BlitFramebuffer(GLint a, GLint b, GLint c, GLint d, GLint e, GLint f, GLint g, GLint h, GLbitfield m, GLenum fl)
 { uint64_t t = census_t0(); real_BlitFramebuffer(a, b, c, d, e, f, g, h, m, fl); census_add(GLC_BLIT, t, (uint64_t)abs(g - e) * abs(h - f)); }
@@ -198,10 +205,9 @@ static void GLAPIENTRY c_LinkProgram(GLuint p) { uint64_t t = census_t0(); real_
 #define WRAP(name) do { if (gl_##name && gl_##name != c_##name) { real_##name = gl_##name; gl_##name = c_##name; } } while (0)
 static void census_install(void)
 {
-    WRAP(DrawArrays); WRAP(BufferSubData); WRAP(BufferData); WRAP(MapBufferRange); WRAP(TexImage2D); WRAP(TexSubImage2D);
-    WRAP(BindFramebuffer); WRAP(DeleteFramebuffers); WRAP(BlitFramebuffer); WRAP(Clear); WRAP(ReadPixels); WRAP(ClientWaitSync);
-    WRAP(Finish); WRAP(GetError); WRAP(CompileShader); WRAP(LinkProgram); WRAP(UnmapBuffer);
-    fb_draw = fb_read = 0;   /* (a new context: the default framebuffer) */
+    WRAP(DrawArrays); WRAP(BufferSubData); WRAP(BufferData); WRAP(TexImage2D); WRAP(TexSubImage2D);
+    WRAP(BindFramebuffer); WRAP(BlitFramebuffer); WRAP(Clear); WRAP(ReadPixels); WRAP(ClientWaitSync);
+    WRAP(Finish); WRAP(GetError); WRAP(CompileShader); WRAP(LinkProgram);
 }
 void gl_census_start(void)
 {

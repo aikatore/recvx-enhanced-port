@@ -67,9 +67,11 @@ static int state;                    /* 0 not set up, 1 a pack, -1 none */
 static uint32_t* map; static size_t cmap;   /* GL name -> entry + 1 | the definition's NTEX_* tags << 28 */
 static uint64_t clock_, bytes;
 static uint64_t cap_bytes = 1024ull << 20;   /* (OpenGL ES: 512, setup) */
-#define IN_USE_FRAMES 128   /* drawn in the last 128 executed frames (about 2 s): in use, not dropped for the budget */
+#define IN_USE_FRAMES 128   /* drawn in the last 128 executed game frames (about 4 s at the game's 30 fps): in use, not dropped
+                               for the budget (marks[] starts at 0: nothing is dropped before 128 frames were executed) */
 static uint64_t marks[IN_USE_FRAMES]; static unsigned nmark;   /* clock_ at the start of the last executed frames */
-static int cpu_bc13, cpu_bc7;   /* OpenGL ES without S3TC / BPTC: those DDS are decoded to RGBA8 by the loader threads (setup) */
+static SDL_AtomicInt cpu_bc13, cpu_bc7;   /* OpenGL ES without S3TC / BPTC: those DDS are decoded to RGBA8 by the loader threads
+                                            (set by the render thread, read by the loader threads) */
 static unsigned hits, misses, loads, rejected, fonts;
 static uint64_t read_ns, upload_ns, key_ns, check_ns;
 static int trace;
@@ -169,8 +171,8 @@ static void cache_load(void)
 static void loader_start(void);
 static void cpu_formats(void)   /* (the render thread: the context's extensions) */
 {
-    cpu_bc13 = g_gles && !gs_gl_has_ext("GL_EXT_texture_compression_s3tc");
-    cpu_bc7 = g_gles && !gs_gl_has_ext("GL_EXT_texture_compression_bptc");
+    SDL_SetAtomicInt(&cpu_bc13, g_gles && !gs_gl_has_ext("GL_EXT_texture_compression_s3tc"));
+    SDL_SetAtomicInt(&cpu_bc7, g_gles && !gs_gl_has_ext("GL_EXT_texture_compression_bptc"));
 }
 static void setup(void)
 {
@@ -334,24 +336,27 @@ void hdpack_forget(unsigned int t)
 }
 
 /* gs_gl_context_lost: the uploads are gone, and the originals' GL names, by which they are found, mean nothing any
-   more. _restored: what was loaded is read again at once (else each would come back only when next drawn, showing
-   the original for a frame or two) */
-static uint8_t* relost;   /* (st 2 when the context was lost) */
+   more. _restored: what the last RESTORE_FRAMES executed frames drew is read again at once, and its draws wait for it
+   (else it would show the original for a frame or two); the rest comes back when next drawn. Not waited for when the
+   context decodes BC on the CPU: the render thread would decode a room's textures (seconds on a phone); the loader
+   threads do it while the originals show */
+#define RESTORE_FRAMES 4
 void hdpack_gl_lost(void)
 {
     if (map) memset(map, 0, cmap * sizeof(*map));
-    free(relost);
-    relost = calloc((size_t)nents + 1, 1);
     for (int i = 0; i < nents; i++)
-        if (ents[i].st == 2) { bytes -= ents[i].bytes; ents[i].gl = 0; ents[i].st = 0; if (relost) relost[i] = 1; }
+        if (ents[i].st == 2) { bytes -= ents[i].bytes; ents[i].gl = 0; ents[i].st = 0; }
 }
 static void start(Entry* e, uint32_t flags);
 void hdpack_gl_restored(void)
 {
+    uint64_t since = marks[(nmark - RESTORE_FRAMES) % IN_USE_FRAMES];   /* (st 0 and drawn since: lost; the budget drops only older ones) */
     cpu_formats();
-    for (int i = 0; relost && i < nents; i++) if (relost[i] && ents[i].st == 0) { ents[i].rewait = 1; start(&ents[i], ents[i].flags); }
-    free(relost);
-    relost = NULL;
+    for (int i = 0; i < nents; i++)
+        if (ents[i].st == 0 && ents[i].last > since) {
+            ents[i].rewait = !SDL_GetAtomicInt(&cpu_bc13) && !SDL_GetAtomicInt(&cpu_bc7);
+            start(&ents[i], ents[i].flags);
+        }
 }
 
 /* ---------------- DDS ---------------- */
@@ -376,39 +381,81 @@ static GLenum dds_fmt(uint32_t dxgi)
 
 /* OpenGL ES without the block format (most Android GPUs have neither S3TC nor BPTC): the DDS decoded to RGBA8 on the CPU
    (bcdec) by a loader thread, so the render thread only uploads. Its levels as the file has them, each with rows of whole
-   blocks, after a copy of the header (PcDds). */
-static int cpu_decoded(const PcDds* x) { return x->block && (x->dxgi == 98 || x->dxgi == 99 ? cpu_bc7 : cpu_bc13); }
-static uint64_t decoded_bytes(const PcDds* x)
+   blocks, after a copy of the header (PcDds).
+   Decoded, a file is 4x (BC3/BC7) or 8x (BC1) larger than on a GPU that samples it, and a room's replacements are
+   drawn every frame (the budget cannot drop them): one larger than CPU_MAX_TEXELS is kept at that size, from the file's
+   first level that fits, or box-filtered down to it (most packs have one level) */
+#define CPU_MAX_TEXELS (1024u * 1024u)   /* 4 MB of RGBA8 */
+static void bc_block(uint32_t dxgi, const uint8_t* src, uint8_t* dst, int pitch)   /* a 4x4 block to RGBA8 */
+{
+    switch (dxgi) {
+    case 71: case 72: bcdec_bc1(src, dst, pitch); break;
+    case 74: case 75: bcdec_bc2(src, dst, pitch); break;
+    case 77: case 78: bcdec_bc3(src, dst, pitch); break;
+    default: bcdec_bc7(src, dst, pitch); break;
+    }
+}
+static int cpu_decoded(const PcDds* x) { return x->block && SDL_GetAtomicInt(x->dxgi == 98 || x->dxgi == 99 ? &cpu_bc7 : &cpu_bc13); }
+static uint32_t cpu_shrink(const PcDds* x)   /* halvings (the result's sides whole blocks; at most 3: PC_HD_MAX_DIM) */
+{
+    uint32_t s = 0;
+    while ((uint64_t)(x->w >> s) * (x->h >> s) > CPU_MAX_TEXELS && !(x->w % (8u << s)) && !(x->h % (8u << s))) s++;
+    return s;
+}
+static uint64_t decoded_bytes(const PcDds* x)   /* (box-filtered: its one level) */
 {
     uint64_t n = 64;   /* (the header, padded) */
-    for (uint32_t k = 0; k < x->mips; k++) n += (uint64_t)((SDL_max(x->w >> k, 1u) + 3) / 4) * ((SDL_max(x->h >> k, 1u) + 3) / 4) * 64;
+    uint32_t s = cpu_shrink(x), end = x->mips > s ? x->mips : s + 1;
+    for (uint32_t k = s; k < end; k++) n += (uint64_t)((SDL_max(x->w >> k, 1u) + 3) / 4) * ((SDL_max(x->h >> k, 1u) + 3) / 4) * 64;
     return n;
+}
+static uint64_t shrink_temp_bytes(const PcDds* x)   /* the box filter's sums */
+{
+    uint32_t s = cpu_shrink(x);
+    return s && x->mips <= s ? (uint64_t)(x->w >> s) * (x->h >> s) * 4 * sizeof(uint16_t) : 0;
 }
 static uint8_t* dds_decode_all(const uint8_t* d, size_t n, size_t* out_n)
 {
     PcDds x;
     uint8_t* o, *dst;
     uint64_t off;
+    uint32_t s;
     if (!pc_dds_parse(d, n, n, &x) || !(o = malloc(decoded_bytes(&x)))) return NULL;
     dst = o + 64;
-    off = x.off;
-    for (uint32_t k = 0; k < x.mips; k++) {
-        uint32_t bw = (SDL_max(x.w >> k, 1u) + 3) / 4, bh = (SDL_max(x.h >> k, 1u) + 3) / 4;
-        uint64_t sz = pc_dds_level(&x, k);
-        const uint8_t* src;
-        if (!pc_range_ok(off, sz, n)) { x.mips = k; break; }   /* the levels that fit the file (as upload_dds) */
-        src = d + off; off += sz;
+    s = cpu_shrink(&x);
+    if (s && x.mips <= s) {   /* level 0 (it fits the file: pc_dds_parse) box-filtered 2^s x 2^s (s <= 3: the sums fit 16 bits) */
+        uint32_t ow = x.w >> s, oh = x.h >> s, bw = x.w / 4, bh = x.h / 4;
+        uint16_t* acc = calloc((size_t)ow * oh * 4, sizeof(uint16_t));
+        const uint8_t* src = d + x.off;
+        uint8_t blk[64];
+        if (!acc) { free(o); return NULL; }
         for (uint32_t by = 0; by < bh; by++)
             for (uint32_t bx = 0; bx < bw; bx++, src += x.block) {
-                uint8_t* p = dst + ((size_t)by * 4 * bw + bx) * 16;
-                switch (x.dxgi) {
-                case 71: case 72: bcdec_bc1(src, p, (int)bw * 16); break;
-                case 74: case 75: bcdec_bc2(src, p, (int)bw * 16); break;
-                case 77: case 78: bcdec_bc3(src, p, (int)bw * 16); break;
-                default: bcdec_bc7(src, p, (int)bw * 16); break;
+                bc_block(x.dxgi, src, blk, 16);
+                for (uint32_t i = 0; i < 16; i++) {
+                    uint16_t* a = acc + (((size_t)((by * 4 + (i >> 2)) >> s) * ow + ((bx * 4 + (i & 3)) >> s)) * 4);
+                    a[0] += blk[i * 4]; a[1] += blk[i * 4 + 1]; a[2] += blk[i * 4 + 2]; a[3] += blk[i * 4 + 3];
                 }
             }
-        dst += (size_t)bw * bh * 64;
+        for (size_t i = 0; i < (size_t)ow * oh * 4; i++) dst[i] = (uint8_t)((acc[i] + (1u << (2 * s - 1))) >> (2 * s));
+        free(acc);
+        dst += (size_t)ow * oh * 4;
+        x.w = ow; x.h = oh; x.mips = 1;
+    } else {
+        off = x.off;
+        for (uint32_t k = 0; k < x.mips; k++) {
+            uint32_t bw = (SDL_max(x.w >> k, 1u) + 3) / 4, bh = (SDL_max(x.h >> k, 1u) + 3) / 4;
+            uint64_t sz = pc_dds_level(&x, k);
+            const uint8_t* src;
+            if (!pc_range_ok(off, sz, n)) { x.mips = k; break; }   /* the levels that fit the file (as upload_dds) */
+            src = d + off; off += sz;
+            if (k < s) continue;   /* (larger than CPU_MAX_TEXELS) */
+            for (uint32_t by = 0; by < bh; by++)
+                for (uint32_t bx = 0; bx < bw; bx++, src += x.block)
+                    bc_block(x.dxgi, src, dst + ((size_t)by * 4 * bw + bx) * 16, (int)bw * 16);
+            dst += (size_t)bw * bh * 64;
+        }
+        x.w >>= s; x.h >>= s; x.mips = x.mips > s ? x.mips - s : 0;   /* (0: upload_decoded refuses it) */
     }
     memcpy(o, &x, sizeof(x));
     *out_n = (size_t)(dst - o);
@@ -506,13 +553,7 @@ static const uint8_t* img_px(Img* m, int px, int py)
                 m->blk[i * 4 + 0] = p[x->bgra ? 2 : 0]; m->blk[i * 4 + 1] = p[1]; m->blk[i * 4 + 2] = p[x->bgra ? 0 : 2]; m->blk[i * 4 + 3] = p[3];
             }
         else {
-            const uint8_t* src = m->d + x->off + ((size_t)by * ((x->w + 3) / 4) + bx) * x->block;
-            switch (x->dxgi) {
-            case 71: case 72: bcdec_bc1(src, m->blk, 16); break;
-            case 74: case 75: bcdec_bc2(src, m->blk, 16); break;
-            case 77: case 78: bcdec_bc3(src, m->blk, 16); break;
-            default: bcdec_bc7(src, m->blk, 16); break;
-            }
+            bc_block(x->dxgi, m->d + x->off + ((size_t)by * ((x->w + 3) / 4) + bx) * x->block, m->blk, 16);
         }
         m->cbx = bx; m->cby = by;
     }
@@ -636,8 +677,8 @@ static uint64_t need_bytes(const Entry* e)
         uint64_t dec;
         if ((uint64_t)size > PC_HD_MAX_BYTES || !pc_dds_parse(h, got, (uint64_t)size, &x)) return 0;
         if (!cpu_decoded(&x)) return (uint64_t)size;
-        dec = decoded_bytes(&x);   /* the file and its decoded copy (RGBA8 counts as a PNG's) */
-        return dec <= PC_HD_MAX_BYTES ? (uint64_t)size + dec : 0;
+        dec = decoded_bytes(&x);   /* the file, its decoded copy (RGBA8 counts as a PNG's) and the box filter's sums */
+        return dec <= PC_HD_MAX_BYTES ? (uint64_t)size + dec + shrink_temp_bytes(&x) : 0;
     }
 }
 
@@ -745,10 +786,10 @@ static void finish(Entry* e)
         e->last = ++clock_;   /* (in use: about to be drawn) */
     }
     e->data = NULL; e->rewait = 0;
-    while (bytes > cap_bytes) {   /* least recently used; not one drawn in the last 2 s (dropping what a view draws would read it
-                                     again at once, over and over): such a view may hold more than the budget */
-        /* ponytail: a view's working set over the budget is kept whole; if phones run out, upload CPU-decoded files from
-           their second level (a quarter of the memory) */
+    while (bytes > cap_bytes) {   /* least recently used; not one in use (IN_USE_FRAMES: dropping what a view draws would read
+                                     it again at once, over and over): such a view may hold more than the budget */
+        /* ponytail: a view's working set over the budget is kept whole (CPU-decoded files are capped at CPU_MAX_TEXELS for
+           that); if phones still run out, transcode to ETC2/ASTC on the loader threads */
         Entry* o = NULL;
         for (int i = 0; i < nents; i++) if (ents[i].st == 2 && ents[i].last <= marks[nmark % IN_USE_FRAMES] && (!o || ents[i].last < o->last)) o = &ents[i];
         if (!o) break;
