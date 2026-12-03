@@ -142,9 +142,9 @@ To count what is left, compile the game's files again with the decomp's `-w` tak
 ## arm64
 
 Experimental, the [64-bit configuration](#64-bit-configuration) for 64-bit ARM: Linux (built and
-run under qemu-user, see below) and Windows on Arm (built only, never run). Natively on an arm64
-Linux machine nothing special is needed (`cmake -B build-arm64 -G Ninja -DRECVX_64BIT=ON`, the
-64-bit packages of [Dependencies](#dependencies)). The game itself is the one of the x86 builds;
+run under qemu-user, see below; CI builds and tests it natively, see [the 64-bit jobs](#the-64-bit-jobs))
+and Windows on Arm (built only, never run). Natively on an arm64 Linux machine nothing special is
+needed (`cmake -B build-arm64 -G Ninja -DRECVX_64BIT=ON`, the 64-bit packages of [Dependencies](#dependencies)). The game itself is the one of the x86 builds;
 what the processors do differently is handled where it matters ([ARCHITECTURE.md](ARCHITECTURE.md#determinism-across-architectures):
 the float functions, fused multiply-adds, `char`, float conversions). The
 build itself:
@@ -358,7 +358,7 @@ top-level `CMakeLists.txt` (`project(recvx_pc VERSION ...)`):
 | `recvx-enhanced-port-VER-linux-i686.tar.gz` | `recvx` (stripped), README, LICENSE, THIRD_PARTY_NOTICES, CHANGELOG, `docs/USER_GUIDE.md`, empty `mods/` and `mods/textures/` (each with a short README.txt) |
 | `recvx-enhanced-port-VER-windows-x86.zip` | `recvx.exe` (stripped), the same docs and folders |
 | `recvx-enhanced-port-VER-linux-x86_64.tar.gz`, `...-windows-x64.zip` | the experimental [64-bit builds](#64-bit-configuration), as above (`x86_64-w64-mingw32-strip`: `WIN64_STRIP` or `$MINGW_PREFIX/bin`) |
-| `recvx-enhanced-port-VER-linux-arm64.tar.gz`, `...-windows-arm64.zip` | the experimental [arm64 builds](#arm64), as above (`aarch64-linux-gnu-strip`: `ARM64_STRIP`; `aarch64-w64-mingw32-strip`: `WINARM64_STRIP` or `$LLVM_MINGW/bin`) |
+| `recvx-enhanced-port-VER-linux-arm64.tar.gz`, `...-windows-arm64.zip` | the experimental [arm64 builds](#arm64), as above (`aarch64-linux-gnu-strip`: `ARM64_STRIP`, `strip` on an arm64 machine; `aarch64-w64-mingw32-strip`: `WINARM64_STRIP` or `$LLVM_MINGW/bin`) |
 | `recvx-server-VER-linux-x86_64.tar.gz` | `recvx-server` (static), `recvx-client`, example config, systemd unit, `docs/SERVER.md` |
 | `...-linux-i686-debug.tar.gz`, `...-windows-x86-debug.zip` (and the 64-bit ones) | the unstripped binaries, for `addr2line` on crash-log addresses (Android's `...-android-arm64_experimental-debug.tar.gz`, the unstripped `libmain.so`, comes from the [Android job](#the-android-job)) |
 
@@ -392,8 +392,12 @@ imported. The game is tested with the UCRT build: report problems that only the 
 
 `linux-x86_64_experimental` and `windows-x64_experimental` (`.github/workflows/build.yml`) are copies of
 `linux-i686` and `windows-x86` with the 64-bit packages, `-DRECVX_64BIT=ON` (Windows: `cmake/mingw-x86_64.cmake`)
-and `package.sh --linux64` / `--windows64`. The release job needs them, so a release carries their archives,
-and `package.sh dist` adds the 64-bit note to the release notes.
+and `package.sh --linux64` / `--windows64`. `linux-arm64_experimental` is `linux-x86_64_experimental` on GitHub's
+arm64 runner (`ubuntu-24.04-arm`, Ubuntu 24.04 with its GCC 13): a native build, no cross toolchain, the same
+tests (natively, so also `net` and `rdv_fuzz`, which fail under qemu) and the same glibc 2.34 floor check (the
+runner has glibc 2.39; `cmake/glibc_compat.c` keeps the binary to 2.34, as on x86-64), then
+`ARM64_STRIP=strip package.sh --linuxarm64`. The release job needs all three, so a release carries their archives,
+and `package.sh dist` adds the 64-bit and arm64 notes to the release notes. Windows on Arm is not built in CI.
 
 
 ### The Android job

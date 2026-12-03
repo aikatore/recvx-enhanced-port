@@ -116,6 +116,19 @@ static void package_names(const char* root)
     }
     CHECK(n == NARCH - 1);   /* every desktop name of the table is made, Android is CI's */
     CHECK(strstr(ci, "recvx-enhanced-port-$ver-android-arm64_experimental.apk") != NULL);
+    {   /* the desktop archives CI releases: its package.sh option and the archive that option makes */
+        static const char* const rel[][2] = {
+            {"--linux) linux_pkg \"$2\" i686 ", "package.sh dist --linux build"},
+            {"--windows) windows_pkg \"$2\" x86 ", "package.sh dist --windows build"},
+            {"--linux64) linux_pkg \"$2\" x86_64 ", "package.sh dist --linux64 build"},
+            {"--windows64) windows_pkg \"$2\" x64 ", "package.sh dist --windows64 build"},
+            {"--linuxarm64) linux_pkg \"$2\" arm64 ", "package.sh dist --linuxarm64 build"},
+        };
+        for (i = 0; i < (int)(sizeof(rel) / sizeof(rel[0])); i++) {
+            if (!strstr(pkg, rel[i][0]) || !strstr(ci, rel[i][1])) printf("FAIL CI archive: %s / %s\n", rel[i][0], rel[i][1]);
+            CHECK(strstr(pkg, rel[i][0]) && strstr(ci, rel[i][1]));
+        }
+    }
     free(pkg);
     free(ci);
 }

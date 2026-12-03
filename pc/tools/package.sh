@@ -113,11 +113,16 @@ EOF
   32-bit builds above are the tested ones. See "Which build" in \`docs/USER_GUIDE.md\`.
 EOF
     fi
-    if [ -n "$(find "$out" -maxdepth 1 \( -name '*-linux-arm64.tar.gz' -o -name '*-windows-arm64.zip' \) ! -name '*-debug*')" ]; then
+    if [ -n "$(find "$out" -maxdepth 1 -name '*-linux-arm64.tar.gz')" ]; then
         cat <<EOF
-- **Experimental arm64 builds** (\`...-linux-arm64.tar.gz\`: glibc 2.34 or newer, OpenGL 3.3;
-  \`...-windows-arm64.zip\`: Windows 11 on Arm): the 64-bit game for 64-bit ARM processors, tested only
-  under emulation (the Windows one has not been run). Saves and co-op work with all other builds.
+- **Experimental Linux arm64 build** (\`...-linux-arm64.tar.gz\`): the 64-bit game for 64-bit ARM Linux,
+  glibc 2.34 or newer, OpenGL 3.3. Built and its tests run on an arm64 machine; the game itself has been
+  played only under emulation. Saves and co-op work with all other builds.
+EOF
+    fi
+    if [ -n "$(find "$out" -maxdepth 1 -name '*-windows-arm64.zip')" ]; then
+        cat <<EOF
+- **Experimental Windows on Arm build** (\`...-windows-arm64.zip\`, Windows 11 on Arm): built, never run.
 EOF
     fi
     if [ -n "$(find "$out" -maxdepth 1 -name '*-android-arm64*.apk')" ]; then
