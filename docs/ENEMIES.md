@@ -1252,6 +1252,16 @@ extras with the randomizer (Wild) and eight extras, and in each room also survey
 and entry position as the game measures them, and from every entry position and type 0 door trigger of the room file
 as `pc/tools/rdx.py` reads it (an independent check). It prints per room how many of the eight found a spot.
 
+`pc/tools/scene_grab_check.sh OUT` (headless, about a minute): a scene that takes the player while an enemy holds or
+hits her. The game's rooms have no enemy about when their scenes start, but extras do: in Rockfort's music box room
+(1/9, after the password) any d-pad direction drops the Bandersnatch (events 15..19 wait for it with `PadCheck`, and
+nothing checks the player), so the press that breaks free of a grab starts its scene. The scene's `LoadWork 0` puts
+the player in its own mode and `PlCtr 128` hands her back, but the hold's flag (`plp->flg` 0x4, which the grabber's
+release or the hit's end clears) stayed: she walked, yet no menu, door or examine worked again (`st_flg` 0x4 every
+frame) and enemies left her alone, until she died. `PlCtr 128` now clears it (`event.c Player_controll`). The check
+spawns a zombie that grabs Claire, presses up, and passes when the scene took her out of the hold and the F2 item box
+opens after it.
+
 `pc/tools/enemy_bounds_check.sh OUT [SEEDS]` (headless, about 5 minutes): the same tour without options, and in each
 room every spot of the extras' grid and the spots the extras of seeds 1..SEEDS (default 100) take are checked apart
 from the grid's rules (`RECVX_ENEMY_OOB`): reached by a flood fill of 2-unit cells by the player's own wall check from
