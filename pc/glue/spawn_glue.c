@@ -116,6 +116,7 @@ static void release_textures(void)
     int i;
     for (i = 0; i < tl_n; i++) njReleaseTexture(&tl[i]);
     if (tl_n) host_log("spawn: released %d texture lists\n", tl_n);
+    pc_slot_clear(tn, (size_t)tn_n * sizeof(*tn));
     tl_n = tn_n = 0;
     memset(spawned, 0, sizeof(spawned));
 }
@@ -129,7 +130,7 @@ void emodel_release(void);              /* enemymdl_glue.c */
 void emodel_frame(void);
 void spawn_release(void) { itemmdl_release(); variant_release(); emodel_release(); cast_release(); release_textures(); }
 
-void spawn_textures_released(void) { itemmdl_release(); tl_n = tn_n = 0; memset(spawned, 0, sizeof(spawned)); }   /* njReleaseTextureAll */
+void spawn_textures_released(void) { itemmdl_release(); pc_slot_clear(tn, (size_t)tn_n * sizeof(*tn)); tl_n = tn_n = 0; memset(spawned, 0, sizeof(spawned)); }   /* njReleaseTextureAll */
 
 /* a copy of an uploaded texlist, released with the room (also for the randomizer: the texlists of
    the record a new type replaced, and the item models of itemmdl_glue.c); 0: the table is full (not kept) */
@@ -137,6 +138,10 @@ int spawn_keep_texlist(const NJS_TEXLIST* l)
 {
     if (tl_n >= TEX_LISTS || tn_n + (int)l->nbTexture > TEX_NAMES) { host_log("spawn: texture list table full\n"); return 0; }
     memcpy(&tn[tn_n], l->textures, l->nbTexture * sizeof(NJS_TEXNAME));
+#ifndef PC_ILP32   /* (texaddr is a PC_SLOT cell, which the bytes do not carry; released with the copies) */
+    for (unsigned k = 0; k < l->nbTexture; k++)
+        PC_SLOT(void*, &tn[tn_n + k].texaddr, 0) = PC_SLOT(void*, &l->textures[k].texaddr, 0);
+#endif
     tl[tl_n].textures = &tn[tn_n];
     tl[tl_n++].nbTexture = l->nbTexture;
     tn_n += l->nbTexture;
