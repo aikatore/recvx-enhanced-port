@@ -244,7 +244,7 @@ sound (see above). Its crash report names the image's load address like the x64 
 
 Experimental: the [arm64](#arm64) game as an Android app (`android/`, for players
 [ANDROID.md](ANDROID.md)). It is SDL3's `android-project`: SDL's Java activity (its sources in
-`android/app/src/main/java/org/libsdl/app`, unchanged, at the `GIT_TAG` of `pc/CMakeLists.txt`: update
+`android/app/src/main/java/org/libsdl/app`, at the `GIT_TAG` of `pc/CMakeLists.txt`, unchanged but for the lines marked `recvx:`: update
 both together), our `RecvxActivity`, and Gradle running this repository's CMake for the native part,
 `libmain.so` (the `recvx` target as a shared library, SDL3 linked into it, `-DRECVX_64BIT=ON`).
 

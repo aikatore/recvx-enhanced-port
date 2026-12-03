@@ -6,7 +6,8 @@
  *   Android/data/<app id>/files, reachable over USB), the current directory from android_home on.
  * - The disc image is the player's file, chosen through the system's file picker (ACTION_OPEN_DOCUMENT; SDL's file
  *   dialog); its content:// URI is kept in recvx.ini and the activity keeps the read permission across starts.
- *   pc_fopen opens such a URI here: one file descriptor per URI from the ContentResolver (through SDL), shared by every
+ *   Only the disc's grant is kept (RecvxActivity.keep: a ZIP's is for this run, so the system's cap on grants never drops
+ *   the disc's). pc_fopen opens such a URI here: one file descriptor per URI from the ContentResolver (through SDL), shared by every
  *   FILE* opened on it, each with its own position (funopen64 over pread), so the game thread, the audio streams and the
  *   movie player read the disc at once as they do from a path.
  * - Lifecycle: going to the background pauses the game thread at its next vblank (SDL already stops the render thread
@@ -21,6 +22,7 @@
 #include <SDL3/SDL.h>
 #include <android/log.h>
 #include <errno.h>
+#include <jni.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -64,33 +66,82 @@ static fpos64_t c_seek(void* p, fpos64_t off, int whence)
     if (base < 0 || base + off < 0) { errno = EINVAL; return -1; }
     return c->pos = base + off;
 }
-static int c_close(void* p) { free(p); return 0; }
+/* the URIs open now: one descriptor each, shared by its FILE*s (refs). One without FILE*s is closed when its slot is
+   wanted for another URI, the least recently opened first. */
+#define URIS 8
+static pthread_mutex_t uri_lock = PTHREAD_MUTEX_INITIALIZER;
+static struct { char* uri; SDL_IOStream* io; int fd, refs; unsigned used; } open_uris[URIS];
+
+static int c_close(void* p)
+{
+    CFile* c = p;
+    pthread_mutex_lock(&uri_lock);
+    for (int i = 0; i < URIS; i++)
+        if (open_uris[i].uri && open_uris[i].fd == c->fd) { open_uris[i].refs--; break; }
+    pthread_mutex_unlock(&uri_lock);
+    free(c);
+    return 0;
+}
+
+/* a new descriptor for uri (*io owns it), -1 failed */
+static int open_fd(const char* uri, SDL_IOStream** io)
+{
+    JNIEnv* env;
+    int d;
+    *io = SDL_IOFromFile(uri, "rb");   /* (ContentResolver.openFileDescriptor, through SDL's JNI) */
+    if ((env = SDL_GetAndroidJNIEnv()) && (*env)->ExceptionCheck(env)) {   /* (an exception SDLActivity did not catch: SDL took 0 for a descriptor) */
+        (*env)->ExceptionDescribe(env);
+        (*env)->ExceptionClear(env);
+        SDL_SetError("the system refused the file");
+        *io = NULL;   /* ponytail: leaked, not closed: it holds stdin's descriptor */
+        return -1;
+    }
+    d = *io ? (int)SDL_GetNumberProperty(SDL_GetIOProperties(*io), SDL_PROP_IOSTREAM_FILE_DESCRIPTOR_NUMBER, -1) : -1;
+    if (d < 0 && *io) SDL_CloseIO(*io);
+    if (d >= 0 && d <= 2) SDL_SetError("descriptor %d", d);   /* (stdin..stderr: not the picker's file; leaked as above) */
+    if (d <= 2) *io = NULL;
+    return d > 2 ? d : -1;
+}
 
 /* the disc image (or an import's) by its content:// URI, read-only; NULL as fopen */
 FILE* android_fopen_uri(const char* uri, const char* mode)
 {
-    static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
-    static struct { char* uri; int fd; } open_uris[8];   /* ponytail: kept open for the run, 8 URIs (the disc + imports) */
-    int fd = -1;
+    static unsigned clock;
+    int k = -1;
     CFile* c;
-    FILE* f;
+    FILE* f = NULL;
     if (strchr(mode, 'w') || strchr(mode, 'a') || strchr(mode, '+')) { errno = EROFS; return NULL; }
-    pthread_mutex_lock(&lock);
-    for (int i = 0; i < 8 && fd < 0; i++)
-        if (open_uris[i].uri && !strcmp(open_uris[i].uri, uri)) fd = open_uris[i].fd;
-    for (int i = 0; i < 8 && fd < 0; i++)
-        if (!open_uris[i].uri) {
-            SDL_IOStream* io = SDL_IOFromFile(uri, "rb");   /* (ContentResolver.openFileDescriptor, through SDL's JNI) */
-            int d = io ? (int)SDL_GetNumberProperty(SDL_GetIOProperties(io), SDL_PROP_IOSTREAM_FILE_DESCRIPTOR_NUMBER, -1) : -1;
-            if (d < 0) { if (io) SDL_CloseIO(io); host_log("disc image %s: %s\n", uri, SDL_GetError()); break; }
-            open_uris[i].uri = strdup(uri);   /* (io stays open: it owns the descriptor) */
-            open_uris[i].fd = fd = d;
+    pthread_mutex_lock(&uri_lock);
+    for (int i = 0; i < URIS && k < 0; i++)
+        if (open_uris[i].uri && !strcmp(open_uris[i].uri, uri)) k = i;
+    if (k < 0) {   /* a free slot, else the least recently used one without FILE*s */
+        SDL_IOStream* io;
+        int d;
+        for (int i = 0; i < URIS && k < 0; i++)
+            if (!open_uris[i].uri) k = i;
+        if (k < 0)
+            for (int i = 0; i < URIS; i++)
+                if (!open_uris[i].refs && (k < 0 || open_uris[i].used < open_uris[k].used)) k = i;
+        if (k < 0) host_log("disc image %s: all %d open files in use\n", uri, URIS);
+        else if ((d = open_fd(uri, &io)) < 0) { host_log("disc image %s: %s\n", uri, SDL_GetError()); k = -1; }
+        else {
+            if (open_uris[k].uri) {
+                host_log("android: %s closed for another file\n", open_uris[k].uri);
+                SDL_CloseIO(open_uris[k].io);
+                free(open_uris[k].uri);
+            }
+            open_uris[k].uri = strdup(uri);   /* (io stays open: it owns the descriptor) */
+            open_uris[k].io = io, open_uris[k].fd = d, open_uris[k].refs = 0;
+            if (!open_uris[k].uri) { SDL_CloseIO(io); k = -1; }
         }
-    pthread_mutex_unlock(&lock);
-    if (fd < 0) { errno = ENOENT; return NULL; }
-    if (!(c = malloc(sizeof(*c)))) return NULL;
-    c->fd = fd; c->pos = 0;
-    if (!(f = funopen64(c, c_read, NULL, c_seek, c_close))) free(c);
+    }
+    if (k >= 0 && (c = malloc(sizeof(*c)))) {
+        c->fd = open_uris[k].fd; c->pos = 0;
+        if ((f = funopen64(c, c_read, NULL, c_seek, c_close))) open_uris[k].refs++, open_uris[k].used = ++clock;
+        else free(c);
+    }
+    pthread_mutex_unlock(&uri_lock);
+    if (k < 0) errno = ENOENT;
     return f;
 }
 
