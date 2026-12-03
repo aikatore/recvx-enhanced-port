@@ -377,7 +377,7 @@ SDL_VIDEO_DRIVER=offscreen RECVX_DUMP_FRAMES=/tmp/dump RECVX_DUMP_EVERY=10 RECVX
 `north`, `back`, `leftshoulder`, `dpdown`, ...) and `RECVX_DUMP_OVERLAY=1` (the F-key windows in the dumps) drive and
 show the rest. Use a temporary save directory.
 
-Scripts that drive the old title menu (`pc/tools/layout_check.sh`, the `coop_*`, `enemy_*`, `retry_check.sh` and
+Scripts that drive the old title menu (`pc/tools/layout_check.sh`, the `coop_*`, `enemy_*`, `retry_check.sh`, `scene_grab_check.sh` and
 `room_test.sh` checks) run with `--legacy-menu`. `layout_check.sh` also plays the new menu: `MENU=new` (NEW GAME at
 frame 100, START GAME at 110, where the old script's NEW GAME is, so the game starts on the same frame); `MENU_A=old
 MENU_B=new` compares a build from before the switch with the new default, whose game frames are the same.
