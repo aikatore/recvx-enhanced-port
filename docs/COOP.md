@@ -630,7 +630,8 @@ screen's START, or a loaded BioRand save) counts as it is. On, both play the hos
   Pack), seed N." (`coop_biorand_need_pc`) instead of starting a game the partner cannot join. The partner's lobby
   chooses its row **COPY THE HOST'S SEED** (the seed string to the clipboard, for PASTE SEED STRING on a PC) and says
   "The host plays BioRand seed N, which Android cannot generate. Make the pack on a PC (COPY THE HOST'S SEED),
-  import it here (Import BioRand Pack) and join again."; it asks for no game state meanwhile. With the same pack it
+  import it here (Import BioRand Pack) and join again." (the old lobby and F3 add it to the status line); it asks for no
+  game state meanwhile. With the same pack it
   joins as any partner. A host already in its game: the partner leaves with "Generate the host's BioRand seed N on a
   PC and import it here (Import BioRand Pack), or ask them to turn BioRand off.". An Android host plays BioRand only
   with an imported pack; a desktop partner without it is offered to generate it as above.

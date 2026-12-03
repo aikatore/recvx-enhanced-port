@@ -4842,6 +4842,12 @@ static void publish(void)
                       peer_desc(), g_coop.ping_ms, g_coop.peer_name[0] ? g_coop.peer_name : names[rx.chr & 3], rx.stg, rx.rom, g_coop.remote_visible ? tr(", visible") : "");
         break;
     }
+    if (g_coop.state == COOP_CONNECTED && !is_host && coop_biorand_need_pc(NULL)) {   /* (protocol 63) what to do: the Legacy lobby
+        and F3 show the status, the new menu its row too */
+        char t[COOP_MSG_MAX];
+        snprintf(t, sizeof(t), "%s", g_coop.status);
+        lang_join(g_coop.status, sizeof(g_coop.status), t, " - ", coop_biorand_need_pc(NULL));
+    }
     if (g_coop.state == COOP_CONNECTED && note_msg[0] && (int)(net_ms() - note_until) < 0) {   /* "Restored ... saved items" */
         size_t k = strlen(g_coop.status);
         snprintf(g_coop.status + k, sizeof(g_coop.status) - k, " - %s", note_msg);
