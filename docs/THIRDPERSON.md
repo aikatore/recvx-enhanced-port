@@ -321,7 +321,12 @@ beside the disc on the inner side. Minimal: a plain health bar along the bottom,
 icon with the rounds loaded and the reload ammo as "loaded/spare" (the spare smaller, on the same baseline).
 Code: `pc/glue/hud_glue.c` (game thread, at the frame hand-off: what to show, into `g_hud`, `tps.h`) and
 `overlay.cpp hud_draw` (the overlay, drawn in the window's resolution after the game's picture and behind the
-F-windows: sharp, untouched by anti-aliasing and dithering). Nothing in the game changes.
+F-windows: sharp, untouched by anti-aliasing and dithering). Nothing in the game changes. What it shows goes with
+its frame (`stream.c stream_hud`, as the crosshair's state): read live, the images of a frame showed whatever the game
+thread had made since (the next frame's health, the weapon a frame early, the crosshair on the image before the aim),
+and the fade and the Danger pulse followed the clock, so the in-between images differed from run to run
+(`identity_check.sh` with `INI="tps=1"`). The fade is eased per game frame and blended by the image's t, the pulse
+runs on the game frames.
 
 * **When**: "HUD" Auto (default) shows it while the over-the-shoulder camera is the view, On also with the fixed
   cameras, Off never. Only in play: the player in control, hit, thrown or held by an enemy. Hidden in events and

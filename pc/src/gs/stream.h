@@ -38,3 +38,6 @@ void     stream_replay(const Frame* f, float t);
 /* cur's stream_point at t (in-between frames): blended from prev's as the 3D is, while both are
    in front of the camera; prev NULL or t >= 1: cur's. Returns cur's flags (0: no point). */
 int      stream_point_at(const Frame* prev, const Frame* cur, float t, float* x, float* y);
+/* the third-person HUD (tps.h) as of frame f: what its images show (overlay_hud), not what the game thread has made since */
+struct TpsHud;
+const struct TpsHud* stream_hud(const Frame* f);

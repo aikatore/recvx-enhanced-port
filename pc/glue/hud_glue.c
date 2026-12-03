@@ -112,6 +112,22 @@ static int in_play(void)
            (m0 == 1 || m0 == 2 || m0 == 4 || m0 == 5) && plp->hp >= 0 && !pc_trade_screen() && !pc_wpn_screen();
 }
 
+/* how the overlay draws this frame's HUD (each of its images: overlay.cpp hud_draw): eased in and out over about a
+   sixth of a second (6 a second) per game frame, an image at t between two frames blending a0 -> a; out before it
+   changes side, drawn on the side it had before this frame (where a0 was). The game thread's, so every run shows the
+   same images (identity_check.sh). */
+static void hud_ease(void)
+{
+    static int side;
+    float target = g_hud.on && g_hud.left == side ? 1.0f - g_hud.fade : 0.0f, step = 6.0f * 1001.0f / 30000.0f;
+    g_hud.a0 = g_hud.a;
+    g_hud.a = target > g_hud.a ? (g_hud.a + step < target ? g_hud.a + step : target) : (g_hud.a - step > target ? g_hud.a - step : target);
+    g_hud.side = side;
+    if (g_hud.a <= 0.0f) side = g_hud.left;
+    g_hud.frame++;
+    g_hud.crosshair = !g_tps.cam_active ? 0 : g_tps.aiming ? 2 : g_tps.fp_view ? 1 : 0;
+}
+
 void hud_frame(void)
 {
     const unsigned int* iv;
@@ -123,7 +139,7 @@ void hud_frame(void)
     if (trace < 0) trace = getenv("RECVX_HUD_TRACE") != NULL;   /* test aid: when it shows or hides, and what it shows */
     if (trace && !on && was) printf("hud: hidden at frame %u\n", (unsigned)gs_frame_count());
     was = on;
-    if (!on) { g_hud.on = 0; return; }
+    if (!on) { g_hud.on = 0; hud_ease(); return; }
     if (!icon_state) icons_read();
     iv = &sys->itm[(sys->ply_id & 3) * 16];
     w = iv[0] && iv[0] < 12 ? iv[iv[0]] : 0;
@@ -140,7 +156,7 @@ void hud_frame(void)
         g_hud.icon_x = u * 2; g_hud.icon_y = v * 2 + tex * ICON_H / 2;   /* (the 0..255 units of a 512x512 texture) */
         g_hud.icon_h = 48;
     }
-    g_hud.icon_w = id && icon_state == 1 ? (itemdata[id].type & 0x100 ? 136 : 68) : 0;   /* (set once: the overlay may be reading) */
+    g_hud.icon_w = id && icon_state == 1 ? (itemdata[id].type & 0x100 ? 136 : 68) : 0;
     inf = (kind & 0x800) || (plp->at_flg & 0x40000000) || pc_inf_ammo();   /* bhCheckBullet's unlimited */
     g_hud.rounds = !id || !counts(id) ? HUD_NONE : inf ? HUD_INF : shown(id, (int)(w & 0xFFFF));
     g_hud.rounds_pct = (itemdata[id].type & 0x1000) != 0;
@@ -165,4 +181,5 @@ void hud_frame(void)
         memcpy(last, now, sizeof(now));
     }
     g_hud.on = 1;
+    hud_ease();
 }

@@ -24,6 +24,7 @@
 #include "textures.h"
 #include "hdpack.h"
 #include "../host/prof.h"
+#include "../host/tps.h"
 #include "../ps2_platform.h"
 #include <SDL3/SDL.h>
 #define XXH_INLINE_ALL
@@ -51,6 +52,7 @@ struct Frame {
     float view[6];                           /* ... and the camera's eye and view direction */
     float cam[STREAM_CAM];                   /* ... and its matrix and projection (unmatched meshes move with it) */
     float pt[3]; int pt_flags;               /* stream_point */
+    TpsHud hud;                              /* the HUD as of this frame (stream_hud) */
     int fade;                                /* pc_frame_fade: the picture shows through a screen fade */
     /* filled by the render thread when executed */
     Group* g; size_t ng, cg;
@@ -460,6 +462,7 @@ void stream_submit(void)
     memcpy(rec->pt, point, sizeof(point));
     rec->pt_flags = point_flags;
     point_flags = 0;
+    rec->hud = g_hud;   /* (hud_frame ran just before) */
     ndef = ndefv = ndefr = 0;   /* deferred native strips are drawn within their frame */
     submit(0);
     SDL_AddAtomicInt(&game_frames, 1);
@@ -968,6 +971,8 @@ static void inst_move(const Frame* p, const Inst* a, const Frame* c, const Inst*
     d[0] = (long)(pb & 0xFFFF) - (long)(pa & 0xFFFF);
     d[1] = (long)((pb >> 16) & 0xFFFF) - (long)((pa >> 16) & 0xFFFF);
 }
+
+const TpsHud* stream_hud(const Frame* f) { return &f->hud; }
 
 int stream_point_at(const Frame* prev, const Frame* cur, float t, float* x, float* y)
 {

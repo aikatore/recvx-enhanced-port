@@ -56,21 +56,27 @@ typedef struct TpsConfig {
 
 extern TpsConfig g_tps;
 
-/* The HUD (pc/glue/hud_glue.c, docs/THIRDPERSON.md "HUD"): what it shows, published by the game thread each frame,
-   drawn by the overlay (overlay.cpp hud_draw). A frame's fields may mix with the next one's: harmless. */
+/* The HUD (pc/glue/hud_glue.c, docs/THIRDPERSON.md "HUD"): what it shows, made by the game thread each frame and kept
+   with the frame (stream.c stream_hud), so every image of a frame draws that frame's HUD (overlay.cpp hud_draw) however
+   far the game thread has got meanwhile. */
 enum { HUD_FINE, HUD_CAUTION, HUD_CAUTION2, HUD_DANGER, HUD_POISON };   /* the status screen's conditions (sub1.c) */
 enum { HUD_NONE = -1, HUD_INF = -2 };                                   /* rounds / spare: not shown, unlimited */
 typedef struct TpsHud {
-    volatile int on;          /* in play, shown by the setting */
-    volatile int left;        /* on the left */
-    volatile float fade;      /* the screen fade over it, 0..1 */
-    volatile int hp, hp_max, cond;
-    volatile int icon_x, icon_y, icon_w, icon_h;   /* its icon cell in the icon picture (hud_icons), pixels; icon_w 0: none */
-    volatile int rounds, rounds_pct;       /* loaded: a count, HUD_NONE / HUD_INF; pct: in percent (the inventory's) */
-    volatile int spare, spare_pct;         /* the reload ammo in the bag, the same */
-    volatile int style;        /* 0 Weapon Circle, 1 Minimal (HUD Style, or First Person HUD Minimal) */
-    volatile int round_kind;   /* the rounds loaded, for their colour: 0 plain (white), 1..3 the grenade launcher's acid, flame,
-                                  gas rounds, 4 the bow gun's gunpowder arrows */
+    int on;                   /* in play, shown by the setting */
+    int left;                 /* on the left */
+    float fade;               /* the screen fade over it, 0..1 */
+    int hp, hp_max, cond;
+    int icon_x, icon_y, icon_w, icon_h;   /* its icon cell in the icon picture (hud_icons), pixels; icon_w 0: none */
+    int rounds, rounds_pct;   /* loaded: a count, HUD_NONE / HUD_INF; pct: in percent (the inventory's) */
+    int spare, spare_pct;     /* the reload ammo in the bag, the same */
+    int style;                /* 0 Weapon Circle, 1 Minimal (HUD Style, or First Person HUD Minimal) */
+    int round_kind;           /* the rounds loaded, for their colour: 0 plain (white), 1..3 the grenade launcher's acid, flame,
+                                 gas rounds, 4 the bow gun's gunpowder arrows */
+    /* how it is drawn, eased per game frame (an image at t between frames blends a0 -> a): */
+    float a0, a;              /* shown 0..1 before and after this frame */
+    int side;                 /* the side drawn on (left 1): changes while it is out */
+    unsigned frame;           /* game frames so far (the Danger pulse's clock) */
+    int crosshair;            /* the third-person camera's crosshair: 0 none, 1 the first-person dot, 2 the cross (aiming) */
 } TpsHud;
 extern TpsHud g_hud;
 /* the item icons as one RGBA picture (both textures, one above the other) once the game thread has read them, else

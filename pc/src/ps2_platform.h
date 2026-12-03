@@ -83,6 +83,8 @@ void overlay_init(void* window, void* gl_context);
 int  overlay_event(const void* sdl_event);   /* 1 if the overlay consumed it */
 void overlay_render(void);
 void overlay_point(int flags, float x, float y);   /* render thread, before overlay_render: the shown frame's stream_point */
+struct TpsHud;
+void overlay_hud(const struct TpsHud* hud, float t);   /* ... and its HUD (stream_hud), the image at t (1: the frame's own) */
 void overlay_gl_lost(void);       /* gs_gl_context_lost / _restored: the ImGui renderer's GL objects */
 void overlay_gl_restored(void);
 

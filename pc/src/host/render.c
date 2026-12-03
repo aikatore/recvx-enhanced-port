@@ -243,7 +243,9 @@ void render_loop(void)
             {   /* the name tag moves with the 3D */
                 float x, y;
                 int fl = stream_point_at(interp ? prev : NULL, cur, t, &x, &y);
-                overlay_point(fl, x, y);            }
+                overlay_point(fl, x, y);
+                overlay_hud(stream_hud(cur), t);   /* the HUD too: the frame's, at its t */
+            }
             t0 = perf_every > 0 ? SDL_GetTicksNS() : 0;
             swap = gs_present(cur, t);
             if (perf_every > 0) {

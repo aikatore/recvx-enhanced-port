@@ -919,8 +919,9 @@ static void name_tag(void)
    length outlined. On the left mirrored. It fades in and out (moving to the other corner too) and with the screen.
    Behind the windows. */
 #define HUD_SWEEP (200.0f * 3.14159265f / 180.0f)
-static float hud_a;              /* shown, 0..1 (eased) */
-static int hud_left;             /* the side drawn */
+static TpsHud hud;               /* the shown frame's (overlay_hud) */
+static float hud_t = 1.0f;       /* the image's t between its frame and the one before */
+void overlay_hud(const TpsHud* h, float t) { hud = *h; hud_t = t < 1.0f ? t : 1.0f; }
 static GLuint hud_tex;           /* the item icons */
 static int hud_tw, hud_th;
 
@@ -965,9 +966,9 @@ static void hud_draw(void)
 {
     static const ImU32 cond_col[] = { IM_COL32(70, 225, 95, 255), IM_COL32(230, 215, 40, 255), IM_COL32(240, 120, 25, 255),
                                       IM_COL32(230, 35, 30, 255), IM_COL32(190, 60, 200, 255) };   /* the status screen's ECG (sub1.c), brighter */
-    float dt = ImGui::GetIO().DeltaTime, target = g_hud.on && g_hud.left == hud_left ? 1.0f - g_hud.fade : 0.0f, step = dt * 6.0f;
-    hud_a = target > hud_a ? (hud_a + step < target ? hud_a + step : target) : (hud_a - step > target ? hud_a - step : target);
-    if (hud_a <= 0.0f) { hud_left = g_hud.left; return; }   /* out: then in at the other side */
+    float hud_a = hud.a0 + (hud.a - hud.a0) * hud_t;   /* (eased per game frame: hud_glue.c hud_ease) */
+    int hud_left = hud.side;
+    if (hud_a <= 0.0f) return;
     if (!hud_tex) {   /* once the game thread read them */
         const unsigned int* px = hud_icons(&hud_tw, &hud_th);
         if (px) {
@@ -986,24 +987,24 @@ static void hud_draw(void)
     ImDrawList* dl = ImGui::GetBackgroundDrawList();
     float al = hud_a, dir = hud_left ? -1.0f : 1.0f, o = vh / 720.0f > 1.0f ? vh / 720.0f : 1.0f;   /* o: the outline's width */
     auto A = [al](ImU32 col, float k = 1.0f) { return (col & 0xFFFFFF) | (ImU32)((col >> 24) * al * k) << 24; };
-    float f = g_hud.hp_max > 0 ? (float)g_hud.hp / g_hud.hp_max : 0.0f;
+    float f = hud.hp_max > 0 ? (float)hud.hp / hud.hp_max : 0.0f;
     f = f < 0 ? 0 : f > 1 ? 1 : f;
-    ImU32 hp_col = A(cond_col[g_hud.cond < 0 || g_hud.cond > HUD_POISON ? 0 : g_hud.cond],
-                     g_hud.cond == HUD_DANGER ? 0.7f + 0.3f * cosf((float)ImGui::GetTime() * 6.0f) : 1.0f);   /* Danger: a pulse */
+    ImU32 hp_col = A(cond_col[hud.cond < 0 || hud.cond > HUD_POISON ? 0 : hud.cond],
+                     hud.cond == HUD_DANGER ? 0.7f + 0.3f * cosf((float)fmod(((double)hud.frame - 1.0 + hud_t) * (6.0 * 1001.0 / 30000.0), 2.0 * 3.14159265358979)) : 1.0f);   /* Danger: a pulse */
     const ImU32 outline = A(IM_COL32(220, 225, 235, 110)), track = A(IM_COL32(28, 32, 40, 190));
     auto icon = [&](float x, float y, float k) {   /* the weapon's icon, top left at x, y, scaled by k */
-        float iw = (float)g_hud.icon_w, ih = (float)g_hud.icon_h;
-        float u0 = (g_hud.icon_x + 0.5f) / hud_tw, v0 = (g_hud.icon_y + 0.5f) / hud_th, u1 = (g_hud.icon_x + iw - 0.5f) / hud_tw, v1 = (g_hud.icon_y + ih - 0.5f) / hud_th;
+        float iw = (float)hud.icon_w, ih = (float)hud.icon_h;
+        float u0 = (hud.icon_x + 0.5f) / hud_tw, v0 = (hud.icon_y + 0.5f) / hud_th, u1 = (hud.icon_x + iw - 0.5f) / hud_tw, v1 = (hud.icon_y + ih - 0.5f) / hud_th;
         dl->AddImage((ImTextureID)(intptr_t)hud_tex, ImVec2(x, y), ImVec2(x + iw * k, y + ih * k), ImVec2(u0, v0), ImVec2(u1, v1), A(IM_COL32(255, 255, 255, 255)));
     };
     const ImU32 red = A(IM_COL32(240, 90, 80, 255));
-    /* the counts in the colour of the rounds loaded (g_hud.round_kind), as their inventory icons: plain grenade rounds
+    /* the counts in the colour of the rounds loaded (hud.round_kind), as their inventory icons: plain grenade rounds
        and arrows white (a grey icon), acid rounds gold, flame rounds orange (their icon is red, but red is the empty count's), gas rounds green, gunpowder arrows orange */
     static const ImU32 round_col[] = { IM_COL32(255, 255, 255, 240), IM_COL32(255, 210, 60, 240), IM_COL32(255, 140, 30, 240),
                                        IM_COL32(70, 230, 150, 240), IM_COL32(255, 150, 40, 240) };
-    int rk = g_hud.round_kind >= 0 && g_hud.round_kind <= 4 ? g_hud.round_kind : 0;
+    int rk = hud.round_kind >= 0 && hud.round_kind <= 4 ? hud.round_kind : 0;
     const ImU32 tint = A(round_col[rk]);
-    if (g_hud.style == 1) {
+    if (hud.style == 1) {
         /* Minimal: the bar in the corner, filled from the outer end; above it at the outer end the icon, then the rounds
            loaded and "/spare" smaller, on one baseline */
         float m = vh * 0.05f, bw = vh * 0.26f, bh = vh * 0.016f, fs = vh * 0.042f, ss = fs * 0.72f, ox = hud_left ? x0 + m : x0 + vw - m;
@@ -1013,16 +1014,16 @@ static void hud_draw(void)
         if (f > 0) dl->AddRectFilled(ImVec2(hud_left ? bx : bx + bw * (1 - f), by), ImVec2(hud_left ? bx + bw * f : bx + bw, by + bh), hp_col, rr);
         ImFont* font = ImGui::GetFont();
         char ls[16] = "", sp[16] = "";
-        if (g_hud.rounds >= 0) snprintf(ls, sizeof ls, g_hud.rounds_pct ? "%d%%" : "%d", g_hud.rounds);
-        if (g_hud.rounds != HUD_NONE && g_hud.spare != HUD_NONE) snprintf(sp, sizeof sp, g_hud.spare_pct ? "/%d%%" : "/%d", g_hud.spare);
-        float wl = g_hud.rounds == HUD_INF ? fs * 0.75f : g_hud.rounds == HUD_NONE ? 0.0f : font->CalcTextSizeA(fs, FLT_MAX, 0, ls).x;
+        if (hud.rounds >= 0) snprintf(ls, sizeof ls, hud.rounds_pct ? "%d%%" : "%d", hud.rounds);
+        if (hud.rounds != HUD_NONE && hud.spare != HUD_NONE) snprintf(sp, sizeof sp, hud.spare_pct ? "/%d%%" : "/%d", hud.spare);
+        float wl = hud.rounds == HUD_INF ? fs * 0.75f : hud.rounds == HUD_NONE ? 0.0f : font->CalcTextSizeA(fs, FLT_MAX, 0, ls).x;
         float wsp = *sp ? font->CalcTextSizeA(ss, FLT_MAX, 0, sp).x : 0.0f, gap = fs * 0.25f;
-        float ik = hud_tex && g_hud.icon_w > 0 ? fs * 1.1f / g_hud.icon_h : 0.0f, wi = g_hud.icon_w * ik;
+        float ik = hud_tex && hud.icon_w > 0 ? fs * 1.1f / hud.icon_h : 0.0f, wi = hud.icon_w * ik;
         float tw = wi + (wi > 0 && wl > 0 ? gap : 0.0f) + wl + wsp, x = hud_left ? ox : ox - tw, base = by - vh * 0.012f;
         float asc = font->GetFontBaked(fs)->Ascent, sasc = font->GetFontBaked(ss)->Ascent;
-        if (wi > 0) { icon(x, base - asc * 0.5f - g_hud.icon_h * ik * 0.5f, ik); x += wi + gap; }
-        if (g_hud.rounds != HUD_NONE) hud_count(dl, fs, x + wl * 0.5f, base - asc, g_hud.rounds, g_hud.rounds_pct, g_hud.rounds == 0 ? red : tint);
-        if (*sp) hud_text(dl, ss, x + wl, base - sasc, !g_hud.spare ? red : rk ? tint : A(IM_COL32(215, 215, 220, 230)), sp);
+        if (wi > 0) { icon(x, base - asc * 0.5f - hud.icon_h * ik * 0.5f, ik); x += wi + gap; }
+        if (hud.rounds != HUD_NONE) hud_count(dl, fs, x + wl * 0.5f, base - asc, hud.rounds, hud.rounds_pct, hud.rounds == 0 ? red : tint);
+        if (*sp) hud_text(dl, ss, x + wl, base - sasc, !hud.spare ? red : rk ? tint : A(IM_COL32(215, 215, 220, 230)), sp);
         return;
     }
     float R = vh * 0.07f, th = R * 0.17f, ra = R + th * 1.1f, m = vh * 0.05f + ra + th * 0.5f;
@@ -1041,21 +1042,21 @@ static void hud_draw(void)
         dl->PathStroke(hp_col, 0, th);
     }
     /* the weapon and its rounds */
-    float fs = R * 0.5f, iy = g_hud.rounds != HUD_NONE ? c.y - R * 0.2f : c.y;
-    if (hud_tex && g_hud.icon_w > 0) {
-        float iw = (float)g_hud.icon_w, ih = (float)g_hud.icon_h, k = 1.5f * R / iw < 0.75f * R / ih ? 1.5f * R / iw : 0.75f * R / ih;
+    float fs = R * 0.5f, iy = hud.rounds != HUD_NONE ? c.y - R * 0.2f : c.y;
+    if (hud_tex && hud.icon_w > 0) {
+        float iw = (float)hud.icon_w, ih = (float)hud.icon_h, k = 1.5f * R / iw < 0.75f * R / ih ? 1.5f * R / iw : 0.75f * R / ih;
         icon(c.x - iw * k * 0.5f, iy - ih * k * 0.5f, k);
     }
-    if (g_hud.rounds != HUD_NONE)
-        hud_count(dl, fs, c.x, c.y + R * 0.2f, g_hud.rounds, g_hud.rounds_pct, g_hud.rounds == 0 ? red : tint);
+    if (hud.rounds != HUD_NONE)
+        hud_count(dl, fs, c.x, c.y + R * 0.2f, hud.rounds, hud.rounds_pct, hud.rounds == 0 ? red : tint);
     /* the reload ammo, on the inner side */
-    if (g_hud.spare != HUD_NONE) {
+    if (hud.spare != HUD_NONE) {
         char b[16];
         float ss = R * 0.42f, pad = ss * 0.25f;
-        snprintf(b, sizeof b, g_hud.spare_pct ? "%d%%" : "%d", g_hud.spare);
+        snprintf(b, sizeof b, hud.spare_pct ? "%d%%" : "%d", hud.spare);
         float w = ImGui::GetFont()->CalcTextSizeA(ss, FLT_MAX, 0, b).x, ex = c.x - dir * (R + pad * 2), x = hud_left ? ex : ex - w, y = c.y + R * 0.15f;
         dl->AddRectFilled(ImVec2(x - pad, y - pad * 0.4f), ImVec2(x + w + pad, y + ss + pad * 0.4f), A(IM_COL32(8, 12, 18, 140)), ss * 0.3f);
-        hud_text(dl, ss, x, y, !g_hud.spare ? A(IM_COL32(240, 90, 80, 240)) : rk ? tint : A(IM_COL32(230, 230, 230, 240)), b);
+        hud_text(dl, ss, x, y, !hud.spare ? A(IM_COL32(240, 90, 80, 240)) : rk ? tint : A(IM_COL32(230, 230, 230, 240)), b);
     }
 }
 
@@ -1497,11 +1498,11 @@ static void overlay_frame(void)
     /* without a window ImGui leaves the cursor alone (menu_mouse_update shows/hides it) */
     if (windows) ImGui::GetIO().ConfigFlags &= ~ImGuiConfigFlags_NoMouseCursorChange;
     else ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
-    bool crosshair = g_tps.on && g_tps.crosshair && g_tps.cam_active && (g_tps.aiming || g_tps.fp_view);   /* first person: a dot when not aiming */
+    bool crosshair = g_tps.on && g_tps.crosshair && hud.crosshair;   /* first person: a dot when not aiming (the shown frame's, hud_glue.c) */
     const char* hint = lobby_hint();
     bool tag = coop_on && tag_flags && !cs.trade_open && (g_coop.nametag || cs.busy_kind || cs.trade_hint[0]);   /* co-op: the partner is drawn in the frame shown */
     bool ping = g_config.show_ping && coop_on && cs.state == COOP_CONNECTED;   /* co-op: next to the frame rate */
-    if (!visible && !cheats_visible && !coop_visible && !import_visible && !devcine_on && !g_config.show_fps && !g_perf_graph && !ping && !crosshair && !hint && !tag && !g_hud.on && hud_a <= 0.0f) return;
+    if (!visible && !cheats_visible && !coop_visible && !import_visible && !devcine_on && !g_config.show_fps && !g_perf_graph && !ping && !crosshair && !hint && !tag && hud.a0 <= 0.0f && hud.a <= 0.0f) return;
     {   /* readable on large displays: scale text with the window height (1080p = 1x) */
         int ww, wh;
         SDL_GetWindowSizeInPixels(win, &ww, &wh);
@@ -1521,7 +1522,7 @@ static void overlay_frame(void)
     if (cheats_visible) placer_overlay();
     if (coop_visible) coop_window();
     if (import_visible) import_window();
-    if (crosshair && !g_tps.aiming) {   /* first person, the weapon down: a small light dot where the view looks */
+    if (crosshair && hud.crosshair == 1) {   /* first person, the weapon down: a small light dot where the view looks */
         ImDrawList* dl = ImGui::GetForegroundDrawList();
         ImVec2 c(ImGui::GetIO().DisplaySize.x * 0.5f, ImGui::GetIO().DisplaySize.y * 0.5f);
         float t = ImGui::GetIO().DisplaySize.y / 400.0f;
