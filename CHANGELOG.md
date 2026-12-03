@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Fixes
+
+- **64-bit**: BioRand's randomized item models no longer revert to the original ones, and spawned enemies no longer
+  use up texture memory over time.
+- **Updates**: the 64-bit builds now update to the 64-bit version of a new release.
+- **Android**: picking a file Android refuses to open no longer shows "This is not a ZIP file", and imported ZIP
+  files no longer cost the disc image its access permission.
+- **Android**: HD texture packs use far less memory on devices without texture compression.
+- **Co-op**: fewer stalls when the connection loses packets in only one direction.
+
 ## 0.8.2 (2026-11-30)
 
 ### Changes
