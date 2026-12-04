@@ -244,9 +244,15 @@ sound (see above). Its crash report names the image's load address like the x64 
 
 Experimental: the [arm64](#arm64) game as an Android app (`android/`, for players
 [ANDROID.md](ANDROID.md)). It is SDL3's `android-project`: SDL's Java activity (its sources in
-`android/app/src/main/java/org/libsdl/app`, at the `GIT_TAG` of `pc/CMakeLists.txt`, unchanged but for the lines marked `recvx:`: update
+`android/app/src/main/java/org/libsdl/app`, at the SDL version of `pc/CMakeLists.txt`, unchanged but for the lines marked `recvx:`: update
 both together), our `RecvxActivity`, and Gradle running this repository's CMake for the native part,
 `libmain.so` (the `recvx` target as a shared library, SDL3 linked into it, `-DRECVX_64BIT=ON`).
+`cmake/sdl_java_check.cmake` stops the Android build (and fails ctest `sdl_java` on the desktop) when the Java's
+`SDL_MAJOR/MINOR/MICRO_VERSION` differ from the fetched SDL's (SDLActivity would refuse to start) or a `recvx:` line
+is gone. After an SDL update: copy SDL's `android-project/app/src/main/java/org/libsdl/app/` over ours and put the
+`recvx:` lines back (`git log -p -- android/app/src/main/java/org/libsdl/app`). The native build also writes the
+licence texts of what `libmain.so` links into the APK's assets (`licenses/`, `RECVX_LICENSES_DIR`); F1 > Licences
+shows them.
 
 | | |
 |---|---|
@@ -355,11 +361,11 @@ top-level `CMakeLists.txt` (`project(recvx_pc VERSION ...)`):
 
 | Archive | Contents |
 |---|---|
-| `recvx-enhanced-port-VER-linux-i686.tar.gz` | `recvx` (stripped), README, LICENSE, THIRD_PARTY_NOTICES, CHANGELOG, `docs/USER_GUIDE.md`, empty `mods/` and `mods/textures/` (each with a short README.txt) |
+| `recvx-enhanced-port-VER-linux-i686.tar.gz` | `recvx` (stripped), README, LICENSE, THIRD_PARTY_NOTICES, CHANGELOG, `docs/USER_GUIDE.md`, `licenses/`, empty `mods/` and `mods/textures/` (each with a short README.txt) |
 | `recvx-enhanced-port-VER-windows-x86.zip` | `recvx.exe` (stripped), the same docs and folders |
 | `recvx-enhanced-port-VER-linux-x86_64.tar.gz`, `...-windows-x64.zip` | the experimental [64-bit builds](#64-bit-configuration), as above (`x86_64-w64-mingw32-strip`: `WIN64_STRIP` or `$MINGW_PREFIX/bin`) |
 | `recvx-enhanced-port-VER-linux-arm64.tar.gz`, `...-windows-arm64.zip` | the experimental [arm64 builds](#arm64), as above (`aarch64-linux-gnu-strip`: `ARM64_STRIP`, `strip` on an arm64 machine; `aarch64-w64-mingw32-strip`: `WINARM64_STRIP` or `$LLVM_MINGW/bin`) |
-| `recvx-server-VER-linux-x86_64.tar.gz` | `recvx-server` (static), `recvx-client`, example config, systemd unit, `docs/SERVER.md` |
+| `recvx-server-VER-linux-x86_64.tar.gz` | `recvx-server` (static), `recvx-client`, example config, systemd unit, `docs/SERVER.md`, `licenses/` |
 | `...-linux-i686-debug.tar.gz`, `...-windows-x86-debug.zip` (and the 64-bit ones) | the unstripped binaries, for `addr2line` on crash-log addresses (Android's `...-android-arm64_experimental-debug.tar.gz`, the unstripped `libmain.so`, comes from the [Android job](#the-android-job)); in CI they stay in each build job's artifacts and are not published on the release page |
 
 It also writes `RELEASE_NOTES.md` (this version's CHANGELOG section, requirements and first start,

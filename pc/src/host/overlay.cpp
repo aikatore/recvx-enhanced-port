@@ -380,6 +380,33 @@ static void perf_body(void)
     ImGui::TextDisabled(tr("'wait' is idle time; run with --profile for a CSV."));
 }
 
+#ifdef __ANDROID__
+/* F1 > Licences: the licence texts of what the app is built from, the APK's assets/licenses/ (cmake/licenses.cmake;
+   the desktop archives carry them as the folder licenses/) */
+static void licences_body(void)
+{
+    static char** names;
+    static char* text[64];
+    static int n = -1;
+    if (n < 0) {
+        names = SDL_GlobDirectory("licenses", "*.txt", 0, &n);
+        if (!names) n = 0;
+        SDL_qsort(names, n, sizeof *names, [](const void* a, const void* b) { return SDL_strcasecmp(*(char* const*)a, *(char* const*)b); });
+    }
+    for (int i = 0; i < n && i < 64; i++)
+        if (ImGui::TreeNode(names[i])) {
+            if (!text[i]) {
+                char path[256];
+                SDL_snprintf(path, sizeof path, "licenses/%s", names[i]);
+                text[i] = (char*)SDL_LoadFile(path, NULL);
+                if (!text[i]) text[i] = SDL_strdup(SDL_GetError());
+            }
+            ImGui::TextUnformatted(text[i]);
+            ImGui::TreePop();
+        }
+}
+#endif
+
 static void settings_window(void)
 {
     bool changed = false;
@@ -428,6 +455,9 @@ static void settings_window(void)
         if (ImGui::Checkbox(tr("Measure (small overhead; always on with --profile)"), &on)) prof_enabled = on;
         perf_body();
     }
+#ifdef __ANDROID__
+    if (ImGui::CollapsingHeader(tr("Licences"))) licences_body();
+#endif
     ImGui::End();
     if (changed) settings_save_later();
 }

@@ -588,3 +588,57 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_test(NAME dds_fuzz COMMAND fuzz_dds 1000)
     set_tests_properties(dds_fuzz PROPERTIES LABELS fuzz)
 endif()
+
+# ---------------------------------------------------------------- licence texts, SDL's Java, the Python tool tests
+# The licence texts of everything recvx links statically (THIRD_PARTY_NOTICES.md), from the fetched sources and
+# pc/licenses/: build/licenses/, which pc/tools/package.sh ships as licenses/; the Android build points this at the
+# APK's assets (android/app/build.gradle). ctest licenses: every FetchContent dependency has its text here.
+include(${PROJECT_SOURCE_DIR}/cmake/licenses.cmake)
+set(RECVX_LICENSES_DIR "${CMAKE_BINARY_DIR}/licenses" CACHE PATH "where the build puts the licence texts")
+FetchContent_GetProperties(monocypher)   # (declared in server/)
+set(RECVX_LICENSES
+    recvx-decomp ${DECOMP}/LICENSE
+    imgui ${imgui_SOURCE_DIR}/LICENSE.txt
+    miniupnpc ${miniupnpc_SOURCE_DIR}/miniupnpc/LICENSE
+    libnatpmp ${libnatpmp_SOURCE_DIR}/LICENSE
+    monocypher ${monocypher_SOURCE_DIR}/LICENCE.md
+    zstd ${zstd_SOURCE_DIR}/LICENSE
+    xxhash ${xxhash_SOURCE_DIR}/LICENSE
+    bcdec ${bcdec_SOURCE_DIR}/LICENSE
+    SMAA ${CMAKE_CURRENT_SOURCE_DIR}/licenses/SMAA.txt
+    BioRand ${CMAKE_CURRENT_SOURCE_DIR}/licenses/BioRand.txt
+    Arm-optimized-routines ${CMAKE_CURRENT_SOURCE_DIR}/licenses/Arm-optimized-routines.txt)
+if(RECVX_VENDORED_SDL)   # SDL and what it bundles under a licence of its own
+    list(APPEND RECVX_LICENSES SDL3 ${sdl3_SOURCE_DIR}/LICENSE.txt SDL3-yuv2rgb ${sdl3_SOURCE_DIR}/src/video/yuv2rgb/LICENSE)
+    if(SDL_HIDAPI)
+        list(APPEND RECVX_LICENSES SDL3-hidapi ${sdl3_SOURCE_DIR}/src/hidapi/LICENSE.txt
+                                   SDL3-hidapi-bsd ${sdl3_SOURCE_DIR}/src/hidapi/LICENSE-bsd.txt)
+    endif()
+endif()
+if(WIN32)   # -static: mingw-w64's runtime and winpthreads are in the exe (libstdc++, libgcc: GCC's runtime exception)
+    list(APPEND RECVX_LICENSES winpthreads ${CMAKE_CURRENT_SOURCE_DIR}/licenses/winpthreads.txt
+                               mingw-w64-runtime ${CMAKE_CURRENT_SOURCE_DIR}/licenses/mingw-w64-runtime.txt)
+endif()
+recvx_licenses(recvx "${RECVX_LICENSES_DIR}" ${RECVX_LICENSES})
+if(RECVX_VENDORED_SDL)
+    if(Python3_FOUND)
+        add_test(NAME licenses COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_licenses.py ${PROJECT_SOURCE_DIR} ${RECVX_LICENSES_DIR})
+    endif()
+    # SDL's Java in android/ against this SDL: the version (SDLActivity refuses a mismatch) and our recvx: lines. The
+    # Android build stops on a mismatch, ctest sdl_java reports it on every build
+    set(SDL_SRC ${sdl3_SOURCE_DIR})
+    if(ANDROID)
+        include(${PROJECT_SOURCE_DIR}/cmake/sdl_java_check.cmake)
+    endif()
+    add_test(NAME sdl_java COMMAND ${CMAKE_COMMAND} -DSDL_SRC=${SDL_SRC} -P ${PROJECT_SOURCE_DIR}/cmake/sdl_java_check.cmake)
+endif()
+# the map tools' own tests (pc/tools, pc/tools/re4; no disc). re4's need numpy and Pillow
+if(Python3_FOUND)
+    add_test(NAME tools_py COMMAND ${Python3_EXECUTABLE} -m unittest discover -s pc/tools -p "test_*.py" WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
+    execute_process(COMMAND ${Python3_EXECUTABLE} -c "import numpy, PIL" RESULT_VARIABLE _np OUTPUT_QUIET ERROR_QUIET)
+    if(_np EQUAL 0)
+        add_test(NAME tools_re4 COMMAND ${Python3_EXECUTABLE} -m unittest discover -s pc/tools/re4 -p "test_*.py" WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
+    else()
+        message(STATUS "ctest tools_re4 left out: no numpy or Pillow for ${Python3_EXECUTABLE}")
+    endif()
+endif()

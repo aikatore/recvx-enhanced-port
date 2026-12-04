@@ -20,6 +20,8 @@ or CRI Middleware.
 | Component | Version | Source | License |
 |---|---|---|---|
 | SDL 3 (static; skipped with `-DRECVX_VENDORED_SDL=OFF`, which uses the system SDL3) | release-3.4.16 | https://github.com/libsdl-org/SDL | zlib |
+| HIDAPI, bundled with SDL 3 (`src/hidapi`: controllers over USB and Bluetooth HID) | SDL's | https://github.com/libusb/hidapi | BSD-3-Clause (one of its three licence options; also GPL-3.0 or its original licence) |
+| yuv2rgb, bundled with SDL 3 (`src/video/yuv2rgb`: YUV to RGB conversion) | SDL's | https://github.com/descampsa/yuv2rgb | BSD-3-Clause, Copyright (c) 2016 Adrien Descamps |
 | Dear ImGui | v1.92.9b | https://github.com/ocornut/imgui | MIT |
 | miniupnpc | miniupnpc_2_3_3 | https://github.com/miniupnp/miniupnp | BSD-3-Clause |
 | libnatpmp | 134fc89e | https://github.com/miniupnp/libnatpmp | BSD-3-Clause |
@@ -28,8 +30,36 @@ or CRI Middleware.
 | bcdec (header only: BC1-BC7 decoding for HD texture packs) | 80859ed3 | https://github.com/iOrange/bcdec | MIT or Unlicense (dual) |
 | zstd (its decompressor only, `lib/common` and `lib/decompress`: Wii disc images in Dolphin's RVZ format for the Umbrella Chronicles import) | v1.5.7 | https://github.com/facebook/zstd | BSD-3-Clause (dual with GPL-2.0; used under BSD), Copyright (c) Meta Platforms, Inc. and affiliates |
 
-The built binaries link these libraries statically; ship their license texts
-with any binary release.
+Each is pinned to one commit (the version above is its tag) and checked by its SHA-256: `pc/CMakeLists.txt`,
+`pc/server/CMakeLists.txt`; updating them: `docs/BUILDING.md` "Dependency versions".
+
+## Linked by the toolchain
+
+| Component | Where | Source | License |
+|---|---|---|---|
+| mingw-w64 runtime and winpthreads (the Windows builds link with `-static`: both are in `recvx.exe`) | Windows | https://www.mingw-w64.org | winpthreads: MIT and BSD-3-Clause (Lockless Inc.); runtime: public domain, ZPL-2.1 and others, see its text |
+| GNU C Library (the co-op server `recvx-server` is linked statically) | the server archive | https://www.gnu.org/software/libc/ | LGPL-2.1-or-later, with parts under other licences (its `LICENSES`). Our source is public, so the server can be rebuilt and relinked: `docs/SERVER.md` "Building" |
+| libstdc++ and libgcc (Linux and Windows, static) | the game | https://gcc.gnu.org | GPL-3.0 with the GCC Runtime Library Exception: no notice needed |
+| LLVM libc++ (Android, `c++_static`) | the APK | https://libcxx.llvm.org | Apache-2.0 WITH LLVM-exception: no notice needed |
+
+## Licence texts in the downloads
+
+Every release archive has a `licenses/` folder with the licence texts of what its binaries link; the APK carries
+them as assets and shows them in F1 > Licences. The build copies them from the fetched sources and from
+`pc/licenses/` (`cmake/licenses.cmake`), `pc/tools/package.sh` refuses an archive without them, and the ctest
+`licenses` checks that every fetched dependency has its text and is listed here:
+
+| File | Component | In |
+|---|---|---|
+| `recvx-decomp.txt` | recvx-decomp (`decomp/LICENSE`) | the game |
+| `SDL3.txt`, `SDL3-hidapi.txt`, `SDL3-hidapi-bsd.txt`, `SDL3-yuv2rgb.txt` | SDL 3, HIDAPI (its licence choice and the BSD text), yuv2rgb | the game |
+| `imgui.txt` | Dear ImGui | the game |
+| `miniupnpc.txt`, `libnatpmp.txt` | miniupnpc, libnatpmp | the game |
+| `monocypher.txt` | Monocypher | the game, the server |
+| `zstd.txt`, `xxhash.txt`, `bcdec.txt` | zstd, xxHash, bcdec | the game |
+| `SMAA.txt`, `BioRand.txt`, `Arm-optimized-routines.txt` | the texts below (`pc/licenses/`) | the game |
+| `winpthreads.txt`, `mingw-w64-runtime.txt` | mingw-w64 (`pc/licenses/`, from mingw-w64 v11.0.1, Ubuntu 24.04's) | Windows |
+| `glibc-COPYING.LIB.txt`, `glibc-LICENSES.txt` | the GNU C Library (`pc/licenses/`, glibc 2.39, Ubuntu 24.04's) | the server |
 
 ## Included in this repository (the Android app, `android/`)
 
@@ -50,7 +80,8 @@ with any binary release.
 FXAA (`pc/src/gs/aa.c`) is our own implementation of the published FXAA 3.11 algorithm (Timothy
 Lottes, NVIDIA); it contains no NVIDIA code, so NVIDIA's FXAA header license does not apply.
 
-SMAA's license:
+Their licence texts: `pc/licenses/SMAA.txt`, `BioRand.txt`, `Arm-optimized-routines.txt` (in the downloads:
+`licenses/`). SMAA's license:
 
 ```
 Copyright (C) 2013 Jorge Jimenez (jorge@iryoku.com)

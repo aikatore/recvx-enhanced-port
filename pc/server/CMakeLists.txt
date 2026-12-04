@@ -39,6 +39,18 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     if(RECVX_SERVER_STATIC)
         target_link_options(recvx-server PRIVATE -static)
     endif()
+    # the licence texts of what it links statically: build-server/licenses/ (cmake/licenses.cmake; package.sh --server).
+    # Static with glibc: glibc's (LGPL-2.1; our source is public, so anyone can relink); musl (the Dockerfile): MIT
+    include(${CMAKE_CURRENT_SOURCE_DIR}/../../cmake/licenses.cmake)
+    include(CheckSymbolExists)
+    check_symbol_exists(__GLIBC__ features.h RECVX_SERVER_GLIBC)
+    FetchContent_GetProperties(monocypher)
+    set(_lic monocypher ${monocypher_SOURCE_DIR}/LICENCE.md)
+    if(RECVX_SERVER_STATIC AND RECVX_SERVER_GLIBC)
+        list(APPEND _lic glibc-COPYING.LIB ${CMAKE_CURRENT_SOURCE_DIR}/../licenses/glibc-COPYING.LIB.txt
+                         glibc-LICENSES ${CMAKE_CURRENT_SOURCE_DIR}/../licenses/glibc-LICENSES.txt)
+    endif()
+    recvx_licenses(recvx-server ${CMAKE_CURRENT_BINARY_DIR}/licenses ${_lic})
 
     # recvx-client: the game's client code (rendezvous.c, net.c without SDL) with a fake game
     # stream, for testing a server and measuring the paths without the game

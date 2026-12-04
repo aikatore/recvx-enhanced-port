@@ -37,6 +37,10 @@ tgz() {   # tgz NAME: stage/NAME -> out/NAME.tar.gz, stable owners and order
     tar -C "$stage" --owner=0 --group=0 --numeric-owner --sort=name -czf "$out/$1.tar.gz" "$1"
 }
 need() { [ -f "$1" ] || { echo "missing $1 (build it first)" >&2; exit 1; }; }
+licenses() {   # licenses BUILD_LICENSES_DIR DIR: the licence texts the build collected -> DIR/licenses/
+    [ -n "$(find "$1" -maxdepth 1 -name '*.txt' 2>/dev/null)" ] || { echo "no licence texts in $1 (build the binary first)" >&2; exit 1; }
+    mkdir -p "$2/licenses"; cp "$1"/*.txt "$2/licenses/"
+}
 mods_dirs() {   # mods_dirs DIR: the empty mods/ and mods/textures/ folders, each with a note
     mkdir -p "$1/mods/textures"
     printf '%s\r\n' "Mods: replacement room files and archive entries go here (see docs/USER_GUIDE.md)." \
@@ -51,6 +55,7 @@ linux_pkg() {   # linux_pkg BUILD_DIR ARCH [STRIP]
     ${3:-${STRIP:-strip}} -o "$d/recvx" "$b"
     chmod 755 "$d/recvx"
     copy_docs "$d" $docs
+    licenses "$1/licenses" "$d"
     mods_dirs "$d"
     tgz "$n"
     mkdir -p "$stage/$n-debug"; cp "$b" "$stage/$n-debug/recvx"; tgz "$n-debug"
@@ -60,6 +65,7 @@ windows_pkg() {   # windows_pkg BUILD_DIR ARCH STRIP
     n=recvx-enhanced-port-$ver-windows-$2; d=$stage/$n; mkdir -p "$d"
     "$3" -o "$d/recvx.exe" "$b"
     copy_docs "$d" $docs
+    licenses "$1/licenses" "$d"
     mods_dirs "$d"
     (cd "$stage" && rm -f "$out/$n.zip" && zip -qrX "$out/$n.zip" "$n")
     mkdir -p "$stage/$n-debug"; cp "$b" "$stage/$n-debug/recvx.exe"
@@ -83,6 +89,7 @@ while [ $# -gt 0 ]; do
         strip -o "$d/recvx-client" "$2/recvx-client"
         cp "$root/pc/server/recvx-server.conf.example" "$root/pc/server/recvx-server.service" "$d/"
         copy_docs "$d" README.md LICENSE THIRD_PARTY_NOTICES.md CHANGELOG.md docs/SERVER.md
+        licenses "$2/licenses" "$d"
         tgz "$n"
         ;;
     *) echo "unknown argument $1" >&2; exit 2 ;;

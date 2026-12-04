@@ -43,7 +43,7 @@ jobs:
           # the headers and sonames of the backends (X11, Wayland, ALSA, PipeWire, ...); libpulse-dev:i386
           # is left out: it pulls libglib2.0-dev:i386, which conflicts with the runner's amd64 GLib tools
           # (PulseAudio systems still play through ALSA's pulse plugin)
-          sudo apt-get install -y --no-install-recommends gcc-multilib g++-multilib ninja-build ccache nftables \
+          sudo apt-get install -y --no-install-recommends gcc-multilib g++-multilib ninja-build ccache nftables python3-numpy python3-pil \
             libx11-dev:i386 libxext-dev:i386 libxcursor-dev:i386 libxi-dev:i386 libxfixes-dev:i386 \
             libxrandr-dev:i386 libxss-dev:i386 libxtst-dev:i386 libxkbcommon-dev:i386 \
             libwayland-dev:i386 libdecor-0-dev:i386 libgl-dev:i386 libegl-dev:i386 \
@@ -132,7 +132,7 @@ jobs:
         timeout-minutes: 10
         run: |
           sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update
-          sudo apt-get install -y --no-install-recommends ninja-build ccache nftables \
+          sudo apt-get install -y --no-install-recommends ninja-build ccache nftables python3-numpy python3-pil \
             libx11-dev libxext-dev libxcursor-dev libxi-dev libxfixes-dev \
             libxrandr-dev libxss-dev libxtst-dev libxkbcommon-dev \
             libwayland-dev libdecor-0-dev libgl-dev libegl-dev \
@@ -181,7 +181,7 @@ jobs:
         timeout-minutes: 10
         run: |
           sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update
-          sudo apt-get install -y --no-install-recommends ninja-build ccache nftables \
+          sudo apt-get install -y --no-install-recommends ninja-build ccache nftables python3-numpy python3-pil \
             libx11-dev libxext-dev libxcursor-dev libxi-dev libxfixes-dev \
             libxrandr-dev libxss-dev libxtst-dev libxkbcommon-dev \
             libwayland-dev libdecor-0-dev libgl-dev libegl-dev \
