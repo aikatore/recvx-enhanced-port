@@ -100,6 +100,7 @@ void gs_batch_rewrite(void);   /* a draw-state register written with the value i
 int  gs_ab_off(int bit);       /* RECVX_AB (gs_gl.c): that optimization off in this interval */
 struct Frame;
 void gs_frame_begin(void);
+extern int gs_frame_interp;   /* g_config.interpolate as gs_frame_begin read it for the frame executed (render thread) */
 void gs_frame_executed(int interpolate);
 uint64_t gs_present(const struct Frame* cur, float t);   /* returns the swap's blocking time (ns) */
 int gs_gpu_ready(uint64_t wait_ns);   /* at most the last executed frame or image still on the GPU (waits up to wait_ns) */

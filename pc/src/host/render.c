@@ -166,7 +166,7 @@ void render_loop(void)
             done = 0;
             executed++;
             prof_push(PROF_INTERP);
-            interp = g_config.interpolate && stream_match(cur, f);
+            interp = gs_frame_interp && stream_match(cur, f);
             prof_pop();
             gs_frame_executed(interp);
             if (perf_every > 0) {

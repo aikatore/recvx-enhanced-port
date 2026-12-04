@@ -2668,8 +2668,10 @@ void gs_movie_bind(uint32_t tbp, int index)
 static int snapshot_valid, final_dumped, interp_dumped;
 
 /* frame boundary: resolution / widescreen changes are applied between frames */
+int gs_frame_interp;
 void gs_frame_begin(void)
 {
+    gs_frame_interp = g_config.interpolate;   /* (the settings may change it meanwhile: one read per frame) */
     gt_exec_begin();
     if (++memo_gen == 0) memo_gen = 1;   /* resources of the frame about to execute */
     if (ndoomed) {
@@ -2690,7 +2692,7 @@ void gs_frame_begin(void)
        the swap, 380 by Ps2ShadowStart, 476 by PS2_Render_Tex_Sub). A target that kept pixels
        across frames would need its own start copy (or a full rt_snapshot here). */
     start_valid = 0;
-    if (g_config.interpolate && rtstart_enabled()) {
+    if (gs_frame_interp && rtstart_enabled()) {
         RenderTarget* rt = rt_find(gs.disp_fbp, gs.disp_fbw ? gs.disp_fbw : 10);
         if (rt && fin_fresh && fin_fbp == rt->fbp && fin_fbw == rt->fbw && img[fin].pw == rt->pw && img[fin].ph == rt->ph) sti = fin;
         else if (rt) {

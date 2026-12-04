@@ -691,7 +691,7 @@ void stream_exec(Frame* f)
             f->nspos += e->len;
             if (inst >= 0) f->in[inst].ng++;
             f->new_group = 1;
-            native_draw((unsigned int)(e->v >> 32), native_verts(f, (uint32_t)i), (int)e->len, g_config.interpolate ? (long)i : -1);
+            native_draw((unsigned int)(e->v >> 32), native_verts(f, (uint32_t)i), (int)e->len, gs_frame_interp ? (long)i : -1);
             break;
         case EV_STRIP:
             f->new_group = 1;
