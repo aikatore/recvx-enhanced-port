@@ -19,6 +19,7 @@
 #include "../src/host/menu_mouse.h"
 #include "../src/host/lang.h"
 #include "../src/host/settings.h"
+#include "../src/host/bindings.h"
 #include "../src/net/update.h"
 #include <stdio.h>
 #include <string.h>
@@ -48,6 +49,7 @@ enum { U_ASK, U_WORK, U_DONE, U_FAIL };
 
 static struct {
     int open, state, sel, cancelling;
+    int esc;                            /* Esc down at the last frame (its press: Cancel) */
     char ver[32];                       /* the offered version ("v0.7.2") */
     char msg[600];
     MouseTake mt;
@@ -164,7 +166,10 @@ static int input(void)
     MouseTake* m = &um.mt;
     int n, hit;
     const char* const* b = btns(&n);
+    const bool* k = bind_keys();
+    int esc = k && k[41] && !um.esc && pad_game_input_enabled();   /* (41: SDL's Escape) */
     float y0, y1;
+    um.esc = k && k[41];
     menu_mouse_take(m);
     if (press || rept || m->left || m->right || m->moved || um.state == U_WORK) StopAdvScreenSaver(0);
     box(&y0, &y1);
@@ -174,7 +179,7 @@ static int input(void)
     if (n > 1 && (rept & (BTN_LEFT | BTN_UP))) { um.sel = (um.sel + n - 1) % n; CallSystemSe(0, 2); }
     else if (n > 1 && (rept & (BTN_RIGHT | BTN_DOWN))) { um.sel = (um.sel + 1) % n; CallSystemSe(0, 2); }
     else if ((m->left && hit >= 0) || (press & ok)) return choose(um.sel);
-    else if (m->right || (press & cancel)) return choose(-1);
+    else if (m->right || (press & cancel) || esc) return choose(-1);
     return 0;
 }
 
@@ -215,6 +220,7 @@ int pc_update_menu(void)
         um.state = U_ASK;
         um.sel = 1;   /* LATER first: a Start pressed through the title does not install */
         um.cancelling = 0;
+        um.esc = 1;   /* (an Esc still down from the title) */
         host_log("update menu: open, %s offered\n", um.ver);
     }
     if (um.state == U_WORK) r = work_end();

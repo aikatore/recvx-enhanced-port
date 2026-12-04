@@ -101,7 +101,7 @@ static Row rows[12];
 static int nrows;
 static ImportItem items[1024];
 
-static void add(int kind, int idx) { rows[nrows++] = (Row){ kind, idx }; }
+static void add(int kind, int idx) { if (nrows < (int)(sizeof(rows) / sizeof(rows[0]))) rows[nrows++] = (Row){ kind, idx }; }   /* (11 at most today: one more row kind needs a bigger rows[]) */
 
 /* a language source: how many of its languages are installed (lang.h); -1 a character source */
 static int langs(void)

@@ -2876,7 +2876,7 @@ static int nm_frame(void)
         if (hit >= 0 && (mt.moved || mt.left) && hit != nm.ask_yes) { nm.ask_yes = hit; CallSystemSe(0, 2); }
         if (press & (BTN_LEFT | BTN_RIGHT)) { nm.ask_yes ^= 1; CallSystemSe(0, 2); }
         else if ((mt.left && hit >= 0) || (press & (AdvGetOkButton() | BTN_START))) { nm.sub = NS_NONE; if (!nm.ask_yes) CallSystemSe(0, 0); else if (nm.ask_leave) nm_leave_lobby(); else nm_close_lobby(); }
-        else if (mt.right || (press & AdvGetCancelButton())) { nm.sub = NS_NONE; CallSystemSe(0, 0); }
+        else if (mt.right || (press & AdvGetCancelButton()) || nm.esc_edge) { nm.sub = NS_NONE; CallSystemSe(0, 0); }   /* (Esc: as it asked) */
         nm_background();
         if (nm.sub == NS_ASK) pc_ui_dialog(y0, y1, 0.303f, q, q2, 0.5f, 0xFFC8C8C2, 1, "YES", "NO", !nm.ask_yes, 0);
         break;

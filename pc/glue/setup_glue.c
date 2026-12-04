@@ -80,7 +80,6 @@ static int ctx(void) { return g_setup_ctx >= SC_LOBBY_HOST ? g_setup_ctx : pc_in
 static int guest(void) { return ctx() == SC_LOBBY_GUEST || (ctx() == SC_INGAME && coop_is_guest()); }
 static int lobby(void) { return ctx() >= SC_LOBBY_HOST; }
 static const Setting* row(const char* label) { int k = menu_setting(label); return k >= 0 ? &g_settings[k] : NULL; }
-static int get_of(const char* label) { const Setting* s = row(label); return s ? settings_get(s) : 0; }
 static void set_of(const char* label, int v) { const Setting* s = row(label); if (s && !settings_locked(s)) settings_set(s, v); }
 /* SV_GAME_*'s imported game (import.h; cast_list.c cast_list_game_*: the same checkbox as the lists' rows and IMPORT's "Show in Model Lists") */
 static int game_of(int arg) { return arg == SV_GAME_UC ? IMPORT_UMBRELLA : arg == SV_GAME_DSC ? IMPORT_DARKSIDE : arg == SV_GAME_OB ? IMPORT_OUTBREAK2 : IMPORT_DREAMCAST; }
