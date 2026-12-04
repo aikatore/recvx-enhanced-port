@@ -7,8 +7,8 @@ as every build does. It plays with the on-screen touch controls or a controller.
 
 ## Requirements
 
-- Android 10 or newer, a 64-bit ARM phone or tablet (`arm64-v8a`; the APK also carries `x86_64` for
-  emulators and x86 Chromebooks)
+- Android 10 or newer, a 64-bit ARM phone or tablet (`arm64-v8a`; the released APK holds only that. A build of
+  your own also carries `x86_64`, for emulators and x86 Chromebooks: [BUILDING.md](BUILDING.md#android))
 - OpenGL ES 3.0 that can draw into 16-bit float textures: OpenGL ES 3.2, or 3.0/3.1 with
   `GL_EXT_color_buffer_half_float` or `GL_EXT_color_buffer_float` (nearly every arm64 device; the game says
   so at start where it is missing)
@@ -24,7 +24,7 @@ The APK is not on an app store. With the APK on the device, open it in a file ma
 [adb](https://developer.android.com/tools/adb) (USB debugging on in the developer options):
 
 ```sh
-adb install -r recvx-debug.apk        # -r: an update keeps the app's files
+adb install -r recvx-enhanced-port-VER-android-arm64_experimental.apk   # the release's APK; -r: an update keeps the app's files
 ```
 
 An update must be signed with the same key as the installed app; installing a build signed with
@@ -69,7 +69,7 @@ PlayStation controller does (with the game's KEY CONFIG type A and the default b
 | L1 L2 / R1 R2 | left and right edges, above the stick and the buttons | R1 aims, L1 changes the target, L2 aims without auto-aim, R2 the quick knife |
 | R3 | left of ✕ | hold: the weapon shortcuts (then the stick picks) |
 | SELECT / START | top corners | the PAUSE menu / the inventory |
-| F | beside START | a list of the F1, F2 and F3 windows (settings, cheats, co-op) and Edit Touch Layout; F again closes the window |
+| F | beside START | a list of the F1, F2 and F3 windows (settings, cheats, co-op) and Edit Touch Layout; F again closes the window. F1's last part, Licences, shows the licence texts of the software the app is built with |
 | CLOSE | bottom right, in the game's menus | leaves the inventory, the item box, the files or the map (a step back where one is open) |
 
 - Small words under the shoulder buttons, R3, SELECT and START say what they do now: in Over Shoulder

@@ -640,9 +640,8 @@ New states: `BRDL_GENERATE` (busy, before `BRDL_INSTALLED`; the numbers of the l
 `BRDL_GENERATED` (final, last). `BrdlStatus` has `pct`, `msg` and `warn` (a spinlock guards the strings).
 
 The screen: `BS_WORK` with `bm.gen` draws "BIORAND - GENERATING SEED N", the message (a "[P1] " prefix cut), the bar
-and the percent, CANCEL. The end (`gen_end`) always rescans (`biorand_scan`); success: `biorand_enable()`
-(`g_config.biorand = 1`, saved) and "BioRand seed N generated. BIORAND is on: start a NEW GAME." (plus "BioRand
-warned: ..." if a Warning: came); an error: "BIORAND - ERROR" and the text; cancelled: back to the page with
+and the percent, CANCEL. The end (`gen_end`) always rescans (`biorand_scan`); success: "BioRand seed N is ready. Choose START to play
+it." (plus " Warning: ..." if a Warning: came; nothing is turned on, see below); an error: "BIORAND - ERROR" and the text; cancelled: back to the page with
 "Generating cancelled.". Going straight to NEW GAME was left out: OK goes back to the page, cancel to the title.
 The save-seed warning (`pc_biorand_save_differs`) is unchanged: it compares the save's words with the rescanned pack.
 
@@ -757,8 +756,8 @@ On open, `bm.host` = 1, `bm.str` = the host's string as it came, `bm.o` its deco
 | `BS_WORK` | S5a's generation progress | | CANCEL: leave |
 
 - `gen_start` tells coop `coop_biorand_reply(1)` (`BR_GEN`); success or cancel leaves the screen at once (no OK);
-  an error shows S5a's error box, OK leaves. `biorand_enable()` is not called: our own BioRand setting stays
-  (the session follows the host's anyway).
+  an error shows S5a's error box, OK leaves. Our own BioRand setting stays as it was (the session follows the
+  host's anyway).
 - Leaving (`pc_biorand_menu_close`) replies 2 (generated: `BR_DONE`, the pack compared again; the same id joins,
   another one leaves with "The host plays BioRand seed N with other options or another BioRand version; generate
   the same ...") or 0 (`BR_DONE` at once: the next extension leaves with the old message).

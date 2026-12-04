@@ -361,7 +361,7 @@ gravestones, before or after the rising-zombie event; the existing graveyard doo
 
 | Check | Command |
 |---|---|
-| Compiler, area, asset and OBJ tests (disc-free) | `python3 -m unittest discover -s pc/tools -p 'test_*.py'` |
+| Compiler, area, asset and OBJ tests (disc-free; also ctest `tools_py`) | `python3 -m unittest discover -s pc/tools -p 'test_*.py'` |
 | Re-layout of all retail rooms | `python3 pc/tools/rdxbuild.py roundtrip --all [--lz]` |
 | Room statistics | `python3 pc/tools/rdxbuild.py census -o scratch/census.json`, `rdx.py census` |
 | Annex | built into `build_area.py` (`area_validate.py`), report in `mods/quarantine-validation.json` |

@@ -498,31 +498,71 @@ its Java copied into `android/` (see [Android](#android); ctest `sdl_java` check
 ctest --test-dir build --output-on-failure
 ```
 
+Tests that need the disc image skip themselves (ctest reports them as skipped) unless `RECVX_ISO=<image>` is
+set. Every registered test, in `pc/CMakeLists.txt` and `pc/server/CMakeLists.txt` (a comment above each says
+more):
+
 | Test | What it checks |
 |---|---|
-| `vu` | static VU code and the hand-written fast paths against the VU interpreter |
+| **Emulation, renderer** | |
+| `vu`, `vu_portable` | static VU code and the hand-written fast paths against the VU interpreter; `vu_portable`: the plain C paths (as on arm64) |
+| `slot` | (64-bit builds) `PC_SLOT`'s side table: NULL cells dropped by a rebuild, the rebuild's threshold |
 | `pc_math` | the plain C float functions (`pc_math.c`) against hashes of the i686 libm's results; runs under a cross build's emulator too |
-| `movies` | decodes every movie of the disc; skipped unless `RECVX_ISO=<image>` is set |
-| `bindings` | control bindings: defaults, rebinding, ini format, a virtual SDL gamepad |
-| `appear` | the "You appear as" model list |
-| `net` | co-op UDP socket and port mapping start/stop |
-| `coop` | co-op packet parser: malformed events of every type, join code, fuzz loop |
+| `gsmem` | GS memory: texture decodes and CLUT loads against per-pixel reads |
+| `ntex` | the native texture queue: superseded uploads never written, the rest only when read |
+| `hdpack` | HD textures decoded on the CPU (OpenGL ES without S3TC / BPTC): capped |
+| `aa_tables` | SMAA's lookup textures computed at start, against SMAA's own tables |
+| `native_clip` | native 3D strips as triangles: more vertices than the draw buffers hold |
+| `rules` | the pure rules of the PC hooks: added enemies, dual weapons, hor+ margin meshes, warp music, "Unlock all", co-op inventory |
+| `ps2_bounds` | (Linux, ASan + UBSan) the VIF xgkick and the IOP copies with sizes from data |
+| `movies` | decodes every movie of the disc (disc) |
+| **Files, imports, parsers** | |
+| `parsers` | checked file reading: PRS rooms against the game's decoder, crafted AFS tables, `.cvxm` models, DDS / PNG headers, BioRand start-kit scripts |
+| `import` | the imports: SLD, TIM2, the glTF and `.cvxm` writers on a synthetic model |
 | `fileio` | UTF-8 paths and replace-on-rename saving |
-| `parsers` | checked file reading: PRS rooms against the game's decoder, crafted AFS tables, `.cvxm` models, DDS / PNG headers, BioRand start-kit scripts (also worth running in a `-fsanitize=address,undefined` build) |
+| `savestore` | native save files |
+| `mc` | (Linux) Memory Card mode saves through a temporary file: killed mid-save, a failed write, a save naming no room |
+| `movie_fuzz`, `movie_fuzz_disc`, `chd_fuzz`, `inflate_fuzz`, `brstm_fuzz`, `cvxm_fuzz`, `zip_fuzz`, `dds_fuzz` | (Linux, ASan + UBSan, `ctest -L fuzz`) the file parsers: hand-built regressions, then a fixed number of mutations of synthetic seeds; `movie_fuzz_disc` mutates a movie of the disc (disc) |
+| **Menus, settings, texts** | |
+| `bindings` | control bindings: defaults, rebinding, ini format, a virtual SDL gamepad |
+| `modern` | modern controls' direction math: camera + stick to angle, the cut hold |
+| `settings` | every `recvx.ini` key has a row in the settings table or is listed |
+| `menu_layout`, `menu_layout_selftest` | the new menu's tree: every settings row placed exactly once; and that the check catches a broken one |
+| `menu_help`, `menu_tr` | every row of the new menu has a help line; every text it shows is translated into every language |
+| `textgrid` | the new menu's character grid for text fields |
+| `lang` | our translations against their languages' game fonts (no missing letter), as `tr()` reads them from the executable |
+| `changelog` | WHAT'S NEW's lines: a made-up changelog and the real one, nothing the game's font cannot draw |
+| `appear` | the "You appear as" model list |
+| `variants`, `emodel` | enemy variants (the built-in table, `mods/enemies.ini`); "Enemy Models": categories, choices, picks, ini keys |
+| `cast` | the cutscene cast randomizer's picks and the voice lines |
+| `voice_curation` | `pc/tools/voice_curation.py` on a made-up file |
+| `voice_plan`, `voice_plan_game` | `recvx --voice-plan`: refused without a disc; with it the plan's shape, and a few scenes run headless against it (disc) |
+| `placer`, `devcine` | the `--dev` object placer's file; the `--dev` cutscene log |
+| **BioRand, updater** | |
+| `biorand_dl`, `biorand_dl_install` | the BioRand CLI download: SHA-256, the release JSON, the URL allowlist; (Linux) the whole install from a made-up release |
+| `biorand_zip` | BioRand packs from a ZIP (Android's Import BioRand Pack): made-up ZIPs imported and refused |
+| `biorand_opts` | BioRand's CVX options: the golden seed strings, every row round-trips, malformed strings rejected |
+| `spoiler` | BioRand's spoiler log: segments, keys, spots, start items; odd input |
+| `update` | the update check: the URL, the server's answer, version comparison, each build's archive name against `package.sh` and CI |
+| **Co-op, network** | |
+| `coop`, `coop_playout` | co-op packets: malformed events of every type, transfers, the join code; the enemy playout on synthetic traces |
+| `coop_fuzz` | (Linux, ASan + UBSan) the co-op receive side, 3 M mutated datagrams |
+| `net` | co-op UDP socket and port mapping start/stop |
 | `rdv`, `rdv_client` | co-op server protocol, server core and client state machine |
-| `rdv_fuzz` | parser and state machines under AddressSanitizer/UBSan (Linux) |
-| `rdv_paths` | a local server and two test clients: punched, relayed, passwords, loss (~45 s, Linux) |
-| `rdv_nat` | NAT types, delay and loss in rootless network namespaces (~45 s; skipped where user namespaces are not allowed) |
+| `rdv_fuzz` | (Linux) parser and state machines under AddressSanitizer/UBSan |
+| `rdv_paths` | (Linux) a local server and two test clients: punched, relayed, passwords, loss (~45 s) |
+| `rdv_nat` | (Linux) NAT types, delay and loss in rootless network namespaces (~45 s); skipped where user namespaces are not allowed, a failure then with `RDV_NAT_REQUIRED=1` (CI's server job) |
+| `rdv_handover` | (Linux) the server's `--take-over`, `--drain`, the control socket (~35 s) |
+| **Build, release** | |
+| `decomp_declarations` | (Ninja) no call to an undeclared function in the decomp |
+| `asm2c_ptr` | asm2c's operand registers as C pointers |
+| `licenses` | every dependency CMake fetches has its licence text in the build's `licenses/` (which `package.sh` ships), every text is listed in `THIRD_PARTY_NOTICES.md` |
+| `sdl_java` | `android/`'s copy of SDL's Java matches the fetched SDL's version and keeps our `recvx:` lines (the Android build stops on a mismatch, see [Android](#android)) |
+| `tools_py`, `tools_re4` | the map tools' own Python tests (`pc/tools`, `pc/tools/re4`, no disc); `tools_re4` needs numpy and Pillow and is left out without them |
 
-The map tools have their own Python tests (no disc needed; run from the repository root):
-
-```sh
-python3 -m unittest discover -s pc/tools -p 'test_*.py'
-python3 -m unittest discover -s pc/tools/re4 -p 'test_*.py'
-```
-
-Determinism and rendering comparisons that
-need the disc image and a GPU are described in [ARCHITECTURE.md](ARCHITECTURE.md#determinism).
+`ctest -E 'rdv_paths|rdv_nat|rdv_handover'` leaves out the timing-sensitive server tests (CI runs them in its
+`server` job only). Determinism and rendering comparisons that need the disc image and a GPU are described in
+[ARCHITECTURE.md](ARCHITECTURE.md#determinism).
 
 ## Compiler warnings
 

@@ -169,8 +169,10 @@ follow [docs/BUILDING.md](docs/BUILDING.md).
 - Libraries: [SDL 3](https://github.com/libsdl-org/SDL) (zlib),
   [Dear ImGui](https://github.com/ocornut/imgui) (MIT),
   [miniupnpc and libnatpmp](https://github.com/miniupnp) (BSD-3-Clause),
-  [Monocypher](https://github.com/LoupVaillant/Monocypher) (BSD-2-Clause or CC0). Versions and
-  details: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+  [Monocypher](https://github.com/LoupVaillant/Monocypher) (BSD-2-Clause or CC0),
+  [zstd](https://github.com/facebook/zstd) (BSD-3-Clause), [xxHash](https://github.com/Cyan4973/xxHash)
+  (BSD-2-Clause), [bcdec](https://github.com/iOrange/bcdec) (MIT or Unlicense). Versions and details:
+  [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md); the licence texts are in each download's `licenses/` folder.
 
 ## License
 

@@ -58,8 +58,8 @@ Windows `-mno-ms-bitfields`.
 ## Data model and memory
 
 - **32-bit build.** Disc data contains 32-bit pointers that are relocated in place, and the
-  emulated renderer's DMA chains hold 32-bit addresses. The 64-bit work (`-DRECVX_64BIT=ON`, not
-  released yet) keeps native pointers in memory and 32-bit layouts only at the byte
+  emulated renderer's DMA chains hold 32-bit addresses. The 64-bit builds (`-DRECVX_64BIT=ON`, released as
+  experimental since 0.8.2) keep native pointers in memory and 32-bit layouts only at the byte
   boundaries: [64-bit: pointers in the game's data](#64-bit-pointers-in-the-games-data).
 - **EE `long` is 64-bit**: `pc_prelude.h` includes the host headers, then
   `#define long long long`.
@@ -176,7 +176,8 @@ the process or come from the disc. Every form below compiles to the same code on
     the base: a face's vertex table (`face_bh.c`), the water's height per vertex (`objitm.c`).
 - **The `PC_SLOT` side table** removes the cells of what `pc_slot_clear` clears (tombstones, so
   no cell moves while an allocator runs inside a `PC_SLOT` assignment) and is rebuilt at each
-  room change (`pc_slot_compact`).
+  room change (`pc_slot_compact`) and at a frame start once tombstones and fresh cells pass a quarter of it
+  (`pc_slot_tidy`); a rebuild drops the NULL cells.
 - **No fixed address on 64-bit**: the Linux build is a PIE, the Windows build relocatable. The
   string literals and the data the loader makes read-only after relocating it (RELRO) are made
   writable at start, as the decomp writes into them.
@@ -1765,7 +1766,9 @@ Command-line options override the saved settings for that run.
   `--log` puts `recvx.log`; the game's folder for the release builds): the version, the signal or
   exception with the backtrace or frame chain, and the last 48 `host_log` messages (kept in memory,
   IPv4 addresses masked) - a few KB for bug reports (`host/log.c`). Addresses resolve with
-  `addr2line -f -e recvx` (Windows: `i686-w64-mingw32-addr2line -f -e recvx.exe`): the image base is fixed.
+  `addr2line -f -e recvx` (Windows: `i686-w64-mingw32-addr2line -f -e recvx.exe`): the 32-bit builds' image base
+  is fixed. The 64-bit builds are relocatable: the report's first line names the image's address and what to
+  subtract (Linux: an address minus it, or the backtrace's `+0x` offsets; Windows x64: minus it plus `0x140000000`).
   Linux: the signal, fault address, instruction pointer and thread go out first with `write()` alone,
   then the backtrace (primed at start) and the messages; the main, game, HD loader, update and movie
   threads each have an alternate signal stack (`crash_thread_init`), so a stack overflow is reported too.

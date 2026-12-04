@@ -103,8 +103,8 @@ with its progress and CANCEL, and the game starts. The BIORAND rows can be brows
 **The look picker** (Your Look ▸, Claire's Look ▸, Chris's Look ▸ at the title; the lobby's Your Character) is laid out
 as mockup 09: the look under the cursor on the left with its name, the list right of it (13 rows, the game's groups on
 the right of their first row, the counter above, no BACK row: Cancel), the look's voice and animations under it, a button
-bar (Use This Look, Back, Page). Above the looks, a check box per imported game with models (Umbrella Chronicles, Outbreak
-File 2, Code: Veronica (Dreamcast), under "Imported Games"; unchecked at first): Confirm or a click checks it and its
+bar (Use This Look, Back, Page). Above the looks, a check box per imported game with models (Umbrella Chronicles, Darkside
+Chronicles, Outbreak File 2, Code: Veronica (Dreamcast), under "Imported Games"; unchecked at first): Confirm or a click checks it and its
 looks join the list (and the random pools); the same setting as the CHARACTERS rows, the *Custom* lists' boxes and
 IMPORT's "Show in Model Lists". Home goes to the first box; the cursor opens on your look. Shown in the pause menu, the look rows step through the list instead: the 3D page is
 drawn in title mode 30's scene (`pc_lobby_models`, `draw_previews`), which the game's OPTION task in a game does not
@@ -146,7 +146,7 @@ Triangle, Esc or a right click go back. The changelog is shown in English as wri
 bullets drawn in the game's font; links and `code` as plain text); the screen's labels are translated.
 
 **EXTRA > IMPORT** (P4) is one place for everything that comes into the game, in the row screen's look: CHARACTERS (the
-games characters are imported from: Resident Evil Outbreak File 2, Umbrella Chronicles, Code: Veronica on the Dreamcast), LANGUAGES (the editions of this game), MEMORY CARD
+games characters are imported from: Resident Evil Outbreak File 2, Umbrella Chronicles, The Darkside Chronicles, Code: Veronica on the Dreamcast), LANGUAGES (the editions of this game), MEMORY CARD
 SAVES (Import Memory Card Saves: the memory card's saves copied to separate files, at once, with the count in a
 message). A game's page has What to Import (Playable Characters, NPCs), Your Disc (Disc Image ▸: the system's file
 dialog, START IMPORT, DELETE IMPORTED ...); the help names the disc a game needs, the preview what is imported. L1 / R1
