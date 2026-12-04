@@ -26,6 +26,10 @@ void render_loop(void);
 #include <SDL3/SDL.h>
 #ifdef __ANDROID__
 #include <SDL3/SDL_main.h>   /* main is SDL_main, which SDL's Java activity calls (docs/ANDROID.md) */
+#include <setjmp.h>
+static jmp_buf quit_jmp;   /* main, before render_loop: where quit() returns from SDL_main */
+extern void* __dso_handle __attribute__((visibility("hidden")));   /* (libmain.so's, crtbegin_so) */
+void __cxa_finalize(void* dso);
 void android_init(void), android_start(void), android_event(const SDL_Event* e);   /* android.c */
 const char* android_home(void);
 #endif
@@ -189,6 +193,14 @@ static void quit(void)
     if (busy) host_log("quit: a background job did not stop in time\n");
     audio_close();   /* (SDL_CloseAudioDevice ends the sound thread; Android: no exit() under AAudio's threads) */
     update_relaunch(main_argc, main_argv, start_dir);   /* after an update's RESTART NOW (net/update.h) */
+#ifdef __ANDROID__
+    /* exit() would also run the system libraries' destructors while Android's graphics threads (hwui) still use them: an
+       abort ("pthread_mutex_lock called on a destroyed mutex"). Only exit()'s handlers of libmain.so (ours, above), then
+       SDL_main returns: SDL's activity finishes and RecvxActivity.onDestroy ends the process */
+    host_log("quit: the app ends\n");
+    __cxa_finalize(&__dso_handle);
+    longjmp(quit_jmp, 1);
+#endif
     exit(0);
 }
 
@@ -581,6 +593,9 @@ int main(int argc, char** argv)
     if (!SDL_CreateThread(game_thread, "game", NULL)) host_fatal("Cannot start the game: %s", SDL_GetError());
 #endif
     host_thread_priority();
+#ifdef __ANDROID__
+    if (setjmp(quit_jmp)) return 0;   /* (quit) */
+#endif
     render_loop();   /* the main thread renders and presents; never returns */
     return 0;
 }

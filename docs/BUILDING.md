@@ -324,7 +324,11 @@ objects are unchanged; `pc/src/host/android.c` is only built there):
   writes its tombstone.
 - **Lifecycle.** In the background SDL stops the render thread and the audio; the game thread waits
   at its next vblank (`kernel.c`). A lost GL context (SDL makes a new one) calls
-  `gs_context_reset()` (a weak symbol the renderer defines) on the render thread.
+  `gs_context_reset()` (a weak symbol the renderer defines) on the render thread. Quitting (the title's
+  EXIT, the system ending the activity) runs the same ordered stop as the desktop, then only `libmain.so`'s
+  exit handlers (`__cxa_finalize` with its `__dso_handle`: `exit()` would also destroy the system libraries'
+  objects under Android's graphics threads, an abort in hwui) and returns from `SDL_main`; SDL finishes the
+  activity and `RecvxActivity.onDestroy` ends the process.
 - **Not on Android:** the update installer (the check names a newer version at the title; an APK is
   installed by the system), the BioRand generator (a desktop .NET program), `RECVX_WATCHDOG`
   (bionic's `backtrace()` is API 33). Audio: AAudio or OpenSL ES (SDL), no driver hint.

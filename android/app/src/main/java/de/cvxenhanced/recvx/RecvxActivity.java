@@ -55,6 +55,15 @@ public class RecvxActivity extends SDLActivity {
         super.onPause();
     }
 
+    /** The app's end: SDL_main returned (title EXIT: host.c quit, after the game's own exit handlers) or the system ends the
+     *  activity. The process ends with it (SIGKILL: no exit() under Android's graphics threads, which aborted in hwui), so the
+     *  next start is a fresh one (SDL_main cannot run twice in one process). */
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        if (isFinishing() && (mSDLThread == null || !mSDLThread.isAlive())) android.os.Process.killProcess(android.os.Process.myPid());
+    }
+
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         if (resultCode == RESULT_OK && data != null) {
