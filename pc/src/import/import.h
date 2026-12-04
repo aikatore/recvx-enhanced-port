@@ -87,7 +87,8 @@ int  import_present(int src);
 int import_results(int src, ImportItem* out, int max, char* when, int wn);
 /* 1: id may name an item's folder in the import dir (letters, digits, '_'; no path), as written and as read back */
 int import_id_ok(const char* id);
-/* 1: the game's models come from an older importer whose output an import again improves (manifest version, import.c) */
+/* 1: the game's models or voice lines come from an older importer whose output an import again improves (the manifest's or voices.txt's
+   version, import.c) */
 int import_old(int src);
 
 /* runs the extraction of `src` (`what`: IMPORT_* bits) on a thread of its own; 0 if one is running */
@@ -185,6 +186,9 @@ typedef struct UcVoiceLine {
 void uc_voice_guess(UcVoiceLine* l, int n);
 float uc_voice_f0(const short* x, int n, int rate);
 unsigned char* uc_adx_encode(const short* x, int n, int rate, size_t* size);   /* mono 16-bit to a standard ADX file (malloc'd, *size bytes) */
+/* wave k of the RWSD at rw of d (n bytes; the waves' data at wbase): its first channel decoded (malloc'd, *count samples at *rate), NULL
+   not a DSP-ADPCM wave there */
+short* uc_rwsd_wave(const unsigned char* d, uint32_t n, uint32_t rw, uint32_t wbase, int k, int* rate, int* count);
 /* the voice reading both Wii games share (uc_voice.c): the stream sounds VO_... of the sound archive (brsar) that are on the disc
    (Data/sound/stream/<name>.brstm), then the grunts: the waves of the named banks (RBNK: their RWAR; Darkside), or (banks NULL)
    the RWSD of the groups CV1_Gr .. CV9_Gr (Umbrella Chronicles); written as in uc_voice_extract. guess: the speakers of the

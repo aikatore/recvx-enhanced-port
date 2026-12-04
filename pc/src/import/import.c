@@ -121,6 +121,13 @@ int import_old(int src)
     int v = MANIFEST_VERSION;
     FILE* f;
     if (src != IMPORT_UMBRELLA) return 0;   /* (Outbreak's strips were joined already: no gain worth an import) */
+    import_voices_path(src, p, sizeof(p));
+    if ((f = pc_fopen(p, "r"))) {   /* voices.txt 1: the grunt banks' waves static (uc_voice.c uc_rwsd_wave), "guess" lines used */
+        int old = fgets(line, sizeof(line), f) && sscanf(line, "# recvx Umbrella Chronicles voice lines %d", &v) == 1 && v < 2;
+        fclose(f);
+        if (old) return 1;
+        v = MANIFEST_VERSION;
+    }
     source_dir(src, p, sizeof(p));
     SDL_strlcat(p, "/manifest.txt", sizeof(p));
     if (!(f = pc_fopen(p, "r"))) return 0;
@@ -239,7 +246,7 @@ void import_registry_load(void)
     for (int src = 0; src < IMPORT_SOURCES; src++) {
         char dir[1100];
         int n = import_results(src, items, ITEMS_MAX, NULL, 0);
-        if (n && import_old(src)) host_log("import: %s: an older import; import it again (F9) for faster drawing (hair, the zombie EZ00)\n", import_sources[src].key);
+        if (n && import_old(src)) host_log("import: %s: an older import; import it again (F9) for faster drawing (hair, the zombie EZ00) and clean voice lines (grunts, speakers)\n", import_sources[src].key);
         source_dir(src, dir, sizeof(dir));
         for (int g = 0; g < IMPORT_GROUPS; g++)   /* grouped (the manifest is in disc order): the lobby's list shows the groups */
         for (int i = 0; i < n; i++) {

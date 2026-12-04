@@ -417,6 +417,16 @@ int main(int argc, char** argv)
         }
         CHECK(actor_import_n == 3 && actor_import_file[0] == kevin && actor_imports[1].name == nurse && strstr(actor_import_file[2], "/P01_00/"));
         remove(p);
+        for (int v = 1; v <= 2; v++) {   /* an Umbrella Chronicles import with voices.txt 1 (static grunts): older, import again */
+            import_source_dir(IMPORT_UMBRELLA, p, sizeof(p));
+            SDL_CreateDirectory(p);
+            strcat(p, "/voices.txt");
+            f = fopen(p, "w");
+            CHECK(f && fprintf(f, "# recvx Umbrella Chronicles voice lines %d: n | ...\n", v) > 0);
+            fclose(f);
+            CHECK(import_old(IMPORT_UMBRELLA) == (v == 1));
+            remove(p);
+        }
     }
     {   /* Umbrella Chronicles' voice lines (uc_voice.c): the ADX encoder against audio.c's decoder (a sine sweep back within
            a few percent), the speaker guesses on made-up lines */
@@ -442,6 +452,23 @@ int main(int argc, char** argv)
         }
         CHECK(err < sig * 0.002);   /* (better than 27 dB) */
         free(a);
+        {   /* a grunt bank's wave (uc_rwsd_wave): the WaveInfo's channel table holds offsets of the channels' infos (read as the
+               info itself, the coefficients came from the WaveInfo's own bytes: static); coefficient pair 0 = (1, 0), nibbles 1: a ramp */
+            static unsigned char r[0x120];
+            short* w;
+            int rate = 0, cnt = 0, ok;
+            memcpy(r, "RWSD", 4); r[0x1B] = 0x20;            /* (the WAVE block at 0x20, wave 0 at 0x30) */
+            r[0x2B] = 1; r[0x2F] = 0x10;
+            r[0x30] = 2; r[0x32] = 1; r[0x34] = 32000 >> 8; r[0x35] = 32000 & 255; r[0x3F] = 31;   /* (DSP-ADPCM, mono, 32 nibbles) */
+            r[0x43] = 0x1C; r[0x4F] = 0x20; r[0x57] = 0x40;   /* (the table at +0x1C: the info at +0x20; its data at 0, its ADPCM info at +0x40) */
+            r[0x70] = 2048 >> 8;
+            for (int i = 0; i < 2; i++) memset(r + 0x101 + 8 * i, 0x11, 7);   /* (the data at 0x100: two frames, scale 1, pair 0) */
+            CHECK((w = uc_rwsd_wave(r, sizeof r, 0, 0x100, 0, &rate, &cnt)) && rate == 32000 && cnt == 28);
+            ok = w != NULL;
+            for (int i = 0; ok && i < cnt; i++) ok = w[i] == i + 1;
+            CHECK(ok);
+            free(w);
+        }
         static UcVoiceLine l[] = { { "VO_0010001", "Billy! Up there!", .f0 = 250 }, { "VO_0010002", "Right." }, { "VO_0010003", "What now?" },
             { "VO_0010004", "Are you alright, Rebecca?", .f0 = 120 }, { "VO_0010006", "Let's go." }, { "VO_0020001", "Watch your step, princess!" },
             { "VO_0020002", "Don't call me princess!" }, { "VO_0030001", "Hm.", .f0 = 130 }, { "VO_0101001", "Pathetic..." }, { "VO_1010002", "I'm Chris." },
@@ -449,8 +476,8 @@ int main(int argc, char** argv)
             { "VO_2001001", " " }, { "VO_2311001", "This is war." }, { "VO_civman_zombies", "Zombies!" } };
         uc_voice_guess(l, (int)(sizeof l / sizeof l[0]));
 #define WHO(i, w, c, k) (!strcmp(l[i].who, w) && !strcmp(l[i].conf, c) && !strcmp(l[i].kind, k))
-        CHECK(WHO(0, "Rebecca", "sure", "line") && WHO(1, "Billy", "guess", "line") && WHO(3, "Billy", "sure", "line"));   /* (calls the other; the next one answers) */
-        CHECK(WHO(2, "Rebecca", "guess", "line") && WHO(8, "Wesker", "pair", "line") && WHO(9, "Chris", "sure", "line"));   /* (before a sure line;
+        CHECK(WHO(0, "Rebecca", "sure", "line") && WHO(1, "Billy", "weak", "line") && WHO(3, "Billy", "sure", "line"));   /* (calls the other; the next one answers: a turn, weak) */
+        CHECK(WHO(2, "Rebecca", "weak", "line") && WHO(8, "Wesker", "pair", "line") && WHO(9, "Chris", "sure", "line"));   /* (before a sure line;
             alone) */
         CHECK(WHO(4, "Billy", "weak", "line") && WHO(5, "Billy", "weak", "line") && WHO(6, "Rebecca", "weak", "line"));   /* (two turns on; said to
             a woman; of the speaker) */

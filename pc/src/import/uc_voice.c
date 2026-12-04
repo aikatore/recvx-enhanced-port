@@ -11,10 +11,10 @@
    coefficients, cutoff 500 Hz, 18-byte frames) at the file's rate.
 
    Who says a line is not on the disc. The guess (uc_voice_guess): the scenario's speakers by the id (VO_<story><sub-scenario>
-   <chapter><0/1><nnn>), one of them alone ("pair"); of two, a line that calls the other by name or names the speaker ("sure"),
-   else the line right before or after such a line in the same numbered dialogue, the other one ("guess"); the other lines of
-   two speakers a suggestion for the voice tool ("weak", not used in the game until checked: the turn further along the dialogue,
-   the pitch, weaker words, the first speaker); else none. */
+   <chapter><0/1><nnn>), one of them alone ("pair"); of two, a line that calls the other by name or names the speaker ("sure");
+   the other lines of two speakers a suggestion for the voice tool ("weak", not used in the game until checked: the pitch, the
+   turn along the dialogue, weaker words, the first speaker); else none. (Until voices.txt 2 the line right next to a sure one
+   was the other's, "guess", used in the game: a third of them wrong by the user's checks and the voice ID; import.c import_old) */
 #include "import.h"
 #include "../host/fileio.h"
 #include "../host/lang.h"
@@ -81,17 +81,18 @@ static short* brstm_pcm(const unsigned char* d, uint32_t n, int* rate, int* coun
     return out;
 }
 
-/* wave k of the RWSD at rw (its WAVE list), the waves' data at wbase */
-static short* rwsd_wave(const unsigned char* d, uint32_t n, uint32_t rw, uint32_t wbase, int k, int* rate, int* count)
+/* wave k of the RWSD at rw (its WAVE list), the waves' data at wbase (import.h) */
+short* uc_rwsd_wave(const unsigned char* d, uint32_t n, uint32_t rw, uint32_t wbase, int k, int* rate, int* count)
 {
-    uint32_t w, wi, ci, a, nib, at;
+    uint32_t w, wi, co, ci, a, nib, at;
     int ns, h1 = 0, h2 = 0;
     short c[16], *out;
     if (!in(rw, 0x20, n) || memcmp(d + rw, "RWSD", 4) || !in(w = rw + be32(d + rw + 0x18), 12, n) || k >= (int)be32(d + w + 8) ||
         !in(w + 12 + 4 * (uint32_t)k, 4, n) || !in(wi = w + be32(d + w + 12 + 4 * k), 24, n) || d[wi] != 2) return NULL;   /* (format 2: DSP-ADPCM) */
     *rate = d[wi + 3] << 16 | (int)be16(d + wi + 4);
     nib = be32(d + wi + 12) + 1;
-    if (!in(ci = wi + be32(d + wi + 16), 8, n) || !in(a = wi + be32(d + ci + 4), 32, n)) return NULL;
+    if (!in(co = wi + be32(d + wi + 16), 4, n) || !in(ci = wi + be32(d + co), 8, n) || !in(a = wi + be32(d + ci + 4), 32, n)) return NULL;   /* (the
+        channels' table of offsets, then the first channel's info: its data, its ADPCM info as rwar_wave's) */
     coefs(d + a, c);
     at = wbase + be32(d + wi + 20) + be32(d + ci);
     ns = (int)(nib / 16 * 14 + (nib % 16 > 2 ? nib % 16 - 2 : 0));
@@ -268,13 +269,6 @@ void uc_voice_guess(UcVoiceLine* l, int n)
                 named, or neither: no cue) */
             if (w) { v->who = w; v->conf = "sure"; }
         }
-    }
-    for (int i = 0; i < n; i++) {   /* turn-taking: next to a sure line of the same numbered dialogue, the other one */
-        UcVoiceLine* v = &l[i];
-        const char* w;
-        int d;
-        if (strcmp(v->conf, "none") || strcmp(v->kind, "line") || !(w = chain(l, n, i, &d)) || d != 1) continue;
-        v->who = w; v->conf = "guess";
     }
     weak(l, n);
 }
@@ -509,7 +503,7 @@ int wii_voice_extract(RvzDisc* disc, const char* outdir, const WiiVoices* g)
                 wave = i % 16;
                 if (!in(e, 0x28, sn) || sscanf(sar_name(&s, be32(sar + e)), "CV%d_Gr", &bank) != 1 || bank < 1 || bank > 9 || !cv_who[bank] ||
                     !in(it = ref(&s, e + 0x20), 12, sn) || !be32(sar + it) || !in(q = ref(&s, it + 4), 20, sn)) continue;
-                if (!(pcm = rwsd_wave(sar, sn, be32(sar + e + 0x10) + be32(sar + q + 4), be32(sar + e + 0x18) + be32(sar + q + 12), wave, &rate, &n))) continue;
+                if (!(pcm = uc_rwsd_wave(sar, sn, be32(sar + e + 0x10) + be32(sar + q + 4), be32(sar + e + 0x18) + be32(sar + q + 12), wave, &rate, &n))) continue;
                 snprintf(id, sizeof id, "CV%d_Gr_%d", bank, wave);
             }
             pg->done++;
@@ -566,7 +560,7 @@ static void uc_guess_all(UcVoiceLine* l, int nl, int vo)
 int uc_voice_extract(RvzDisc* disc, const char* outdir)
 {
     static const WiiVoices uc = { "umbrella", "Data/sound/biosound.brsar", "Data/message/mes_us.txtres", NULL,
-        "# recvx Umbrella Chronicles voice lines 1: n | source id | speaker guess | sure/pair/guess/weak/none | ms | line/grunt/radio/npc | scenario",
+        "# recvx Umbrella Chronicles voice lines 2: n | source id | speaker guess | sure/pair/weak/none | ms | line/grunt/radio/npc | scenario",
         NULL, 80, uc_guess_all };
     return wii_voice_extract(disc, outdir, &uc);
 }

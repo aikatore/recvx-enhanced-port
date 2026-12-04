@@ -275,21 +275,24 @@ disc's lines are about 7 dB louder: median -13 dBFS, peaks at 0); written as sta
 0x24-byte header (`80 00 00 20`, encoding 3, 18-byte frames, 4 bits, 1 channel, rate, samples, cutoff 500, version 3, no
 loop, `(c)CRI` at 0x1E), frames of a big-endian scale - 1 and 32 nibbles (as `audio.c` and every ADX decoder read them;
 the scale per frame the best of four by the decoder's own error). About 28..34 dB SNR against the decoded original; 34 MB,
-about 30 seconds with the players.
+about 30 seconds with the players. A bank's wave (RWSD, `uc_rwsd_wave`): its WaveInfo's channel table holds the offsets of
+the channels' infos (each: the data's offset, the ADPCM info's); until voices.txt 2 the table was read as the info itself,
+so all 75 grunts decoded with coefficients from the WaveInfo's own bytes: noise uncorrelated with the voice (-28..-60 dB SNR
+against the prototype's decode; HUNK, who has only grunts, said nothing else), now 22..38 dB.
 
 **Files** in `<import dir>/umbrella/` (`mods/import/umbrella/`, or `import_dir`):
 
 * `voice/<n>.adx`, n = 0.. in the order of voices.txt: the `VO_` lines by their id (byte order), then the grunts by bank
   and wave. The same disc gives the same numbers on every machine.
-* `voices.txt`: a first line `# ...` (lines starting with `#` are comments), then one line per file, fields separated by
-  ` | `:
+* `voices.txt`: a first line `# recvx Umbrella Chronicles voice lines 2: ...` (lines starting with `#` are comments; 1: the
+  grunts static and `guess` lines in the game: `import_old` says to import again), then one line per file, fields
+  separated by ` | `:
   `n | source id | speaker guess | confidence | ms | kind | scenario`, e.g. `190 | VO_1010013 | Jill | sure | 449 | line | 10`.
   * source id: `VO_...` as the brsar names it, or `CV<bank>_Gr_<wave>`.
   * speaker guess: Rebecca, Billy, Chris, Jill, Carlos, Wesker, Richard, Ada, HUNK, an extra's name (Sergei), or `-` none.
   * confidence: `sure` (the line names its speaker or calls the other one by name; the grunt banks), `pair` (the scenario
-    has one speaker), `guess` (right before or after a sure line in the same numbered dialogue: the other one), `weak` (a
-    suggestion for the voice tool, below; not used in the game until checked), `none` (nothing applies: the radio, the
-    civilians, scenario 21's one sound).
+    has one speaker), `weak` (a suggestion for the voice tool, below; not used in the game until checked), `none` (nothing
+    applies: the radio, the civilians, scenario 21's one sound). (`guess`, voices.txt 1 only: right next to a sure line.)
   * ms: the length. kind: `line`, `grunt` (no letters in its subtitle: a shout, a gasp; the banks), `radio` (VO_2311...,
     Raccoon City's radio and TV, the police's calls), `npc` (the civilians, `VO_civ...`).
   * scenario: the id's two digits after `VO_` (`10`), the bank (`CV3`), or `-`.
@@ -300,9 +303,8 @@ about 30 seconds with the players.
 0 the battle shouts) gives the speakers: 00 Rebecca / Billy, 01 Wesker, 10 Jill / Chris, 11 Rebecca / Richard, 12 Wesker,
 20 Jill / Carlos, 21 none (HUNK speaks only in his grunt bank), 22 Ada, 23 Wesker / another (2311 radio), 30 Jill / Chris,
 31 Wesker / Sergei. One speaker: `pair`. Two: a line that starts with the other's name, has ", <name>" or ends with it
-(only punctuation after it), or names its speaker ("I'm Carlos", "Wesker here"): `sure`; both names in it: no cue. Then a
-line right next to a sure line (number one apart, same dialogue) the other one: `guess`. Every other line or shout of a
-two-speaker scenario gets a `weak` suggestion, the first of these that applies: **the pitch** (`uc_voice_f0`: the median F0
+(only punctuation after it), or names its speaker ("I'm Carlos", "Wesker here"): `sure`; both names in it: no cue. Every
+other line or shout of a two-speaker scenario gets a `weak` suggestion, the first of these that applies: **the pitch** (`uc_voice_f0`: the median F0
 of the decoded line, normalized autocorrelation per 32 ms at about 8 kHz, voiced frames only) nearer to one speaker's, each
 speaker's the median of their sure and scenario lines on this disc; none when the two are under 20 % apart (Jill's and
 Chris's sure lines are shouted calls, both about 360 Hz; Rebecca 334 / Billy 250 / Richard 222 / Carlos 154 / Wesker 87
@@ -313,14 +315,16 @@ man said to the other ("Watch your step, princess!": the man) or of the speaker 
 else **the scenario's first speaker**. Left out on the 40 lines the names make sure, each rule alone: the turn one step
 away (`guess`) 6 of 6 right, further away 9 of 23 (the banter is call and answer, not a strict alternation), the pitch 12
 of 16 (37 lines, 19 right, without the 20 % rule), the first speaker 21 of 40; the words name the other on these lines, so
-they say nothing there. The pitch before the turn: 26 of 40 combined (the turn first: 23). The import of the US disc: 1015 files, 115 sure (75 of them the banks), 78 by the scenario, 63
-guessed, 723 weak (counted with the turn first: 382 by the turn, 195 by the pitch, 1 by the words, 145 the first speaker; with the
-pitch first more go by the pitch), 36 none; usable as below
-(weak not): Wesker 58, Ada 41, Chris 38, Jill 32, Rebecca 31, Billy 17, Richard 12, Carlos 12, HUNK 11 (grunts counted).
+they say nothing there. The pitch before the turn: 26 of 40 combined (the turn first: 23). The turn one step away was used
+in the game as `guess` until voices.txt 2: on the whole disc it was right on 6 of the user's 11 checked lines and 34 of the 49
+others the voice tool's voice ID tells reliably (Jill: "Forest…", "This one's tougher than I expected." are Chris's, "I've
+been using a gun since I was a kid," Carlos's), so it is a `weak` suggestion now. The import of the US disc: 1015 files, 115
+sure (75 of them the banks), 78 by the scenario, 786 weak, 36 none; usable as below (weak not): Wesker 58, Ada 41, Jill 22,
+Chris 17, Rebecca 15, Billy 12, HUNK 11, Carlos 10, Richard 7 (grunts counted; the checked lines come on top).
 
 **In the game** (`host/voices.c`, `glue/cast_glue.c`, `audio/adx.c`; docs/ACTORS.md "Voice lines"):
-`import_registry_load` reads voices.txt (`voice_import_load`). Its lines whose speaker is sure, from the scenario or
-guessed (not `weak`), and of kind `line` or `grunt` (a grunt for a grunt), join the catalogue after the cast's as disc 3
+`import_registry_load` reads voices.txt (`voice_import_load`). Its lines whose speaker is sure or from the scenario (not
+`weak`; an older import's `guess` too), and of kind `line` or `grunt` (a grunt for a grunt), join the catalogue after the cast's as disc 3
 (`VOICE_DISC_UC`, file n), unless the voice tool's table (`voice_curated(3, n)`) says otherwise: a checked speaker
 (`VOICE_CONFIRMED`) whatever the guess, also for a line of confidence `weak` or `none`; "do not use" none. So until the lines are
 checked, the guesses count: a wrong one says a line in the wrong voice now and then, which the check fixes. The voice
