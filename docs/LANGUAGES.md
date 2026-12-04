@@ -235,6 +235,21 @@ playing manual hides 5..0 pages as the story goes (`PlayPageCheck`: the US 7..0)
 offset); DEMO PLAY and the game over's "Retry? Yes No" are English (in its font's codes); the computer is English
 (the US font and lines).
 
+**Japanese memory card messages**: the US save and load screens (`ps2_SaveScreen.c DispMessageSelect`,
+`ps2_LoadScreen.c DispLoadMessageSelect` and the slot screens) draw 451..490 (and 253, 466); the Japanese executable
+draws its own from 238..255 and 282..299, in other cuts: its questions carry their YES / NO as their last two lines
+(the US screen draws 466 below the question), and "checking", "saving" and "loading" are one message plus 299 ("do
+not remove the card") drawn under it. The importer (`lang_ja_sysmes`, table `ja_card`: numbers only) puts at each US
+place the Japanese message of the same content: 451 / 471 = 238 + 299, 452 / 472 = 239, 453 = 241, 455 = 296,
+456 = 255, 457 = 297, 458 = 247, 459 = 298, 460 = 251 + 299, 461 = 252, 462 = 246, 464 / 465 = 256 / 257, 473 =
+240, 475 = 282, 476 = 244, 477 = 292, 478..480 = 293..295, 481 = 289, 482 = 287, 483 = 242, 484 = 250 + 299, 485 =
+288, 486 = 245, 487 = 283, 488..490 = 284..286, 253 = 253; the questions without their YES / NO lines, 466 = 298's
+YES / NO lines (without their leading spaces), 463 (MEMORY CARD) = 258 ("MEMORY CARD B1") up to its last space. A
+line longer than 26 cells (the Korean patch writes some messages as one line) is broken at its last space, else where
+it is full. 454, 474 (not a memory card), 491 (Now Loading), 492, 493 (controller, pause) have no Japanese
+counterpart and stay English (drawn with the look-alikes). A disc with fewer than 300 messages keeps the US ones.
+The Korean patch has the same layout (its own words at the same places).
+
 ## The Turkish fan translation (SLES-50306, by Patriots Çeviri)
 
 The European disc with Patriots Çeviri's Turkish patch: its credit is in the title picture's copyright block
@@ -489,14 +504,14 @@ description names its base disc's game code. Per language, into `<code>/`:
 
 | File | From | How |
 |---|---|---|
-| `SYSMES.ALD` | European `<DIR>/SYSMES<d>.ALD`; `SYSMES.ALD` | European (and Turkish): rebuilt in the US order (`lang_sysmes`, "System messages"), the language's file pages appended; Russian, Brazilian Portuguese: as it is (its layout checked; the Brazilian Portuguese file, shorter than its table, padded and its last message ended after its last whole line: `ald_cut`); Japanese: its 0..279 and its load question at the US places, the US English elsewhere (`ja_sysmes`) |
+| `SYSMES.ALD` | European `<DIR>/SYSMES<d>.ALD`; `SYSMES.ALD` | European (and Turkish): rebuilt in the US order (`lang_sysmes`, "System messages"), the language's file pages appended; Russian, Brazilian Portuguese: as it is (its layout checked; the Brazilian Portuguese file, shorter than its table, padded and its last message ended after its last whole line: `ald_cut`); Japanese, Korean: its 0..279, its load question and its memory card messages at the US places, the US English elsewhere (`lang_ja_sysmes`; "Japanese memory card messages") |
 | `SYSTEM.AFS/1` (`/2`) | `SYSTEM<d>.AFS` entry 1; entries from 1 | the effect textures with the language's font and its game over picture; Russian: the computer's font |
 | `ADV.AFS/n`, `MRY.AFS/n`, `ITEM1.AFS/n`, `ITEM2.AFS/n` | the language's archives | the entries that differ from English; the Japanese title is its picture in the US file (the US plates: the title's layout reads them) |
 | `ROOMS.MES` | `RDX_LNK<d>.AFS` | every room's message table, by room index (`"RMES"`, version, count, offset/size pairs) |
 | `SAVELOAD.MES` | the executable | `SaveLoadMessage` (Russian, Brazilian Portuguese, Japanese, Korean, Arabic), its 45 messages one after another |
 | `RM_0000.RDX` | `RDX_LNK.AFS` entry 0 | Russian, Brazilian Portuguese: the opening's text crawl (`crawl`): the US room with the language's textures 85..87 (where they differ; same sizes), packed as PRS of literals only (`pc_prs_pack_literals`, as the Brazilian Portuguese disc's rooms), 5.8 MB; its messages are the US ones (`ROOMS.MES` gives the language's) |
 | `MOVIE/MV_0nn.PSS` | `MOVIE/` | Japanese: the movies that differ from the US disc's (`movies`: size, then the bytes), copied as they are: `MV_015`, `MV_016`, 136 MB |
-| `lang.txt` | the executable | written last (a folder without it is not offered), first line `# recvx language 3`: the font's widths (European 162, Russian 192, Japanese and Korean: the look-alikes' widths and `offsets`), the file tables, the number of subtitles; Japanese and Korean `fpics` (the file pictures' first entry), `pageend` (`PlayPageCheck`'s); Russian `exemes` (demo, PAL start, pause, retry lines as u16 hex), `term` (the computer's lines) |
+| `lang.txt` | the executable | written last (a folder without it is not offered), first line `# recvx language 4`: the font's widths (European 162, Russian 192, Japanese and Korean: the look-alikes' widths and `offsets`), the file tables, the number of subtitles; Japanese and Korean `fpics` (the file pictures' first entry), `pageend` (`PlayPageCheck`'s); Russian `exemes` (demo, PAL start, pause, retry lines as u16 hex), `term` (the computer's lines) |
 
 The Japanese text's glyph codes are moved up by `LANG_JA_BASE` (108): codes below it are the US font's, which the US
 engine writes itself (digits and times, the item counts, `cnt_mes`, our texts' Latin letters), and are drawn with the
@@ -581,8 +596,8 @@ are. The European English is not installed: its text is the US text, and it has 
   `pc_lang_sys_mes` checks every message of the language is whole in its place (`pc_mes_at`: it ends before the
   next message starts) and the table has the US count; otherwise it gives the game a table with the US message
   (read from the disc) for each one that is not, and logs it. An older import (lang.txt `# recvx language 1`,
-  not Russian; or before 3, Russian, Brazilian Portuguese and Japanese: without the text crawl or the movies:
-  `lang_old_import`) is logged at start and noted in IMPORT ("An older import: import again.").
+  not Russian; or before 3, Russian, Brazilian Portuguese and Japanese: without the text crawl or the movies;
+  or before 4, Japanese and Korean: the memory card screens in English: `lang_old_import`) is logged at start and noted in IMPORT ("An older import: import again.").
 - **The memory card screens' words** (load and save; the port keeps the US layout): the slot labels MEMORY CARD
   (463) and slot 1 / 2 (464, 465) stand one above the other on the slot screens (463's second line under 464) and
   side by side in the file list's header (464 at x 420). The French, Spanish and Turkish ones are longer (the slot
@@ -908,7 +923,8 @@ Movies and the opening's text crawl (2026-11-01, Linux, headless; job folder `la
   patch moves the memory card screens' and the item box's words; the port keeps the US positions (and fits the memory
   card screens' longer words into them: "How the port uses it").
 - **The European executables' save / load texts**: not imported yet (the European import predates `SAVELOAD.MES`).
-- **Japanese**: the US disc's later memory card messages (451..493) have no Japanese counterpart (English); the OPTION
+- **Japanese**: the US disc's memory card messages 454, 474 and 491..493 have no Japanese counterpart (English;
+  the others: "Japanese memory card messages"); the OPTION
   picture has no green arrows (key configuration TYPE); the title's plates are the US ones (the Japanese plates are
   English and laid out otherwise); the computer is English, as on the Japanese disc.
 - **Italian (official)**: planned by Capcom (the executable has its tables) but not on the disc; the fan translation

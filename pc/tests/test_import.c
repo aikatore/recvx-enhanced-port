@@ -71,6 +71,35 @@ static uint16_t ald_mes(const unsigned char* b, int i)
     memcpy(&c, b + 8 + ni + o, 2);
     return c;
 }
+/* an ALD of 2 item names and the messages t[0..n) (u16 texts ending in 0xFFFF) */
+static unsigned char* mes_ald(const uint16_t* const* t, int n, uint32_t* size)
+{
+    uint32_t ns = 4 + 4 * n, o = 4 + 4 * n, k, ni = 4 + 4 * 2 + 4 * 2;
+    for (int i = 0; i < n; i++) { for (k = 0; t[i][k] != 0xFFFF; k++) {} ns += 2 * (k + 1); }
+    unsigned char* b = calloc(1, 8 + ni + ns);
+    uint16_t name[2] = { 33, 0xFFFF };
+    memcpy(b, &ni, 4);
+    k = 2; memcpy(b + 4, &k, 4);
+    for (k = 0; k < 2; k++) { uint32_t p = 12 + 4 * k; memcpy(b + 4 + 4 + 4 * k, &p, 4); memcpy(b + 4 + p, name, 4); }
+    memcpy(b + 4 + ni, &ns, 4);
+    unsigned char* m = b + 8 + ni;
+    k = (uint32_t)n; memcpy(m, &k, 4);
+    for (int i = 0; i < n; i++) {
+        memcpy(m + 4 + 4 * i, &o, 4);
+        for (k = 0; t[i][k] != 0xFFFF; k++) {}
+        memcpy(m + o, t[i], 2 * (k + 1));
+        o += 2 * (k + 1);
+    }
+    *size = 8 + ni + ns;
+    return b;
+}
+/* message i of an ALD's system messages into t (at most max codes): its length with the 0xFFFF */
+static uint32_t ald_text(const unsigned char* b, int i, uint16_t* t, uint32_t max)
+{
+    uint32_t ni = rd(b), o = rd(b + 8 + ni + 4 + 4 * i), k = 0;
+    do memcpy(t + k, b + 8 + ni + o + 2 * k, 2); while (t[k++] != 0xFFFF && k < max);
+    return k;
+}
 
 int main(int argc, char** argv)
 {
@@ -125,6 +154,41 @@ int main(int argc, char** argv)
         CHECK(ho[0] == 31 && ho[1] == 33 && ho[23] == 31 + 24);           /* (311 - 280 + its first pages) */
         fl[23] = 15; n = nus;   /* a layout that does not fit (its files run into the card block): refused */
         CHECK(!lang_sysmes(ub, nus, lb, &n, fl, hl, ho));
+        free(ub); free(lb); free(o);
+    }
+
+    {   /* the Japanese memory card messages at the US places (lang.c ja_card; codes moved up by LANG_JA_BASE = 108):
+           US 494 messages "1", the Japanese 300 "2" with a few of the card's */
+        enum { NU = 494, NJ = 300, B = 108, S = 0xFF01, L = 0xFF00, E = 0xFFFF };
+        static uint16_t one[] = { 1, E }, two[] = { 2, E }, m238[] = { 3, E }, m299[] = { 4, L, 5, E },
+                        m298[] = { 6, L, S, S, 7, L, S, 8, E }, m258[] = { 9, 9, S, 10, S, E }, m244[31], m282[32];
+        const uint16_t *us[NU], *ja[NJ];
+        uint16_t t[64];
+        uint32_t nus, n, ln;
+        for (int i = 0; i < 30; i++) m244[i] = 11;
+        m244[30] = E;
+        for (int i = 0; i < 31; i++) m282[i] = i == 20 ? S : 12;   /* 20 cells, a space, 10 cells */
+        m282[31] = E;
+        for (int i = 0; i < NU; i++) us[i] = one;
+        for (int i = 0; i < NJ; i++) ja[i] = two;
+        ja[238] = m238; ja[299] = m299; ja[298] = m298; ja[258] = m258; ja[244] = m244; ja[282] = m282;
+        unsigned char *ub = mes_ald(us, NU, &nus), *lb = mes_ald(ja, NJ, &n), *o = lang_ja_sysmes(ub, nus, lb, &n);
+        CHECK(o);
+        ln = ald_text(o, 451, t, 64);   /* 238, an empty line, 299 */
+        CHECK(ln == 7 && t[0] == 3 + B && t[1] == L && t[2] == L && t[3] == 4 + B && t[4] == L && t[5] == 5 + B && t[6] == E);
+        CHECK(ald_text(o, 459, t, 64) == 2 && t[0] == 6 + B);           /* the question without its YES / NO */
+        ln = ald_text(o, 466, t, 64);                                   /* ... which are YES / NO, without the leading spaces */
+        CHECK(ln == 4 && t[0] == 7 + B && t[1] == L && t[2] == 8 + B);
+        CHECK(ald_text(o, 463, t, 64) == 3 && t[0] == 9 + B && t[1] == 9 + B);   /* the card's name up to its last space */
+        ln = ald_text(o, 476, t, 64);                                   /* 30 cells: broken after 26 */
+        CHECK(ln == 32 && t[25] == 11 + B && t[26] == L && t[27] == 11 + B);
+        ln = ald_text(o, 475, t, 64);                                   /* ... at the last space */
+        CHECK(ln == 32 && t[19] == 12 + B && t[20] == L && t[21] == 12 + B);
+        CHECK(ald_text(o, 454, t, 64) == 2 && t[0] == 1);              /* none on the Japanese disc: the US one */
+        CHECK(ald_text(o, 240, t, 64) == 2 && t[0] == 2 + B);          /* the Japanese up to the files */
+        free(lb); free(o);
+        lb = mes_ald(ja, 282, &n);   /* a disc without the card messages: the US ones stay */
+        CHECK((o = lang_ja_sysmes(ub, nus, lb, &n)) && ald_text(o, 459, t, 64) == 2 && t[0] == 1);
         free(ub); free(lb); free(o);
     }
 
