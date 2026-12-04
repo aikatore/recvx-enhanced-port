@@ -30,17 +30,26 @@ typedef struct { char name[24]; unsigned int crc, csize, usize, off; int method;
 static unsigned int rd16(const unsigned char* p) { return p[0] | p[1] << 8; }
 static unsigned int rd32(const unsigned char* p) { return p[0] | p[1] << 8 | p[2] << 16 | (unsigned int)p[3] << 24; }
 
+/* ZIP's CRC-32 by table; the table filled once by whoever comes first (the game thread's check and the import thread's may
+   meet: a thread that finds it being filled uses a table of its own meanwhile) */
 static unsigned int crc32(const unsigned char* p, size_t n)
 {
     static unsigned int t[256];
-    unsigned int c = 0xFFFFFFFFu;
-    if (!t[1])
+    static SDL_AtomicInt state;   /* 0 empty, 1 being filled, 2 filled */
+    unsigned int c = 0xFFFFFFFFu, own[256];
+    const unsigned int* tab = t;
+    if (SDL_GetAtomicInt(&state) != 2) {
+        int mine = SDL_CompareAndSwapAtomicInt(&state, 0, 1);
+        unsigned int* f = mine ? t : own;
         for (unsigned int i = 0; i < 256; i++) {
             unsigned int v = i;
             for (int k = 0; k < 8; k++) v = v & 1 ? 0xEDB88320u ^ (v >> 1) : v >> 1;
-            t[i] = v;
+            f[i] = v;
         }
-    while (n--) c = t[(c ^ *p++) & 255] ^ (c >> 8);
+        if (mine) SDL_SetAtomicInt(&state, 2);
+        else tab = own;
+    }
+    while (n--) c = tab[(c ^ *p++) & 255] ^ (c >> 8);
     return ~c;
 }
 
