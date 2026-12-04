@@ -45,6 +45,7 @@ typedef struct {
     int  anti_aliasing;      /* the 3D scene, mid-frame (gs/aa.c, stream.c aa_split): 0 off, 1 FXAA, 2 SMAA */
     int  dyn_res;            /* Internal Resolution Auto lowered while the GPU cannot keep up (gs_gl.c drs_update): 0 off, 1 on */
     int  perf_log;           /* the perf log's period in seconds, 0 off (render.c; ini only, RECVX_PERF_LOG wins) */
+    int  gl_debug;           /* the driver's KHR_debug messages in the log: 1, 2 also notifications (gs_gl.c; ini only, RECVX_GL_DEBUG wins) */
     int  dithering;          /* the 3D scene kept finer than 8 bits and dithered at present (gs_gl.c gs_scene_begin): 0 off, 1 on */
     int  skip_doors;         /* door/stairs/ladder animations: 0 played, 1 instant (load screen), 2 played, a press skips */
     int  fast_loading;       /* room loads: sound packs and texture lists at once instead of spread over frames (pc_fast_loading) */
@@ -96,6 +97,7 @@ float gs_picture(float c);          /* a 0..1 grey through brightness/contrast/g
 /* OpenGL ES 3 (docs/ARCHITECTURE.md "OpenGL ES"): the context to create is ES (RECVX_GLES=1 / --gles, default
    the build's RECVX_GLES); g_gles is what gs_renderer_init found (the context's GL_VERSION) */
 int   gs_gl_es_wanted(void);
+int   gs_gl_debug_wanted(void);   /* recvx.ini gl_debug / RECVX_GL_DEBUG: a debug context, the driver's messages logged */
 extern int g_gles;
 int   gs_gl_has_ext(const char* name);   /* SDL_GL_ExtensionSupported, minus RECVX_GLES_NOEXT (test aid) */
 /* the GL context was lost (Android: the app went to the background): every GL object is gone. lost: forget them

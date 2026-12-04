@@ -11,6 +11,7 @@ set(NOT_IN_TABLE
     cast_custom_set    # ini only: the cutscene cast's Custom list was saved (config.c cast_default), never edited
     enemy_custom_set   # ini only: so was Enemy Models' list with its characters (config.c cast_default)
     perf_log           # ini only: the perf log every n seconds (render.c perf_init), a diagnosis aid; off by default
+    gl_debug           # ini only: the driver's KHR_debug messages in the log (gs_gl.c gl_debug_setup), a diagnosis aid; off by default
     dyn_res            # ini only (prototype, branch perfexp-renderer-gpu): Internal Resolution Auto's dynamic resolution (gs_gl.c drs_update)
     borderless_extra   # ini only: the Windows borderless window's overhang past the monitor (settings.c), a driver workaround
     newgame_difficulty # the new menu's GAME SETUP > OVERVIEW Difficulty (menu_layout.c, setup_glue.c); the old menu has Difficulty Select

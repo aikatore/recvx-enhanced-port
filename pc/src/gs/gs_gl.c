@@ -484,6 +484,46 @@ static void prog_build(int v)
 #undef U
 }
 
+/* The driver's own messages (KHR_debug) in the log, for reports of stalls on one driver: recvx.ini gl_debug = 1 or
+   RECVX_GL_DEBUG=1 (a diagnosis aid, off by default; it asks for a debug context, host.c, which may be slower). Logged
+   with the time and game frame: errors, performance warnings (e.g. a shader recompiled for a new GL state), portability
+   and other remarks; 2: also the notifications (some drivers send many). At most 2000 lines. */
+int gs_gl_debug_wanted(void)
+{
+    const char* e = SDL_getenv("RECVX_GL_DEBUG");
+    return e && *e ? SDL_atoi(e) : g_config.gl_debug;
+}
+static void GLAPIENTRY gl_debug_message(GLenum source, GLenum type, GLuint id, GLenum severity, GLsizei len, const char* msg, const void* user)
+{
+    static const char* const types[] = { "error", "deprecated", "undefined behaviour", "portability", "performance", "other" };
+    static unsigned n;
+    (void)len; (void)user;
+    if (severity == 0x826B /* GL_DEBUG_SEVERITY_NOTIFICATION */ && gs_gl_debug_wanted() < 2) return;
+    if (++n > 2000) { if (n == 2001) host_log("gl debug: no more messages logged\n"); return; }
+    host_log("gl debug: %.3f s, game frame %llu: %s, %s (source %#x, id %u): %s\n", SDL_GetTicksNS() / 1e9, (unsigned long long)gs_frame_count(),
+             type >= 0x824C && type <= 0x8251 ? types[type - 0x824C] : "other",
+             severity == 0x9146 ? "high" : severity == 0x9147 ? "medium" : severity == 0x9148 ? "low" : "notification", (unsigned)source, (unsigned)id, msg);
+}
+static void gl_debug_setup(void)
+{
+    typedef void (GLAPIENTRY* DebugProc)(GLenum, GLenum, GLuint, GLenum, GLsizei, const char*, const void*);
+    typedef void (GLAPIENTRY* PFN_DebugMessageCallback)(DebugProc, const void*);
+    PFN_DebugMessageCallback cb = NULL;
+    GLint flags = 0;
+    if (!gs_gl_debug_wanted()) return;
+    if (gs_gl_has_ext("GL_KHR_debug") || gs_gl_has_ext("GL_ARB_debug_output")) {
+        const char* const names[] = { "glDebugMessageCallback", "glDebugMessageCallbackKHR", "glDebugMessageCallbackARB" };   /* (GL 4.3 / ES 3.2, ES ext) */
+        for (int i = 0; i < 3 && !cb; i++) cb = (PFN_DebugMessageCallback)SDL_GL_GetProcAddress(names[i]);
+    }
+    if (!cb) { host_log("gl debug: this driver has no KHR_debug\n"); return; }
+    glEnable(0x92E0 /* GL_DEBUG_OUTPUT */);
+    glEnable(0x8242 /* GL_DEBUG_OUTPUT_SYNCHRONOUS: on the render thread, in the call that caused it */);
+    cb(gl_debug_message, NULL);
+    while (glGetError()) {}   /* (ARB_debug_output has no GL_DEBUG_OUTPUT) */
+    if (glGetIntegerv) glGetIntegerv(0x821E /* GL_CONTEXT_FLAGS */, &flags);
+    host_log("gl debug: the driver's messages are logged (debug context: %s)\n", flags & 2 /* GL_CONTEXT_FLAG_DEBUG_BIT */ ? "yes" : "no");
+}
+
 /* the GL functions, and whether the context is ES (gs_renderer_init, gs_gl_context_restored) */
 static void gl_functions(void)
 {
@@ -493,6 +533,7 @@ static void gl_functions(void)
     g_gles = v && !strncmp(v, "OpenGL ES", 9);
     if (g_gles) es_init();
     else if (!gl_ClearDepth) host_fatal("OpenGL 3.3 is required. Update your graphics driver.");
+    gl_debug_setup();
 }
 
 static void gl_objects(void);

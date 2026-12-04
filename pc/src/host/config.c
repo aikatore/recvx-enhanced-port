@@ -58,6 +58,7 @@ static const struct { const char* key; int* val; int lo, hi; } keys[] = {
     { "dithering", &g_config.dithering, 0, 2 },   /* 0 off, 1 on, 2 deband */
     { "dyn_res", &g_config.dyn_res, 0, 1 },
     { "perf_log", &g_config.perf_log, 0, 3600 },  /* the perf log every n seconds, 0 off (render.c; a diagnosis aid, ini only) */       /* with scale = 0 (Auto): lowered while the GPU cannot keep up */
+    { "gl_debug", &g_config.gl_debug, 0, 2 },     /* the driver's messages in the log (gs_gl.c gl_debug_setup; a diagnosis aid, ini only) */
     { "skip_doors", &g_config.skip_doors, 0, 2 },     /* 0 off, 1 instant, 2 skippable */
     { "fast_loading", &g_config.fast_loading, 0, 1 },
     { "quick_knife", &g_config.quick_knife, 0, 1 },
