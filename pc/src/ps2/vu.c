@@ -806,6 +806,39 @@ static int calc_color_fast(VuState* s, int all)
     }
     return 1;
 }
+
+/* VU0_WAVE_INIT (bhObj005, the water surface: once a frame before its WAVE_CALCs): vf04 = vf05 =
+   vf00 - vf00, then .y = vf00y - vf00w (SUBw.y, the MAC flags) */
+static void wave_init_fast(VuState* s)
+{
+    const V4 r0 = LD(0), t = v4sub(r0, V4BC(r0, 3));
+    const V4 v = v4sel(v4sub(r0, r0), t, VU_Y);
+    ST(4, v); ST(5, v);
+    s->mac = v4mac(t, VU_Y);
+}
+
+/* VU0_WAVE_CALC (480-2600 calls a frame in a water room): a surface vertex's normal from its four
+   neighbours' heights (x of vf06-vf09): vf04.x = vf07x, vf05.x = -vf09x, vf04.z = -vf06x, vf05.z =
+   vf08x (.y stays from WAVE_INIT), vf10.xyz = vf04 + vf05, vf11.xyz = |vf10| and vf11.x their sum,
+   Q = vf00w / vf11x (the DIV; the caller's VMULq after VWAITQ reads it, the run ends with it done),
+   vf10.xz = vf00 - vf10 (the MAC flags; ABS sets none). Straight line: a stall only delays. */
+static void wave_calc_fast(VuState* s)
+{
+    const V4 r0 = LD(0);
+    V4 r4 = LD(4), r5 = LD(5), r10, r11, t;
+    r4 = v4sel(r4, v4add(r0, LD(7)), VU_X);
+    r5 = v4sel(r5, v4sub(r0, LD(9)), VU_X);
+    r4 = v4sel(r4, v4sub(r0, V4BC(LD(6), 0)), VU_Z);
+    r5 = v4sel(r5, v4add(r0, V4BC(LD(8), 0)), VU_Z);
+    r10 = v4sel(LD(10), v4add(r4, r5), VU_XYZ);
+    r11 = v4sel(LD(11), v4abs(r10), VU_XYZ);
+    r11 = v4sel(r11, v4add(r11, V4BC(r11, 1)), VU_X);
+    r11 = v4sel(r11, v4add(r11, V4BC(r11, 2)), VU_X);
+    s->q = vu_divide(v4lane(r0, 3), v4lane(r11, 0));
+    t = v4sub(r0, r10);
+    s->mac = v4mac(t, VU_X | VU_Z);
+    ST(4, r4); ST(5, r5); ST(10, v4sel(r10, t, VU_X | VU_Z)); ST(11, r11);
+}
 #undef LD
 #undef LM
 #undef ST
@@ -839,6 +872,8 @@ static int vu0_native(VuState* s, int addr)
     case VU0_ADDR_VU0_INIT_CALC_COLOR: init_calc_color_fast(s); return 1;
     case VU0_ADDR_VU0_CALC_COLOR: return calc_color_fast(s, 0);
     case VU0_ADDR_VU0_CLIP_VIEW_VOLUME_ALL: return calc_color_fast(s, 1);
+    case VU0_ADDR_VU0_WAVE_INIT: wave_init_fast(s); return 1;
+    case VU0_ADDR_VU0_WAVE_CALC: wave_calc_fast(s); return 1;
     }
     return 0;
 }

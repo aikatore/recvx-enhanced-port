@@ -1,5 +1,5 @@
 /* VU0 core self-check: macro ops and microprograms against hand-computed values, the native
-   paths (CALCPOINT, CALC_COLOR, inline macro ops, strip clip) against the interpreter.
+   paths (CALCPOINT, CALC_COLOR, WAVE, inline macro ops, strip clip) against the interpreter.
    Build/run: ctest (target test_vu). */
 #include "../src/ps2/vu0.h"
 #include "../src/ps2/vu0_labels.h"
@@ -146,6 +146,24 @@ int main(void)
                    other four ask for z+ and z- of one of the program's CLIPs: unreachable) */
                 if (v >= 2 && (RND() & 1)) g_vu0.clip = (uint32_t)(RND() << 8 | RND() | 0x3C) & 0xFFFFFF;
                 vu0_callms(v < 2 ? VU0_ADDR_VU0_CALC_COLOR : VU0_ADDR_VU0_CLIP_VIEW_VOLUME_ALL);
+            }
+        }
+        /* WAVE_INIT and WAVE_CALC (vu.c wave_init_fast, wave_calc_fast): a water surface's rows, the
+           heights in x of vf06-vf09 (y-w hold whatever qmtc2 left), random leftover state (WAVE_INIT
+           skipped at times: any vf04/vf05.y), equal heights (zero sums, -0), a zero divisor, odd values */
+        for (int k = 0; k < 20000; k++) {
+            for (int r = 1; r < 32; r++) for (int c = 0; c < 4; c++) g_vu0.vf[r].f[c] = RF(-3, 3);
+            g_vu0.q = RF(-9, 9); g_vu0.mac = RND();
+            if (k % 7 == 3) g_vu0.vf[1 + RND() % 31].u[RND() & 3] = ODD();
+            if (k % 3) vu0_callms(VU0_ADDR_VU0_WAVE_INIT);
+            else if (k % 9 == 6) g_vu0.vf[5].f[1] = -g_vu0.vf[4].f[1];
+            for (int v = 0; v < 8; v++) {
+                for (int r = 6; r < 10; r++) for (int c = 0; c < 4; c++) g_vu0.vf[r].u[c] = c ? (uint32_t)RND() << 16 ^ RND() : 0;
+                for (int r = 6; r < 10; r++) g_vu0.vf[r].f[0] = RF(-40, 40);
+                if (k % 5 == 1) { g_vu0.vf[9].f[0] = g_vu0.vf[7].f[0]; g_vu0.vf[8].f[0] = (v & 1) ? -0.0f : g_vu0.vf[6].f[0]; }
+                if (k % 5 == 2) g_vu0.vf[6 + (v & 3)].f[0] *= (v & 4) ? 1e38f : 1e-38f;
+                if (k % 5 == 3) g_vu0.vf[6 + (v & 3)].u[0] = ODD();
+                vu0_callms(VU0_ADDR_VU0_WAVE_CALC);
             }
         }
         CHECK(vu_check_mismatches() == 0, "native VU0 programs: %ld calls differ from the interpreter", vu_check_mismatches());
