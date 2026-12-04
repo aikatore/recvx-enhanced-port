@@ -83,6 +83,7 @@ typedef struct Disguise {
     int keep_cap;
     BH_PWORK w;                         /* the display actor */
     int model, fail, tex_gone, posed, mapped;   /* mapped: the last pose came from the source's skeleton */
+    int skin_due;                       /* posed since imp_skin last ran: skinned when drawn (skin_now) */
     int face;                           /* faces in its face mask (face_init; 0 none): lip sync mirrored from the double */
     intptr_t lip; int lip_max;          /* the double's lip data (a line) and its highest phoneme */
     float lids[2];                      /* the eyelid muscles last put on our face (face_step) */
@@ -794,7 +795,7 @@ static void unload(Disguise* d)
         for (i = 0; i < d->tex_n; i++) njReleaseTexture(d->tex[i]);
         bhGarbageTexture(NULL, 0);
     }
-    d->tex_n = d->tex_gone = d->posed = d->face = d->lip = d->lip_max = d->hp.on = 0;
+    d->tex_n = d->tex_gone = d->posed = d->skin_due = d->face = d->lip = d->lip_max = d->hp.on = 0;
     ch[d - dg].on = ch[d - dg].tried = 0;   /* (their textures: in d->tex) */
     posed_src[d - dg] = NULL;
     d->model = -1;
@@ -1500,6 +1501,14 @@ static void imp_skin(Disguise* d)
     }
 }
 
+/* before drawing d: its vertices for its last pose. Posed several times before a draw (our player: self_keep, then
+   actor_put_player from the final matrices) it is skinned once, for the pose drawn. Nothing changes a pose's node
+   matrices between actor_pose and the draws here, so the vertices are the same as skinned at the pose. */
+static void skin_now(Disguise* d)
+{
+    if (d->skin_due) { d->skin_due = 0; imp_skin(d); }
+}
+
 static int load(Disguise* d, int idx)
 {
     int heap = heap_free(), anim;
@@ -2104,7 +2113,8 @@ void actor_pose(int who, BH_PWORK* src)
                 d->grip = who < 2 && src->wpnr_no > 0 ? 1 | (e < 2.5f * 2.5f ? 2 : 0) : 0;
                 if (test_env(TE_GRIP)) d->grip = atoi(test_env(TE_GRIP));   /* test aid: 0 open, 1 right, 3 both */
             }
-            imp_skin(d);
+            if (who >= ACTOR_VARIANT && who < ACTOR_CAST) imp_skin(d);   /* (variant_glue.c draws these itself, after scaling the nodes) */
+            else d->skin_due = 1;
             return;
         }
     }
@@ -2118,7 +2128,7 @@ void actor_pose(int who, BH_PWORK* src)
 
 void actor_draw(int who)
 {
-    if (dg[who].model >= 0 && dg[who].posed) { bhPutModel(&dg[who].w); head_draw(&dg[who]); }
+    if (dg[who].model >= 0 && dg[who].posed) { skin_now(&dg[who]); bhPutModel(&dg[who].w); head_draw(&dg[who]); }
 }
 
 /* game.c bhAllDrawModel, in place of bhPutModel(plp): 1 = drawn */
@@ -2131,6 +2141,7 @@ int actor_put_player(void)
         actor_pose(0, plp);
         redraw = 0;
     }
+    skin_now(&dg[0]);
     bhPutModel(&dg[0].w);   /* (first person: drawn without its head, variant_glue.c pc_zombie_head) */
     if (!actor_fp_nohead) head_draw(&dg[0]);
     return 1;
@@ -2158,6 +2169,7 @@ int actor_put_enemy(BH_PWORK* ep)
         dbl_posed = dg[ACTOR_DOUBLE].mapped ? ep : NULL;   /* two doubles: each drawn in its own pose */
     }
     if (!dg[ACTOR_DOUBLE].mapped) return 0;   /* only a skeleton-driven model stands in for a cutscene double */
+    skin_now(&dg[ACTOR_DOUBLE]);
     bhPutModel(&dg[ACTOR_DOUBLE].w);
     head_draw(&dg[ACTOR_DOUBLE]);
     cast_hands_draw(ACTOR_DOUBLE, ep);
@@ -2416,6 +2428,7 @@ int actor_put_as(int who, BH_PWORK* ep)
         posed_t[who] = actor_ticks;
     }
     if (!d->mapped) return 0;   /* a source without a humanoid node map is drawn as itself */
+    skin_now(d);
     bhPutModel(&d->w);
     head_draw(d);
     cast_hands_draw(who, ep);
@@ -2450,7 +2463,7 @@ void actor_draw_nodes(int who, const NJS_MATRIX* m, int n)
     imp_skin(d);   /* (an imported model's vertices for it) */
     bhPutModel(&d->w);
     for (i = 0; i < n; i++) memcpy(ow[i].mtx, now[i], sizeof(NJS_MATRIX));
-    imp_skin(d);
+    d->skin_due = 1;   /* (its own pose's again when next drawn) */
 }
 
 /* at the hand-off: the model for the cutscene doubles of the character played (appearance: a
