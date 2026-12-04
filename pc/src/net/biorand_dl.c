@@ -134,6 +134,7 @@ int brdl_is_link(const char* path) { return is_link(path); }
 /* SDL's process: started without a console window on Windows (SDL's background flag: CREATE_NO_WINDOW; on POSIX
    it would detach the child, which then cannot be waited for or killed). out: its stdout and stderr in one pipe.
    cwd: its working folder (NULL: ours). */
+static SDL_AtomicInt children;   /* started and not yet reaped (biorand_cli_quit) */
 static SDL_Process* spawn(const char* const* args, SDL_Environment* env, int out, const char* cwd)
 {
     SDL_PropertiesID props = SDL_CreateProperties();
@@ -150,8 +151,10 @@ static SDL_Process* spawn(const char* const* args, SDL_Environment* env, int out
 #endif
     pr = SDL_CreateProcessWithProperties(props);
     SDL_DestroyProperties(props);
+    if (pr) SDL_AddAtomicInt(&children, 1);
     return pr;
 }
+static void reap(SDL_Process* pr) { SDL_DestroyProcess(pr); SDL_AddAtomicInt(&children, -1); }
 
 /* its exit code once SDL_WaitProcess said it ended. SDL reports 0 for every background process, so on Windows it
    is asked from the system (SDL's handle keeps the process object, so the pid is still this process's); -4 when the
@@ -196,7 +199,7 @@ static int run(BrdlJob* j, const char* const* args, const char* cwd, const char*
         }
         SDL_Delay(100);
     }
-    SDL_DestroyProcess(pr);
+    reap(pr);
     return code;
 }
 
@@ -532,7 +535,7 @@ static int gen(void)
         if (!got) SDL_Delay(30);
     }
     if (n) { line[n] = 0; gen_line(line); }
-    SDL_DestroyProcess(pr);
+    reap(pr);
     gen_clean(gen_mods);
     host_log("biorand-cli: exit code %d\n", code);
     if (code == 0) return BRDL_GENERATED;
@@ -597,6 +600,11 @@ int biorand_cli_generate(const char* seed, const char* iso, const char* mods, co
     return start(2);
 }
 void biorand_cli_cancel(void) { __atomic_store_n(&B.cancel, 1, __ATOMIC_RELEASE); }
+int biorand_cli_quit(void)
+{
+    biorand_cli_cancel();
+    return SDL_GetAtomicInt(&busy) || SDL_GetAtomicInt(&children);
+}
 
 void biorand_cli_status(BrdlStatus* s)
 {

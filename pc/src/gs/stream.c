@@ -79,6 +79,7 @@ static SDL_Condition* cond;
 static Frame* rec;                           /* being recorded (game thread) */
 static int continuation_next;
 static volatile int download_done;
+static int park, parked;   /* the quit (stream_park): the game thread stops at its next hand-off and stays there */
 static SDL_AtomicInt game_frames;
 int gs_replaying;
 uint32_t gs_tex_epoch;
@@ -126,12 +127,20 @@ uint64_t stream_game_frames(void) { return (uint64_t)SDL_GetAtomicInt(&game_fram
 
 /* ---------------------------------------------------------------- game thread */
 
+static void park_here(void)   /* (mtx held; released by the wait) */
+{
+    parked = 1;
+    SDL_BroadcastCondition(cond);
+    for (;;) SDL_WaitCondition(cond, mtx);
+}
+
 static Frame* recording(void)
 {
     if (!rec) {
         prof_push(PROF_QUEUE);   /* all frames in use: the render thread is behind */
         SDL_LockMutex(mtx);
-        while (!nfree) SDL_WaitCondition(cond, mtx);
+        while (!nfree && !park) SDL_WaitCondition(cond, mtx);
+        if (park) park_here();
         rec = free_list[--nfree];
         SDL_UnlockMutex(mtx);
         prof_pop();
@@ -436,9 +445,10 @@ static void submit(int partial)
     SDL_LockMutex(mtx);
     if (qlen >= 1) {   /* backpressure: one frame in flight */
         uint64_t t0 = SDL_GetTicksNS();
-        while (qlen >= 1) SDL_WaitCondition(cond, mtx);
+        while (qlen >= 1 && !park) SDL_WaitCondition(cond, mtx);
         __atomic_fetch_add(&blocked_ns, SDL_GetTicksNS() - t0, __ATOMIC_RELAXED);
     }
+    if (park) park_here();
     queue[(qhead + qlen++) % POOL] = f;
     SDL_BroadcastCondition(cond);
     SDL_UnlockMutex(mtx);
@@ -480,7 +490,8 @@ void stream_download(void* dst, uint32_t len)
     SDL_LockMutex(mtx);
     {
         uint64_t t0 = SDL_GetTicksNS();
-        while (!download_done) SDL_WaitCondition(cond, mtx);
+        while (!download_done && !park) SDL_WaitCondition(cond, mtx);
+        if (park) park_here();
         __atomic_fetch_add(&blocked_ns, SDL_GetTicksNS() - t0, __ATOMIC_RELAXED);
         __atomic_fetch_add(&downloads, 1, __ATOMIC_RELAXED);
     }
@@ -497,6 +508,20 @@ uint64_t stream_take_blocked(unsigned* ndl)
 }
 
 /* ---------------------------------------------------------------- render thread */
+
+int stream_park(int timeout_ms)
+{
+    uint64_t until = SDL_GetTicks() + (uint64_t)timeout_ms, now;
+    int r;
+    if (!mtx) return 1;   /* (no game thread yet) */
+    SDL_LockMutex(mtx);
+    park = 1;
+    SDL_BroadcastCondition(cond);
+    while (!parked && (now = SDL_GetTicks()) < until) SDL_WaitConditionTimeout(cond, mtx, (Sint32)(until - now));
+    r = parked;
+    SDL_UnlockMutex(mtx);
+    return r;
+}
 
 Frame* stream_pop(int timeout_ms)
 {

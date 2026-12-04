@@ -202,6 +202,7 @@ void update_open_page(void)
 /* ---------------------------------------------------------------- install */
 static BrdlJob ij = { .log = "update", .too_big = "Download is larger than expected. Try again later." };
 static SDL_AtomicInt ist, ibusy;   /* BRDL_* */
+static SDL_AtomicInt iput;         /* 1 while put() runs, 2 after update_quit: no put() any more */
 static char base[1024];            /* the executable's folder, with a trailing separator */
 static char exe[1100];             /* the running executable (whatever its name) */
 static char top[1200], arc[1200];  /* the archive's folder, unpacked; the archive */
@@ -340,6 +341,7 @@ static int install(void)
 {
     char x[1200], hex[65], name[160];
     SDL_PathInfo info;
+    int ok;
     if (!set_paths()) return brdl_fail(&ij, "Cannot find the game folder.");
     SDL_snprintf(name, sizeof(name), "recvx-enhanced-port-%s" UPD_PLATFORM, newest + 1);
     SDL_snprintf(x, sizeof(x), "%s/x", tmp);
@@ -370,8 +372,11 @@ static int install(void)
     nfiles = 0;
     if (!collect(top, "", 0)) return 0;
     if (__atomic_load_n(&ij.cancel, __ATOMIC_ACQUIRE)) return brdl_fail(&ij, "cancelled");
-    /* 3. in place */
-    if (!put()) return 0;
+    /* 3. in place: as a whole, a quit waits for it (update_quit) */
+    if (!SDL_CompareAndSwapAtomicInt(&iput, 0, 1)) return brdl_fail(&ij, "cancelled");
+    ok = put();
+    SDL_SetAtomicInt(&iput, 0);
+    if (!ok) return 0;
     for (int i = 0; i < nfiles; i++) host_log("update: installed %s\n", files[i].rel);
     host_log("update: %s installed into %s (the old files in %s until the next start)\n", newest, base, tmp);
     return BRDL_INSTALLED;
@@ -414,6 +419,14 @@ int update_install(void)
 }
 
 void update_install_cancel(void) { __atomic_store_n(&ij.cancel, 1, __ATOMIC_RELEASE); }
+
+int update_quit(void)
+{
+    while (!SDL_CompareAndSwapAtomicInt(&iput, 0, 2) && SDL_GetAtomicInt(&iput) != 2) SDL_Delay(10);   /* put() (renames) to its end */
+    __atomic_store_n(&ij.cancel, 1, __ATOMIC_RELEASE);
+    __atomic_store_n(&cj.cancel, 1, __ATOMIC_RELEASE);
+    return SDL_GetAtomicInt(&ibusy);
+}
 
 void update_install_status(BrdlStatus* s)
 {

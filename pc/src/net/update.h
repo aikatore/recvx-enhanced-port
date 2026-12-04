@@ -67,6 +67,9 @@ const char* update_installed(void);         /* "v0.6.9": RECVX_VERSION's release
 int  update_offer(char* ver, int cap);
 int  update_install(void);                  /* starts the download and install of the offered release; 0 if one runs */
 void update_install_cancel(void);
+/* the quit (host.c, main thread): an install's file swap runs to its end (or rolls back) first, never cut off;
+   then the install and the check stop (their curl, wget, tar killed). 1 while the install's thread still runs */
+int  update_quit(void);
 void update_install_status(BrdlStatus* s);  /* BRDL_API (starting), _DOWNLOAD, _VERIFY, _EXTRACT, then _INSTALLED, _ERROR, _CANCELLED */
 const char* update_page(void);              /* the offered release's page (the browser fallback) */
 void update_open_page(void);                /* any thread: that page in the browser (on the main thread) */
