@@ -21,7 +21,7 @@ unsigned int fstbl[24], fsheader[24];            /* (set by the languages' test)
 unsigned int wallpaper[24];                      /* (the decomp's, for import/lang.c) */
 void* comevt_message_tab[8];
 const char* tr(const char* en) { return en; }   /* (host/tr.c) */
-void voice_import_load(const char* text) { (void)text; }   /* (host/voices.c) */
+void voice_import_load(int disc, const char* text) { (void)disc; (void)text; }   /* (host/voices.c) */
 static uint32_t rd(const unsigned char* p) { uint32_t v; memcpy(&v, p, 4); return v; }
 
 /* an 8-bit 16x16 TIM2 (16-byte header): pixel i has index i, palette entry k is (k, 0, 0, 0x80) */
@@ -461,6 +461,21 @@ int main(int argc, char** argv)
             CHECK(fabsf(uc_voice_f0(t, 32000, 32000) - 150) < 5);
             memset(t, 0, sizeof t);
             CHECK(uc_voice_f0(t, 32000, 32000) == 0 && uc_voice_f0(NULL, 0, 32000) == 0);
+        }
+        {   /* The Darkside Chronicles (dsc_voice_guess): the id's speaker digit per story, the chapter's companion, the others by the
+               chapter's cast and the Japanese ending (a woman's: wa), announcements (kudasai), the banks */
+            static UcVoiceLine d[] = { { "VO_1011001", "Claire! This way!" }, { "VO_1012001", "Leon!" }, { "VO_2023001", "?" }, { "VO_2074001", "Claire!" },
+                { "VO_3010001", "Krauser!" }, { "VO_3025001", "Leon." }, { "VO_1046001", "Ben?" }, { "VO_3026001", "Leon!" }, { "VO_2037001", "Hm.",
+                .alt = "\xE6\xAD\xBB\xE3\x81\xAC\xE3\x82\x8F" }, { "VO_2037002", "Hm." }, { "VO_1067001", "Warning.", .alt = "\xE3\x81\x8F\xE3\x81\xA0\xE3\x81\x95\xE3\x81\x84" },
+                { "VO_2058001", "Evacuate." }, { "VO_3021001", "Hm." }, { "VO_1017001", "News." }, { "CV05_2", "", .bank = 5 }, { "NP08_0", "", .bank = 7 } };
+            dsc_voice_guess(d, 16, 14);
+#define WHO2(i, w, c, k) (!strcmp(d[i].who, w) && !strcmp(d[i].conf, c) && !strcmp(d[i].kind, k))
+            CHECK(WHO2(0, "Leon", "sure", "line") && WHO2(1, "Claire", "sure", "line") && WHO2(2, "Steve", "sure", "grunt") && WHO2(3, "Chris", "sure", "line"));
+            CHECK(WHO2(4, "Leon", "sure", "line") && WHO2(5, "Krauser", "sure", "line") && WHO2(6, "Ada", "pair", "line") && WHO2(7, "Manuela", "pair", "line"));
+            CHECK(WHO2(8, "Alexia", "weak", "line") && WHO2(9, "Alfred", "weak", "line") && WHO2(10, "-", "none", "radio") && WHO2(11, "-", "none", "radio"));
+            CHECK(WHO2(12, "-", "none", "line") && WHO2(13, "-", "none", "line") && WHO2(14, "Krauser", "sure", "grunt") && WHO2(15, "Manuela", "weak", "grunt"));
+            CHECK(!strcmp(d[5].scen, "302") && !strcmp(d[14].scen, "CV05"));
+#undef WHO2
         }
 #undef WHO
     }

@@ -159,13 +159,14 @@ static int enemy_pool(int enemy, int* out, const unsigned char* eoff)
 }
 
 /* an import that counts as a story character ("Swapped", "Random From: Story Characters"): one in the game's own format (the
-   Dreamcast Steve: its type's character), or an Umbrella Chronicles playable character while its voice lines are imported (Jill,
-   Rebecca, Billy, Carlos, Richard, Ada, Wesker, Chris and HUNK: voice_model_chr; HUNK has grunts only). The other imports
-   (Outbreak's people, Umbrella Chronicles' monsters and others) are models without lines: "Any Model" and "Custom" only */
+   Dreamcast Steve: its type's character), or a playable character of Umbrella Chronicles or The Darkside Chronicles while voice
+   lines are imported (Jill, Rebecca, Billy, Carlos, Richard, Ada, Wesker, Chris and HUNK; Leon, Claire, Steve, Krauser, Sherry,
+   Manuela, ...: voice_model_chr; HUNK has grunts only). The other imports (Outbreak's people, the monsters and others) are models
+   without lines: "Any Model" and "Custom" only */
 static int story_import(int k)
 {
-    return actor_imports[k].id || (actor_import_src[k] == IMPORT_UMBRELLA && actor_import_group[k] == IMPORT_GROUP_PLAYERS && voice_import_hash() &&
-                                   voice_model_chr(ACTOR_MODELS + k) >= 0);   /* (not Kenneth: no lines of his) */
+    return actor_imports[k].id || ((actor_import_src[k] == IMPORT_UMBRELLA || actor_import_src[k] == IMPORT_DARKSIDE) && actor_import_group[k] == IMPORT_GROUP_PLAYERS &&
+                                   voice_import_hash() && voice_model_chr(ACTOR_MODELS + k) >= 0);   /* (not Kenneth: no lines of his) */
 }
 
 int cast_pool(int all, int imports, int* out, int max, const unsigned char* off)

@@ -605,9 +605,9 @@ int main(void)
                    only; an imported model says its character's; none again: all as before */
                 static const VoiceCurated t3[] = { { 3, 3, VOICE_RICHARD, VOICE_CONFIRMED, 0xFFFF }, { 3, 4, -1, VOICE_EXCLUDE, 0xFFFF }, { 0 } };
                 unsigned h0 = voice_cat_hash();
-                CHECK((b = voice_cache_save(42, &n)) && !voice_import_hash() && !strcmp(voice_name(VOICE_REBECCA), "Rebecca") && VOICE_NAMED == 22 &&
+                CHECK((b = voice_cache_save(42, &n)) && !voice_import_hash() && !strcmp(voice_name(VOICE_REBECCA), "Rebecca") && VOICE_NAMED == 29 &&
                       !strcmp(voice_name(VOICE_UC_CHRIS), "Chris") && voice_base(VOICE_UC_WESKER) == 3 && !strcmp(voice_name(2), "Steve"));
-                voice_import_load("# head\n0 | VO_1 | Jill | sure | 900 | line | 10\n1 | VO_2 | Chris | guess | 800 | line | 10\n2 | VO_3 | - | none | 700 | line | 10\n"
+                voice_import_load(VOICE_DISC_UC, "# head\n0 | VO_1 | Jill | sure | 900 | line | 10\n1 | VO_2 | Chris | guess | 800 | line | 10\n2 | VO_3 | - | none | 700 | line | 10\n"
                                   "3 | VO_4 | - | none | 700 | line | 11\n4 | VO_5 | Billy | pair | 500 | grunt | 00\n5 | VO_6 | Wesker | none | 1 | line | 31\n"
                                   "6 | VO_7 | Ada | pair | 1 | radio | 23\n7 | CV9_Gr_0 | HUNK | sure | 300 | grunt | CV9\n8 | VO_8 | Ada | weak | 1 | line | 22\n");
                 CHECK(voice_import_hash() && voice_cat_hash() != h0 && voice_import_count(VOICE_JILL) == 1 && voice_import_count(VOICE_UC_CHRIS) == 1 &&
@@ -642,8 +642,34 @@ int main(void)
                     g_import_hidden = 0;
                     actor_import_n = 2; actor_import_file[2] = actor_import_file[3] = NULL; actor_import_src[2] = actor_import_src[3] = 0; actor_import_group[3] = 0;
                 }
+                {   /* The Darkside Chronicles' lines (disc 4) beside them: a part of the key of their own (Umbrella Chronicles' alone as
+                       before), the cast's characters' in their imported pools (a line checked as Claire's too), a weak one not; its
+                       models by their ids; without them again the key as before */
+                    static const VoiceCurated t4[] = { { 3, 3, VOICE_RICHARD, VOICE_CONFIRMED, 0xFFFF }, { 3, 4, -1, VOICE_EXCLUDE, 0xFFFF },
+                        { 4, 2, 0, VOICE_CONFIRMED, 0xFFFF }, { 0 } };
+                    unsigned h3 = voice_import_hash();
+                    voice_import_load(VOICE_DISC_DSC, "# head\n0 | VO_1011001 | Leon | sure | 600 | line | 101\n1 | VO_2012001 | Claire | sure | 700 | line | 201\n"
+                                      "2 | VO_2027200 | Alfred | weak | 900 | line | 202\n3 | CV03_1 | Steve | sure | 300 | grunt | CV03\n");
+                    voice_curation_use(t4);
+                    CHECK(voice_import_hash() && voice_import_hash() != h3 && voice_import_count(VOICE_LEON) == 1 && voice_import_count(VOICE_IMP_CLAIRE) == 1 &&
+                          voice_import_count(VOICE_JILL) == 1 && !voice_import_count(VOICE_IMP_ALFRED) && voice_base(VOICE_IMP_STEVE) == 2 &&
+                          !strcmp(voice_name(VOICE_KRAUSER), "Krauser") && !strcmp(voice_name(VOICE_IMP_ALEXIA), "Alexia"));
+                    CHECK(voice_cache_load(b, n, 42) && voice_count(VOICE_LEON) == 1 && voice_count(VOICE_IMP_CLAIRE) == 2 && voice_count(VOICE_IMP_STEVE) == 1 &&
+                          voice_line(VOICE_IMP_STEVE, 0)->grunt && voice_line(VOICE_LEON, 0)->disc == VOICE_DISC_DSC && voice_line(VOICE_IMP_CLAIRE, 1)->vid == 2 &&
+                          voice_count(VOICE_JILL) == 1 && voice_line(VOICE_JILL, 0)->disc == VOICE_DISC_UC && !voice_count(VOICE_IMP_ALFRED));
+                    actor_import_n = 3; actor_import_file[2] = "m/import/darkside/PLO1/PLO1.cvxm"; actor_import_src[2] = IMPORT_DARKSIDE;
+                    CHECK(voice_model_chr(ACTOR_MODELS + 2) == VOICE_LEON && voice_model_chr(ACTOR_MODELS + 1) == VOICE_UC_CHRIS);
+                    actor_import_file[2] = "m/import/darkside/PAF1/PAF1.cvxm";
+                    CHECK(voice_model_chr(ACTOR_MODELS + 2) == 4);   /* (no lines of Alfred's imported: his own) */
+                    actor_import_file[2] = "m/import/darkside/PBE1/PBE1.cvxm";
+                    CHECK(voice_model_chr(ACTOR_MODELS + 2) == -1);
+                    voice_import_load(VOICE_DISC_DSC, NULL);
+                    voice_curation_use(t3);
+                    CHECK(voice_import_hash() == h3 && voice_cache_load(b, n, 42) && !voice_count(VOICE_LEON) && voice_count(VOICE_JILL) == 1);
+                    actor_import_n = 2; actor_import_file[2] = NULL; actor_import_src[2] = 0;
+                }
                 voice_curation_use(none);
-                voice_import_load(NULL);
+                voice_import_load(VOICE_DISC_UC, NULL);
                 CHECK(!voice_import_hash() && voice_cat_hash() == h0 && voice_model_chr(ACTOR_MODELS) == -1 && voice_model_chr(ACTOR_MODELS + 1) == 1);   /* (no
                     imported lines: Jill has none, Chris his own) */
                 actor_import_src[0] = IMPORT_OUTBREAK2;

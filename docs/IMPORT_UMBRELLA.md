@@ -337,12 +337,14 @@ before.
 
 **The voice tool** (local, outside the repository) reads `voices.txt`, `voices_text.txt` and decodes `<n>.adx`; its
 `voice_curation.json` (version 1) holds the checks of these lines in `"imported"`: `{"3:<n>": {disc: 3, vid: n, id: "<source
-id>", speaker: <name or null>, speaker_name, confirmed, exclude, grunt, notes, group: null, guess, confidence, ms, kind,
-scenario}}` (null speaker: not a playable voice; an entry whose n moved is matched by `id`). `voice_curation.py
-[--voices <dir>/voices.txt] voice_curation.json` (default `mods/import/umbrella/voices.txt`) writes them as rows
-`{ 3, n, character, flags, 0xFFFF }`, n from voices.txt by the id, the character the speaker's index in the voice
-characters up to `VOICE_NAMED` (the cast's 7, then Jill .. HUNK, Kevin .. Cindy), -1 none; an id the import does not have
-is skipped. Groups (lines said as one) are not taken for imported lines.
+id>", speaker: <name or null>, speaker_name, confirmed, exclude, grunt, notes, group: null, next, guess, confidence, ms, kind,
+scenario}}` (null speaker: not a playable voice; an entry whose n moved is matched by `id`; `next`: the source id of the next
+part of lines said as one, the tool's merge, else null). `voice_curation.py [--voices <dir>/voices.txt] voice_curation.json`
+(default `mods/import/umbrella/voices.txt`) writes them as rows `{ 3, n, character, flags, next }`, n from voices.txt by the id,
+the character the speaker's index in the voice characters up to `VOICE_NAMED` (the cast's 7, then Jill .. HUNK, Kevin .. Cindy,
+Leon .. Marvin), -1 none; an id the import does not have is skipped; a merged set's next part by its id, its later parts
+`VOICE_PART` (played as one, as the disc's groups). The Darkside Chronicles' import works the same way with disc 4
+([IMPORT_DARKSIDE.md](IMPORT_DARKSIDE.md) "Voice lines"); the reading of the sound archive is shared (`wii_voice_extract`).
 
 ## Verification
 

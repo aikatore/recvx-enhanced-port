@@ -126,20 +126,25 @@ int cast_appear_pick(unsigned seed, int all, int imports, const unsigned char* o
    to a story character, per character, from the room files (voice_scan_room on the teleport list's thread, then
    voice_scan_done; read-only after that). insn: the script instructions' lengths (net/coop_proto.c coop_insn_len_raw). */
 /* The voice characters (VoiceLine.chr): the cast's 7 (cast_character), then those of the imported voice lines (Umbrella
-   Chronicles: docs/IMPORT_UMBRELLA.md "Voice lines"), ids kept for Outbreak's survivors (no lines yet), then the pools of the
-   imported lines of Chris and Wesker (never mixed with their own: an imported model of theirs says those, voice_model_chr).
-   VOICE_NAMED: the names the voice tool's curation knows (pc/tools/voice_curation.py), in this order. */
+   Chronicles: docs/IMPORT_UMBRELLA.md "Voice lines"), ids kept for Outbreak's survivors (no lines yet), those of The Darkside
+   Chronicles (docs/IMPORT_DARKSIDE.md "Voice lines"; Ada's both games'), then the pools of the imported lines of the cast's
+   characters, Chris and Wesker (both games), Claire, Steve, Alfred and Alexia (Darkside): never mixed with their own; an
+   imported model of theirs says those, voice_model_chr. VOICE_NAMED: the names the voice tool's curation knows
+   (pc/tools/voice_curation.py), in this order. */
 enum { VOICE_JILL = CAST_CHARACTERS, VOICE_REBECCA, VOICE_BILLY, VOICE_CARLOS, VOICE_RICHARD, VOICE_ADA, VOICE_HUNK,
        VOICE_KEVIN, VOICE_MARK, VOICE_JIM, VOICE_GEORGE, VOICE_DAVID, VOICE_ALYSSA, VOICE_YOKO, VOICE_CINDY,
-       VOICE_NAMED, VOICE_UC_CHRIS = VOICE_NAMED, VOICE_UC_WESKER, VOICE_CHARACTERS };
-#define VOICE_DISC_UC 3   /* VoiceLine.disc of an imported Umbrella Chronicles line: <import dir>/umbrella/voice/<vid>.adx */
-const char* voice_name(int c);   /* "Jill"; the cast's: cast_name; the imported pools: "Chris", "Wesker" */
+       VOICE_LEON, VOICE_KRAUSER, VOICE_SHERRY, VOICE_ANNETTE, VOICE_MANUELA, VOICE_JAVIER, VOICE_MARVIN,
+       VOICE_NAMED, VOICE_UC_CHRIS = VOICE_NAMED, VOICE_UC_WESKER, VOICE_IMP_CLAIRE, VOICE_IMP_STEVE, VOICE_IMP_ALFRED, VOICE_IMP_ALEXIA,
+       VOICE_CHARACTERS };
+#define VOICE_DISC_UC 3    /* VoiceLine.disc of an imported Umbrella Chronicles line: <import dir>/umbrella/voice/<vid>.adx */
+#define VOICE_DISC_DSC 4   /* ... of an imported Darkside Chronicles line: <import dir>/darkside/voice/<vid>.adx */
+const char* voice_name(int c);   /* "Jill"; the cast's: cast_name; the imported pools: "Chris", "Wesker", "Claire", ... */
 int voice_base(int c);           /* the cast character c's pool stands in for (VOICE_UC_CHRIS: Chris), else c */
-/* voices.txt of the Umbrella Chronicles import (import.c import_registry_load; NULL: none): its lines whose speaker is
-   known (sure, by the scenario, guessed; or checked by hand, voice_curated(VOICE_DISC_UC, n)) join the catalogue at its next
-   build. voice_import_hash: of the text, 0 none (the catalogue's and co-op's keys); voice_import_count: its lines of
-   character c by the guesses */
-void voice_import_load(const char* text);
+/* voices.txt of an import (disc VOICE_DISC_UC, VOICE_DISC_DSC; import.c import_registry_load; NULL: none): its lines whose
+   speaker is known (sure, by the scenario, guessed; or checked by hand, voice_curated(disc, n)) join the catalogue at its next
+   build. voice_import_hash: of the texts, 0 none (the catalogue's and co-op's keys; with Umbrella Chronicles' alone its text's
+   as before); voice_import_count: the imports' lines of character c by the guesses */
+void voice_import_load(int disc, const char* text);
 unsigned voice_import_hash(void);
 int voice_import_count(int c);
 typedef struct VoiceLine {
@@ -170,8 +175,9 @@ int voice_lipset(const unsigned char* p, int n, int (*insn)(const unsigned char*
    two lines of the disc whose mouth starts first (Claire's cry behind the glass in RM_3130, one in RM_6051) */
 int voice_lipset_before(const unsigned char* p, const unsigned char* von, int (*insn)(const unsigned char*));
 int voice_model_chr(int m);   /* the voice character model m ("You appear as" actor index) speaks as, -1: none (no lines). An imported
-   Umbrella Chronicles player model by its id: Chris and Wesker the pools of their imported lines while there are any, else
-   their own; Jill, Rebecca, Billy, Carlos, Richard, Ada, HUNK theirs while there are any, else none */
+   Umbrella Chronicles or Darkside Chronicles player model by its id: the cast's characters (Chris, Wesker; Claire, Steve, Alfred,
+   Alexia) the pools of their imported lines while there are any, else their own; Jill, Rebecca, Billy, Carlos, Richard, Ada,
+   HUNK, Leon, Krauser, Sherry, Annette, Manuela, Marvin theirs while there are any, else none */
 /* a lip entry (pairs phoneme 0..5, time in 1/60 s; 0xFF last, as VoiceLine.lip) for a sound of n ticks of 1/30 s whose loudness
    per tick is lv (audio_adx_levels: 0..255 for 0..1/4 of full scale): the mouth shut in its pauses, wider the louder (the
    phonemes as loud as the scenes' lips show them); into out (max bytes); its length, 0 none */

@@ -46,6 +46,7 @@ int dsc_extract(const char* rvz, const char* outdir, int what, ImportItem* items
     RvzDisc* d = dsc_open(rvz);
     if (!d) return -1;
     int fails = uc_convert_all(&dsc_game, d, outdir, what, items, max, count);
+    if (what & IMPORT_VOICES) dsc_voice_extract(d, outdir);   /* (its failures logged: not the models') */
     rvz_close(d);
     return fails;
 }

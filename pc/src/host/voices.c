@@ -33,35 +33,51 @@ int voice_lipset_before(const unsigned char* p, const unsigned char* von, int (*
 }
 
 static const char* const voice_names[VOICE_CHARACTERS] = { NULL, NULL, NULL, NULL, NULL, NULL, NULL, "Jill", "Rebecca", "Billy", "Carlos",
-    "Richard", "Ada", "HUNK", "Kevin", "Mark", "Jim", "George", "David", "Alyssa", "Yoko", "Cindy", "Chris", "Wesker" };
+    "Richard", "Ada", "HUNK", "Kevin", "Mark", "Jim", "George", "David", "Alyssa", "Yoko", "Cindy", "Leon", "Krauser", "Sherry", "Annette", "Manuela",
+    "Javier", "Marvin", "Chris", "Wesker", "Claire", "Steve", "Alfred", "Alexia" };
 const char* voice_name(int c) { return c >= CAST_CHARACTERS && c < VOICE_CHARACTERS ? voice_names[c] : cast_name(c); }
-int voice_base(int c) { return c == VOICE_UC_CHRIS ? 1 : c == VOICE_UC_WESKER ? 3 : c; }
+int voice_base(int c) { return c >= VOICE_UC_CHRIS && c < VOICE_CHARACTERS ? "\1\3\0\2\4\5"[c - VOICE_UC_CHRIS] : c; }   /* (Chris, Wesker, Claire,
+    Steve, Alfred, Alexia) */
 
-/* the imported lines (voice_import_load): published whole, never freed (the scan thread may read the one before) */
+/* the imported lines (voice_import_load), of each import (VOICE_DISC_UC + k): published whole, never freed (the scan thread may read
+   the one before) */
 typedef struct { unsigned short vid; signed char chr; unsigned char conf, grunt; } VoiceImp;   /* conf: 0 sure, 1 pair, 2 guess (used), 3 weak (only checked), 4 none */
 typedef struct { const VoiceImp* l; int n; unsigned hash; int count[VOICE_CHARACTERS]; } Imports;
-static Imports* imports;
-static const Imports* imp_now(void) { return __atomic_load_n(&imports, __ATOMIC_ACQUIRE); }
-unsigned voice_import_hash(void) { const Imports* m = imp_now(); return m ? m->hash : 0; }
-int voice_import_count(int c) { const Imports* m = imp_now(); return m && c >= 0 && c < VOICE_CHARACTERS ? m->count[c] : 0; }
-
-/* a voices.txt name as a voice character of the imported lines (Chris, Wesker: their imported pools), -1 none */
-static int imp_char(const char* s, size_t n)
+#define IMPORTS 2
+static Imports* imports[IMPORTS];
+static const Imports* imp_now(int k) { return __atomic_load_n(&imports[k], __ATOMIC_ACQUIRE); }
+unsigned voice_import_hash(void)
 {
-    for (int c = CAST_CHARACTERS; c < VOICE_NAMED; c++) if (strlen(voice_names[c]) == n && !strncmp(s, voice_names[c], n)) return c;
-    return n == 5 && !strncmp(s, "Chris", 5) ? VOICE_UC_CHRIS : n == 6 && !strncmp(s, "Wesker", 6) ? VOICE_UC_WESKER : -1;
+    unsigned a = imp_now(0) ? imp_now(0)->hash : 0, b = imp_now(1) ? imp_now(1)->hash : 0, h;
+    if (!b) return a;   /* (Umbrella Chronicles' alone: as before) */
+    h = ((a * 16777619u) ^ b) * 16777619u;
+    return h ? h : 1;
+}
+int voice_import_count(int c)
+{
+    int n = 0;
+    for (int k = 0; k < IMPORTS; k++) { const Imports* m = imp_now(k); n += m && c >= 0 && c < VOICE_CHARACTERS ? m->count[c] : 0; }
+    return n;
 }
 
-void voice_import_load(const char* text)
+/* a voices.txt name as a voice character of the imported lines (the cast's: their imported pools), -1 none */
+static int imp_char(const char* s, size_t n)
+{
+    for (int c = CAST_CHARACTERS; c < VOICE_CHARACTERS; c++) if (strlen(voice_names[c]) == n && !strncmp(s, voice_names[c], n)) return c;
+    return -1;
+}
+
+void voice_import_load(int disc, const char* text)
 {
     unsigned h = 2166136261u;
     Imports* m;
     VoiceImp* l;
-    int cap = 0;
-    if (!text) { if (imp_now()) __atomic_store_n(&imports, (Imports*)NULL, __ATOMIC_RELEASE); return; }
+    int cap = 0, k = disc - VOICE_DISC_UC;
+    if (k < 0 || k >= IMPORTS) return;
+    if (!text) { if (imp_now(k)) __atomic_store_n(&imports[k], (Imports*)NULL, __ATOMIC_RELEASE); return; }
     for (const char* p = text; *p; p++) h = (h ^ (unsigned char)*p) * 16777619u;
     h = h ? h : 1;
-    if (imp_now() && imp_now()->hash == h) return;
+    if (imp_now(k) && imp_now(k)->hash == h) return;
     for (const char* p = text; *p; p++) cap += *p == '\n';
     if (!(m = calloc(1, sizeof *m)) || !(l = calloc((size_t)cap + 2, sizeof *l))) { free(m); return; }
     for (const char* p = text; *p;) {   /* n | source id | speaker | confidence | ms | kind | scenario */
@@ -90,30 +106,36 @@ void voice_import_load(const char* text)
         p = *e ? e + 1 : e;
     }
     m->l = l; m->hash = h;
-    __atomic_store_n(&imports, m, __ATOMIC_RELEASE);
+    __atomic_store_n(&imports[k], m, __ATOMIC_RELEASE);
 }
 
-/* the imported lines as the catalogue takes them: of a known speaker, or checked by hand (VOICE_CONFIRMED: theirs, Chris's
-   and Wesker's the imported pools; "do not use", a later part: none); by character and file */
+/* the imported lines as the catalogue takes them: of a known speaker, or checked by hand (VOICE_CONFIRMED: theirs, the cast's
+   characters' the imported pools; "do not use", a later part: none); by character, disc and file */
 static int imp_cmp(const void* a, const void* b)
 {
     const VoiceLine *x = a, *y = b;
-    return x->chr != y->chr ? x->chr - y->chr : x->vid - y->vid;
+    return x->chr != y->chr ? x->chr - y->chr : x->disc != y->disc ? x->disc - y->disc : x->vid - y->vid;
 }
 static VoiceLine* imp_lines(int* count)
 {
-    const Imports* m = imp_now();
-    VoiceLine* out = m && m->n ? calloc((size_t)m->n, sizeof *out) : NULL;
-    int n = 0;
-    for (int i = 0; out && i < m->n; i++) {
-        const VoiceImp* v = &m->l[i];
-        const VoiceCurated* cv = voice_curated(VOICE_DISC_UC, v->vid);
-        int chr = v->conf < 3 ? v->chr : -1;
-        if (cv && cv->flags & (VOICE_EXCLUDE | VOICE_PART)) continue;
-        if (cv && cv->flags & VOICE_CONFIRMED) chr = cv->chr == 1 ? VOICE_UC_CHRIS : cv->chr == 3 ? VOICE_UC_WESKER : cv->chr >= CAST_CHARACTERS ? cv->chr : -1;
-        if (chr < CAST_CHARACTERS || chr >= VOICE_CHARACTERS) continue;   /* (never in the cast's own pools) */
-        out[n++] = (VoiceLine){ .room = VOICE_NO_ROOM, .vid = v->vid, .disc = VOICE_DISC_UC, .chr = (unsigned char)chr,
-                                .grunt = (unsigned char)(v->grunt || (cv && cv->flags & VOICE_GRUNT)) };
+    static const unsigned char pool[CAST_CHARACTERS] = { VOICE_IMP_CLAIRE, VOICE_UC_CHRIS, VOICE_IMP_STEVE, VOICE_UC_WESKER, VOICE_IMP_ALFRED, VOICE_IMP_ALEXIA, 0 };   /* (a
+        line checked as the cast's: their imported pool; Rodrigo none) */
+    int total = 0, n = 0;
+    VoiceLine* out;
+    for (int k = 0; k < IMPORTS; k++) total += imp_now(k) ? imp_now(k)->n : 0;
+    out = total ? calloc((size_t)total, sizeof *out) : NULL;
+    for (int k = 0; out && k < IMPORTS; k++) {
+        const Imports* m = imp_now(k);
+        for (int i = 0; m && i < m->n; i++) {
+            const VoiceImp* v = &m->l[i];
+            const VoiceCurated* cv = voice_curated(VOICE_DISC_UC + k, v->vid);
+            int chr = v->conf < 3 ? v->chr : -1;
+            if (cv && cv->flags & (VOICE_EXCLUDE | VOICE_PART)) continue;
+            if (cv && cv->flags & VOICE_CONFIRMED) chr = cv->chr >= 0 && cv->chr < CAST_CHARACTERS ? (pool[cv->chr] ? pool[cv->chr] : -1) : cv->chr;
+            if (chr < CAST_CHARACTERS || chr >= VOICE_CHARACTERS) continue;   /* (never in the cast's own pools) */
+            out[n++] = (VoiceLine){ .room = VOICE_NO_ROOM, .vid = v->vid, .disc = (unsigned char)(VOICE_DISC_UC + k), .chr = (unsigned char)chr,
+                                    .grunt = (unsigned char)(v->grunt || (cv && cv->flags & VOICE_GRUNT)) };
+        }
     }
     if (n) pc_sort(out, (size_t)n, sizeof *out, imp_cmp);
     *count = n;
@@ -128,14 +150,19 @@ int voice_model_chr(int m)
     if (m >= ACTOR_MODELS && m < ACTOR_MODELS + __atomic_load_n(&actor_import_n, __ATOMIC_ACQUIRE) && actor_imports[m - ACTOR_MODELS].id)   /* a model in
         the game's own format (the Dreamcast Steve): its record type's character, as the catalogue's */
         return cast_character(actor_imports[m - ACTOR_MODELS].id, actor_imports[m - ACTOR_MODELS].mdlver);
-    if (m >= ACTOR_MODELS && m < ACTOR_MODELS + __atomic_load_n(&actor_import_n, __ATOMIC_ACQUIRE) && actor_import_src[m - ACTOR_MODELS] == IMPORT_UMBRELLA &&
-        actor_import_file[m - ACTOR_MODELS]) {   /* an Umbrella Chronicles player model, by its id (<dir>/<id>/<id>.cvxm) */
-        static const struct { char id[4]; int c; } ids[] = { { "PCR", VOICE_UC_CHRIS }, { "PWS", VOICE_UC_WESKER }, { "PJL", VOICE_JILL },
-            { "PRB", VOICE_REBECCA }, { "PBI", VOICE_BILLY }, { "PCA", VOICE_CARLOS }, { "PRC", VOICE_RICHARD }, { "PAD", VOICE_ADA }, { "PHK", VOICE_HUNK } };
+    if (m >= ACTOR_MODELS && m < ACTOR_MODELS + __atomic_load_n(&actor_import_n, __ATOMIC_ACQUIRE) && actor_import_file[m - ACTOR_MODELS] &&
+        (actor_import_src[m - ACTOR_MODELS] == IMPORT_UMBRELLA || actor_import_src[m - ACTOR_MODELS] == IMPORT_DARKSIDE)) {   /* a player model of
+        Umbrella Chronicles or The Darkside Chronicles, by its id (<dir>/<id>/<id>.cvxm) */
+        typedef struct { char id[4]; int c; } Id;
+        static const Id uc[] = { { "PCR", VOICE_UC_CHRIS }, { "PWS", VOICE_UC_WESKER }, { "PJL", VOICE_JILL },
+            { "PRB", VOICE_REBECCA }, { "PBI", VOICE_BILLY }, { "PCA", VOICE_CARLOS }, { "PRC", VOICE_RICHARD }, { "PAD", VOICE_ADA }, { "PHK", VOICE_HUNK }, { "" } },
+            dsc[] = { { "PLO", VOICE_LEON }, { "PCL", VOICE_IMP_CLAIRE }, { "PST", VOICE_IMP_STEVE }, { "PCR", VOICE_UC_CHRIS }, { "PKR", VOICE_KRAUSER },
+            { "PAD", VOICE_ADA }, { "PSH", VOICE_SHERRY }, { "PAN", VOICE_ANNETTE }, { "PMA", VOICE_MANUELA }, { "PMB", VOICE_MARVIN }, { "PAF", VOICE_IMP_ALFRED },
+            { "PAX", VOICE_IMP_ALEXIA }, { "" } };
         const char *f = actor_import_file[m - ACTOR_MODELS], *s = strrchr(f, '/');
         s = s ? s + 1 : f;
-        for (int i = 0; i < (int)(sizeof ids / sizeof ids[0]); i++)
-            if (!strncmp(s, ids[i].id, 3)) return voice_import_count(ids[i].c) ? ids[i].c : voice_base(ids[i].c) != ids[i].c ? voice_base(ids[i].c) : -1;
+        for (const Id* i = actor_import_src[m - ACTOR_MODELS] == IMPORT_UMBRELLA ? uc : dsc; i->id[0]; i++)
+            if (!strncmp(s, i->id, 3)) return voice_import_count(i->c) ? i->c : voice_base(i->c) != i->c ? voice_base(i->c) : -1;
     }
     return -1;   /* other imported models, the zombies' entry: no lines of their own */
 }

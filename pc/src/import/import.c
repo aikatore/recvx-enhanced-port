@@ -11,7 +11,7 @@
 #include <time.h>
 
 void host_log(const char* fmt, ...);
-void voice_import_load(const char* text);   /* host/voices.c */
+void voice_import_load(int disc, const char* text);   /* host/voices.c */
 
 ImportSettings g_import;
 ImportProgress g_import_progress;
@@ -52,7 +52,7 @@ const ImportSource import_sources[IMPORT_SOURCES] = {
       { "Dreamcast Models", "Dreamcast Models", "Dreamcast Models", "Dreamcast Models" } },
     { "darkside", "Resident Evil: The Darkside Chronicles", "SBDE08", IMPORT_CAT_CHARACTERS,
       "Claire, Leon, Chris, Krauser, Steve, Sherry, Alfred, Alexia, Annette, Ada, Manuela and others in their costumes, and the game's monsters. Import them from your own disc image of the US Wii release (SBDE08) in Dolphin's RVZ format.",
-      "Needs a clean US disc image of Resident Evil: The Darkside Chronicles in Dolphin's RVZ format: %s.", IMPORT_PLAYERS | IMPORT_NPCS, "rvz",
+      "Needs a clean US disc image of Resident Evil: The Darkside Chronicles in Dolphin's RVZ format: %s.", IMPORT_PLAYERS | IMPORT_NPCS | IMPORT_VOICES, "rvz",
       { "Darkside Chronicles Characters", "Darkside Chronicles Cutscenes", "Darkside Chronicles Monsters and Others", "Darkside Chronicles Enemies" } },
 };
 
@@ -77,10 +77,10 @@ static void source_dir(int src, char* out, int n)
     else snprintf(out, n, "%s/import/%s", mods, import_sources[src].key);
 }
 void import_source_dir(int src, char* out, int n) { source_dir(src, out, n); }
-void import_voices_path(char* out, int n)
+void import_voices_path(int src, char* out, int n)
 {
     char d[1100];
-    source_dir(IMPORT_UMBRELLA, d, sizeof(d));
+    source_dir(src, d, sizeof(d));
     snprintf(out, n, "%s/voices.txt", d);
 }
 int import_present(int src)
@@ -259,19 +259,20 @@ void import_registry_load(void)
             k++;
         }
     }
-    {   /* Umbrella Chronicles' voice lines (host/voices.c): the list, none without it */
+    for (int v = 0; v < 2; v++) {   /* the voice lines of Umbrella Chronicles and The Darkside Chronicles (host/voices.c, discs 3 and 4): the
+        lists, none without */
         char p[1200];
         FILE* f;
         long len = 0;
         char* t = NULL;
-        import_voices_path(p, sizeof(p));
+        import_voices_path(v ? IMPORT_DARKSIDE : IMPORT_UMBRELLA, p, sizeof(p));
         if ((f = pc_fopen(p, "rb"))) {
             if (!fseek(f, 0, SEEK_END) && (len = ftell(f)) > 0 && len < (4 << 20) && !fseek(f, 0, SEEK_SET) && (t = malloc((size_t)len + 1)) &&
                 fread(t, 1, (size_t)len, f) == (size_t)len) t[len] = 0;
             else { free(t); t = NULL; }
             fclose(f);
         }
-        voice_import_load(t);
+        voice_import_load(3 + v, t);
         free(t);
     }
     if (full) host_log("import: the list of imported models is full (%d): %d more not listed\n", ACTOR_IMPORT_MAX, full);

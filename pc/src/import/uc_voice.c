@@ -99,6 +99,26 @@ static short* rwsd_wave(const unsigned char* d, uint32_t n, uint32_t rw, uint32_
     return out;
 }
 
+/* wave k of the RWAR at a (a bank's waves: its TABL of RWAV files, each an INFO of the wave as RWSD's and a DATA block) */
+static short* rwar_wave(const unsigned char* d, uint32_t n, uint32_t a, int k, int* rate, int* count)
+{
+    uint32_t t, da, w, wi, ci, co, nib, at;
+    int ns, h1 = 0, h2 = 0;
+    short c[16], *out;
+    if (!in(a, 0x20, n) || memcmp(d + a, "RWAR", 4) || !in(t = a + be32(d + a + 0x10), 12, n) || !in(da = a + be32(d + a + 0x18), 8, n) ||
+        k >= (int)be32(d + t + 8) || !in(t + 12 + 12 * (uint32_t)k, 12, n) || !in(w = da + be32(d + t + 16 + 12 * k), 0x20, n) || memcmp(d + w, "RWAV", 4) ||
+        !in(wi = w + be32(d + w + 0x10) + 8, 0x20, n) || !in(at = w + be32(d + w + 0x18), 8, n) || d[wi] != 2 || !in(co = wi + be32(d + wi + 16), 4, n) ||
+        !in(ci = wi + be32(d + co), 8, n) || !in(wi + be32(d + ci + 4), 32, n)) return NULL;   /* (format 2: DSP-ADPCM; the first channel) */
+    *rate = d[wi + 3] << 16 | (int)be16(d + wi + 4);
+    nib = be32(d + wi + 12) + 1;
+    coefs(d + wi + be32(d + ci + 4), c);
+    at += 8 + be32(d + ci);
+    ns = (int)(nib / 16 * 14 + (nib % 16 > 2 ? nib % 16 - 2 : 0));
+    if (*rate < 8000 || ns <= 0 || ns > MAX_SAMPLES || !in(at, (nib + 1) / 2, n) || !(out = malloc(sizeof(short) * (size_t)ns))) return NULL;
+    *count = dsp_decode(d + at, (nib + 1) / 2, ns, c, &h1, &h2, out);
+    return out;
+}
+
 /* ---------------------------------------------------------------- the standard CRI ADX (as audio.c and the disc's voice
    archives): a 0x24-byte header (version 3, no loop, "(c)CRI" before the data), 18-byte frames of 32 nibbles, sample = nibble
    * (scale + 1) + the prediction from the two before (fixed coefficients from the cutoff) */
@@ -365,10 +385,9 @@ static void weak(UcVoiceLine* l, int n)
     }
 }
 
-/* ---------------------------------------------------------------- the extraction */
-static const char* const cv_who[10] = { NULL, "Rebecca", "Billy", "Chris", "Jill", "Carlos", "Wesker", NULL, "Ada", "HUNK" };   /* (main.dol's
-    table of the banks; CV7: CV6's again) */
-
+/* ---------------------------------------------------------------- the extraction (both games: wii_voice_extract, WiiVoices) */
+/* Umbrella Chronicles' grunt banks' speakers (main.dol's table of the banks CV1 .. CV9; CV7: CV6's again) */
+static const char* const cv_who[10] = { NULL, "Rebecca", "Billy", "Chris", "Jill", "Carlos", "Wesker", NULL, "Ada", "HUNK" };
 typedef struct { const unsigned char* d; uint32_t n, symb, ib; } Sar;
 static uint32_t ref(const Sar* s, uint32_t o) { return in(o, 8, s->n) ? s->ib + be32(s->d + o + 4) : 0; }
 static const char* sar_name(const Sar* s, uint32_t id)
@@ -380,16 +399,32 @@ static const char* sar_name(const Sar* s, uint32_t id)
     return (const char*)s->d + o;
 }
 
+/* the RWAR of the bank named nm (the brsar's bank table: its file; the first group holding that file: its waves), 0 none */
+static uint32_t bank_rwar(const Sar* s, const char* nm)
+{
+    uint32_t tb = ref(s, s->ib + 8), gr = ref(s, s->ib + 32), fid = 0xFFFFFFFF, nb, ng;
+    nb = in(tb, 4, s->n) ? be32(s->d + tb) : 0;
+    for (uint32_t i = 0, e; i < nb && i < 65536; i++)
+        if (in(e = ref(s, tb + 4 + 8 * i), 8, s->n) && !strcmp(sar_name(s, be32(s->d + e)), nm)) { fid = be32(s->d + e + 4); break; }
+    ng = fid != 0xFFFFFFFF && in(gr, 4, s->n) ? be32(s->d + gr) : 0;
+    for (uint32_t i = 0, e, it; i < ng && i < 65536; i++) {
+        if (!in(e = ref(s, gr + 4 + 8 * i), 0x28, s->n) || !in(it = ref(s, e + 0x20), 4, s->n)) continue;
+        for (uint32_t k = 0, q; k < be32(s->d + it) && k < 65536; k++)
+            if (in(q = ref(s, it + 4 + 8 * k), 20, s->n) && be32(s->d + q) == fid) return be32(s->d + e + 0x18) + be32(s->d + q + 12);
+    }
+    return 0;
+}
+
 typedef struct { char** id; int n; } Names;
 static int by_str(const void* a, const void* b) { return strcmp(*(char* const*)a, *(char* const*)b); }
 
 typedef struct { const unsigned char* d; size_t n; } Buf;
 static int put(FILE* f, void* ud) { const Buf* b = ud; return fwrite(b->d, 1, b->n, f) == b->n ? 0 : -1; }
-typedef struct { const UcVoiceLine* l; int n, text; } List;
+typedef struct { const UcVoiceLine* l; int n, text; const char* head; } List;
 static int put_list(FILE* f, void* ud)
 {
     const List* L = ud;
-    if (!L->text) fprintf(f, "# recvx Umbrella Chronicles voice lines 1: n | source id | speaker guess | sure/pair/guess/weak/none | ms | line/grunt/radio/npc | scenario\n");
+    if (!L->text) fprintf(f, "%s\n", L->head);
     for (int i = 0; i < L->n; i++) {
         const UcVoiceLine* v = &L->l[i];
         if (L->text) fprintf(f, "%s | %s\n", v->id, v->text);
@@ -417,16 +452,16 @@ static void subtitle(const unsigned char* d, uint32_t n, const char* key, char* 
     for (char* p = out; *p; p++) if (*p == '|' || *p == '\n' || *p == '\r' || *p == '\t') *p = ' ';
 }
 
-int uc_voice_extract(RvzDisc* disc, const char* outdir)
+int wii_voice_extract(RvzDisc* disc, const char* outdir, const WiiVoices* g)
 {
     ImportProgress* pg = &g_import_progress;
-    uint32_t sn, mn, ns, ng;
-    unsigned char *sar = rvz_file(disc, "Data/sound/biosound.brsar", &sn), *mes = rvz_file(disc, "Data/message/mes_us.txtres", &mn);
+    uint32_t sn, mn, an = 0, ns, ng;
+    unsigned char *sar = rvz_file(disc, g->brsar, &sn), *mes = rvz_file(disc, g->mes, &mn), *alt = g->alt ? rvz_file(disc, g->alt, &an) : NULL;
     Sar s;
     char **ids = NULL, dir[1200], path[1300];
-    int nid = 0, nl = 0, fails = 0, cnt[5] = { 0 };
+    int nid = 0, nl = 0, fails = 0, cnt[5] = { 0 }, nb = 0;
     UcVoiceLine* l = NULL;
-    if (!sar || sn < 0x20 || memcmp(sar, "RSAR", 4)) { host_log("import: umbrella voices: no Data/sound/biosound.brsar\n"); free(sar); free(mes); return -1; }
+    if (!sar || sn < 0x20 || memcmp(sar, "RSAR", 4)) { host_log("import: %s voices: no %s\n", g->tag, g->brsar); free(sar); free(mes); free(alt); return -1; }
     s = (Sar){ sar, sn, be32(sar + 0x10), be32(sar + 0x18) + 8 };
     {   /* the stream sounds VO_... the game plays */
         uint32_t snd = ref(&s, s.ib);
@@ -441,15 +476,16 @@ int uc_voice_extract(RvzDisc* disc, const char* outdir)
         }
         if (nid) qsort(ids, (size_t)nid, sizeof *ids, by_str);
     }
-    l = calloc((size_t)nid + 128, sizeof *l);
+    while (g->banks && g->banks[nb]) nb++;
+    l = calloc((size_t)nid + 512, sizeof *l);
     snprintf(dir, sizeof dir, "%s/voice", outdir);
     SDL_CreateDirectory(dir);
-    pg->total += nid + 80;
+    pg->total += nid + g->grunts;
     for (int pass = 0; l && pass < 2; pass++) {   /* the lines, then the grunt banks' waves */
-        uint32_t groups = ref(&s, s.ib + 32);
+        uint32_t groups = ref(&s, s.ib + 32), rwar = 0;
         ng = pass && in(groups, 4, sn) ? be32(sar + groups) : 0;
         if (ng > 65536) ng = 0;
-        for (int i = 0; i < (pass ? (int)ng * 16 : nid) && nl < nid + 128; i++) {
+        for (int i = 0; i < (!pass ? nid : nb ? nb * 256 : (int)ng * 16) && nl < nid + 512; i++) {
             short* pcm = NULL;
             int rate = 0, n = 0, bank = 0, wave = 0;
             char id[48];
@@ -461,6 +497,11 @@ int uc_voice_extract(RvzDisc* disc, const char* outdir)
                 pcm = brstm_pcm(f, fn, &rate, &n);
                 free(f);
                 snprintf(id, sizeof id, "%s", ids[i]);
+            } else if (nb) {   /* (the waves of the named banks, up to 256 each) */
+                bank = i / 256 + 1; wave = i % 256;
+                if (!wave) rwar = bank_rwar(&s, g->banks[bank - 1]);
+                if (!rwar || !(pcm = rwar_wave(sar, sn, rwar, wave, &rate, &n))) continue;
+                snprintf(id, sizeof id, "%s_%d", g->banks[bank - 1], wave);
             } else {
                 uint32_t e = ref(&s, groups + 4 + 8 * (uint32_t)(i / 16)), it, q;
                 wave = i % 16;
@@ -471,7 +512,7 @@ int uc_voice_extract(RvzDisc* disc, const char* outdir)
             }
             pg->done++;
             snprintf(pg->phase, sizeof pg->phase, "%s (%s)", tr("Voice Lines"), id);
-            if (!pcm) { host_log("import: umbrella voices: %s cannot be decoded\n", id); fails++; continue; }
+            if (!pcm) { host_log("import: %s voices: %s cannot be decoded\n", g->tag, id); fails++; continue; }
             {
                 UcVoiceLine* v = &l[nl];
                 size_t size;
@@ -483,12 +524,13 @@ int uc_voice_extract(RvzDisc* disc, const char* outdir)
                 free(pcm);
                 snprintf(path, sizeof path, "%s/%d.adx", dir, nl);
                 b = (Buf){ adx, size };
-                if (!adx || pc_save_file(path, "wb", put, &b)) { host_log("import: umbrella voices: cannot write %s\n", path); free(adx); fails++; continue; }
+                if (!adx || pc_save_file(path, "wb", put, &b)) { host_log("import: %s voices: cannot write %s\n", g->tag, path); free(adx); fails++; continue; }
                 free(adx);
                 snprintf(v->id, sizeof v->id, "%s", id);
                 v->ms = (int)((int64_t)n * 1000 / rate);
-                v->bank = bank;
+                v->bank = bank; v->wave = wave;
                 if (!pass && mes) subtitle(mes, mn, id, v->text, sizeof v->text);
+                if (!pass && alt) subtitle(alt, an, id, v->alt, sizeof v->alt);
                 nl++;
             }
         }
@@ -496,19 +538,33 @@ int uc_voice_extract(RvzDisc* disc, const char* outdir)
     int vo = 0;
     while (l && vo < nl && !l[vo].bank) vo++;
     if (l) {
-        uc_voice_guess(l, vo);
-        for (int i = vo; i < nl; i++) { l[i].who = cv_who[l[i].bank]; l[i].conf = "sure"; l[i].kind = "grunt"; snprintf(l[i].scen, sizeof l[i].scen, "CV%d", l[i].bank); }
+        g->guess(l, nl, vo);
         for (int i = 0; i < nl; i++) cnt[!strcmp(l[i].conf, "sure") ? 0 : !strcmp(l[i].conf, "pair") ? 1 : !strcmp(l[i].conf, "guess") ? 2 : !strcmp(l[i].conf, "weak") ? 3 : 4]++;
-        List L = { l, nl, 0 };
+        List L = { l, nl, 0, g->head };
         snprintf(path, sizeof path, "%s/voices.txt", outdir);
         if (pc_save_file(path, "w", put_list, &L)) { host_log("import: cannot write %s\n", path); fails++; }
         L.text = 1;
         snprintf(path, sizeof path, "%s/voices_text.txt", outdir);
         if (pc_save_file(path, "w", put_list, &L)) { host_log("import: cannot write %s\n", path); fails++; }
     }
-    host_log("import: umbrella voices: %d files (%d of %d lines the game plays, %d grunts), speakers %d sure, %d by scenario, %d guessed, %d weak, %d unknown; %d failed\n",
-             nl, vo, nid, nl - vo, cnt[0], cnt[1], cnt[2], cnt[3], cnt[4], fails);
+    host_log("import: %s voices: %d files (%d of %d lines the game plays, %d grunts), speakers %d sure, %d by scenario, %d guessed, %d weak, %d unknown; %d failed\n",
+             g->tag, nl, vo, nid, nl - vo, cnt[0], cnt[1], cnt[2], cnt[3], cnt[4], fails);
     for (int i = 0; i < nid; i++) SDL_free(ids[i]);
-    free(ids); free(l); free(sar); free(mes);
+    free(ids); free(l); free(sar); free(mes); free(alt);
     return fails;
+}
+
+/* Umbrella Chronicles: the lines' guesses (uc_voice_guess), the grunts' by their bank */
+static void uc_guess_all(UcVoiceLine* l, int nl, int vo)
+{
+    uc_voice_guess(l, vo);
+    for (int i = vo; i < nl; i++) { l[i].who = cv_who[l[i].bank]; l[i].conf = "sure"; l[i].kind = "grunt"; snprintf(l[i].scen, sizeof l[i].scen, "CV%d", l[i].bank); }
+}
+
+int uc_voice_extract(RvzDisc* disc, const char* outdir)
+{
+    static const WiiVoices uc = { "umbrella", "Data/sound/biosound.brsar", "Data/message/mes_us.txtres", NULL,
+        "# recvx Umbrella Chronicles voice lines 1: n | source id | speaker guess | sure/pair/guess/weak/none | ms | line/grunt/radio/npc | scenario",
+        NULL, 80, uc_guess_all };
+    return wii_voice_extract(disc, outdir, &uc);
 }
