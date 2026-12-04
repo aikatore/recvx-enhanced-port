@@ -1336,7 +1336,7 @@ static Blend blend_vertex(const Frame* r, size_t vi, float t)
         uint64_t lin = blend_xyz(e->reg, a, b, t);   /* Z (and fog) */
         float q = (float)(1.0 / w), S, T;
         uint32_t qb32, sb, tb;
-        uint64_t st = r->ev[r->stq[vi * 2]].v, rq = r->ev[r->stq[vi * 2 + 1]].v;
+        uint64_t rq = r->ev[r->stq[vi * 2 + 1]].v;   /* (qb != 0: it has a Q) */
         if (x < 0) x = 0;
         if (x > 65535) x = 65535;
         if (y < 0) y = 0;
@@ -1347,6 +1347,7 @@ static Blend blend_vertex(const Frame* r, size_t vi, float t)
         o.has_q = 1;
         if (r->stq[vi * 2] != NOEV) {   /* S, T scale with q: S_t = S_b * q_t / q_b */
             float k = (float)(1.0 / s);
+            uint64_t st = r->ev[r->stq[vi * 2]].v;   /* (only here: NOEV would index past the events) */
             uint32_t s0 = (uint32_t)st, t0 = (uint32_t)(st >> 32);
             memcpy(&S, &s0, 4); memcpy(&T, &t0, 4);
             S *= k; T *= k;
