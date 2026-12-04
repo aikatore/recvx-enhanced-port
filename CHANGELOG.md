@@ -28,6 +28,8 @@
 - **Umbrella Chronicles imports**: characters with lots of hair (Carlos, Jill) and the UC zombie draw much faster,
   and the imported grunts and gasps (e.g. HUNK's) no longer play as static; fewer wrongly assigned voice lines (e.g.
   Jill's). Import again under EXTRA > IMPORT to get it; older imports keep working.
+- **Umbrella and Darkside Chronicles imports**: hair is drawn as on the Wii, without dark or bright blocks when the
+  light changes (noticeable on Leon). Import again under EXTRA > IMPORT to get it.
 - Imported voice lines play right after an import, not only from the next room on.
 - **Japanese and Korean**: the save and load screens are now in the language too (import the language again).
 - Extra and spawned enemies no longer grab or bite the player during cutscenes, and a player killed right as a
