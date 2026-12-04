@@ -23,6 +23,8 @@
 - **Umbrella Chronicles imports**: characters with lots of hair (Carlos, Jill) and the UC zombie draw much faster.
   Import again with F9 to get it; older imports keep working.
 - **Japanese and Korean**: the save and load screens are now in the language too (import the language again).
+- Extra and spawned enemies no longer grab or bite the player during cutscenes.
+- The game no longer crashes when a teleport (F2) leaves a room in the middle of its entry scene.
 - Settings are no longer reset to defaults when `recvx.ini` exists but cannot be read; the game warns and leaves it
   untouched.
 - Memory Card mode saves can no longer be destroyed by a crash or a full disk while saving.
