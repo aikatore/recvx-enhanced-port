@@ -5,6 +5,7 @@
 #include "../include/pc_parse.h"
 #include "../src/import/import.h"
 #include "../src/host/actors.h"
+#include "chd_build.h"
 #include <SDL3/SDL.h>
 #include <math.h>
 #include <stdint.h>
@@ -552,6 +553,35 @@ int main(int argc, char** argv)
             free(fd);
             CHECK(!gd_file(d, "SYSTEM.AFS/2", &n) && !gd_file(d, "R0_0040.RDX/0", &n));
             gd_close(d);
+        }
+
+        {   /* CHD (gdrom.c chd_hunk): copies of copies, run-length types, a parent's type, targets outside the map */
+            static uint8_t chd[8 * CHDB_HUNK];
+            static const struct { int n, type[10]; uint32_t ref[10]; int sb, opens; uint32_t lba; int want; } c[] = {
+                { 8, { 5, 5, 5, 5, 5, 5, 5, 5 }, { 1, 2, 3, 4, 5, 6, 7, 0x10000000 }, 32, 1, 0, -1 },   /* the 8th hop leaves the map */
+                { 10, { 5, 5, 5, 5, 5, 5, 5, 5, 5, 4 }, { 1, 2, 3, 4, 5, 6, 7, 8, 9 }, 8, 1, 0, -1 },   /* 9 hops: refused */
+                { 10, { 5, 5, 5, 5, 5, 5, 5, 5, 5, 4 }, { 1, 2, 3, 4, 5, 6, 7, 8, 9 }, 8, 1, 8 + 3, 3 },   /* 8 hops: read */
+                { 2, { 4, 7 }, { 0, 1 }, 8, 1, 4 * 8 + 3, 4 * 8 + 3 },                                  /* 4, then 4 more 4s */
+                { 3, { 4, 4, 5 }, { 0, 0, 1 }, 8, 1, 2 * 8 + 5, 8 + 5 },                                /* a copy of hunk 1 */
+                { 1, { 5 }, { 99 }, 8, 1, 0, -1 },                                                      /* outside the map */
+                { 2, { 4, 6 }, { 0, 0 }, 8, 0, 0, 0 },                                                  /* a parent's hunk */
+                { 2, { 4, 9 }, { 0, 0 }, 8, 1, 8, 0 },                                                  /* 9: the last self + 0 */
+            };
+            for (size_t i = 0; i < sizeof c / sizeof c[0]; i++) {
+                size_t n = chd_build(chd, sizeof chd, c[i].type, c[i].ref, c[i].n, c[i].sb);
+                char err[160];
+                unsigned char sec[2048];
+                snprintf(p, sizeof p, "%s/chd_test.chd", dir);
+                FILE* f = fopen(p, "wb");
+                CHECK(n && f && fwrite(chd, 1, n, f) == n);
+                fclose(f);
+                GdDisc* d = gd_open(p, err, sizeof err);
+                CHECK(!d == !c[i].opens || (printf("CHD case %d: %s\n", (int)i, err), 0));
+                if (!d) continue;
+                CHECK(gd_read(d, c[i].lba, sec) == (c[i].want >= 0) || (printf("CHD case %d\n", (int)i), 0));
+                CHECK(c[i].want < 0 || (int)(sec[0] << 24 | sec[1] << 16 | sec[2] << 8 | sec[3]) == c[i].want || (printf("CHD case %d: %d\n", (int)i, sec[3]), 0));
+                gd_close(d);
+            }
         }
 
         {   /* PVR: RGB565 twiddled 8x8 (texel (x, y) at the twiddled index, y in the even bits), ARGB4444 VQ 8x8 */

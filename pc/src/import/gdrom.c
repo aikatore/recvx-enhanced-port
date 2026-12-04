@@ -443,6 +443,7 @@ static int chd_hunk(GdDisc* d, uint32_t h)
         if (m[0] != 5) break;
         h = (uint32_t)be48(m + 4);   /* a copy of an earlier hunk */
     }
+    if (h >= d->nhunk) return 0;   /* (the last hop's target) */
     if (d->cached == h + 1) return 1;
     d->cached = 0;
     const uint8_t* m = d->map + 12 * h;
