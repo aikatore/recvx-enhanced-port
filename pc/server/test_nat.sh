@@ -14,7 +14,7 @@ if [ -z "$RDV_NAT_INSIDE" ]; then
     RDV_NAT_INSIDE=1 exec unshare -rn sh "$0" "$bin"
 fi
 set -u
-fails=0; pids=""
+fails=0; pids=""; tmp=$(mktemp -d)   # (its own: two runs at once must not read each other's room code and RESULT)
 box() { unshare -n sleep 600 & eval "$1=$!"; pids="$pids $!"; }
 ns() { p=$1; shift; nsenter -t "$p" -n "$@"; }
 link() {   # link A_PID|- B_PID A_IF A_ADDR B_IF B_ADDR
@@ -25,7 +25,7 @@ link() {   # link A_PID|- B_PID A_IF A_ADDR B_IF B_ADDR
     else ip addr add "$4" dev "$3"; ip link set "$3" up; fi
     ns "$2" ip addr add "$6" dev "$5"; ns "$2" ip link set "$5" up
 }
-cleanup() { kill $pids 2>/dev/null; }
+cleanup() { kill $pids 2>/dev/null; find "$tmp" -delete; }
 trap cleanup EXIT
 ip link set lo up
 echo 1 > /proc/sys/net/ipv4/ip_forward 2>/dev/null
@@ -63,28 +63,28 @@ nat() {   # nat PID WAN_IF cone|symmetric
     ns "$1" sh -c 'command -v conntrack >/dev/null && conntrack -F' 2>/dev/null
 }
 
-ns "$srv" "$bin/recvx-server" --port 7141 --listen 203.0.113.1 --rooms-per-ip-per-min 1000 > /tmp/rdv_nat_server.txt 2>&1 &
+ns "$srv" "$bin/recvx-server" --port 7141 --listen 203.0.113.1 --rooms-per-ip-per-min 1000 > "$tmp/server.txt" 2>&1 &
 pids="$pids $!"
 sleep 0.3
 
 # case NAME NAT_A NAT_B JOINER_PID WANT
 case_() {
     nat "$natA" wA "$2"; nat "$natB" wB "$3"
-    ns "$hostA" "$bin/recvx-client" 203.0.113.1 host --secs 7 ${6:-} > /tmp/rdv_nat_h.txt 2>&1 &
+    ns "$hostA" "$bin/recvx-client" 203.0.113.1 host --secs 7 ${6:-} > "$tmp/h.txt" 2>&1 &
     h=$!
     code=""
     for i in 1 2 3 4 5 6 7 8 9 10; do
-        code=$(sed -n 's/.*rdv: room \([A-Z0-9-]*\).*/\1/p' /tmp/rdv_nat_h.txt | head -1)
+        code=$(sed -n 's/.*rdv: room \([A-Z0-9-]*\).*/\1/p' "$tmp/h.txt" | head -1)
         [ -n "$code" ] && break
         sleep 0.2
     done
-    ns "$4" "$bin/recvx-client" 203.0.113.1 join "$code" --secs 5 ${6:-} > /tmp/rdv_nat_j.txt 2>&1
+    ns "$4" "$bin/recvx-client" 203.0.113.1 join "$code" --secs 5 ${6:-} > "$tmp/j.txt" 2>&1
     jr=$?
     wait $h
     hr=$?   # both ends must succeed: answers came back on each side
-    res=$(grep RESULT /tmp/rdv_nat_j.txt)
+    res=$(grep RESULT "$tmp/j.txt")
     if [ $jr -eq 0 ] && [ $hr -eq 0 ] && echo "$res" | grep -q "path=$5 " && ! echo "$res" | grep -q "answers=0 "; then echo "ok   $1: $res"
-    else echo "FAIL $1 (want $5, joiner exit $jr, host exit $hr): $res"; cat /tmp/rdv_nat_h.txt /tmp/rdv_nat_j.txt; fails=$((fails + 1)); fi
+    else echo "FAIL $1 (want $5, joiner exit $jr, host exit $hr): $res"; cat "$tmp/h.txt" "$tmp/j.txt"; fails=$((fails + 1)); fi
 }
 case_ "cone NAT / cone NAT" cone cone "$hostB" direct
 case_ "port-restricted cone NAT / symmetric NAT" cone symmetric "$hostB" relay   # needs a full-cone side or port prediction
