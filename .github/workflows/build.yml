@@ -348,6 +348,8 @@ jobs:
             "$ver"|"$ver"-*) ;;
             *) echo "::error::tag $GITHUB_REF_NAME does not match the CMake version $ver"; exit 1 ;;
           esac
+          # the -debug archives (unstripped binaries) stay with the build jobs' artifacts, not on the release page
+          mkdir -p debug && find dist -maxdepth 1 -name '*-debug*' -exec mv -t debug {} +
           pc/tools/package.sh dist
       - name: Create the release
         env:

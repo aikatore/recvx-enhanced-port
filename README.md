@@ -43,7 +43,6 @@ Get the newest release from the [Releases](https://github.com/aikatore/recvx-enh
 | `recvx-enhanced-port-<version>-linux-arm64.tar.gz` | Linux on 64-bit ARM (arm64, experimental): unpack and run `./recvx` |
 | `recvx-enhanced-port-<version>-android-arm64_experimental.apk` | Android (experimental): install the APK, pick your disc image on the first start |
 | `recvx-server-<version>-linux-x86_64.tar.gz` | optional: your own co-op server ([docs/SERVER.md](docs/SERVER.md)) |
-| `...-debug` archives | not needed for playing (they help us read crash logs) |
 
 All builds play the same game: saves work in any of them, and every build plays co-op with every other.
 On PC, later versions can be installed from inside the game: the title screen offers them when they are

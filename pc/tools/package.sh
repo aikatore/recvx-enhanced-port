@@ -134,7 +134,6 @@ EOF
     fi
     cat <<EOF
 - Co-op server (\`recvx-server-$ver-linux-x86_64.tar.gz\`): static Linux binary, see \`docs/SERVER.md\`.
-- \`-debug\` archives: unstripped binaries for resolving crash-log addresses; players do not need them.
 - Check downloads with \`sha256sum -c SHA256SUMS\`.
 
 EOF
