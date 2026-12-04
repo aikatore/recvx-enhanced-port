@@ -448,10 +448,12 @@ static unsigned question(void)
 /* pad.c bhSetPad, before pad_ps is derived */
 unsigned int menu_pad(unsigned int pad)
 {
+    extern unsigned int pc_test_pad;   /* devcine_glue.c: RECVX_TEST_SCENE's chain of scenes */
     static int was, prev_x, prev_y;
     int scr = menu_mouse_on() ? screen() : NONE, x, y;
     unsigned add;
 
+    pad |= pc_test_pad;
     if (!was) trace = getenv("RECVX_MENU_TRACE") != NULL;
     if (trace && sys) {   /* the menus' states as they change, by presented frame (pc/tools/screens_check.sh: transition lengths) */
         static uint64_t prev = ~(uint64_t)0;

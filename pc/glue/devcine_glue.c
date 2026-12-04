@@ -35,10 +35,14 @@ extern unsigned int* G_Sp;
 extern int bhIfelFlg;
 extern unsigned int (*bhScenarioJmpT[256])();
 static void play_frame(void);           /* the scene list's PLAY (below) */
+static int in_room(void);
+int pc_game_menu(void);                 /* menu_glue.c: the inventory, the map, a message's choices ... */
 
 #define QUIET 15                        /* game frames without a scene that end one */
 static int lvl_ev[16] = { -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 };   /* the event each task level runs */
 static unsigned lvl_at[16], tick;       /* when it started (devcine_frame's count) */
+static unsigned scene_last, play_at;    /* RECVX_TEST_SCENE "+frames" entries: the last frame a scene ran, the last entry's start */
+unsigned int pc_test_pad;               /* game buttons pressed for a chain of scenes (menu_glue.c menu_pad) */
 static short touched[8];                /* level << 8 | event the ops named since the last frame */
 static int touched_n, movie_ev = -1;    /* movie_ev: the event of the last MovieStart */
 
@@ -99,7 +103,7 @@ static void ended(void)
 /* every game frame (cheat_frame) */
 void devcine_frame(void)
 {
-    static int open, kind, room, quiet, frames, seen, nev, guess;
+    static int open, kind, room, quiet, frames, seen, nev, guess, chain = -1;
     static short ev[6];
     static char movie[16];
     char name[16] = "", what[64], flags[48], cast[240];
@@ -113,6 +117,11 @@ void devcine_frame(void)
     if (mv) now = DC_FMV;
     else if (rom && (bits & 14)) now = DC_EVENT;
     r = room_file_now();
+    if (now) scene_last = tick;
+    if (chain < 0) chain = getenv("RECVX_SCENE_TIMEOUT") != NULL;
+    if (chain)   /* a chain of scenes answers their messages (decide) and leaves a screen one opened (an item shown: decide;
+                    the inventory: cancel, twice from an item's choices); game buttons (menu_glue.c menu_pad) */
+        pc_test_pad = tick % 40 >= 3 ? 0 : now ? 0x800 : !scene_last || (in_room() && !pc_game_menu()) ? 0 : tick / 40 % 3 ? 0x1000 : 0x800;
     if (open && now && (now != kind || r != room || strcmp(name, movie))) { ended(); open = 0; }   /* the next scene */
     if (open && !now && ++quiet >= QUIET) { ended(); open = 0; }
     if (!open && now) {
@@ -286,12 +295,19 @@ static void play_frame(void)
     if (tl && in_room() && (int)tick >= atoi(tl)) tp_wait();   /* the test's scene on its frame, not when the scan is done */
     if (list && !listed && devcat_count() && g_cheat.rooms[1][0]) { listed = 1; host_log("devcine: the list -> %s: %d\n", list, devcat_write(list)); }
     if (tl && devcat_count() && i < 0) {
-        int f, r, l, e, n = 0;
-        if (sscanf(tl, "%d:RM_%d:%d:%d%n", &f, &r, &l, &e, &n) == 4 && (int)tick >= f) {
+        int f, r = -1, l = 0, e = 0, n = 0, rel = *tl == '+';   /* "+frames:RM_...": that many frames after the last scene ended (a
+                                                      chain of scenes, each played to its end; RECVX_SCENE_TIMEOUT=frames: the next
+                                                      one anyway that long after the previous started); "frames:#k": the list's k-th */
+        static int tmo = -1;
+        if (tmo < 0) tmo = getenv("RECVX_SCENE_TIMEOUT") ? atoi(getenv("RECVX_SCENE_TIMEOUT")) : 0;
+        if ((sscanf(tl, "%d:RM_%d:%d:%d%n", &f, &r, &l, &e, &n) == 4 || (n = 0, sscanf(tl, "%d:#%d%n", &f, &k, &n) == 2 && n)) &&
+            (!rel ? (int)tick >= f : play_i < 0 && in_room() && !pc_game_menu() && (int)(tick - play_at) >= f &&
+                    ((int)(tick - scene_last) >= f || (tmo > 0 && (int)(tick - play_at) >= tmo && (say("test: scene timeout"), 1))))) {
             int c = tl[n] == ':' ? atoi(tl + n + 1) : 0;
-            for (k = 0; k < devcat_count() && !(devcat_get(k)->room == r && devcat_get(k)->ev[0] == (l << 8 | e)); k++) {}
-            if (k < devcat_count()) { i = k; chr = c; }
-            else say("test: no scene RM_%04d ev %d:%d in the list", r, l, e);
+            play_at = tick;
+            if (r >= 0) for (k = 0; k < devcat_count() && !(devcat_get(k)->room == r && devcat_get(k)->ev[0] == (l << 8 | e)); k++) {}
+            if (k >= 0 && k < devcat_count()) { i = k; chr = c; }
+            else say("test: no scene RM_%04d ev %d:%d (#%d) in the list", r, l, e, k);
             tl = strchr(tl, ',') ? strchr(tl, ',') + 1 : NULL;
         } else if (n == 0 && sscanf(tl, "%d", &f) != 1) tl = NULL;
     }

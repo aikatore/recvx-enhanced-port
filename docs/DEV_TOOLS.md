@@ -119,5 +119,9 @@ a camera pan as a room is entered, a lever, a close-up (many of the 600 cinema e
 * `RECVX_DEVCINE_FIND="text"`: the Scenes tab selected at start, searched for text.
 * `RECVX_TEST_SCENE="frame:RM_1020:1:1[:chr],..."`: PLAY of the scene of that room file and first event at that game
   frame (counted from the first with the game running; chr as Play as: 0 Auto, 1 Claire, 2 Chris, 3 as now); the
-  status goes to the log (`devcine: RM_1020 ev 1:1: started ...`).
+  status goes to the log (`devcine: RM_1020 ev 1:1: started ...`). `#k` in place of `RM_...`: the list's k-th scene
+  (from 0; also the ones whose first event another shares). `+frames:...`: that many frames after the previous scene
+  ended, a chain played to the ends (`RECVX_SCENE_TIMEOUT=frames`: the next one anyway that long after the previous
+  started, `test: scene timeout`; decide is pressed every 40 frames while a scene runs, for its messages, and
+  decide/cancel while a screen it opened is up).
 * `RECVX_SCENE_LIST=path`: the list written there once read (with the save menu's room names).
