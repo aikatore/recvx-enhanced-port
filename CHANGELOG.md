@@ -16,6 +16,8 @@
   files no longer cost the disc image its access permission.
 - **Android**: HD texture packs use far less memory on devices without texture compression.
 - **Co-op**: fewer stalls when the connection loses packets in only one direction.
+- **Co-op**: a partner joining right at the start of a new game (during the opening text or the first message) no
+  longer has to wait until the host takes control.
 - **Umbrella Chronicles imports**: characters with lots of hair (Carlos, Jill) and the UC zombie draw much faster.
   Import again with F9 to get it; older imports keep working.
 - **Japanese and Korean**: the save and load screens are now in the language too (import the language again).
