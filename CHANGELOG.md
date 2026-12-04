@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+> [!NOTE]
+> If you use the 64-bit build of 0.8.2: its updater installs the 32-bit build for this one update. To stay on
+> 64-bit, download the `linux-x86_64` or `windows-x64` archive of this release by hand. From this release on, every
+> build updates to its own architecture.
+
 ### Changes
 
 - **Linux arm64 build (experimental)**: a build for Linux on 64-bit ARM processors, next to the 64-bit
