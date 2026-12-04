@@ -1384,7 +1384,9 @@ Nothing of the disc is in the repository.
 
 * **When it is read**: from the start, before the first cutscene: `voices_frame` (`teleport.c`, every frame of the
   game thread) asks for it at the title as soon as the option is on (at the start, or turned on later) and again when
-  BioRand's choice for the next game changes (`biorand_next`); `cast_room` asks at every room load with the option on
+  BioRand's choice for the next game changes (`biorand_next`) or the imported voice lines do (`voice_import_hash`: an import
+  of the Wii games' voices made on the IMPORT screen; asked only at the next room load, that room had no plan and stayed
+  quiet: a new game's whole opening); `cast_room` asks at every room load with the option on
   (also a co-op guest's, whose option is the host's). `voices_want` then takes the catalogue it has, else
   `<save_dir>/voices.cache`, else reads the room files on a thread of its own (`vscan`, about 2 s, its own handle on the
   disc image; the teleport list reads them on its own when it is first needed). It is published whole

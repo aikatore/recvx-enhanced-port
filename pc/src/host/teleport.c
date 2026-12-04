@@ -483,11 +483,15 @@ int voices_want(void)
 void voices_frame(void)
 {
     static int was, wbr;
+    static unsigned wimp;
     int br;
+    unsigned imp;
     if (!enemy_opts()->voices || !g_config.iso_path[0]) { was = 0; return; }   /* (in effect: a co-op guest's is the host's) */
-    br = biorand_next();
-    if (was && br == wbr) return;   /* (asked when turned on and when BioRand's choice changes, until it could be) */
-    wbr = br;
+    br = biorand_next(); imp = voice_import_hash();
+    if (was && br == wbr && imp == wimp) return;   /* (asked when turned on and when BioRand's choice or the imported lines change, until
+        it could be: an import's lines read at once, not at the next room load, which then had no plan for its room and kept it quiet:
+        a new game's whole opening) */
+    wbr = br; wimp = imp;
     was = voices_want();
 }
 

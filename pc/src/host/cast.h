@@ -199,7 +199,8 @@ const VoiceLine* voice_line(int chr, int i);
 unsigned voice_cat_hash(void);
 /* teleport.c (game thread): the catalogue for the room files the game loads now (BioRand's: biorand_next): the one
    published already, else voices.cache, else read on a thread of its own (cast_room; voices_frame: at the start, at the
-   title, whenever the option is turned on or BioRand's choice changes); 0: not now (a build runs, the disc not open yet) */
+   title, whenever the option is turned on or BioRand's choice or the imported lines change); 0: not now (a build runs, the disc not
+   open yet) */
 int voices_want(void);
 void voices_frame(void);
 /* teleport.c: fn on every room file the game loads now (the disc's, the mods folder's, BioRand's: biorand_next), expanded
