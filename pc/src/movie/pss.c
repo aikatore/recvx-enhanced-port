@@ -30,21 +30,27 @@ void pss_destroy(Pss* p)
     free(p->buf); free(p->abuf); free(p);
 }
 
-static void append(uint8_t** b, size_t* len, size_t* cap, const uint8_t* d, size_t n)
+static int append(uint8_t** b, size_t* len, size_t* cap, const uint8_t* d, size_t n)
 {
-    if (*len + n > *cap) { *cap = (*len + n) * 2 + 4096; *b = realloc(*b, *cap); }
+    if (!n) return 1;
+    if (*len + n > *cap) {
+        uint8_t* nb = realloc(*b, (*len + n) * 2 + 4096);
+        if (!nb) return 0;
+        *b = nb; *cap = (*len + n) * 2 + 4096;
+    }
     memcpy(*b + *len, d, n);
     *len += n;
+    return 1;
 }
 
 static uint32_t le32(const uint8_t* p) { return p[0] | (p[1] << 8) | (p[2] << 16) | ((uint32_t)p[3] << 24); }
 
 static void audio_payload(Pss* p, const uint8_t* d, size_t n)
 {
-    append(&p->abuf, &p->alen, &p->acap, d, n);
+    if (!append(&p->abuf, &p->alen, &p->acap, d, n)) return;
     if (!p->have_hdr) {
         if (p->alen < 40) return;
-        if (memcmp(p->abuf, "SShd", 4) || memcmp(p->abuf + 8 + le32(p->abuf + 4), "SSbd", 4)) {
+        if (memcmp(p->abuf, "SShd", 4) || le32(p->abuf + 4) > p->alen - 12 || memcmp(p->abuf + 8 + le32(p->abuf + 4), "SSbd", 4)) {   /* (SShd's length: SSbd within) */
             static int warned;
             if (!warned++) fprintf(stderr, "pss: unknown audio header\n");
             p->alen = 0;
@@ -56,7 +62,7 @@ static void audio_payload(Pss* p, const uint8_t* d, size_t n)
         p->interleave = (int)le32(p->abuf + 20);
         p->hdr_skip = 8 + le32(p->abuf + 4) + 8;
         p->have_hdr = 1;
-        if (p->type != 1 || p->channels < 1 || p->channels > 2 || p->interleave <= 0 || p->interleave % 2) {
+        if (p->type != 1 || p->channels < 1 || p->channels > 2 || p->interleave <= 0 || p->interleave > 4096 || p->interleave % 2) {   /* (4096: out[]) */
             fprintf(stderr, "pss: unsupported audio (type %d, %d ch, interleave %d)\n", p->type, p->channels, p->interleave);
             p->channels = 0;
         }
@@ -88,7 +94,7 @@ static void audio_payload(Pss* p, const uint8_t* d, size_t n)
 int pss_feed(Pss* p, const uint8_t* data, size_t n)
 {
     size_t pos = 0;
-    append(&p->buf, &p->len, &p->cap, data, n);
+    if (!append(&p->buf, &p->len, &p->cap, data, n)) return 0;
     for (;;) {
         size_t need;
         int id;

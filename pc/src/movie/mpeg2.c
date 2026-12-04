@@ -19,6 +19,7 @@ typedef struct { const uint8_t* p; size_t len, pos; } Bits;   /* pos in bits */
 
 static uint32_t peek(const Bits* b, int n)
 {
+    if (!n) return 0;
     size_t byte = b->pos >> 3;
     uint64_t v = 0;
     for (int i = 0; i < 5; i++) v = (v << 8) | (byte + i < b->len ? b->p[byte + i] : 0);
@@ -226,6 +227,9 @@ static const uint8_t nonlinear_q[32] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 14, 
 
 /* ---------------------------------------------------------------- decoder state */
 
+#define MPEG2_MAX_W 1920   /* the largest picture taken (the disc's are 640 wide; a mod's may be HD) */
+#define MPEG2_MAX_H 1088
+
 typedef struct { uint8_t* y; uint8_t* cb; uint8_t* cr; } Planes;
 
 struct Mpeg2 {
@@ -267,12 +271,17 @@ void mpeg2_destroy(Mpeg2* d)
 unsigned mpeg2_slice_errors(const Mpeg2* d) { return d->slice_errors; }
 unsigned mpeg2_pictures(const Mpeg2* d) { return d->pictures; }
 
+/* the three pictures at mbw x mbh macroblocks (0: none; a picture is then not decoded) */
 static void alloc_frames(Mpeg2* d)
 {
     size_t ys = (size_t)d->mbw * 16 * d->mbh * 16;
-    for (int i = 0; i < 3; i++) {
-        free(d->buf[i].y);
-        d->buf[i].y = calloc(ys * 3 / 2, 1);
+    for (int i = 0; i < 3; i++) free(d->buf[i].y), d->buf[i].y = NULL;
+    for (int i = 0; ys && i < 3; i++) {
+        if (!(d->buf[i].y = calloc(ys * 3 / 2, 1))) {
+            for (int k = 0; k < i; k++) free(d->buf[k].y), d->buf[k].y = NULL;
+            d->width = d->height = d->mbw = d->mbh = 0;
+            return;
+        }
         d->buf[i].cb = d->buf[i].y + ys;
         d->buf[i].cr = d->buf[i].cb + ys / 4;
         memset(d->buf[i].cb, 128, ys / 2);
@@ -296,11 +305,17 @@ static void seq_header(Mpeg2* d, Bits* b)
     else for (int i = 0; i < 64; i++) d->intra_q[zigzag[0][i]] = default_intra_matrix[i];
     if (get(b, 1)) for (int i = 0; i < 64; i++) d->nonintra_q[zigzag[0][i]] = (uint8_t)get(b, 8);
     else for (int i = 0; i < 64; i++) d->nonintra_q[i] = 16;
+    if (w < 1 || h < 1 || w > MPEG2_MAX_W || h > MPEG2_MAX_H) {   /* (a damaged header: no pictures until a good one) */
+        static int warned;
+        if (!warned++) fprintf(stderr, "mpeg2: picture size %dx%d not supported\n", w, h);
+        w = h = 0;
+    }
     if (w != d->width || h != d->height) {
         d->width = w; d->height = h;
         d->mbw = (w + 15) / 16; d->mbh = (h + 15) / 16;
         alloc_frames(d);
         d->have_fwd = d->have_bwd = 0;
+        d->in_picture = 0; d->pic_type = 0;   /* (a picture begun at the old size: dropped) */
     }
 }
 
@@ -399,7 +414,7 @@ static int decode_block(Mpeg2* d, Bits* b, int comp, int intra, int16_t blk[64])
             if (!(diff & (1 << (size - 1)))) diff -= (1 << size) - 1;
         }
         d->dc_pred[cc] += diff;
-        blk[0] = (int16_t)(d->dc_pred[cc] << (3 - d->dc_prec));
+        blk[0] = (int16_t)(d->dc_pred[cc] * (1 << (3 - d->dc_prec)));
         sum = blk[0];
         i = 1;
     }
@@ -436,8 +451,10 @@ static int decode_block(Mpeg2* d, Bits* b, int comp, int intra, int16_t blk[64])
 
 static int read_mv(Mpeg2* d, Bits* b, int dir, int comp)
 {
-    int r_size = d->f_code[dir][comp] - 1, f = 1 << r_size;
-    int code = vlc_get(&vlc_mv, b), delta, pred, low = -16 * f, high = 16 * f - 1, range = 32 * f;
+    int r_size = d->f_code[dir][comp] - 1, f, code, delta, pred, low, high, range;
+    if (r_size < 0 || r_size > 8) return VLC_ERR;   /* (f_code 1..9; 15: "not used") */
+    f = 1 << r_size; low = -16 * f; high = 16 * f - 1; range = 32 * f;
+    code = vlc_get(&vlc_mv, b);
     if (code == VLC_ERR) return VLC_ERR;
     if (code && get(b, 1)) code = -code;
     if (f == 1 || code == 0) delta = code;
@@ -476,6 +493,7 @@ static void slice(Mpeg2* d, Bits* b, int vpos)
             else if (v > 0) { inc += v; break; }
         }
         if (!ok) break;
+        if (mb_addr + inc >= d->mbw * d->mbh) { ok = 0; break; }   /* (before the skipped ones: they are drawn) */
         if (inc > 1 && mb_addr >= slice_start) {    /* skipped macroblocks (not at slice start) */
             for (int s = 1; s < inc; s++) {
                 int a = mb_addr + s, sx = a % d->mbw, sy = a / d->mbw;
@@ -490,7 +508,6 @@ static void slice(Mpeg2* d, Bits* b, int vpos)
             }
         }
         mb_addr += inc;
-        if (mb_addr >= d->mbw * d->mbh) { ok = 0; break; }
         mbx = mb_addr % d->mbw;
         mby = mb_addr / d->mbw;
         type = vlc_get(&vlc_mbtype[d->pic_type], b);

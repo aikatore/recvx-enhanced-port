@@ -60,8 +60,10 @@ static void on_frame(const Mpeg2Frame* f, void* user)
     }
     if (SDL_GetAtomicInt(&mv.quit)) return;
     if (!mv.w) {
+        int ok = 1;
+        for (int i = 0; i < RING; i++) ok &= (mv.slot[i] = malloc(ys + 2 * cs)) != NULL;
+        if (!ok) { for (int i = 0; i < RING; i++) free(mv.slot[i]), mv.slot[i] = NULL; return; }
         mv.w = f->width; mv.h = f->height; mv.stride = f->y_stride;
-        for (int i = 0; i < RING; i++) mv.slot[i] = malloc(ys + 2 * cs);
     }
     if (f->width != mv.w || f->height != mv.h || f->y_stride != mv.stride) return;   /* one size per movie */
     s = mv.slot[mv.produced % RING];
@@ -77,7 +79,11 @@ static void on_frame(const Mpeg2Frame* f, void* user)
 static void on_video(void* user, const uint8_t* d, size_t n)
 {
     (void)user;
-    if (mv.es_len + n > mv.es_cap) { mv.es_cap = (mv.es_len + n) * 2; mv.es = realloc(mv.es, mv.es_cap); }
+    if (mv.es_len + n > mv.es_cap) {
+        uint8_t* es = realloc(mv.es, (mv.es_len + n) * 2);
+        if (!es) return;   /* (out of memory: the data dropped) */
+        mv.es = es; mv.es_cap = (mv.es_len + n) * 2;
+    }
     memcpy(mv.es + mv.es_len, d, n);
     mv.es_len += n;
 }
