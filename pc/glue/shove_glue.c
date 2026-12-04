@@ -62,7 +62,7 @@ extern int enemy_room_gen;              /* enemyopt_glue.c: room loads so far */
 static int frame, freed;                /* game frames; freed: the frame of our player's last break free (the trace) */
 static int prev_m0 = -1, gen = -1, released, grab_at, push_at;   /* released: this hold's let-go seen; push_at: its push's frame */
 static struct { int n; float dx, dz; } slide[PC_ENE_SLOTS];
-static int trace = -1, trace_until;
+static int trace = -1, trace_until, neg_seen;
 
 #define X40(ep) (*(int*)((ep)->exp0 + 0x40))
 
@@ -214,20 +214,27 @@ void pc_shove_frame(void)
     if (!plp || !sys) return;
     m0 = plp->mode0;
     if (gen != enemy_room_gen) {   /* a room (re)loaded (a door, a retry): nothing carries over */
-        gen = enemy_room_gen; prev_m0 = -1; freed = push_at = 0;
+        gen = enemy_room_gen; prev_m0 = -1; freed = push_at = neg_seen = 0;
         memset(pend, 0, sizeof(pend)); memset(slide, 0, sizeof(slide));
     }
     if (trace < 0) trace = getenv("RECVX_SHOVE_TRACE") != NULL;
     if (m0 == 4 && prev_m0 != 4) { released = 0; push_at = 0; grab_at = frame; }
     if (trace && m0 == 4 && prev_m0 != 4)
-        printf("test: shove frame %d grabbed (hp %d), %d frames after the last break free\n", frame, plp->hp, freed ? frame - freed : -1);
+        printf("test: shove frame %d grabbed from mode %d (hp %d), %d frames after the last break free\n", frame, prev_m0, plp->hp, freed ? frame - freed : -1);
+    if (trace && m0 == 1 && plp->hp < 0 && !neg_seen) {   /* (scene_grab_check.sh: walking with no death to come) */
+        neg_seen = 1;
+        printf("test: shove frame %d hp<0 while mode0 1 (hp %d, stflg %x)\n", frame, plp->hp, plp->stflg);
+    }
     if (push_at && frame >= push_at) {
         if (plp->hp >= 0) push_now();
         push_at = 0;
     }
     if (prev_m0 == 4 && m0 != 4 && m0 != 6 && m0 != 3 && plp->hp >= 0) {
         if (trace) printf("test: shove frame %d player free (mode %d, hp %d)%s\n", frame, m0, plp->hp, released ? "" : ", no release seen");
-        if (!released || push_at) { released = 1; push_now(); }   /* (a hold without the hook, or one the partner's game ran) */
+        if (!released || push_at) {   /* (a hold without the hook, or one the partner's game ran) */
+            released = 1;
+            if (m0 != 7) push_now(); else push_at = 0;   /* (not when a scene took her: the enemies it uses are its own) */
+        }
         if (pc_shove_on()) freed = frame;
     }
     prev_m0 = m0;
