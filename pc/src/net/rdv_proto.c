@@ -17,7 +17,7 @@ static void w8(W* w, unsigned v) { if (w->n + 1 > w->cap) w->bad = 1; else w->p[
 static void w16(W* w, unsigned v) { w8(w, v); w8(w, v >> 8); }
 static void w32(W* w, uint32_t v) { w16(w, v); w16(w, v >> 16); }
 static void w64(W* w, uint64_t v) { w32(w, (uint32_t)v); w32(w, (uint32_t)(v >> 32)); }
-static void wb(W* w, const void* s, int n) { if (w->n + n > w->cap) w->bad = 1; else { memcpy(w->p + w->n, s, n); w->n += n; } }
+static void wb(W* w, const void* s, int n) { if (w->n + n > w->cap) w->bad = 1; else if (n) { memcpy(w->p + w->n, s, n); w->n += n; } }
 static void waddr(W* w, const RdvAddr* a) { w8(w, a->fam); w16(w, a->port); wb(w, a->ip, 16); }
 
 typedef struct { const uint8_t* p; int n, at; } R;
