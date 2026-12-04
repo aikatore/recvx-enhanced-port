@@ -1614,7 +1614,14 @@ floor or trigger, "Yes" chosen, an item used) hold only where the player did it.
   host puts its spots into a record it sends (`blob_record`). A new inventory starts with none taken.
 * **Game state** (`EV_BLOB`): the host's save region (`sys->version..save_end`, 0x834 bytes) in
   64-byte chunks, when a joiner appears, when the host's game (re)starts, at a story character
-  switch, and when the joiner asks. The joiner loads it through `bhPopGameData` (the continue path),
+  switch, and when the joiner asks. It goes while the host is in control (not in a menu, a cutscene or
+  a door), and also from a new game's or a load's start until the host's first control (`blob_now`:
+  the room's entry scenes, which the joiner's own load of the room runs again; not while one of the
+  host's world event blocks runs, nor after its game over's CONTINUE). Before, 0/0's opening (the
+  prologue, "If I were equipped with a lighter...", the status screen it opens, the lighter's scene)
+  held a joiner of a new game for minutes, and for good while the host left the message open; with
+  BioRand the joiner then gets the pack's start inventory once (`pc_biorand_start_kit`, `ev_flg` 1 is
+  set by then). The joiner loads it through `bhPopGameData` (the continue path),
   then puts its own items, box (individual loot), health, weapon and status back (`own_restore`).
 * **Regroups**: the host counts story cutscenes (15 s or longer) and character switches in the pose;
   a new count pulls the joiner (`bhSetDoorDemo` to the host's entry point).
@@ -2371,6 +2378,13 @@ holds its room file read (its room data cleared that long). It fails unless the 
 joiner's room is set up and is then handled in 6/10, and neither side crashes. With `RECVX_BIORAND_MODS` (a mods
 folder with a BioRand pack with random doors in `biorand/`) also the reported case: the host kills Nosferatu in 6/10
 with its read held, and the joiner's entry block of 7/24 waits for the host's room.
+
+`pc/tools/coop_join_check.sh OUT [PORT]` (the same needs, about two minutes): a joiner of a new game while the host is in
+0/0's opening and never presses a button: N in the session before the title's NEW GAME, L joining with F3 while the
+host's "If I were equipped with a lighter..." is open; with `RECVX_BIORAND_MODS` also B and BL, the same from the lobby's
+START of a BioRand game. It fails unless the host sends its state in the opening, the joiner joins 0/0 with the new-game
+inventory (BioRand: the pack's start inventory once, as many items from events as the host's new game had), and neither
+side crashes (main before `blob_now`: no state in all four).
 
 `pc/tools/coop_gone_check.sh OUT [PORT]` (the same needs, about three minutes): a new game in 0/6 with an extra enemy
 (the host's `enemy_extra`), the joiner with `coop_follow = 0`; three pairs at once. A: the host goes to 0/7, the joiner
