@@ -218,27 +218,15 @@ static const char* counts(char* t, int n)
 
 static void say(const char* m, int err) { snprintf(im.say, sizeof(im.say), "%s", m); im.say_t = 240; im.say_err = err; }
 static void refuse(const char* why) { CallSystemSe(0, 1); say(why, 1); }
-static void result(const char* m, int err)   /* (the importer's texts may name "File #2": the font's '#' is no '#') */
+static void result(const char* m, int err)
 {
-    int n = 0;
-    for (; *m && n < (int)sizeof(im.msg) - 1; m++) if (*m != '#') im.msg[n++] = *m;
-    im.msg[n] = 0;
+    snprintf(im.msg, sizeof(im.msg), "%s", m);
     im.err = err;
     im.state = IS_RESULT;
 }
 static int running(void) { return __atomic_load_n(&g_import_progress.running, __ATOMIC_ACQUIRE); }
 
-/* a game's title in the game's font, whose '#' is the biohazard sign: without it ("Outbreak File 2") */
-static const char* title_of(int src)
-{
-    static char t[2][96];
-    static int k;
-    char* o = t[k ^= 1];
-    int n = 0;
-    for (const char* s = import_sources[src].title; *s && n < 95; s++) if (*s != '#') o[n++] = *s;
-    o[n] = 0;
-    return o;
-}
+static const char* title_of(int src) { return import_sources[src].title; }
 
 static const char* disc_name(void)
 {

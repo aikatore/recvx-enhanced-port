@@ -26,6 +26,7 @@
 #include "../../decomp/include/ps2/veronica/prog/ps2_NaMatrix.h"
 #include "../../decomp/include/ps2/veronica/prog/ps2_NaView.h"
 #include "../../decomp/include/ps2/veronica/prog/ps2_NaDraw.h"
+#include "../../decomp/include/ps2/veronica/prog/ps2_NaDraw2D.h"
 #include "../../decomp/include/ps2/veronica/prog/ps2_NinjaCnk.h"
 #include "../src/host/menu_layout.h"
 #include "../src/host/coop.h"
@@ -44,6 +45,7 @@
 #include "../src/host/lang.h"
 #include "../src/host/bindings.h"
 #include "../src/host/textgrid.h"
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -104,12 +106,86 @@ static float adv(int c) { return c ? pc_glyph_w(c) : 11.0f; }   /* the font's sp
 
 #define TRACK (lang_font() == LANG_RU || lang_font() == LANG_AR ? 1.0f : 0.88f)   /* a little tighter than the game's messages (the Russian widths are tight; Arabic letters join) */
 
+/* The ASCII signs every game font draws as pictures: # biohazard, $ crown, & heart, * spade, < > = arrow heads and "AA",
+   @ circle, [ ] corner brackets (Russian: blank, ©), \ cross, ^ dot, ` blank, { } | alpha, Umbrella logo, sigma; the
+   Japanese font has no _ ; and draws , as a space. Ours (names, addresses, key caps, mod names) are drawn as strokes
+   instead, as the menus draw their arrows: polylines in the font's 28-unit cell (capitals from y 1 to 20), PEN lifts
+   the pen. opt: only where the font shows '?' or a space for it. '*' is the font's dot (・, the US code of '^'): the
+   password masks. */
+enum { PEN = -1, END = -2 };
+typedef struct { char c, w, opt; signed char pt[48]; } Sign;
+static const Sign signs[] = {
+    { '#', 16, 0, { 6, 2, 4, 20, PEN, 12, 2, 10, 20, PEN, 2, 8, 15, 8, PEN, 1, 14, 14, 14, END } },
+    { '$', 14, 0, { 11, 6, 9, 4, 5, 4, 3, 6, 3, 9, 5, 11, 9, 11, 11, 13, 11, 16, 9, 18, 5, 18, 3, 16, PEN, 7, 1, 7, 21, END } },
+    { '&', 16, 0, { 15, 20, 5, 9, 5, 5, 7, 3, 9, 3, 11, 5, 11, 7, 3, 13, 3, 17, 5, 20, 9, 20, 14, 14, END } },
+    { '<', 13, 0, { 11, 6, 2, 12, 11, 18, END } },
+    { '=', 13, 0, { 2, 9, 11, 9, PEN, 2, 15, 11, 15, END } },
+    { '>', 13, 0, { 2, 6, 11, 12, 2, 18, END } },
+    { '@', 20, 0, { 14, 7, 14, 15, 16, 16, 18, 13, 18, 8, 15, 4, 10, 3, 5, 4, 2, 8, 2, 15, 5, 19, 10, 20, 15, 19, PEN,
+                    14, 9, 12, 7, 9, 7, 7, 9, 7, 13, 9, 15, 12, 15, 14, 13, END } },
+    { '[', 8, 0, { 6, 1, 3, 1, 3, 21, 6, 21, END } },
+    { '\\', 11, 0, { 2, 2, 9, 20, END } },
+    { ']', 8, 0, { 2, 1, 5, 1, 5, 21, 2, 21, END } },
+    { '^', 12, 0, { 2, 9, 6, 3, 10, 9, END } },
+    { '`', 8, 0, { 3, 2, 6, 6, END } },
+    { '{', 9, 0, { 7, 1, 5, 1, 4, 2, 4, 10, 2, 11, 4, 12, 4, 20, 5, 21, 7, 21, END } },
+    { '|', 7, 0, { 3, 0, 3, 22, END } },
+    { '}', 9, 0, { 2, 1, 4, 1, 5, 2, 5, 10, 7, 11, 5, 12, 5, 20, 4, 21, 2, 21, END } },
+    { '_', 13, 1, { 1, 21, 12, 21, END } },
+    { ';', 6, 1, { 3, 9, 3, 11, PEN, 3, 17, 2, 22, END } },
+    { ',', 6, 1, { 3, 18, 2, 22, END } },
+};
+
+/* the next glyph of *s (advances it): its code (-1 the end, 0 a space); *sg the strokes drawn instead (NULL none) */
+static int glyph(const char** s, const Sign** sg)
+{
+    const char* a = *s;
+    int c = pc_glyph_next(s);
+    *sg = NULL;
+    if (*a == '*') {   /* the dot (the Korean font's is small and raised: the US font's) */
+        const char* d = "^";
+        return lang_font() == LANG_KO ? LANG_OTHER(LANG_EN, '^' - 32) : pc_glyph_next(&d);
+    }
+    for (int i = 0; i < (int)(sizeof(signs) / sizeof(signs[0])) && *s == a + 1; i++) {
+        const char* q = "?";
+        if (signs[i].c == *a && (!signs[i].opt || !c || c == pc_glyph_next(&q))) *sg = &signs[i];
+    }
+    return c;
+}
+static float glyph_adv(int c, const Sign* sg) { return sg ? sg->w : adv(c); }
+
+/* a stroke from a to b, half width h, square ends (in front as the font's letters: their 2D priority) */
+static void seg(float ax, float ay, float bx, float by, float h, unsigned int argb)
+{
+    float dx = bx - ax, dy = by - ay, l = sqrtf(dx * dx + dy * dy);
+    NJS_POINT2 p[4];
+    NJS_COLOR col[4];
+    NJS_POINT2COL q = { .p = p, .col = col, .tex = col, .num = 1 };
+    dx *= h / l; dy *= h / l;
+    ax -= dx; ay -= dy; bx += dx; by += dy;
+    p[0].x = ax - dy; p[0].y = ay + dx; p[1].x = bx - dy; p[1].y = by + dx;
+    p[2].x = bx + dy; p[2].y = by - dx; p[3].x = ax + dy; p[3].y = ay - dx;
+    for (int i = 0; i < 4; i++) col[i].color = argb;
+    njColorBlendingMode(0, 8);
+    njColorBlendingMode(1, 6);
+    njDrawPolygon2DM(&q, 4, PRI_TEXT, 0x60);   /* (untextured: a fan, blended) */
+}
+static void sign_draw(const Sign* g, float x, float y, float sc, unsigned int argb)
+{
+    argb = (argb & 0xFF000000) | ((argb >> 16 & 0xFF) * 189 / 255) << 16 | ((argb >> 8 & 0xFF) * 189 / 255) << 8 | (argb & 0xFF) * 173 / 255;   /* (the font's ink) */
+    for (const signed char* p = g->pt; *p != END; p += 2) {
+        if (*p == PEN) p++;
+        if (p[2] >= 0) seg(x + p[0] * sc, y + p[1] * sc, x + p[2] * sc, y + p[3] * sc, 1.3f * sc, argb);
+    }
+}
+
 static int text_raw;                    /* pc_ui_raw: the text as it is, not looked up (the changelog: English) */
 static float text_w(const char* s, float sc)
 {
     float w = 0;
+    const Sign* sg;
     if (!text_raw) s = tr(s);   /* (our texts in the language: drawn and measured the same) */
-    for (int c; (c = pc_glyph_next(&s)) >= 0;) w += adv(c) * sc * TRACK;
+    for (int c; (c = glyph(&s, &sg)) >= 0;) w += glyph_adv(c, sg) * sc * TRACK;
     return w;
 }
 
@@ -128,10 +204,13 @@ static void text(float x, float y, const char* s, float sc, unsigned int argb)
     bhFontScaleSet(sc, sc, sc);
     for (pass = text_flat; pass < 2; pass++)
         for (p = s, x = x0; *p;) {
-            int c = pc_glyph_next(&p);
+            const Sign* sg;
+            int c = glyph(&p, &sg);
+            unsigned int col = pass ? argb : (argb & 0xFF000000) >> 1 & 0xFF000000;
             NJS_POINT2 pos = { x + (pass ? 0 : 2), y + (pass ? 0 : 2) };
-            if (c) bhDispFontEx(&pos, c, pass ? argb : (argb & 0xFF000000) >> 1 & 0xFF000000, PRI_TEXT);
-            x += adv(c) * sc * TRACK;
+            if (sg) sign_draw(sg, pos.x, pos.y, sc, col);
+            else if (c) bhDispFontEx(&pos, c, col, PRI_TEXT);
+            x += glyph_adv(c, sg) * sc * TRACK;
         }
     bhFontScaleSet(kx, ky, kc);
 }
@@ -2246,7 +2325,6 @@ static const char* nm_value(int r, char* buf, int n)
     switch (r) {
     case NR_CODE:
         snprintf(buf, n, "%.*s", n - 1, g_coop.join[0] ? coop_shown(g_coop.join) : "-");
-        for (char* p = buf; *p; p++) if (*p == '#') *p = ' ';   /* (the font's '#' is a picture) */
         break;
     case NR_PW: case NR_ROOMPW:
         k = (int)strlen(g_coop.password);
@@ -2571,7 +2649,7 @@ static void nm_lobby_info(void)
             char* code;
             rtext(NX, y, "JOIN ADDRESS", 0.5f, 0xFFD6B668);
             join_address(t, sizeof(t));
-            if ((code = strchr(t, '#'))) *code++ = 0;   /* (the font's '#' is a picture: the code on a line of its own, as the old lobby) */
+            if ((code = strchr(t, '#'))) *code++ = 0;   /* (the code on a line of its own, as the old lobby) */
             rtext(NX, y + 15, nm.show_addr ? t : coop_shown(t), 0.55f, 0xFFFFFFFF);
             if (code) { char c[32]; snprintf(c, sizeof(c), tr("CODE %.4s-%.4s"), code, code + 4); rtext(NX, y + 31, c, 0.45f, 0xFFFFFFFF); }
             rtext(NX + 150, y + 32, "COPY JOIN ADDRESS: both", 0.38f, 0xFFA0A0A0);
