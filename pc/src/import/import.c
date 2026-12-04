@@ -95,8 +95,9 @@ int import_present(int src)
    The header's version: 2 since the models' single triangles are joined into strips (impmodel.c join_tris; Umbrella
    Chronicles' zombie EZ00 drew 5631 one-triangle strips, its Smoother Motion and draws cost 4 x a frame: import_old);
    3 since Umbrella Chronicles' see-through strips are joined per texture (impmodel.c see_pack; Carlos's hair and lashes:
-   1014 strips, each drawn and depth-sorted on its own, -> 132) */
-#define MANIFEST_VERSION 3
+   1014 strips, each drawn and depth-sorted on its own, -> 132); 4 since the Wii models' strips whose translucent material culls back
+   faces are drawn from the front only (ImpStrip.front: the hair's inner cards showed dark through the outer ones) */
+#define MANIFEST_VERSION 4
 typedef struct Save { int src, n; const ImportItem* it; const char* iso; } Save;
 
 static int write_manifest(FILE* f, void* ud)
@@ -120,7 +121,8 @@ int import_old(int src)
     char p[1100], line[128];
     int v = MANIFEST_VERSION;
     FILE* f;
-    if (src != IMPORT_UMBRELLA) return 0;   /* (Outbreak's strips were joined already: no gain worth an import) */
+    if (src != IMPORT_UMBRELLA && src != IMPORT_DARKSIDE) return 0;   /* (Outbreak's strips were joined already: no gain worth an
+                                                                        import; the Dreamcast's model is the game's own format) */
     source_dir(src, p, sizeof(p));
     SDL_strlcat(p, "/manifest.txt", sizeof(p));
     if (!(f = pc_fopen(p, "r"))) return 0;
@@ -239,7 +241,7 @@ void import_registry_load(void)
     for (int src = 0; src < IMPORT_SOURCES; src++) {
         char dir[1100];
         int n = import_results(src, items, ITEMS_MAX, NULL, 0);
-        if (n && import_old(src)) host_log("import: %s: an older import; import it again (F9) for faster drawing (hair, the zombie EZ00)\n", import_sources[src].key);
+        if (n && import_old(src)) host_log("import: %s: an older import; import it again (F9) for the hair drawn as on the Wii and faster\n", import_sources[src].key);
         source_dir(src, dir, sizeof(dir));
         for (int g = 0; g < IMPORT_GROUPS; g++)   /* grouped (the manifest is in disc order): the lobby's list shows the groups */
         for (int i = 0; i < n; i++) {

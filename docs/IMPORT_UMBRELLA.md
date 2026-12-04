@@ -201,6 +201,23 @@ model, in this order:
    (mostly 1..5) on the hair, Jill's large back cards most. Measured over 24 close-ups (Jill, Carlos, Ada, 8 views) the
    chosen order differs least from the old look (sum of differences 1.39 M; the source order 2.41 M). Strips that could be
    drawn opaque: an exact test of the texels the triangles filter from found 2 of Carlos's 1014 (Jill 5, EZ00 4): not done.
+   **Hair drawn from the front only** (manifest 4, `ImpStrip.front`; Umbrella and Darkside Chronicles, Outbreak's files stay
+   byte for byte): the Wii draws its translucent materials (hair, lashes) with back faces culled (MDL0 material +0x18, GX
+   cull mode 2); everything was drawn from both sides, and the hair's inner layer (cards facing into the head, their normals
+   too: Leon 165 of his 1006 hair triangles) showed through and over the outer one from outside, lit as seen from inside:
+   dark blocks in the lit hair that flip to bright ones when the light changes (a muzzle flash). A strip of such a material
+   (`uc.c`: `mat->xlu && mat->cull == 2`; opaque materials stay two-sided: cloth open to the game's low cameras, a collar
+   seen from below) goes into strip chunks of its own with the flag bit 0x80 (unused by the PS2's `njCnkCsUvh`); the
+   writer keeps every triangle's turn for them (`see_pack` repeats a strip's first corner once more where it would start on
+   the wrong one; `cut_tiles` takes a strip's odd triangles flipped). In the game `njCnkCsUvh` sets `pc_front_only` for such a
+   chunk of an imported model (`actor_glue.c actor_import_mem`: its chunks lie in a loaded `.cvxm`; -1 where the matrix
+   mirrors, MdlPut.c's mirror pass); `native_glue.c` skips the triangles facing away (the determinant of the homogeneous
+   screen positions x, y, w, the strip's odd ones turned): the native strips (`pc_native_strip`) and the CPU strips
+   (`ps2_Vu1Strip.c PC_ADDPRIM3DEX*` -> `pc_front_cull`, their skip mark), so the emulated renderer (`RECVX_NATIVE3D=0`)
+   culls the see-through strips too (not its opaque ones: those are the VU1 microprograms'). Leon close-ups (6 costumes,
+   4 views): 0.8..2.9 % of the pixels change, at most 32 levels of 255; Carlos (his hair's materials are two-sided on the
+   Wii) and Ada (2003) do not change. From behind and above, thin gaps between the outer cards show what lies behind at
+   Leon's crown (at most 19 levels), where the inner cards filled them before.
 
 ### `.cvxm` version 5 and the vertex limit
 

@@ -23,6 +23,8 @@ typedef struct ImpStrip {   /* idx[first .. first + n): a triangle strip; tex: t
     int first, n, tex;
     int clamp;              /* uc.c: its UVs lie in one tile (a clamped texture, or cut_tiles done); 0: it repeats. The writer moves
                                every strip into the tile holding most of it (impmodel.c tile) */
+    int front;              /* uc.c: only its front drawn (its translucent material culls back faces, the Wii's hair and lashes: the
+                               inner layers' cards, lit from inside, showed through the outer ones); 0: both sides */
 } ImpStrip;
 
 typedef struct ImpModel {

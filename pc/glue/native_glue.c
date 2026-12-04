@@ -109,6 +109,34 @@ static void vertex_color(int mode, const float in[4], float out[4])
 
 static uint8_t to_byte(float v) { return (uint8_t)((int32_t)v & 0xFF); }   /* FTOI0, GS takes 8 bits */
 
+/* An imported model's strips drawn from the front only (a .cvxm strip chunk's flag 0x80, impmodel.c: the source's translucent material
+   culls back faces; the Wii models' hair: the inner layers' cards, lit from inside, would show through the outer ones). Set by
+   njCnkCsUvh for its chunk: 1, -1 where the matrix mirrors (MdlPut.c's reflections), 0 any other model's. A strip's triangle
+   (a, b, c) faces us when det(a, b, c) of the homogeneous screen positions (x, y, w: linear in view space, so right across the
+   near plane too) is positive, its sign turned for the strip's odd triangles. */
+int pc_front_only;
+int actor_import_mem(const void* p);   /* actor_glue.c: p lies in an imported model's chunks */
+int pc_front_side(const void* cnk, const float* m)
+{
+    float det = m[0] * (m[5] * m[10] - m[6] * m[9]) - m[1] * (m[4] * m[10] - m[6] * m[8]) + m[2] * (m[4] * m[9] - m[5] * m[8]);
+    return !actor_import_mem(cnk) ? 0 : det < 0.0f ? -1 : 1;
+}
+static int back_facing(const float* a, const float* b, const float* c, int odd)   /* (x, y, w) each */
+{
+    float d = a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]);
+    return (odd ? -d : d) * (float)pc_front_only <= 0.0f;
+}
+/* the CPU strips (ps2_Vu1Strip.c, the see-through ones): a triangle facing away is skipped as one facing away there */
+void pc_front_cull(VU1_PRIM_BUF* p, int n)
+{
+    float h[3][3];
+    for (int i = 0; i < n; i++) {
+        float* o = h[i % 3];
+        o[0] = p[i].fX * p[i].fZ; o[1] = p[i].fY * p[i].fZ; o[2] = p[i].fZ;
+        if (i >= 2 && back_facing(h[(i - 2) % 3], h[(i - 1) % 3], o, i & 1)) p[i].ulKick = pc_native_3d() ? 32769 : 32768;
+    }
+}
+
 /* idx_uv: n triples (vertex index, u, v), UV scaled by uv_scale (1/1023 Uvh, 1/255 Uvn); prim:
    GS PRIM attribute bits of the strip; single: SingleMain (normal-based culling) */
 void pc_native_strip(const unsigned short* idx_uv, int n, const VU1_STRIP_BUF* vbuf, unsigned int prim,
@@ -143,6 +171,10 @@ void pc_native_strip(const unsigned short* idx_uv, int n, const VU1_STRIP_BUF* v
         o->near_d = cut >= 2 ? -0.01f : cut ? w - _fNaViwClipNear - pc_body_cut_near : w - _fNaViwClipNear;
         o->far_d = _fNaViwClipFar - w;
         o->cull = (single && p->fNz > 0.0f) | (pc_margin_mesh ? 4 : 0);
+        if (pc_front_only && i >= 2) {
+            const float h[3][3] = { { v[i - 2].x, v[i - 2].y, v[i - 2].w }, { v[i - 1].x, v[i - 1].y, v[i - 1].w }, { o->x, o->y, o->w } };
+            if (back_facing(h[0], h[1], h[2], i & 1)) o->cull |= 2;
+        }
     }
     native_strip(prim, v, n);
 }

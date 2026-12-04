@@ -144,6 +144,10 @@ extern int pc_rtex_wide;      /* set before StoreRenderTex: capture the hor+ wid
 int   pc_rtex_bind(const void* image, unsigned int image_adr, unsigned int clut_adr);
 void  pc_native_strip(const unsigned short* idx_uv, int n, const struct VU1_STRIP_BUF* vbuf, unsigned int prim,
                       int color_mode, int single, float uv_scale);   /* enhanced mode: clip volume enlarged into the GS guard band */
+/* an imported model's strips drawn from the front only (native_glue.c): njCnkCsUvh sets pc_front_only for its chunk */
+extern int pc_front_only;
+int   pc_front_side(const void* cnk, const float* m);
+void  pc_front_cull(struct VU1_PRIM_BUF* p, int n);
 int   pc_screen_filter_mode(void);
 int   pc_skip_door_demo(void);       /* "Skip door animations" Instant: the load screen, no demo */
 int   pc_door_skip_pressed(int start);   /* Skippable: a press since the demo began (start: it begins now) */
