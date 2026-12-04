@@ -25,8 +25,10 @@
 - **Co-op**: fewer stalls when the connection loses packets in only one direction.
 - **Co-op**: a partner joining right at the start of a new game (during the opening text or the first message) no
   longer has to wait until the host takes control.
-- **Umbrella Chronicles imports**: characters with lots of hair (Carlos, Jill) and the UC zombie draw much faster.
-  Import again with F9 to get it; older imports keep working.
+- **Umbrella Chronicles imports**: characters with lots of hair (Carlos, Jill) and the UC zombie draw much faster,
+  and the imported grunts and gasps (e.g. HUNK's) no longer play as static; fewer wrongly assigned voice lines (e.g.
+  Jill's). Import again with F9 to get it; older imports keep working.
+- Imported voice lines play right after an import, not only from the next room on.
 - **Japanese and Korean**: the save and load screens are now in the language too (import the language again).
 - Extra and spawned enemies no longer grab or bite the player during cutscenes, and a player killed right as a
   cutscene starts now dies after it instead of walking on.
