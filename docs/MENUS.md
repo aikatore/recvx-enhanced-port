@@ -28,7 +28,7 @@ under the panel). Eight categories on the left:
 | CO-OP | PERSONAL (Player Name, name tag, ping, hide IP, follow host), HOSTING, CONNECTION (Connection, Co-op Server: EU / US / Custom / None, with Custom its Custom Server) |
 
 The rows' values, ranges, locks and help are the settings table's (the same as F1 and ENHANCED SETTINGS; the 28 rows the
-table has no help for get theirs from the layout, ctest `menu_help`); some rows have new names (Banding Reduction, Shoulder Right / Left, Smooth Motion, Active Controller, ...). Vibration is one row:
+table has no help for get theirs from the layout, ctest `menu_help`); some rows have new names (Banding Reduction, Shoulder Right / Left, Active Controller, ...). Vibration is one row:
 Off turns the game's vibration off (the system save's VIBRATION), a percentage turns it on at that strength.
 
 **Search** (SETTINGS only, the keyboard's): Ctrl+F or `/` (the US layout's key right of `.`: the key is read by
@@ -81,7 +81,7 @@ the same screen with Game Type BioRand, on its BIORAND category. Categories:
 | OVERVIEW | Game Type (Standard / BioRand), Difficulty (Normal / Easy / Very Easy, ini `newgame_difficulty`: Difficulty Select is not shown in the new menu), Start From (the co-op lobby's only: a new game or a save), Preset (Original / Remix / Chaos / Custom), Your Character ▸ (a shortcut to CHARACTERS), ACTIVE MODIFIERS (BioRand's seed, every rule that differs from the original game, a Looks line; BioRand's status or the seed below it), START GAME |
 | RULES | Save Without Ink Ribbons, Extra Item Boxes and Herbs, Headshots and Piercing, Break Free Pushes Enemies (Off / Auto / On; [ENEMIES.md](ENEMIES.md#breaking-free)) |
 | ENEMIES | Extra Enemies, Rearranged Enemies, Enemy Randomizer, Enemy Pool (Custom: Enemy Rates), Max Enemy Types per Room, Randomize Event Enemies (those three greyed while the randomizer is off), Enemy Randomizer Seed (Confirm: type it), RANDOM SEED |
-| CHARACTERS | YOU: You Look Like (Original / Chosen Model / Random), Claire and Chris (Same Look / Separate Looks), Your Look ▸ or Claire's Look ▸ and Chris's Look ▸ (the 3D picker), Random From (Story Characters / Any Model / Custom: Your Random Looks) with Random, In Cutscenes, Advanced ▸, Import Characters ▸ (IMPORT > CHARACTERS, shown in place), then a row per imported game with models: Umbrella Chronicles, Outbreak File 2, Code: Veronica (Dreamcast) (Off / On, Off at first: the game's models in the lists and random pools; [ACTORS.md](ACTORS.md) "Imported games"). STORY CHARACTERS IN CUTSCENES: Story Characters (Original / Swapped / Any Model / Custom: Story Character Looks), Keep Their Look. MONSTERS YOU FIGHT: Enemy Models ▸ (a model per enemy type, the zombies as one row; [ENEMIES.md](ENEMIES.md) "Enemy models"). MONSTERS IN CUTSCENES: Cutscene Monsters (Original / Any Monster / Like Story Characters (only with Story Characters on) / Custom: Monster Looks). VOICES: Voices Match Used Character, Extra Mouth Movement (greyed while voices are off) |
+| CHARACTERS | YOU: You Look Like (Original / Chosen Model / Random), Claire and Chris (Same Look / Separate Looks), Your Look ▸ or Claire's Look ▸ and Chris's Look ▸ (the 3D picker), Random From (Story Characters / Any Model / Custom: Your Random Looks) with Random, In Cutscenes, Advanced ▸, Import Characters ▸ (IMPORT > CHARACTERS, shown in place), then a row per imported game with models: Umbrella Chronicles, Darkside Chronicles, Outbreak File 2, Code: Veronica (Dreamcast) (Off / On, Off at first: the game's models in the lists and random pools; [ACTORS.md](ACTORS.md) "Imported games"). STORY CHARACTERS IN CUTSCENES: Story Characters (Original / Swapped / Any Model / Custom: Story Character Looks), Keep Their Look. MONSTERS YOU FIGHT: Enemy Models ▸ (a model per enemy type, the zombies as one row; [ENEMIES.md](ENEMIES.md) "Enemy models"). MONSTERS IN CUTSCENES: Cutscene Monsters (Original / Any Monster / Like Story Characters (only with Story Characters on) / Custom: Monster Looks). VOICES: Voices Match Used Character, Extra Mouth Movement (greyed while voices are off) |
 | BIORAND | only with Game Type BioRand. SEED (Seed: Confirm types it; RANDOM SEED, COPY / PASTE SEED STRING), DOORS (4), ITEMS (Randomize Items, Allow Alternative Routes, Hidden Key Items, Show Randomized Item Models, Item Pool and Weapons ▸ with the 22 detail rows), a note that BioRand changes no enemy here, Check for BioRand Updates |
 
 The value preview shows, for every CHARACTERS row, **IN CUTSCENES THIS GAME** (who looks like whom: Claire and Chris,
@@ -380,6 +380,13 @@ SDL_VIDEO_DRIVER=offscreen RECVX_DUMP_FRAMES=/tmp/dump RECVX_DUMP_EVERY=10 RECVX
 `RECVX_KEYS` (keyboard: `Return`, `Escape`, `Delete`, `Q`, `W`), `RECVX_VPAD` (a virtual controller, `RECVX_VPAD_TYPE` xbox, ps5, switch or generic: `south`, `east`,
 `north`, `back`, `leftshoulder`, `dpdown`, ...) and `RECVX_DUMP_OVERLAY=1` (the F-key windows in the dumps) drive and
 show the rest. Use a temporary save directory.
+
+Help texts get four lines under the rows (the text then starts a little higher); one that needs more is drawn smaller
+until it fits (`lobby_glue.c text_wrap`, down to 75%; the same for every wrapped text of the menus).
+`RECVX_HELP_CHECK=1` measures, once at the title, every new-menu row's help as drawn, the old ENHANCED SETTINGS' and
+IMPORT's in the language of `recvx.ini` and logs the ones drawn smaller or still cut (`help check: ...`, then
+`help check: <lang>: N texts, M cut`); run it per language with the imported languages in `mods/import` after
+changing a help text or a translation.
 
 Scripts that drive the old title menu (`pc/tools/layout_check.sh`, the `coop_*`, `enemy_*`, `retry_check.sh`, `scene_grab_check.sh` and
 `room_test.sh` checks) run with `--legacy-menu`. `layout_check.sh` also plays the new menu: `MENU=new` (NEW GAME at

@@ -72,7 +72,8 @@ The title menu has **LOAD GAME**, **NEW GAME**, **OPTION**, **EXTRA**, **MULTIPL
 ([Co-op quick start](#co-op-quick-start)) and **EXIT**, which closes the game after asking.
 
 - **EXTRA** holds **BIORAND** (the randomizer, modding/README.md, "Randomizer (BioRand)"),
-  **BATTLE GAME** and **IMPORT** (models and languages from other discs). BATTLE GAME appears once
+  **BATTLE GAME** and **IMPORT** (models and languages from other discs: characters from Resident Evil Outbreak File #2,
+  The Umbrella Chronicles, The Darkside Chronicles and the Dreamcast release; the other editions' languages). BATTLE GAME appears once
   it is unlocked (a cleared game, or **Battle Game Unlocked** in Gameplay).
 - Choose with up/down and confirm, or point and click. Cancel or a right click goes back to the
   title menu. Leaving Battle Game returns to EXTRA.
