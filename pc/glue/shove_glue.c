@@ -221,10 +221,16 @@ void pc_shove_frame(void)
     if (m0 == 4 && prev_m0 != 4) { released = 0; push_at = 0; grab_at = frame; }
     if (trace && m0 == 4 && prev_m0 != 4)
         printf("test: shove frame %d grabbed from mode %d (hp %d), %d frames after the last break free\n", frame, prev_m0, plp->hp, freed ? frame - freed : -1);
-    if (trace && m0 == 1 && plp->hp < 0 && !neg_seen) {   /* (scene_grab_check.sh: walking with no death to come) */
-        neg_seen = 1;
-        printf("test: shove frame %d hp<0 while mode0 1 (hp %d, stflg %x)\n", frame, plp->hp, plp->stflg);
+    /* (scene_grab_check.sh: walking with no death to come; the first frame is the scene's hand-back, before the
+       player's step starts the death) */
+    if (trace && m0 == 1 && plp->hp < 0) {
+        if (++neg_seen == 2)
+            printf("test: shove frame %d hp<0 while mode0 1 (hp %d, stflg %x)\n", frame, plp->hp, plp->stflg);
+    } else if (neg_seen < 2) {
+        neg_seen = 0;
     }
+    if (trace && m0 == 3 && prev_m0 != 3)
+        printf("test: shove frame %d dying (from mode %d, hp %d)\n", frame, prev_m0, plp->hp);
     if (push_at && frame >= push_at) {
         if (plp->hp >= 0) push_now();
         push_at = 0;
