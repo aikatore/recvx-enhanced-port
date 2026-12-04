@@ -14,7 +14,13 @@
 #   4 out of a scene: a teleport from the cargo hold (5/1) while its entry scene has the player's objects 0..2 on a
 #     double (bhObjLinkSet), to 7/0 (entry 1), where that work has no model. Before, a segfault in bhControlObjItm
 #     (njCalcPoint on mlwP NULL) at about game frame 230; passes when the run gets to its end.
-#   pc/tools/scene_grab_check.sh OUT [CASES]   (CASES: default "1 2 3 4")
+#   5 a kill cut off: health 5, the zombie's bites take her below 0 and its kill sequence starts (stflg 0x40000: the
+#     zombie plays the death), then the press. Before, the scene's hand-back left her walking at negative health
+#     (player.c skips the death while 0x40000 is set); passes when she dies after the scene (mode0 3: the game over).
+#   6 below 0 in the hold: as 5 with the press after the bite but before the kill sequence. Before, the zombie's
+#     refused step set mode0 6 on the player the scene drives (mode2 8) and en01's PlayerControl called through
+#     PlyDmgMode[8]: the game thread looped for good (the run never ended). Passes as 5.
+#   pc/tools/scene_grab_check.sh OUT [CASES]   (CASES: default "1 2 3 4 5 6")
 # Environment: RECVX_ISO (disc image), RECVX_BIN (binary, default build/pc/recvx).
 out=$1
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -32,7 +38,7 @@ run() { # CASE INPUT EXIT [VAR=value ...]
   l=$d/log.txt
 }
 check() { if eval "$2"; then echo "ok:   $1"; else echo "FAIL: $1"; fail=1; fi; }
-for c in ${2:-1 2 3 4}; do
+for c in ${2:-1 2 3 4 5 6}; do
   echo "case $c"
   case $c in
   1) run 1 "$ng,990:up,993:-" 1150 RECVX_INF_HEALTH=1 RECVX_SPAWN=600:1.2@8 RECVX_CHEAT_BOX=768   # (presented frames) the zombie holds her from about 978
@@ -51,7 +57,14 @@ for c in ${2:-1 2 3 4}; do
   4) run 4 "$ng" 900 RECVX_FLAGS= RECVX_TELEPORT=1:5:1:0,150:7:0:1
      check "the run got to its end" "grep -aq 'test: exit at frame' $l"
      check "no crash" "[ ! -e $out/4/recvx-crash.log ]" ;;
+  5|6) [ $c = 5 ] && p=1045 || p=1015   # (the zombie holds her from about 978 and bites at game frames 663 and 698)
+     run $c "$ng,$p:up,$((p + 3)):-" 1300 RECVX_HP=590:5 RECVX_SPAWN=600:1.2@8
+     check "below 0 in the zombie's hold" "grep -aq 'player hit, hp 5 -> -' $l"
+     check "not alive at negative health" "! grep -aq 'hp<0 while mode0 1' $l"
+     check "she dies after the scene" "grep -aq 'shove frame [0-9]* dying (from mode 1' $l"
+     check "the run got to its end" "grep -aq 'test: exit at frame' $l"
+     check "no crash" "[ ! -e $out/$c/recvx-crash.log ]" ;;
   esac
-  [ $fail = 0 ] || grep -a 'cheat: item box\|grabbed\|hp<0' "$l" | head -5
+  [ $fail = 0 ] || grep -a 'cheat: item box\|grabbed\|hp<0\|dying' "$l" | head -5
 done
 exit $fail
