@@ -28,7 +28,11 @@
 - **Umbrella Chronicles imports**: characters with lots of hair (Carlos, Jill) and the UC zombie draw much faster.
   Import again with F9 to get it; older imports keep working.
 - **Japanese and Korean**: the save and load screens are now in the language too (import the language again).
-- Extra and spawned enemies no longer grab or bite the player during cutscenes.
+- Extra and spawned enemies no longer grab or bite the player during cutscenes, and a player killed right as a
+  cutscene starts now dies after it instead of walking on.
+- **Android**: Back closes the topmost window first, the touch layout editor can also be left with Esc, a controller
+  or a right click, and the F1/F2/F3 windows are sized for phone and tablet screens.
+- Long help texts in other languages are no longer cut off.
 - The game no longer crashes when a teleport (F2) leaves a room in the middle of its entry scene.
 - Settings are no longer reset to defaults when `recvx.ini` exists but cannot be read; the game warns and leaves it
   untouched.
