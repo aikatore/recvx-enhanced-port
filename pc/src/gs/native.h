@@ -47,6 +47,47 @@ static inline int native_clip_plane(const NativeVertex* in, int n, NativeVertex*
     return m;
 }
 
+/* A strip is drawn as triangles (stream.c native_draw -> gs_draw_native): at most NATIVE_STRIP_MAX of its vertices (the
+   VU1 programs' batches; more are cut), each triangle clipped against the near and far planes (a pentagon at most) and a
+   margin triangle cut into its parts left and right of the 4:3 screen (a hexagon each at most, 4 triangles), so at most
+   24 vertices per triangle: the size of both functions' buffers */
+#define NATIVE_STRIP_MAX 64
+#define NATIVE_DRAW_MAX (NATIVE_STRIP_MAX * 24)
+
+/* a convex polygon of n vertices as triangles at tri[m]; returns the new count */
+static inline int native_fan(NativeVertex* tri, int m, const NativeVertex* p, int n)
+{
+    for (int j = 2; j < n; j++) { tri[m++] = p[0]; tri[m++] = p[j - 1]; tri[m++] = p[j]; }
+    return m;
+}
+
+/* strip -> triangles (tri: NATIVE_DRAW_MAX); returns the vertex count. Triangles whose three normals face away are
+   dropped (SingleMain) and the rest clipped against the near and far planes, as the VU1 SCISSOR routine does, so the GPU
+   only ever gets vertices in front of the camera (w >= near > 0): how drivers clip primitives reaching behind the camera
+   differs. Margin triangles (cull bit 2) are also cut to the parts left and right of the 4:3 screen, so the 4:3 picture
+   stays exact. */
+static inline int native_triangles(unsigned int prim, const NativeVertex* v, int n, NativeVertex* tri)
+{
+    int m = 0;
+    int type = (int)(prim & 7);   /* 3 triangle list, 5 fan, otherwise strip */
+    if (n > NATIVE_STRIP_MAX) n = NATIVE_STRIP_MAX;
+    for (int i = 2; i < n; i += type == 3 ? 3 : 1) {
+        const NativeVertex* t3[3] = { type == 5 ? &v[0] : &v[i - 2], &v[i - 1], &v[i] };
+        int margin = t3[2]->cull & 4;
+        if ((t3[2]->cull & 2) || (t3[0]->cull & t3[1]->cull & t3[2]->cull & 1)) continue;
+        if (!margin && t3[0]->near_d >= 0 && t3[1]->near_d >= 0 && t3[2]->near_d >= 0 && t3[0]->far_d >= 0 && t3[1]->far_d >= 0 && t3[2]->far_d >= 0) {
+            tri[m++] = *t3[0]; tri[m++] = *t3[1]; tri[m++] = *t3[2];
+        } else {
+            NativeVertex p0[3] = { *t3[0], *t3[1], *t3[2] }, p1[4], p2[5], p3[6];
+            int k = native_clip_plane(p0, 3, p1, 0);
+            k = k ? native_clip_plane(p1, k, p2, 1) : 0;
+            if (!margin) m = native_fan(tri, m, p2, k);
+            else for (int side = 2; side < 4; side++) m = native_fan(tri, m, p3, k ? native_clip_plane(p2, k, p3, side) : 0);   /* left, right */
+        }
+    }
+    return m;
+}
+
 /* game thread: triangles with GS PRIM bits (type 3 list, 4 strip, 5 fan; TME/FGE/ABE/IIP/
    FST/CTXT); see NativeVertex.cull */
 void native_strip(unsigned int prim, const NativeVertex* v, int n);

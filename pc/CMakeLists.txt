@@ -380,6 +380,14 @@ target_compile_options(test_aa_tables PRIVATE -std=gnu11 ${RECVX_FP_FLAGS})
 target_link_libraries(test_aa_tables PRIVATE m)
 add_test(NAME aa_tables COMMAND test_aa_tables)
 
+# --- review 8 batch D (renderer) ---
+# native 3D strips as triangles (src/gs/native.h native_triangles): no strip, widescreen margin parts included, gives
+# more vertices than NATIVE_DRAW_MAX, the size of stream.c native_draw's and gs_gl.c gs_draw_native's buffers
+add_executable(test_native_clip tests/test_native_clip.c)
+target_compile_options(test_native_clip PRIVATE -std=gnu11 ${RECVX_FP_FLAGS})
+add_test(NAME native_clip COMMAND test_native_clip)
+# --- end batch D ---
+
 # "You appear as" list (pc/src/host/actors.c): event doubles hidden, indices kept
 add_executable(test_appear tests/test_appear.c src/host/actors.c)
 add_test(NAME appear COMMAND test_appear)

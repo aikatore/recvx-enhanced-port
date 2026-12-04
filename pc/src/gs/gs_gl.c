@@ -2172,8 +2172,9 @@ void gs_native_cache_begin(size_t nev)
 /* draw n triangle vertices; ev >= 0: the executed frame's strip of that event (kept) */
 void gs_draw_native(unsigned int prim, const NativeVertex* v, int n, long ev)
 {
-    static GlVertex tmp[64 * 9];
+    static GlVertex tmp[NATIVE_DRAW_MAX];
     GlVertex* o = tmp;
+    _Static_assert(sizeof(tmp) / sizeof(tmp[0]) >= NATIVE_DRAW_MAX, "stream.c native_draw hands over up to NATIVE_DRAW_MAX vertices");
     if (ev >= 0) {
         GROW_TO(ncache, nncache + (size_t)n, cncache);
         o = ncache + nncache;

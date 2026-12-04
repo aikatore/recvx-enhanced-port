@@ -207,7 +207,7 @@ static int nv_same_pos(const NativeVertex* a, const NativeVertex* b, uint32_t n)
 {
     static const size_t at[6] = { offsetof(NativeVertex, x), offsetof(NativeVertex, y), offsetof(NativeVertex, z),
                                   offsetof(NativeVertex, w), offsetof(NativeVertex, near_d), offsetof(NativeVertex, far_d) };
-    if (n > 64) n = 64;   /* what native_draw draws */
+    if (n > NATIVE_STRIP_MAX) n = NATIVE_STRIP_MAX;   /* what native_draw draws */
     for (uint32_t k = 0; k < n; k++) {
         uint32_t d = 0, bad = 0;   /* (the fields of a vertex at once: one branch, not six) */
         for (int j = 0; j < 6; j++) {
@@ -219,13 +219,6 @@ static int nv_same_pos(const NativeVertex* a, const NativeVertex* b, uint32_t n)
         if (d | bad) return 0;
     }
     return 1;
-}
-
-/* a convex polygon of n vertices as triangles at tri[m]; returns the new count */
-static int fan(NativeVertex* tri, int m, const NativeVertex* p, int n)
-{
-    for (int j = 2; j < n; j++) { tri[m++] = p[0]; tri[m++] = p[j - 1]; tri[m++] = p[j]; }
-    return m;
 }
 
 /* Native 3D strips are recorded as they come (PRIM attribute bits, len = vertex count, data
@@ -243,31 +236,11 @@ void native_strip(unsigned int prim, const NativeVertex* v, int n)
     f->npool += len;
 }
 
-/* render thread: strip -> triangles; triangles whose three normals face away are dropped
-   (SingleMain) and the rest clipped against the near and far planes, as the VU1 SCISSOR
-   routine does, so the GPU only ever gets vertices in front of the camera (w >= near > 0):
-   how drivers clip primitives reaching behind the camera differs. Margin triangles (cull bit 2)
-   are also cut to the parts left and right of the 4:3 screen, so the 4:3 picture stays exact. */
+/* render thread: the strip as triangles (native.h native_triangles) */
 static void native_draw(unsigned int prim, const NativeVertex* v, int n, long ev)
 {
-    static NativeVertex tri[64 * 24];   /* render thread only; up to 8 triangles per margin triangle */
-    int m = 0;
-    int type = (int)(prim & 7);   /* 3 triangle list, 5 fan, otherwise strip */
-    if (n > 64) n = 64;
-    for (int i = 2; i < n; i += type == 3 ? 3 : 1) {
-        const NativeVertex* t3[3] = { type == 5 ? &v[0] : &v[i - 2], &v[i - 1], &v[i] };
-        int margin = t3[2]->cull & 4;
-        if ((t3[2]->cull & 2) || (t3[0]->cull & t3[1]->cull & t3[2]->cull & 1)) continue;
-        if (!margin && t3[0]->near_d >= 0 && t3[1]->near_d >= 0 && t3[2]->near_d >= 0 && t3[0]->far_d >= 0 && t3[1]->far_d >= 0 && t3[2]->far_d >= 0) {
-            tri[m++] = *t3[0]; tri[m++] = *t3[1]; tri[m++] = *t3[2];
-        } else {
-            NativeVertex p0[3] = { *t3[0], *t3[1], *t3[2] }, p1[4], p2[5], p3[6];
-            int k = native_clip_plane(p0, 3, p1, 0);
-            k = k ? native_clip_plane(p1, k, p2, 1) : 0;
-            if (!margin) m = fan(tri, m, p2, k);
-            else for (int side = 2; side < 4; side++) m = fan(tri, m, p3, k ? native_clip_plane(p2, k, p3, side) : 0);   /* left, right */
-        }
-    }
+    static NativeVertex tri[NATIVE_DRAW_MAX];   /* render thread only */
+    int m = native_triangles(prim, v, n, tri);
     if (m) gs_draw_native(prim, tri, m, ev);
 }
 
