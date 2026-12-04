@@ -1501,6 +1501,15 @@ static void imp_skin(Disguise* d)
     }
 }
 
+/* native_glue.c pc_front_side: p lies in an imported model's (.cvxm) chunks */
+int actor_import_mem(const void* p)
+{
+    const unsigned char* q = p;
+    for (int i = 0; i < ACTOR_SLOTS; i++)
+        if (dg[i].skin && q >= dg[i].keep && q < dg[i].keep + (i < ACTOR_VARIANT ? KEEP_SIZE : dg[i].keep_cap)) return 1;
+    return 0;
+}
+
 /* before drawing d: its vertices for its last pose. Posed several times before a draw (our player: self_keep, then
    actor_put_player from the final matrices) it is skinned once, for the pose drawn. Nothing changes a pose's node
    matrices between actor_pose and the draws here, so the vertices are the same as skinned at the pose. */

@@ -72,7 +72,8 @@ UC's (`uc_convert_all` with DSC's `UcGame`), with these differences:
   lip and teeth on the head, the mouth's inside modelled) becomes the jaw as a monster's own (no made jaw, no pocket), turned
   by half the game's angle as UC's (`jaw gain` 0.5).
 * The fit (shoulders in by 0.8 of the difference to Claire's proportion), the rest pose, coat tails, see-through strips
-  joined (manifest 3), the 1 MB texture limit, the vertex limit: as UC's. After welding 5400..11900 vertices a player
+  joined (manifest 3), the hair drawn from the front only (manifest 4: a Darkside import below it shows "An older import:
+  import again."), the 1 MB texture limit, the vertex limit: as UC's. After welding 5400..11900 vertices a player
   (PCL4 11903 of 12288), 1500..2300 the small cast models, 1900..8640 the monsters.
 * Gindex `0x00C00000 + 16 x` the character's place (UC 0x00E..., Outbreak 0x00F..., Dreamcast 0x00D...).
 

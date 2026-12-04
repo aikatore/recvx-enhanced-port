@@ -687,9 +687,11 @@ static int join_tris(Corner* c, int* len, int* ns, int keep_order)
    model's places and layers. Inside it the strips nearest the centre of the texture's go first (hair layers inside out: what
    lies further out is drawn over what lies under it, from any side). Measured against the old per-strip sort (Jill, Carlos,
    Ada, 8 views each: the sum of the pixels' differences): 1.39 M, 2.41 M in that chain's order, 2.08 M with only the nearest
-   taken and sorted, 3.15 M with any strip touching either end taken and sorted. 0: out of memory */
+   taken and sorted, 3.15 M with any strip touching either end taken and sorted. turn: the strips are drawn from the front only
+   (ImpStrip.front): each triangle keeps its turn, a strip's first corner repeated once more where it would start on the wrong
+   one (a strip backwards: its first triangle is its last, odd when it has an even count of them). 0: out of memory */
 #define SEE_STRIP 60
-static int see_pack(Corner* c, int* len, int* ns, const CvxmSkin* sk)
+static int see_pack(Corner* c, int* len, int* ns, const CvxmSkin* sk, int turn)
 {
     int n = *ns, nc = 0, no = 0, oc = 0;
     for (int s = 0; s < n; s++) nc += len[s];
@@ -707,7 +709,7 @@ static int see_pack(Corner* c, int* len, int* ns, const CvxmSkin* sk)
     for (int s = 0; ok && s < n; s++) { in[s] = 0; for (int k = 0; k < 3; k++) in[s] += (mid[s][k] - cen[k]) * (mid[s][k] - cen[k]); }
     for (int s0 = 0; ok && s0 < n; s0++) {
         if (used[s0]) continue;
-        int nb = 0, fill = len[s0], w = oc, t = s0;
+        int nb = 0, fill = len[s0] + turn, w = oc, t = s0, ex = 2 + turn;   /* (ex: the corners a join may add) */
         rev[s0] = 0;
         while (t >= 0) {   /* t taken, then the next */
             used[t] = 1; bin[nb++] = t;
@@ -715,13 +717,13 @@ static int see_pack(Corner* c, int* len, int* ns, const CvxmSkin* sk)
             float bd = 0;
             t = -1;
             for (int u = s0 + 1; u < n; u++) {
-                if (used[u] || fill + 2 + len[u] > SEE_STRIP) continue;
+                if (used[u] || fill + ex + len[u] > SEE_STRIP) continue;
                 int a = c[first[u]].x == tail, z = c[first[u] + len[u] - 1].x == tail;
                 float d = 0;
                 for (int j = 0; j < 3; j++) d += (mid[u][j] - mid[s0][j]) * (mid[u][j] - mid[s0][j]);
                 if (t < 0 || (a || z) > chain || ((a || z) == chain && d < bd)) { t = u; chain = a || z; bd = d; rev[u] = !a && z; }
             }
-            if (t >= 0) fill += 2 + len[t];
+            if (t >= 0) fill += ex + len[t];
         }
         for (int i = 1; i < nb; i++)   /* inside out (equal: in their order) */
             for (int j = i; j > 0 && (in[bin[j - 1]] > in[bin[j]] || (in[bin[j - 1]] == in[bin[j]] && bin[j - 1] > bin[j])); j--) { int x = bin[j]; bin[j] = bin[j - 1]; bin[j - 1] = x; }
@@ -729,6 +731,7 @@ static int see_pack(Corner* c, int* len, int* ns, const CvxmSkin* sk)
             const Corner* q = c + first[bin[i]];
             int L = len[bin[i]], r = rev[bin[i]];
             if (i && out[oc - 1].x != q[r ? L - 1 : 0].x) { out[oc] = out[oc - 1]; oc++; out[oc++] = q[r ? L - 1 : 0]; }   /* a b | b c c d e: (b b c), (b c c), (c c d) */
+            if (turn && ((oc - w) & 1) != (r ? L & 1 : 0)) out[oc++] = q[r ? L - 1 : 0];
             for (int k = 0; k < L; k++) out[oc++] = q[r ? L - 1 - k : k];
         }
         olen[no++] = oc - w;
@@ -880,51 +883,56 @@ int imp_write_cvxm(const ImpModel* m, const char* path, float scale, unsigned gi
         static const unsigned char mat[12] = { 0x13, 0x25, 4, 0, 0x7f, 0x7f, 0x7f, 0xff, 0x7f, 0x7f, 0x7f, 0xff };
         put(&plist, mat, sizeof(mat));
         if (k >= 0) { put(&plist, "\x08\x04", 2); put16(&plist, (uint16_t)(0x4000 | k)); }
-        /* the group's strips as the chunk stores them (Corner: vertex, u, v), in order, the runs of single triangles joined */
-        Corner* c = malloc(sizeof(Corner) * (size_t)(m->nidx ? m->nidx : 1));
-        int* len = malloc(sizeof(int) * (size_t)nstrip), nc = 0, ns = 0;
-        if (!c || !len) { free(c); free(len); mlb.bad = 1; break; }
-        for (int s = 0; s < m->ns; s++) {
-            const ImpStrip* st = &m->strip[s];
-            if (st->tex != k || st->n < 3 || st->n > 32767 || (see && see[s]) != pass) continue;
-            float fu = 1e30f, fv = 1e30f, u1 = -1e30f, v1 = -1e30f;
-            for (int i = 0; i < st->n; i++) {
-                const float* t = suv(m, st->first + i);
-                fu = fminf(fu, t[0]); fv = fminf(fv, t[1]); u1 = fmaxf(u1, t[0]); v1 = fmaxf(v1, t[1]);
+        /* both sides drawn, then the front only (ImpStrip.front): strip chunks of their own */
+        for (int fr = 0; fr < 2 && !mlb.bad; fr++) {
+            /* the group's strips as the chunk stores them (Corner: vertex, u, v), in order, the runs of single triangles joined */
+            Corner* c = malloc(sizeof(Corner) * (size_t)(2 * m->nidx + 1));   /* (see_pack adds at most 3 corners per strip of 3 or more) */
+            int* len = malloc(sizeof(int) * (size_t)nstrip), nc = 0, ns = 0;
+            if (!c || !len) { free(c); free(len); mlb.bad = 1; break; }
+            for (int s = 0; s < m->ns; s++) {
+                const ImpStrip* st = &m->strip[s];
+                if (st->tex != k || st->n < 3 || st->n > 32767 || (see && see[s]) != pass || st->front != fr) continue;
+                float fu = 1e30f, fv = 1e30f, u1 = -1e30f, v1 = -1e30f;
+                for (int i = 0; i < st->n; i++) {
+                    const float* t = suv(m, st->first + i);
+                    fu = fminf(fu, t[0]); fv = fminf(fv, t[1]); u1 = fmaxf(u1, t[0]); v1 = fmaxf(v1, t[1]);
+                }
+                /* the strip moved by whole tiles (the textures repeat in Outbreak, the game clamps): into the tile
+                   of its lowest UV, or of its highest when less of it sticks out that way (Yoko's jeans: v 1.99..2.14,
+                   the seat drawn from the skin at the texture's bottom edge). The same for a clamped (Wii) texture: a strip
+                   inside 0..1 stays, one mostly outside moves in (the zombie EZ33's shirt at v 1..2), its overhang clamped
+                   as the Wii shows it; Umbrella Chronicles' repeating textures come cut into tiles (uc.c cut_tiles) */
+                fu = tile(fu, u1); fv = tile(fv, v1);
+                for (int i = 0; i < st->n; i++) {
+                    const float* t = suv(m, st->first + i);
+                    float u = (t[0] - fu) * 1023.0f + 0.5f, v = (t[1] - fv) * 1023.0f + 0.5f;
+                    c[nc++] = (Corner){ (uint16_t)m->idx[st->first + i], (uint16_t)(u < 0 ? 0 : u > 65535 ? 65535 : u),
+                                        (uint16_t)(v < 0 ? 0 : v > 65535 ? 65535 : v) };
+                }
+                len[ns++] = st->n;
             }
-            /* the strip moved by whole tiles (the textures repeat in Outbreak, the game clamps): into the tile
-               of its lowest UV, or of its highest when less of it sticks out that way (Yoko's jeans: v 1.99..2.14,
-               the seat drawn from the skin at the texture's bottom edge). The same for a clamped (Wii) texture: a strip
-               inside 0..1 stays, one mostly outside moves in (the zombie EZ33's shirt at v 1..2), its overhang clamped
-               as the Wii shows it; Umbrella Chronicles' repeating textures come cut into tiles (uc.c cut_tiles) */
-            fu = tile(fu, u1); fv = tile(fv, v1);
-            for (int i = 0; i < st->n; i++) {
-                const float* t = suv(m, st->first + i);
-                float u = (t[0] - fu) * 1023.0f + 0.5f, v = (t[1] - fv) * 1023.0f + 0.5f;
-                c[nc++] = (Corner){ (uint16_t)m->idx[st->first + i], (uint16_t)(u < 0 ? 0 : u > 65535 ? 65535 : u),
-                                    (uint16_t)(v < 0 ? 0 : v > 65535 ? 65535 : v) };
+            /* (alpha-blended strips keep their order: they show through each other; join_see: see_pack orders them) */
+            if (!join_tris(c, len, &ns, pass && !m->join_see) || (pass && m->join_see && !see_pack(c, len, &ns, sk, fr))) { free(c); free(len); mlb.bad = 1; break; }
+            if (!ns) { free(c); free(len); continue; }
+            int s = 0, at = 0;
+            while (s < ns) {   /* one chunk of strips, at most ~60000 shorts */
+                size_t head = plist.n;
+                uint16_t cnt = 0;
+                put(&plist, NULL, 6);
+                for (; s < ns && plist.n - head < 120000 && cnt < 0x3FFF; at += len[s++]) {
+                    put16(&plist, (uint16_t)len[s]);
+                    for (int i = 0; i < len[s]; i++) { put16(&plist, c[at + i].x); put16(&plist, c[at + i].u); put16(&plist, c[at + i].v); }
+                    cnt++;
+                }
+                uint16_t words = (uint16_t)((plist.n - head - 4) / 2);
+                plist.p[head] = 0x42;   /* NJD_CS_UVH */
+                plist.p[head + 1] = 0x12 | (pass ? 0x08 : 0) | (fr ? 0x80 : 0);   /* ignore specular, double side (+ use alpha) (+ the PC's
+                                                                               bit: an import's front only, ps2_NinjaCnk.c njCnkCsUvh) */
+                memcpy(plist.p + head + 2, &words, 2);
+                memcpy(plist.p + head + 4, &cnt, 2);
             }
-            len[ns++] = st->n;
+            free(c); free(len);
         }
-        /* (alpha-blended strips keep their order: they show through each other; join_see: see_pack orders them) */
-        if (!join_tris(c, len, &ns, pass && !m->join_see) || (pass && m->join_see && !see_pack(c, len, &ns, sk))) { free(c); free(len); mlb.bad = 1; break; }
-        int s = 0, at = 0;
-        while (s < ns) {   /* one chunk of strips, at most ~60000 shorts */
-            size_t head = plist.n;
-            uint16_t cnt = 0;
-            put(&plist, NULL, 6);
-            for (; s < ns && plist.n - head < 120000 && cnt < 0x3FFF; at += len[s++]) {
-                put16(&plist, (uint16_t)len[s]);
-                for (int i = 0; i < len[s]; i++) { put16(&plist, c[at + i].x); put16(&plist, c[at + i].u); put16(&plist, c[at + i].v); }
-                cnt++;
-            }
-            uint16_t words = (uint16_t)((plist.n - head - 4) / 2);
-            plist.p[head] = 0x42;   /* NJD_CS_UVH */
-            plist.p[head + 1] = 0x12 | (pass ? 0x08 : 0);   /* ignore specular, double side (+ use alpha) */
-            memcpy(plist.p + head + 2, &words, 2);
-            memcpy(plist.p + head + 4, &cnt, 2);
-        }
-        free(c); free(len);
     }
     free(see);
     put(&plist, "\xFF\0\0\0", 4);

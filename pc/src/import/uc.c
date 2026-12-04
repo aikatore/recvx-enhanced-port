@@ -439,7 +439,7 @@ static const char* suffix(const char* n)   /* after the last "__" (a material's 
 }
 
 #define ENT_MAX 2048
-typedef struct Mat { uint32_t at; const char* name; int index, xlu, nl; struct { const char* tex; int slot, ws, wt; } l[8]; } Mat;
+typedef struct Mat { uint32_t at; const char* name; int index, xlu, cull, nl; struct { const char* tex; int slot, ws, wt; } l[8]; } Mat;
 
 static int read_mdl0(B* b, uint32_t mo, const Ent* tex, int ntexe, Uc* u, ImpModel* m, char* err, int en)
 {
@@ -511,9 +511,12 @@ static int read_mdl0(B* b, uint32_t mo, const Ent* tex, int ntexe, Uc* u, ImpMod
     n = SEC(sec_uv) ? dict(b, SEC(sec_uv), e, ENT_MAX) : 0;
     for (int i = 0; i < n; i++) if (read_arr(b, e[i].at, e[i].name, 2, &ua[nua])) nua++;
     b->bad = 0;
-    /* materials and their texture layers (through the texture links) */
+    /* materials (the cull mode: GX's, 2 the back faces) and their texture layers (through the texture links) */
     n = SEC(sec_mats) ? dict(b, SEC(sec_mats), e, 512) : 0;
-    for (int i = 0; i < n; i++) { mats[i].at = e[i].at; mats[i].name = e[i].name; mats[i].index = (int)U32(b, e[i].at + 0xC); mats[i].xlu = (U32(b, e[i].at + 0x10) >> 31) & 1; }
+    for (int i = 0; i < n; i++) {
+        mats[i].at = e[i].at; mats[i].name = e[i].name; mats[i].index = (int)U32(b, e[i].at + 0xC); mats[i].xlu = (U32(b, e[i].at + 0x10) >> 31) & 1;
+        mats[i].cull = (int)U32(b, e[i].at + 0x18);
+    }
     nmat = n;
     n = SEC(sec_texl) ? dict(b, SEC(sec_texl), e, ENT_MAX) : 0;
     for (int i = 0; i < n && !b->bad; i++) {
@@ -647,12 +650,16 @@ static int read_mdl0(B* b, uint32_t mo, const Ent* tex, int ntexe, Uc* u, ImpMod
                 for (int k = 0; k < 3; k++) { m->pos[x][k] = pp[k]; m->nrm[x][k] = l > 0 ? nn[k] / l : k == 1; m->morph[x][k] = MT ? mt[k] - pp[k] : 0; }
                 m->uv[x][0] = t[0]; m->uv[x][1] = t[1];
             }
-            /* the primitives as strips (impmodel.c each_tri's order; both sides are drawn) */
+            /* the primitives as strips (impmodel.c each_tri's order: their turn kept). Only the front drawn where the material is
+               translucent (the Wii's second pass: hair, lashes) and culls back faces, as the Wii draws it: the hair's inner cards
+               would show, lit from inside, over the outer ones. The rest stays two-sided (cloth open to the game's low cameras:
+               collars, coat tails, whose insides the Wii's rail camera never shows) */
+            const int front = mat->xlu && mat->cull == 2;
 #define STRIP(a, c) do { ImpStrip* s_ = &m->strip[m->ns++]; s_->first = m->nidx; s_->n = (c); s_->tex = tslot; s_->clamp = L >= 0 && !mat->l[L].ws && !mat->l[L].wt; \
-                          for (int q_ = 0; q_ < (c); q_++) m->idx[m->nidx++] = (a)[q_]; } while (0)
+                          s_->front = front; for (int q_ = 0; q_ < (c); q_++) m->idx[m->nidx++] = (a)[q_]; } while (0)
             if (kind == 0x98 && cnt >= 3) {
                 ImpStrip* s_ = &m->strip[m->ns++];
-                s_->first = m->nidx; s_->n = cnt; s_->tex = tslot; s_->clamp = L >= 0 && !mat->l[L].ws && !mat->l[L].wt;
+                s_->first = m->nidx; s_->n = cnt; s_->tex = tslot; s_->clamp = L >= 0 && !mat->l[L].ws && !mat->l[L].wt; s_->front = front;
                 for (int q = 0; q < cnt; q++) m->idx[m->nidx++] = base + q;
             } else if (kind == 0x90) for (int q = 0; q + 2 < cnt; q += 3) { int t3[3] = { base + q, base + q + 1, base + q + 2 }; STRIP(t3, 3); }
             else if (kind == 0xA0) for (int q = 1; q + 1 < cnt; q++) { int t3[3] = { base, base + q, base + q + 1 }; STRIP(t3, 3); }
@@ -877,7 +884,7 @@ static int cut_tiles(Uc* u, ImpModel* m)
         m->strip[s].n = 0;   /* replaced by its pieces */
         cut++;
         for (int i = 0; i + 2 < n; i++) {
-            int tri[3] = { m->idx[first + i], m->idx[first + i + 1], m->idx[first + i + 2] }, a[16], b[16];
+            int tri[3] = { m->idx[first + i + (i & 1)], m->idx[first + i + 1 - (i & 1)], m->idx[first + i + 2] }, a[16], b[16];   /* (its turn) */
             if (tri[0] == tri[1] || tri[1] == tri[2] || tri[0] == tri[2]) continue;
             float tl[2], th[2];
             for (int c = 0; c < 2; c++) {
@@ -896,7 +903,7 @@ static int cut_tiles(Uc* u, ImpModel* m)
                     /* the piece as a strip of its own corners (their UVs in the tile): 0, 1, n-1, 2, n-2, ... (convex) */
                     if (!cut_room(&k, m->nv + nb, m->nidx + nb, m->ns + 1)) return -1;
                     ImpStrip* st = &m->strip[m->ns++];
-                    st->first = m->nidx; st->n = nb; st->tex = tex; st->clamp = 1;
+                    st->first = m->nidx; st->n = nb; st->tex = tex; st->clamp = 1; st->front = m->strip[s].front;
                     for (int q = 0, lo_ = 1, hi_ = nb - 1; q < nb; q++) {
                         int src = q == 0 ? b[0] : (q & 1) ? b[lo_++] : b[hi_--], x = m->nv++;
                         memcpy(m->pos[x], m->pos[src], 12); memcpy(m->nrm[x], m->nrm[src], 12); memcpy(m->morph[x], m->morph[src], 12);
