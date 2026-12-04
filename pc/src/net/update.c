@@ -55,8 +55,18 @@ static int ask_github(void)
     if (!dir || !*dir) dir = "/tmp";
 #endif
     if (!dir) return 0;
-    /* the answer in a file of the system's temporary folder (the game's folder may be read-only), one per process */
+    /* the answer in a file of the system's temporary folder (the game's folder may be read-only), one per process; POSIX:
+       made by us (mkstemp) before curl writes it, so no one else's file or link of that name is written through */
+#ifdef _WIN32
     SDL_snprintf(file, sizeof(file), "%s/recvx-update-%llu.json", dir, (unsigned long long)SDL_GetCurrentThreadID());
+#else
+    {
+        int fd;
+        SDL_snprintf(file, sizeof(file), "%s/recvx-update-XXXXXX", dir);
+        if ((fd = mkstemp(file)) < 0) { host_log("update: cannot create a file in %s\n", dir); return 0; }
+        close(fd);
+    }
+#endif
     if (brdl_fetch(&cj, url, file, API_MAX, 1)) body = SDL_LoadFile(file, &len);
     SDL_RemovePath(file);
     if (!body) return 0;   /* (brdl_fetch logged why) */
@@ -465,6 +475,7 @@ void update_relaunch(int argc, char** argv, const char* cwd)
     args[n] = NULL;
     props = SDL_CreateProperties();
     SDL_SetPointerProperty(props, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, (void*)args);
+    SDL_SetEnvironmentVariable(SDL_GetEnvironment(), "RECVX_LOG_APPEND", "1", true);   /* (log.c: --log goes on in the same file) */
     if (cwd && *cwd) SDL_SetStringProperty(props, SDL_PROP_PROCESS_CREATE_WORKING_DIRECTORY_STRING, cwd);   /* (relative paths as before) */
     pr = SDL_CreateProcessWithProperties(props);
     SDL_DestroyProperties(props);

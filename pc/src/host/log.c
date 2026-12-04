@@ -26,13 +26,14 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <signal.h>
 
 #define LAST_N 48                       /* host_log lines kept for the crash report */
 #define LAST_W 200
 static char last[LAST_N][LAST_W];
 static SDL_AtomicInt last_n;
 static const char crash_path[] = "recvx-crash.log";
-#if defined(_WIN64) || defined(__ANDROID__)
+#if defined(_WIN64) || defined(__ANDROID__) || (!defined(_WIN32) && UINTPTR_MAX > 0xFFFFFFFFu)
 static char crash_head[256];
 #else
 static char crash_head[128];
@@ -145,6 +146,7 @@ static void backtrace_symbols_fd(void* const* at, int n, int fd)
 }
 static struct sigaction crash_prev[32];   /* the handlers before ours (debuggerd's) */
 #else
+#include <dlfcn.h>
 #include <execinfo.h>
 #define console_write(p, n) write_all(console_fd, p, n)
 #endif
@@ -202,6 +204,17 @@ static char* put_u(char* p, unsigned long v, unsigned base)
     return p;
 }
 
+/* what the game printed just before is still in the pipe (the tee thread dies with the process): into the log and the
+   console now (async-signal-safe: the crash handler's too) */
+static void drain(void)
+{
+    char buf[4096];
+    ssize_t n;
+    if (pipe_rd < 0 || log_fd < 0) return;
+    fcntl(pipe_rd, F_SETFL, fcntl(pipe_rd, F_GETFL) | O_NONBLOCK);
+    while ((n = read(pipe_rd, buf, sizeof(buf))) > 0) { write_all(log_fd, buf, (size_t)n); console_write(buf, (size_t)n); }
+}
+
 static void on_fatal(int sig, siginfo_t* si, void* uc)
 {
     static int entered;
@@ -228,6 +241,7 @@ static void on_fatal(int sig, siginfo_t* si, void* uc)
 #endif
     p = put_s(p, ", thread "); p = put_u(p, (unsigned long)tid, 10);
     p = put_s(p, tid == getpid() ? " (main)\n" : "\n");
+    drain();   /* (the game's last lines before the report, not after it) */
     write_all(console_fd, msg, (size_t)(p - msg));
     if (log_fd >= 0) write_all(log_fd, msg, (size_t)(p - msg));
     if ((fd = open(crash_path, O_WRONLY | O_CREAT | O_TRUNC, 0644)) >= 0) {
@@ -277,13 +291,10 @@ void crash_thread_init(void)
    with the process) - copy it now and say that the process exited */
 static void on_exit_drain(void)
 {
-    char buf[4096];
-    ssize_t n;
     static const char msg[] = "\nprocess exiting (exit() called)\n";
     fflush(stdout); fflush(stderr);
     if (pipe_rd < 0 || log_fd < 0) return;
-    fcntl(pipe_rd, F_SETFL, fcntl(pipe_rd, F_GETFL) | O_NONBLOCK);
-    while ((n = read(pipe_rd, buf, sizeof(buf))) > 0) { write_all(log_fd, buf, (size_t)n); console_write(buf, (size_t)n); }
+    drain();
     write_all(log_fd, msg, sizeof(msg) - 1);
     fsync(log_fd);
 }
@@ -299,6 +310,12 @@ void crash_init(const char* version)
         Dl_info di;
         SDL_snprintf(crash_head, sizeof(crash_head), "recvx-enhanced-port %s crashed (Android, libmain.so at %p; offsets: llvm-addr2line -f -e libmain.so)\n",
                      version, dladdr((void*)crash_init, &di) ? di.dli_fbase : NULL);
+    }
+#elif UINTPTR_MAX > 0xFFFFFFFFu   /* a PIE, loaded anywhere: rip minus the image's base is what addr2line takes */
+    {
+        Dl_info di;
+        SDL_snprintf(crash_head, sizeof(crash_head), "recvx-enhanced-port %s crashed (Linux x86_64, image at %p; rip - image: addr2line -f -e recvx; "
+                     "backtrace lines: their +0x offsets)\n", version, dladdr((void*)crash_init, &di) ? di.dli_fbase : NULL);
     }
 #else
     SDL_snprintf(crash_head, sizeof(crash_head), "recvx-enhanced-port %s crashed (Linux; addresses: addr2line -f -e recvx)\n", version);
@@ -320,11 +337,12 @@ void log_start(const char* path)
 {
     int p[2];
     t0 = SDL_GetTicksNS();
-    log_fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    /* (update.c update_relaunch: the restart after an update goes on in the same log) */
+    log_fd = open(path, O_WRONLY | O_CREAT | O_CLOEXEC | (SDL_getenv("RECVX_LOG_APPEND") ? O_APPEND : O_TRUNC), 0644);
     if (log_fd < 0) { fprintf(stderr, "log: cannot write %s\n", path); return; }
-    if (pipe(p) != 0) { close(log_fd); log_fd = -1; return; }
+    if (pipe2(p, O_CLOEXEC) != 0) { close(log_fd); log_fd = -1; return; }
     fflush(stdout); fflush(stderr);
-    console_fd = dup(2);
+    console_fd = fcntl(2, F_DUPFD_CLOEXEC, 0);
     pipe_rd = p[0];
     dup2(p[1], 1);
     dup2(p[1], 2);
@@ -336,7 +354,7 @@ void log_start(const char* path)
 #else
 /* 32-bit: fixed image base (no ASLR): addresses map to functions with i686-w64-mingw32-addr2line -f -e recvx.exe;
    the Windows build keeps frame pointers (pc/CMakeLists.txt), so EBP (x64: RBP) is the frame chain */
-static void out_file(void* f, const char* p, size_t n) { fwrite(p, 1, n, (FILE*)f); }
+static void out_handle(void* h, const char* p, size_t n) { DWORD w; WriteFile((HANDLE)h, p, (DWORD)n, &w, NULL); }
 
 #if defined(_WIN64) && defined(__aarch64__)   /* FP (x29) is the frame chain, as RBP on x64 */
 #define CRASH_HEAD_ARCH "aarch64"
@@ -366,30 +384,51 @@ typedef uint64_t crash_word;
 typedef uint32_t crash_word;
 #endif
 
-static LONG WINAPI on_fatal(EXCEPTION_POINTERS* ep)
+/* the report from the stack buffer through WriteFile (no stdio or heap: a crash may hold their locks) */
+static void report(DWORD code, const CONTEXT* c)
 {
     static LONG entered;
-    const CONTEXT* c = ep->ContextRecord;
     crash_word* fp = CRASH_FRAME(c);
     char msg[512];
     int len;
+    HANDLE f, err = GetStdHandle(STD_ERROR_HANDLE);
     if (InterlockedExchange(&entered, 1)) for (;;) Sleep(INFINITE);   /* another thread is writing the report */
-    len = snprintf(msg, sizeof(msg), CRASH_FMT, ep->ExceptionRecord->ExceptionCode, CRASH_PC_SP(c));
-    FILE* f;
+    len = snprintf(msg, sizeof(msg), CRASH_FMT, code, CRASH_PC_SP(c));
     for (int i = 0; i < 32 && fp && !IsBadReadPtr(fp, 2 * sizeof(*fp)) && len < (int)sizeof(msg) - 16; i++, fp = (crash_word*)fp[0])
         len += snprintf(msg + len, sizeof(msg) - len, CRASH_FMT_RET, CRASH_RET(fp[1]));
-    fprintf(stderr, "%s\n", msg);
-    fflush(stderr);
-    if ((f = fopen(crash_path, "w"))) {
-        fprintf(f, "%s%s\n", crash_head, msg + 1);
-        last_dump(out_file, f);
-        fclose(f);
-        fprintf(stderr, "crash report written to %s\n", crash_path);
+    msg[len++] = '\n';
+    out_handle(err, msg, (size_t)len);
+    f = CreateFileA(crash_path, GENERIC_WRITE, FILE_SHARE_READ, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (f != INVALID_HANDLE_VALUE) {
+        out_handle(f, crash_head, strlen(crash_head));
+        out_handle(f, msg + 1, (size_t)len - 1);
+        last_dump(out_handle, f);
+        FlushFileBuffers(f);
+        CloseHandle(f);
+        out_handle(err, "crash report written to recvx-crash.log\n", 41);
     }
+}
+
+static LONG WINAPI on_fatal(EXCEPTION_POINTERS* ep)
+{
+    report(ep->ExceptionRecord->ExceptionCode, ep->ContextRecord);
     return EXCEPTION_CONTINUE_SEARCH;
 }
 
-void crash_thread_init(void) {}   /* (the filter runs on the faulting thread) */
+/* abort(), assert, std::terminate: SIGABRT, which never reaches the filter; reported as STATUS_FATAL_APP_EXIT at the handler */
+static void on_abort(int sig)
+{
+    CONTEXT c;
+    (void)sig;
+    RtlCaptureContext(&c);
+    report(0x40000015, &c);
+}
+
+void crash_thread_init(void)   /* (the filter runs on the faulting thread): room for it after a stack overflow */
+{
+    ULONG keep = 32768;
+    SetThreadStackGuarantee(&keep);
+}
 
 /* main(), always: the crash report's handler */
 void crash_init(const char* version)
@@ -401,12 +440,14 @@ void crash_init(const char* version)
     snprintf(crash_head, sizeof(crash_head), "recvx-enhanced-port %s crashed (Windows; addresses: " CRASH_HEAD_ARCH "-w64-mingw32-addr2line -f -e recvx.exe)\n", version);
 #endif
     SetUnhandledExceptionFilter(on_fatal);
+    signal(SIGABRT, on_abort);
+    crash_thread_init();
 }
 
 void log_start(const char* path)
 {
     wchar_t w[1024];   /* the path is UTF-8 (fileio.h) */
-    if (!MultiByteToWideChar(CP_UTF8, 0, path, -1, w, 1024) || !_wfreopen(w, L"w", stdout)) return;
+    if (!MultiByteToWideChar(CP_UTF8, 0, path, -1, w, 1024) || !_wfreopen(w, SDL_getenv("RECVX_LOG_APPEND") ? L"a" : L"w", stdout)) return;
     setvbuf(stdout, NULL, _IONBF, 0);
     _dup2(_fileno(stdout), 2);
     host_log("log: writing %s\n", path);
