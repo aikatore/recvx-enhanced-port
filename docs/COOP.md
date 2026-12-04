@@ -2136,36 +2136,57 @@ outcomes (a host could give a partner any items); the checks below keep a malfor
 datagram from corrupting memory or crashing the game.
 
 **Every received datagram** is opened with its session's keys (a forged, altered or replayed one is
-dropped) and passes `coop_check_all` before anything changes (peer, session, event stream or game):
+dropped) and passes `coop_check_all` (`pc/src/net/coop_proto.c`) before anything changes (peer, session,
+event stream or game):
 
-* Header: size at least a `Pose`, magic, version, type, `rsv` zero; for a pose,
-  `nev <= 16`, `nene <= 48`, and the size exactly what the counts say; `PoseExt` enumerations in range.
-* Pose: finite floats (and below 1e7), `busy`, `mset` and `flr` in range, no `flags` or `opts` bit
-  this protocol does not have.
-* Every event within range for its type and **direction** (host-only: `EV_PLY_HIT`, `EV_BLOB`,
-  `EV_GRAB`, `EV_BOXFIX`, `EV_SPAWN`, `EV_EOPTS`, `EV_SKIP`, `TS_SWAP`, `TS_QUERY`; joiner-only: `EV_UNGRAB`,
-  `EV_GONE`, `EV_OWN`, `TS_DONE`). Examples: joints -1..63, damage 0..10000 and none on an absent
-  joint, only the hit bits, weapon < 23; flag words < 120; item words id 1..155, count <= 999; enemy
-  slots < 255; transfer chunks aligned and inside the total; effects only as listed in "Effects and
-  voices", references an enemy slot or `FX_*`; world-record objects in slots 4..31; grant positions within the save format;
-  `EV_SKIP` only `SKIP_GO` in a room 0..9 / 0..99.
-* Every snapshot: slot < 255, model index -1..15, motion set and motion < 512, enemy type < 100, finite floats.
+* Header (`coop_check_dgram`): size at least a `Pose`, magic, version, a known type, a non-pose exactly a
+  `Pose`; for a pose `nev <= 16` (`COOP_EV_FRAME`) and the size exactly what the counts and the snapshot
+  block's own length say (`nene` is a byte: up to 255, bounded by that length); `PoseExt` enumerations
+  in range.
+* Pose (`coop_check_pose`): finite position (below 1e7, as every float checked here), `busy`, `mset`, `flr` (floors -2..29) and `rcase` in
+  range, no `flags`, `opts` or `opts2` bit this protocol does not have.
+* Every event (`coop_check_event`) within range for its type and **direction**. Host only:
+  `EV_BLOB`, `EV_BOXFIX`, `EV_EOPTS`, `EV_SKIP`, `EV_BRSEED`, `EV_CASTOFF`, `EV_EMODEL`, `TS_SWAP`,
+  `TS_QUERY`, `EV_PICKUP` with `undo`, `EV_ENEOWN` 4 and 5 (but `COOP_ROOM_DONE`). Joiner only: `EV_GONE`,
+  `EV_OWN`, `TS_DONE`, `EV_ENEOWN` 3, `EV_ENEOWN` 5 `COOP_ROOM_DONE`, `EV_SPAWN` `SPAWN_NOTE_XDONE`.
+  Everything else goes either way: with Shared Enemy Control the joiner runs enemies too, so `EV_PLY_HIT`,
+  `EV_GRAB`, `EV_UNGRAB`, `EV_ESTATE` and `EV_SPAWN` (the joiner's randomizer results and extras) come
+  from both sides. Examples: joints -1..63, damage 0..10000 and none on an absent joint, only the hit
+  bits, weapon < 23; flag words < 120 (and the extras' dead-flag words after them); item words id
+  1..155, count <= 999; enemy slots < 255; transfer chunks aligned and inside the total; effects only as
+  listed in "Effects and voices", references an enemy slot or `FX_*`; world-record objects in slots
+  4..31; grant positions within the save format; `EV_SKIP` only `SKIP_GO` in a room 0..9 / 0..99;
+  `EV_SPAWN`'s record `type` within the tables its enemy indexes by type (`coop_ene_type_ok`) and `flr`
+  -2..29; `EV_BRSEED` only BioRand's alphabet and shape.
+* Every snapshot record (`coop_check_snap`, as `coop_snaprx_take` decodes it): slot < 255, model index
+  -1..15, motion set and motion < 512, enemy type < 100, finite floats.
 
 Then, when applying:
 
 * Motion numbers are checked against what is left of the 512-entry set they index (an enemy's set
   may start mid-way). A model index must name a model there.
-* Grab state is copied through an allowlist of field ranges (modes, position, flags, motion state,
-  counters, damage); ids, types, model data, every pointer, the slot index and the active/linked bits
-  stay local. The slot must be a zombie with the same linked child; the host takes back only slots it
-  handed over.
+* An enemy's state (`EV_ESTATE` with `EV_GRAB`, `EV_UNGRAB`, `EV_ENEOWN`; `coop_own.c` `ene_unpack`) is
+  copied through an allowlist of field runs (`PW_RUNS`: modes, position, flags, motion state, counters,
+  damage); ids, types, model data, every pointer, the slot index and the active/linked bits stay local.
+  Its type and modes must be within the tables the enemy's code calls through (`coop_ene_modes_ok`), a
+  few per-type `exp0` words within theirs (`ene_modes_ok`). The fields the game indexes with are kept in
+  range (`coop_ene_idx_fit`): `flr_no`/`flr_nob` -2..29, `wpnr_no`/`wpnl_no` < 23, `djnt_no` -1 and
+  `lok_jno`, `clp_jno[]` (-1 ends it) below the model's node count; out of range, ours stays. `kdnidx`
+  (`bhClrUseKaidanFlag` clears a bit in the record it names), `flr_snd`, `footeff` and `src_no` are
+  always ours: each game finds them itself. The host takes back only slots it handed over.
+* `EV_GRAB`'s image of our own player: only the grab's start is taken (`mode0` 4, `bhCtrPly_mode0[9]`;
+  `mode2` < 2, `bhEne01_PlyDmgMode[2]`; `coop_grab_ply_ok`), with its position finite, its motion in our
+  set, no wall between, within 10 units.
+* An added or randomized enemy (`spawn_glue.c` `spawn_at`, every path: the host's notes, the joiner's,
+  `rec_become`): its record type and floor are checked again as above.
 * The game state is checked before loading: version, character, a stage/room/case a room file exists
-  for, difficulty, finite position, weapons < 23, items < 156 in the inventories and boxes (`sys->itm`
-  0..255) and in the pending event items (`GRANT0`, with their floor). The other words of `sys->itm`
-  are no items and take any value: the important item spots (256..287, bitmaps), BioRand's marker and
-  pack id (288, 289), the files read (383, a bit per file), unused words. A state that fails ends the
-  joiner's session with the reason (it would only get the same again), and the host shows that it left.
-  Room follow only to a room that exists.
+  for, difficulty, a floor -2..29, finite position, weapons < 23, items < 156 in the inventories and
+  boxes (`sys->itm` 0..255) and in the pending event items (`GRANT0`, with their floor). The other words
+  of `sys->itm` are no items and take any value: the important item spots (256..287, bitmaps),
+  BioRand's marker and pack id (288, 289), the files read (383, a bit per file), unused words.
+  `pos_no` and `evt_posno` index the entries of the room they were set for, which need not be the
+  state's room: not checked. A state that fails ends the joiner's session with the reason (it would
+  only get the same again), and the host shows that it left. Room follow only to a room that exists.
 * Effects: the partner's references must name works that are here, with the node (`lkono`), model
   and texture (`tex_id` within the texture list) the effect will index; at most 64 a frame and 256
   alive (half of `eff[]`).
@@ -2173,6 +2194,11 @@ Then, when applying:
   blocks and writes).
 * Item box changes apply only with shared loot; trade requests only for the open screen and when our
   real inventory holds exactly that word at that cell.
+
+A new wire field the game indexes with needs its bound here and a row in `test_coop`
+(`test_events`, `test_index_fields`); `ctest coop_fuzz` (`pc/tests/fuzz_coop.c`, ASan + UBSan) runs the
+receive side on mutated datagrams. The two-instance checks (`pc/tools/coop_*_check.sh`) each default to
+their own port; in one network namespace run them only with distinct ports.
 
 **Limits**: per frame at most 96 datagrams, 128 KB and 3 ms of reading (checked before a datagram is
 read); oversized datagrams and ICMP errors are skipped. 1200-byte datagrams are never fragmented.
