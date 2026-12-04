@@ -51,9 +51,9 @@ const ImportSource import_sources[IMPORT_SOURCES] = {
       "Needs the US Dreamcast disc 1 of Resident Evil Code: Veronica as a CUE, GDI or CHD image: %s.", IMPORT_PLAYERS, "cue;gdi;chd;cd1",
       { "Dreamcast Models", "Dreamcast Models", "Dreamcast Models", "Dreamcast Models" } },
     { "darkside", "Resident Evil: The Darkside Chronicles", "SBDE08", IMPORT_CAT_CHARACTERS,
-      "Claire, Leon, Chris, Krauser, Steve, Sherry, Alfred, Alexia, Annette, Ada, Manuela and others in their costumes. Import them from your own disc image of the US Wii release (SBDE08) in Dolphin's RVZ format.",
-      "Needs a clean US disc image of Resident Evil: The Darkside Chronicles in Dolphin's RVZ format: %s.", IMPORT_PLAYERS, "rvz",
-      { "Darkside Chronicles Characters", "Darkside Chronicles Cutscenes", "Darkside Chronicles Others", "Darkside Chronicles Enemies" } },
+      "Claire, Leon, Chris, Krauser, Steve, Sherry, Alfred, Alexia, Annette, Ada, Manuela and others in their costumes, and the game's monsters. Import them from your own disc image of the US Wii release (SBDE08) in Dolphin's RVZ format.",
+      "Needs a clean US disc image of Resident Evil: The Darkside Chronicles in Dolphin's RVZ format: %s.", IMPORT_PLAYERS | IMPORT_NPCS, "rvz",
+      { "Darkside Chronicles Characters", "Darkside Chronicles Cutscenes", "Darkside Chronicles Monsters and Others", "Darkside Chronicles Enemies" } },
 };
 
 const char* import_filter_name(int src)
