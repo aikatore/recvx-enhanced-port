@@ -1,29 +1,57 @@
 #!/bin/bash
-# Scene-while-held check: Claire in Rockfort's music box room (1/9) with the password solved (ev_flg 164, 61: the music
-# box scene plays at entry), a zombie spawned that grabs her, then the d-pad press that would break free, which also
-# drops the Bandersnatch (the room's events 15..19 start its scene on any direction, events 10..12). Passes when the
-# scene took the held player and, once it handed her back, the item box opens (the same free-player test as the
-# inventory, doors and examining). Before the fix the hold's flag (plp->flg 0x4) outlived the scene: she walked, but no
-# menu, door or examine worked again and enemies left her alone (event.c Player_controll PlCtr 128). About 1 minute.
-#   pc/tools/scene_grab_check.sh OUT
+# Scene-while-held checks: Claire in Rockfort's music box room (1/9) with the password solved (ev_flg 164, 61: the music
+# box scene plays at entry), spawned zombies (added enemies), and the d-pad press that drops the Bandersnatch (the
+# room's events 15..19 start its scene on any direction, events 10..12). About 1 minute per case.
+#   1 held: the zombie grabs her, then the press. Passes when the scene took the held player and, once it handed her
+#     back, the item box opens (the same free-player test as the inventory, doors and examining). Before the fix the
+#     hold's flag (plp->flg 0x4) outlived the scene: she walked, but no menu, door or examine worked again and enemies
+#     left her alone (event.c Player_controll PlCtr 128).
+#   2 scene: the press before the grab. An added enemy must not grab the player a scene drives (mode0 7, stflg 0x10000:
+#     eneset.c pc_call_enemy); before, the grab replaced mode 7 and the zombie bit her inside the scene.
+#   3 low health: three zombies, health 5, no Infinite Health. Before, their bites inside the scene took her below 0
+#     with the zombie's kill sequence cut off (stflg 0x40000): she walked on at negative health, the item box refused.
+#     Passes when no "hp<0 while mode0 1" is seen and the run ends normally (a death before the scene is fine).
+#   4 out of a scene: a teleport from the cargo hold (5/1) while its entry scene has the player's objects 0..2 on a
+#     double (bhObjLinkSet), to 7/0 (entry 1), where that work has no model. Before, a segfault in bhControlObjItm
+#     (njCalcPoint on mlwP NULL) at about game frame 230; passes when the run gets to its end.
+#   pc/tools/scene_grab_check.sh OUT [CASES]   (CASES: default "1 2 3 4")
 # Environment: RECVX_ISO (disc image), RECVX_BIN (binary, default build/pc/recvx).
 out=$1
 root=$(cd "$(dirname "$0")/../.." && pwd)
 iso=${RECVX_ISO:-$root/ISO/SLUS-20184 ROM.iso}
 bin=${RECVX_BIN:-$root/build/pc/recvx}
-[ -n "$out" ] || { echo "usage: $0 OUT"; exit 2; }
-input="100:down,103:-,110:cross,113:-,160:cross,163:-,200:cross,203:-,240:cross,243:-,280:cross,283:-"
-input="$input,990:up,993:-"   # (presented frames) the zombie holds her from about 978
-mkdir -p "$out/save"; rm -f "$out/log.txt" "$out/recvx-crash.log" "$out/save/recvx.ini"
-(cd "$out" && SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy RECVX_SKIP_MOVIES=1 RECVX_UPDATE_CHECK=0 RECVX_INF_HEALTH=1 \
-    RECVX_FLAGS=1:164,1:61 RECVX_TELEPORT=30:1:9:0 RECVX_SPAWN=600:1.2@8 RECVX_SHOVE_TRACE=1 RECVX_CHEAT_BOX=768 \
-    RECVX_INPUT="$input" RECVX_EXIT_FRAME=1150 timeout -s KILL 200 "$bin" "$iso" --skip-intro --legacy-menu --size 320x240 \
-    --save-dir save > log.txt 2>&1)
-l=$out/log.txt; fail=0
+[ -n "$out" ] || { echo "usage: $0 OUT [CASES]"; exit 2; }
+ng="100:down,103:-,110:cross,113:-,160:cross,163:-,200:cross,203:-,240:cross,243:-,280:cross,283:-"
+fail=0
+run() { # CASE INPUT EXIT [VAR=value ...]
+  local d=$out/$1 in=$2 last=$3; shift 3
+  mkdir -p "$d/save"; rm -f "$d/log.txt" "$d/recvx-crash.log" "$d/save/recvx.ini"
+  (cd "$d" && env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy RECVX_SKIP_MOVIES=1 RECVX_UPDATE_CHECK=0 \
+      RECVX_FLAGS=1:164,1:61 RECVX_TELEPORT=30:1:9:0 RECVX_SHOVE_TRACE=1 RECVX_INPUT="$in" RECVX_EXIT_FRAME=$last "$@" \
+      timeout -s KILL 200 "$bin" "$iso" --skip-intro --legacy-menu --size 320x240 --save-dir save > log.txt 2>&1)
+  l=$d/log.txt
+}
 check() { if eval "$2"; then echo "ok:   $1"; else echo "FAIL: $1"; fail=1; fi; }
-check "the zombie grabbed the player" "grep -aq 'test: shove frame [0-9]* grabbed' $l"
-check "the Bandersnatch's scene took her out of the hold" "grep -aq 'player free (mode 7, .*no release seen' $l"
-check "the item box opens after the scene" "grep -aq 'cheat: item box anywhere in 1/9 .*Opening the item box' $l"
-check "no crash" "[ ! -e $out/recvx-crash.log ]"
-[ $fail = 0 ] || grep -a 'cheat: item box' $l
+for c in ${2:-1 2 3 4}; do
+  echo "case $c"
+  case $c in
+  1) run 1 "$ng,990:up,993:-" 1150 RECVX_INF_HEALTH=1 RECVX_SPAWN=600:1.2@8 RECVX_CHEAT_BOX=768   # (presented frames) the zombie holds her from about 978
+     check "the zombie grabbed the player" "grep -aq 'test: shove frame [0-9]* grabbed' $l"
+     check "the Bandersnatch's scene took her out of the hold" "grep -aq 'player free (mode 7, .*no release seen' $l"
+     check "the item box opens after the scene" "grep -aq 'cheat: item box anywhere in 1/9 .*Opening the item box' $l"
+     check "no crash" "[ ! -e $out/1/recvx-crash.log ]" ;;
+  2) run 2 "$ng,940:up,943:-" 1400 RECVX_INF_HEALTH=1 RECVX_SPAWN=600:1.2@8 RECVX_CHEAT_BOX=900,1000,1100   # (the zombie may hold her after the scene)
+     check "no grab while the scene drives her" "! grep -aq 'grabbed from mode 7' $l"
+     check "the item box opens after the scene" "grep -aq 'cheat: item box anywhere in 1/9 .*Opening the item box' $l"
+     check "no crash" "[ ! -e $out/2/recvx-crash.log ]" ;;
+  3) run 3 "$ng,940:up,943:-" 1400 RECVX_HP=590:5 RECVX_SPAWN=600:1.2@8,602:1.2@6,604:1.2@10
+     check "not alive at negative health" "! grep -aq 'hp<0 while mode0 1' $l"
+     check "the run ended normally" "grep -aq 'test: exit at frame' $l"
+     check "no crash" "[ ! -e $out/3/recvx-crash.log ]" ;;
+  4) run 4 "$ng" 900 RECVX_FLAGS= RECVX_TELEPORT=1:5:1:0,150:7:0:1
+     check "the run got to its end" "grep -aq 'test: exit at frame' $l"
+     check "no crash" "[ ! -e $out/4/recvx-crash.log ]" ;;
+  esac
+  [ $fail = 0 ] || grep -a 'cheat: item box\|grabbed\|hp<0' "$l" | head -5
+done
 exit $fail
