@@ -450,6 +450,7 @@ static void edit_button(int i)
                       sel >= 0 ? pos[sel].y : 0.0, touch_scale(sel), touch_hidden(sel));
     settings_save_later();
 }
+void touch_edit_done(void) { if (editing) edit_button(TE_DONE); }
 
 static void edit_down(SDL_FingerID id, float x, float y)
 {
@@ -589,9 +590,10 @@ int touch_event(const void* ev)
         float px = e->type == SDL_EVENT_MOUSE_MOTION ? e->motion.x : e->button.x, py = e->type == SDL_EVENT_MOUSE_MOTION ? e->motion.y : e->button.y;
         float k = SDL_GetWindowPixelDensity(g_window);
         SDL_MouseID which = e->type == SDL_EVENT_MOUSE_MOTION ? e->motion.which : e->button.which;
-        if (editing) {   /* the editor takes every touch; the desktop test aid's mouse is a finger there */
+        if (editing) {   /* the editor takes every touch; a mouse is a finger there (DeX, a Chromebook; the desktop test aid's) */
             if (which == SDL_TOUCH_MOUSEID) return 1;
-            if (!sim) break;
+            if (overlay_windows_open() || ((d || u) && e->button.button == SDL_BUTTON_RIGHT)) break;   /* (an F window over it; the right
+                                                                                                           button is DONE: overlay.cpp) */
             to_screen(px * k, py * k, &x, &y);
             if (d && e->button.button == SDL_BUTTON_LEFT) edit_down(1000, x, y);
             else if (u && e->button.button == SDL_BUTTON_LEFT) edit_up(1000);

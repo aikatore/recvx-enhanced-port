@@ -161,7 +161,10 @@ static bool SDLCALL watch(void* ud, SDL_Event* e)
     switch (e->type) {
     case SDL_EVENT_WILL_ENTER_BACKGROUND: SDL_SetAtomicInt(&in_background, 1); host_log("android: background, the game pauses\n"); break;
     case SDL_EVENT_DID_ENTER_FOREGROUND: SDL_SetAtomicInt(&in_background, 0); host_log("android: foreground\n"); break;
-    case SDL_EVENT_KEY_DOWN: if (e->key.scancode == SDL_SCANCODE_AC_BACK && !e->key.repeat && !g_lobby_io.text_on) press_select(); break;   /* (a text field: lobby_io.c cancels it) */
+    case SDL_EVENT_KEY_DOWN:   /* Back: the top layer first (a text field: lobby_io.c cancels it; an F window: overlay.cpp closes it; the
+                                  touch layout editor: overlay.cpp ends it), else Select */
+        if (e->key.scancode == SDL_SCANCODE_AC_BACK && !e->key.repeat && !g_lobby_io.text_on && !overlay_windows_open() && !touch_editing()) press_select();
+        break;
     case SDL_EVENT_FINGER_DOWN:   /* the top right corner, with Touch Controls off (the on-screen pad has a Select of its own: touch.c) */
         if (e->tfinger.x >= 0.88f && e->tfinger.y <= 0.15f && !g_touch.mode && !touch_editing() && !g_lobby_io.text_on) press_select();   /* (not the editor's own controls there, not a text field) */
         break;

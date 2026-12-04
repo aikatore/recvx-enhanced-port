@@ -47,8 +47,9 @@ static bool tps_key_wait;   /* the next key pressed becomes the third-person tog
 /* the new menu (pause_glue.c) opens the F2 / F3 / F9 windows from the pause menu (game thread: a request);
    then the controller works in them (ImGui's gamepad navigation) and its Back or Start closes them. pad_hold: the button
    that closed them is still down, so the game does not read it as a new press */
-static int open_req, pad_hold;
+static int open_req, pad_hold, key_hold;   /* key_hold: the same for the key that ended the touch layout editor (Esc) */
 static SDL_JoystickID pad_hold_id;
+static float ui_k = 1.0f;   /* Android: the screen's density (SDL_GetWindowDisplayScale, 1 = 160 dpi): the windows' sizes and font in dp */
 extern "C" void overlay_request(int which) { __atomic_store_n(&open_req, which, __ATOMIC_RELEASE); }
 
 void overlay_init(void* window, void* gl_context)
@@ -58,6 +59,16 @@ void overlay_init(void* window, void* gl_context)
     ImGui::CreateContext();
     ImGui::GetIO().IniFilename = nullptr;   /* our settings live in recvx.ini */
     ImGui::StyleColorsDark();
+#ifdef __ANDROID__
+    {   /* a phone's 13 px font was under a millimetre and its check boxes about one: the font and every size in dp, and the
+           touch targets bigger by TouchExtraPadding (the desktop scales the font with the window height: overlay_frame) */
+        float k = SDL_GetWindowDisplayScale(win);
+        ui_k = k > 1.0f ? k : 1.0f;
+        ImGui::GetStyle().ScaleAllSizes(ui_k);
+        ImGui::GetStyle().TouchExtraPadding = ImVec2(4.0f * ui_k, 4.0f * ui_k);
+        host_log("overlay: windows scaled by %.2f (the display's density)\n", ui_k);
+    }
+#endif
     ImGui_ImplSDL3_InitForOpenGL(win, (SDL_GLContext)gl_context);
     ImGui_ImplOpenGL3_Init(g_gles ? "#version 300 es" : "#version 330 core");
     ready = true;
@@ -69,10 +80,30 @@ void overlay_init(void* window, void* gl_context)
     coop_visible = show && !strcmp(show, "3");
 }
 
+extern "C" int overlay_windows_open(void) { return visible || cheats_visible || coop_visible || import_visible || devcine_visible; }
+
 int overlay_event(const void* e)
 {
     const SDL_Event* ev = (const SDL_Event*)e;
     if (!ready) return 0;
+    if (ev->type == SDL_EVENT_KEY_DOWN && ev->key.scancode == SDL_SCANCODE_AC_BACK && overlay_windows_open()) {   /* Android's Back: the
+        windows close first (android.c presses no Select under them) */
+        if (!ev->key.repeat) visible = cheats_visible = coop_visible = import_visible = devcine_visible = false;
+        return 1;
+    }
+    if (touch_editing() && !overlay_windows_open()) {   /* the touch layout editor without a finger (a keyboard, a controller, a mouse; Back):
+        Esc, Back, a controller's B, Back or Start, a right click are its DONE (touch.c) */
+        bool key = ev->type == SDL_EVENT_KEY_DOWN && !ev->key.repeat && (ev->key.scancode == SDL_SCANCODE_ESCAPE || ev->key.scancode == SDL_SCANCODE_AC_BACK);
+        bool pad = ev->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && (ev->gbutton.button == SDL_GAMEPAD_BUTTON_EAST ||
+                   ev->gbutton.button == SDL_GAMEPAD_BUTTON_BACK || ev->gbutton.button == SDL_GAMEPAD_BUTTON_START);
+        bool click = ev->type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev->button.button == SDL_BUTTON_RIGHT && ev->button.which != SDL_TOUCH_MOUSEID;
+        if (key || pad || click) {
+            touch_edit_done();
+            if (pad) { pad_hold = 1 + ev->gbutton.button; pad_hold_id = ev->gbutton.which; }   /* (held: no press of it in the game) */
+            if (key) key_hold = ev->key.scancode;
+            return 1;
+        }
+    }
     if (tps_key_wait && ev->type == SDL_EVENT_KEY_DOWN && !ev->key.repeat) {
         if (ev->key.scancode != SDL_SCANCODE_ESCAPE) { g_tps.key = ev->key.scancode; settings_save_later(); }
         tps_key_wait = false;
@@ -1521,8 +1552,9 @@ static void overlay_frame(void)
         SDL_Gamepad* g = SDL_GetGamepadFromID(pad_hold_id);
         if (!g || !SDL_GetGamepadButton(g, (SDL_GamepadButton)(pad_hold - 1))) pad_hold = 0;
     }
+    if (key_hold && !bind_keys()[key_hold]) key_hold = 0;
     bool windows = visible || cheats_visible || coop_visible || import_visible || (g_dev_tools && devcine_visible);
-    pad_set_game_input_enabled(!windows && !pad_hold && !touch_editing());   /* (the touch layout editor takes the touches) */
+    pad_set_game_input_enabled(!windows && !pad_hold && !key_hold && !touch_editing());   /* (the touch layout editor takes the touches) */
     tps_update_mouse_mode(win, windows);
     menu_mouse_update(win, windows);
     /* without a window ImGui leaves the cursor alone (menu_mouse_update shows/hides it) */
@@ -1536,7 +1568,12 @@ static void overlay_frame(void)
     {   /* readable on large displays: scale text with the window height (1080p = 1x) */
         int ww, wh;
         SDL_GetWindowSizeInPixels(win, &ww, &wh);
+#ifdef __ANDROID__
+        (void)wh;
+        ImGui::GetStyle().FontScaleDpi = ui_k;
+#else
         ImGui::GetStyle().FontScaleDpi = wh > 1080 ? wh / 1080.0f : 1.0f;
+#endif
     }
     ImGui_ImplOpenGL3_NewFrame();
     ImGui_ImplSDL3_NewFrame();
