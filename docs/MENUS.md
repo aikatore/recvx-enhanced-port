@@ -156,11 +156,15 @@ Saves ▸ show the same screen in place, on their category (at the title and in 
 row's: "OPTION ▸ LANGUAGE ▸ IMPORT ▸ LANGUAGES"); Back returns to the row. F9 (the import window) is unchanged.
 
 **Text fields** (Room Code or Address, Password, Room Password, Player Name, Custom Server, the Enemy Randomizer Seed,
-BioRand's Seed) open the **character grid**: A-Z (SHIFT: a-z), 0-9, `. - :` and the signs the game's font draws as signs
-(`_ # ! ? ' ( ) + / , ; % ~`), SPACE, DELETE, PASTE, OK. The controller moves on it and types the cell; Triangle (Y)
+BioRand's Seed) open the **character grid**: A-Z (SHIFT: a-z), 0-9, `. - :` and the signs
+`_ # ! ? ' ( ) + / , ; % ~`, SPACE, DELETE, PASTE, OK. The controller moves on it and types the cell; Triangle (Y)
 deletes the last character, Start is OK, Cancel leaves the text as it was. The keyboard types at the same time (Backspace,
 Enter, Esc, Ctrl+V), the mouse clicks cells. A seed and the room code start empty (OK on nothing keeps the old one); a
 name starts with the old one. Player Name and Custom Server are typed in SETTINGS > CO-OP now (before: the F3 window).
+A password shows as dots (the font's `・`, in Korean the US font's). The ASCII signs every game font draws as pictures
+(`#` biohazard, `$` crown, `&` heart, `*` spade, `< = >` arrow heads and "AA", `@` circle, `[ \ ] ^ { | }` and `` ` ``)
+are drawn as strokes in our texts (`lobby_glue.c` `text`: names, addresses, key caps, mod names), `_ ; ,` too where the
+font has none (Japanese).
 
 **PAUSE > CO-OP** (in a session; before P3 it opened the F3 window): TRADE ITEMS, Show Addresses (with Hide IP
 Addresses), REMOVE PARTNER (host), END SESSION (host) or LEAVE (guest), each of those two with a second press, Co-op
@@ -409,7 +413,6 @@ Left out on purpose, or deviating from the mockups and the proposal:
 - "Copy Setup Code" (D16) is not in: it needs a code for the whole GAME SETUP and its paste (later, if wanted).
 - A guest's BIORAND category is hidden (the host's BioRand options are not on the wire outside the offer; its summary
   says "BioRand: the host's game"); Difficulty is not shown to a guest (the host's Start From words say it).
-- The grid's `#` key draws as the font's picture (it is the address's separator, so it stays).
 - PAUSE shows the darkened OPTION picture, not the darkened game frame (the OPTION task has released the room's textures).
 - The Performance Graph is not saved (as F1's Measure); turning it off stops the measuring (also with `--profile`).
 

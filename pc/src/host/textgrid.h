@@ -12,7 +12,7 @@ enum { TG_SHIFT = -1, TG_SPACE = -2, TG_DEL = -3, TG_PASTE = -4, TG_OK = -5 };
 /* what a field takes */
 enum { TGK_NAME, TGK_JOIN, TGK_SERVER, TGK_PW, TGK_DIGITS };
 
-static const char tg_chars[4][TG_COLS + 1] = { "ABCDEFGHIJKLM", "NOPQRSTUVWXYZ", "0123456789.-:", "_#!?'()+/,;%~" };   /* (signs the game's font draws as signs: its @ * = & are pictures) */
+static const char tg_chars[4][TG_COLS + 1] = { "ABCDEFGHIJKLM", "NOPQRSTUVWXYZ", "0123456789.-:", "_#!?'()+/,;%~" };   /* (the signs the game's fonts draw as pictures, '#' among them, lobby_glue.c draws as strokes) */
 /* the last row: SHIFT 0-1, SPACE 2-5, DELETE 6-7, PASTE 8-9, OK 10-12 */
 static inline int tg_special(int c) { return c < 2 ? TG_SHIFT : c < 6 ? TG_SPACE : c < 8 ? TG_DEL : c < 10 ? TG_PASTE : TG_OK; }
 static inline int tg_special_first(int c) { return c < 2 ? 0 : c < 6 ? 2 : c < 8 ? 6 : c < 10 ? 8 : 10; }
