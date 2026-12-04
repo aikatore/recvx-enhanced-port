@@ -38,6 +38,7 @@ void cast_room(const EnemyOpts* o);   /* cast_glue.c */
 void itemmdl_room(void);              /* itemmdl_glue.c */
 int spawn_keep_texlist(const NJS_TEXLIST* l);
 void bhCheckEneWorkNum(void);   /* eneset.h */
+extern unsigned char pc_added[];  /* eneset.c: per enemy slot, an enemy the PC put in the room */
 void bhStFlg(unsigned int* flg, unsigned int bit);   /* flag.h */
 int bhCkFlg(unsigned int* flg, unsigned int bit);
 int bhCheckFloorNum(float py);   /* pwksub.h */
@@ -490,10 +491,14 @@ void enemy_rand_result_add(int rec, const SpawnNote* n)
 static const char* rec_become(int k, const ActorModel* m, const SpawnNote* n, int mode)
 {
     BH_PWORK save = ene[k];
+    unsigned char added = pc_added[k];
     const char* why;
     int i;
     ene[k].flg = 0;
-    if ((why = spawn_at(m, n, k, mode, NULL))) { ene[k] = save; bhCheckEneWorkNum(); return why; }
+    if ((why = spawn_at(m, n, k, mode, NULL))) { ene[k] = save; pc_added[k] = added; bhCheckEneWorkNum(); return why; }
+    /* still the room's record when its scripts act on it (an event enemy keeps its type): it runs in their scenes as on
+       the PS2 (eneset.c pc_call_enemy); spawn_at marked it added */
+    pc_added[k] = !enemy_rec_scripted(k);
     for (i = 0; i < save.mdl_n; i++)   /* the original's textures are released with the room's (the record now holds the new type) */
         if ((save.mdl[i].flg & 0x200) && save.mdl[i].texP) spawn_keep_texlist(save.mdl[i].texP);
     return NULL;
