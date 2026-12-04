@@ -21,6 +21,19 @@ static const UcChar chars[] = {
     { "PAF1", "Alfred Ashford", "", 0 }, { "PAX1", "Alexia Ashford", "", 1 }, { "PAN1", "Annette Birkin", "", 1 }, { "PAD1", "Ada Wong", "", 1 },
     { "PMA1", "Manuela Hidalgo", "Costume 1", 1 }, { "PMA2", "Manuela Hidalgo", "Costume 2", 1 },
     { "PBE1", "Ben Bertolucci", "", 0 }, { "PMB1", "Marvin Branagh", "", 0 }, { "PRK1", "Robert Kendo", "", 0 }, { "PJT1", "Civilian", "", 0 },
+    /* the monsters and others (IMPORT_GROUP_NPCS): humanoid, on a known skeleton (the zombies and Hunters on UC's family A, the
+       Lickers on C2, G and Alexia on D). Left out: the spiders, bats, moths, plants and other shapes, EGZ1 (a tail for legs), EPR1
+       (its arms reach up 6 m), EZ00 (EZA1 again); on skeletons of their own (docs/IMPORT_DARKSIDE.md "Next steps"): EHT3, EIV1,
+       ETY2, ETY3, EMS1, EMS3, EBS1 */
+    { "EZ01", "Zombie", "1", 0 }, { "EZA1", "Zombie", "2", 0 }, { "EZB1", "Zombie", "3", 0 }, { "EZC1", "Zombie", "4", 0 }, { "EZD1", "Zombie", "5", 0 },
+    { "EZE1", "Zombie", "6", 0 }, { "EZF1", "Zombie", "7", 0 }, { "EZG1", "Zombie", "8", 0 }, { "EZH1", "Zombie", "9", 0 }, { "EZI1", "Zombie", "10", 0 },
+    { "EZJ1", "Zombie", "11", 0 }, { "EZK1", "Zombie", "12", 0 }, { "EZL1", "Zombie", "13", 0 }, { "EZM1", "Zombie", "14", 0 }, { "EZN1", "Zombie", "15", 0 },
+    { "EZO1", "Zombie", "16", 0 }, { "EZP1", "Zombie", "17", 0 }, { "EZQ1", "Zombie", "18", 0 }, { "EZR1", "Zombie", "19", 0 }, { "EZS1", "Zombie", "20", 0 },
+    { "EZT1", "Zombie", "21", 0 }, { "EZU1", "Zombie", "22", 0 }, { "EZV1", "Zombie", "23", 0 }, { "EZW1", "Zombie", "24", 0 }, { "EZX1", "Zombie", "25", 0 },
+    { "EZY1", "Zombie", "26", 0 }, { "EZZ1", "Zombie", "27", 0 }, { "EFZ1", "Zombie", "28", 0 }, { "EMZ1", "Marvin Branagh", "Zombie", 0 },
+    { "EHT1", "Hunter", "1", 0 }, { "EHT2", "Hunter", "2", 0 }, { "ELK1", "Licker", "1", 0 }, { "ELK2", "Licker", "2", 0 },
+    { "EIV3", "Ivy", "", 0 }, { "ETY1", "Tyrant", "", 0 }, { "EGF1", "G", "1", 0 }, { "EGF2", "G", "2", 0 }, { "EGF3", "G", "3", 0 },
+    { "EAX1", "Alexia Ashford", "Transformed", 1 },
 };
 /* the weapons in the hands (uc.c: on a hand's bones and flat, by their textures): the handguns WHG*, the rifle WRF0 and Alfred's
    (PAF1_WEPON, _SCOPE, _LASER), Krauser's SOCOM, the knives (blades also by their length), Ada's and Annette's pistols */

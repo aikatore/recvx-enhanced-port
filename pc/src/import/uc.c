@@ -147,7 +147,7 @@ static unsigned char* pow2(unsigned char* p, int* w, int* h)
    H  numbered as A, the arms and legs further on (the Hunter; its jaw _05)
    C1 Japanese names (Billy; the Tyrant ETY0, its lids mabu_l / mabu_r): kosi, hara, mune, kubi, atama,
       kata / jowan / kawan / te, momo / sune / asikub; C1E the Eliminator's: its legs hang from hara, its spine is koshi
-   C2 Japanese names with L_ / R_ (the Licker, Nemesis, the T-103s, the office worker OSIT1): locator2, koshi, hara,
+   C2 Japanese names with L_ / R_ (the Licker, Nemesis, the T-103s, the office worker OSIT1; DSC's Lickers): locator2 or locator, koshi, hara,
       mune, kubi, kao, sako / kata / hiji / te, momo / hiza / ashi; the jaw ago (OSIT1's mouth: kuchi)
    D  The Darkside Chronicles' players and cast (a HumanIK skeleton): N_ALL, Hips (the legs on its pivot HipsBone), Spine,
       Spine1, Neck, Head, Right / Left Shoulder, Arm, ForeArm, Hand, UpLeg, Leg, Foot; the jaw Jaw (the lids: mabuta, a blink)
@@ -167,7 +167,7 @@ static const char* const fam_names[FAMS][ROLES] = {
       "kawan_l|hiji_l", "te_l", "momo_r", "sune_r|hiza_r", "asikub_r|asi_r", "momo_l", "sune_l|hiza_l", "asikub_l|asi_l", "ago", "mabu_l", "mabu_r" },
     { "trans", "hara", "koshi", "mune", "kubi", "kao", "kata_r", "jouwan_r", "kawan_r", "tekubi_r", "kata_l", "jouwan_l", "kawan_l", "tekubi_l",
       "momo_r", "sune_r", "asikubi_r", "momo_l", "sune_l", "asikubi_l", "ago" },
-    { "locator2", "koshi", "hara", "mune", "kubi", "kao", "R_sako", "R_kata", "R_hiji", "R_te", "L_sako", "L_kata", "L_hiji", "L_te",
+    { "locator2|locator", "koshi", "hara", "mune", "kubi", "kao", "R_sako", "R_kata", "R_hiji", "R_te", "L_sako", "L_kata", "L_hiji", "L_te",
       "R_momo", "R_hiza", "R_ashi", "L_momo", "L_hiza", "L_ashi", "ago|kuchi" },
     { "N_ALL", "Hips", "Spine", "Spine1", "Neck", "Head", "RightShoulder", "RightArm", "RightForeArm", "RightHand", "LeftShoulder", "LeftArm",
       "LeftForeArm", "LeftHand", "RightUpLeg", "RightLeg", "RightFoot", "LeftUpLeg", "LeftLeg", "LeftFoot", "Jaw" },
