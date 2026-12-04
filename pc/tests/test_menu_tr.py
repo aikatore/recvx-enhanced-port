@@ -3,7 +3,9 @@
 src/host/tr_table.inc. The texts: menu_layout.c's category names, headings, labels, value names and help; the string
 literals the new menu's screens pass to tr(), ui_hint(), the text functions and the dialogs (ui_rows.c, setup_glue.c,
 pause_glue.c, text_grid.c, import_menu.c, lobby_glue.c: the MULTIPLAYER screens and the lobby, give_list.c; menu_glue.c: the Redesigned overlay), with
-their static string arrays an element of which goes to tr(), and settings.c's value lists. A text without a row, or
+their static string arrays an element of which goes to tr(), the literals their functions return (row_help, cast_list.c's
+game names), settings.c's value lists, and IMPORT's texts from src/import (import.c's sources: help and refusal; the
+rvz_open_id refusals). A text without a row, or
 with an empty column, fails ("" = English shown; where the word is the same in a language, write it out). A button bar's
 word is looked up as "word (button hint)" first (lang.h tr_ctx). A translation that is another row's English must translate to itself (the texts are translated
 twice: the callers' tr() and the text functions'). Reads the sources.
@@ -15,9 +17,13 @@ LIT = r'"((?:[^"\\\n]|\\.)*)"'
 LANGS = ['fr', 'de', 'es', 'ja', 'ru', 'tr', 'pt-BR', 'ar', 'ko', 'it']
 # not words: names, keys, codes the screens draw as they are
 KEEP = {'EU', 'US', 'Claire', 'Chris', 'Steve', 'Wesker', 'BioRand', 'BIORAND', 'FXAA', 'SMAA', 'Esc', 'Del', 'Enter', 'Return', 'Backspace', 'Ctrl F',
-        'Ctrl+V', 'Ctrl\\tV', 'button hint', 'XXXX-XXXX', 'OK', 'Resident Evil Code: Veronica X', 'COPY JOIN ADDRESS: both'}
+        'Ctrl+V', 'Ctrl\\tV', 'button hint', 'XXXX-XXXX', 'OK', 'Resident Evil Code: Veronica X', 'COPY JOIN ADDRESS: both',
+        'Escape', 'PgUp\\tPgDn', 'Up\\tDown',   # (key caps)
+        " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.!?'",
+        '0123456789.:abcdefghijklmnopqrstuvwxyz-#ABCDEFGHJKLMNPQRSTUVWXYZ'}   # (character sets)
 SCREENS = ['glue/ui_rows.c', 'glue/setup_glue.c', 'glue/pause_glue.c', 'glue/text_grid.c', 'glue/import_menu.c', 'glue/lobby_glue.c', 'glue/give_list.c', 'glue/whatsnew_menu.c', 'glue/enemymdl_list.c',
-           'glue/menu_glue.c']
+           'glue/menu_glue.c', 'glue/cast_list.c']
+IMPORTS = ['src/import/import.c', 'src/import/dsc.c', 'src/import/uc.c', 'src/import/ob2.c', 'src/import/dc.c', 'src/import/lang.c']
 CALLS = r'\b(?:tr|ui_hint|text|text_c|text_m|text_fit|line_at|say|ui_rows_say|pc_ui_text\w*|pc_ui_dialog\w*|nm_text)\('
 
 
@@ -74,6 +80,30 @@ def array_texts(src, every=False):
     return out
 
 
+def returned_texts(src):
+    """the literals of return statements (row_help: the help a row's kind gives; cast_list_game_name)"""
+    out = set()
+    for m in re.finditer(r'\breturn\b([^;]*);', src):
+        out.update(re.findall(LIT, m.group(1)))
+    return out
+
+
+def import_texts(src):
+    """import.c's sources' help and refusal ("Needs ...: %s."), and the refusals given to rvz_open_id"""
+    out = set()
+    for m in re.finditer(r'\{ "\w+", ' + LIT + ', ' + LIT + r', IMPORT_CAT_\w+,\s*' + LIT + r',\s*' + LIT, src):
+        out |= {m.group(3), m.group(4)}
+    for m in re.finditer(r'rvz_open_id\([^;]*?' + LIT + r'\)', src):
+        out.add(m.group(1))
+    return out
+
+
+def unescape(texts):
+    """C's \\xHH escapes as the compiler makes them (a UTF-8 letter written as bytes: "Patriots \\xC3\\x87eviri")"""
+    hexes = r'(?:\\x[0-9A-Fa-f]{2})+'
+    return {re.sub(hexes, lambda m: bytes.fromhex(m.group(0).replace('\\x', '')).decode('utf-8'), t) for t in texts}
+
+
 def table(text):
     rows = {}
     for line in text.split('\n'):
@@ -115,7 +145,9 @@ def main():
     rd = lambda f: open(pc + '/' + f, encoding='utf-8').read()
     texts = layout_texts(joined(rd('src/host/menu_layout.c')))
     for f in SCREENS:
-        texts |= call_texts(joined(rd(f))) | array_texts(joined(rd(f)))
+        texts |= call_texts(joined(rd(f))) | array_texts(joined(rd(f))) | returned_texts(joined(rd(f)))
+    for f in IMPORTS:
+        texts |= unescape(import_texts(joined(rd(f))))
     texts |= array_texts(joined(rd('src/host/settings.c')), True)
     rows = table(rd('src/host/tr_table.inc'))
     bad = missing(texts, rows) + twice(rows)
@@ -128,6 +160,16 @@ def main():
         return 1
     if array_texts('static const char* const zz[] = { "", "Zzz" }; tr(zz[k]);') != {'', 'Zzz'}:
         print('menu_tr self-test: a static array given to tr() was not read')
+        return 1
+    if returned_texts('const char* f(int k) { return k ? "Zzz" : "Yyy"; }') != {'Zzz', 'Yyy'}:
+        print('menu_tr self-test: a returned literal was not read')
+        return 1
+    if import_texts('{ "x", "T", "S", IMPORT_CAT_CHARACTERS,\n "Help.",\n "Needs: %s.", 0 }; rvz_open_id(p, "ID", "Use it.");') != \
+            {'Help.', 'Needs: %s.', 'Use it.'}:
+        print("menu_tr self-test: an import source's texts were not read")
+        return 1
+    if unescape({'a \\xC3\\x87b'}) != {'a Çb'}:
+        print('menu_tr self-test: a \\x escape was not read as UTF-8')
         return 1
     if bad:
         print('new-menu texts not translated in src/host/tr_table.inc (%d):' % len(bad))
