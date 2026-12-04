@@ -41,7 +41,7 @@ enum { C_ALL, C_NONE, C_LIST };
 /* ---------------------------------------------------------------- the imported games' check boxes (also the look picker's,
    lobby_glue.c, and GAME SETUP > CHARACTERS', setup_glue.c SV_GAME_*): one setting, actors.h g_import_hidden (ini
    import_<key>_shown), unchecked at first */
-static const int game_order[] = { IMPORT_UMBRELLA, IMPORT_OUTBREAK2, IMPORT_DREAMCAST };
+static const int game_order[] = { IMPORT_UMBRELLA, IMPORT_DARKSIDE, IMPORT_OUTBREAK2, IMPORT_DREAMCAST };
 #define GAMES ((int)(sizeof(game_order) / sizeof(game_order[0])))
 int cast_list_games(int* src)
 {
@@ -50,7 +50,7 @@ int cast_list_games(int* src)
     for (int i = 0; i < GAMES; i++) if ((have >> game_order[i]) & 1) src[n++] = game_order[i];
     return n;
 }
-const char* cast_list_game_name(int s) { return s == IMPORT_UMBRELLA ? "Umbrella Chronicles" : s == IMPORT_OUTBREAK2 ? "Outbreak File 2" : "Code: Veronica (Dreamcast)"; }
+const char* cast_list_game_name(int s) { return s == IMPORT_UMBRELLA ? "Umbrella Chronicles" : s == IMPORT_DARKSIDE ? "Darkside Chronicles" : s == IMPORT_OUTBREAK2 ? "Outbreak File 2" : "Code: Veronica (Dreamcast)"; }
 int cast_list_game_on(int s) { return s >= 0 && s < 32 && !((g_import_hidden >> s) & 1); }
 void cast_list_game_set(int s, int on)
 {

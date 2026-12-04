@@ -2,7 +2,8 @@
    game (languages; docs/LANGUAGES.md). The user's own disc image is read in place; what is extracted goes to
    <dir>/<source>/ (default mods/import), never into the repository. Sources: Resident Evil Outbreak File #2
    (SLUS-20984, characters), Resident Evil: The Umbrella Chronicles (RBUE08, characters), Code: Veronica's Dreamcast release
-   (T-1204N, Steve's cutscene model; docs/IMPORT_DREAMCAST.md); languages from Resident Evil Code: Veronica X European (SLES-50306), the US disc with
+   (T-1204N, Steve's cutscene model; docs/IMPORT_DREAMCAST.md), Resident Evil: The Darkside Chronicles (SBDE08, characters;
+   docs/IMPORT_DARKSIDE.md); languages from Resident Evil Code: Veronica X European (SLES-50306), the US disc with
    the Russian fan translation by Brosko (SLUS-20184), Biohazard Code: Veronica Kanzenban (SLPM-65022), the European
    disc with the Turkish fan translation by Patriots Çeviri (SLES-50306), the US disc with the Brazilian Portuguese
    fan translation by gledson999 (SLUS-20184), the European disc with the Arabic fan translation by Abdulaziz Al-Amri
@@ -16,7 +17,7 @@ extern "C" {
 #endif
 
 enum { IMPORT_OUTBREAK2, IMPORT_SLES50306, IMPORT_SLUS20184RU, IMPORT_SLPM65022, IMPORT_SLES50306TR, IMPORT_SLUS20184PT, IMPORT_SLES50306AR,
-       IMPORT_SLPM65022KO, IMPORT_SLES50306IT, IMPORT_UMBRELLA, IMPORT_DREAMCAST, IMPORT_SOURCES };   /* (new ones at the end: g_import_hidden's bits) */
+       IMPORT_SLPM65022KO, IMPORT_SLES50306IT, IMPORT_UMBRELLA, IMPORT_DREAMCAST, IMPORT_DARKSIDE, IMPORT_SOURCES };   /* (new ones at the end: g_import_hidden's bits) */
 enum { IMPORT_CAT_CHARACTERS, IMPORT_CAT_LANGUAGES };   /* what a source gives (the IMPORT screen's categories) */
 
 /* the groups of models (F9 lists them by group), and what to extract: bits 1 << group (F9 checkboxes,
