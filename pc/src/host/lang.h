@@ -55,6 +55,7 @@ const char* tr_ctx(const char* en, const char* ctx);
 void tr_init(void);
 /* snprintf whose cut (a text longer than n) ends at a whole UTF-8 character */
 int tr_snprintf(char* out, size_t n, const char* fmt, ...) __attribute__((format(printf, 3, 4)));
+#define TR_TEXT_MAX 512   /* a line of text formatted from a translation with its arguments (ctest lang checks the longest fits) */
 /* Translate Overlay Windows (ini translate_overlay; 0, the default: the ImGui windows F1, F2, F3, F6, F9 in English).
    tr_overlay(1) before the overlay's frame, tr_overlay(0) after: on this thread tr() keeps English unless the
    setting is on; the game's own menus, drawn on the game thread, stay in the language */

@@ -233,13 +233,14 @@ bad:
 }
 
 /* a game's disc: refused (NULL, why in g_import_progress.phase) unless an RVZ image of the disc id `want` */
+_Static_assert(sizeof(g_import_progress.phase) >= TR_TEXT_MAX, "a translated reason with its path (ctest lang)");
 RvzDisc* rvz_open_id(const char* path, const char* want, const char* refuse)
 {
     char id[16];
     RvzDisc* d = rvz_open(path, id, sizeof(id));
     if (d && !strcmp(id, want)) return d;
     if (d || id[0]) snprintf(g_import_progress.phase, sizeof(g_import_progress.phase), "%s", tr(refuse));
-    else snprintf(g_import_progress.phase, sizeof(g_import_progress.phase), tr("Cannot read the disc image: it must be an RVZ image (Dolphin): %s"), path);
+    else tr_snprintf(g_import_progress.phase, sizeof(g_import_progress.phase), tr("Cannot read the disc image: it must be an RVZ image (Dolphin): %s"), path);
     rvz_close(d);
     return NULL;
 }

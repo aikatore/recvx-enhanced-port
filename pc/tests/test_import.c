@@ -9,6 +9,7 @@
 #include <SDL3/SDL.h>
 #include <math.h>
 #include <stdint.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -22,6 +23,7 @@ unsigned int fstbl[24], fsheader[24];            /* (set by the languages' test)
 unsigned int wallpaper[24];                      /* (the decomp's, for import/lang.c) */
 void* comevt_message_tab[8];
 const char* tr(const char* en) { return en; }   /* (host/tr.c) */
+int tr_snprintf(char* out, size_t n, const char* fmt, ...) { va_list a; va_start(a, fmt); int r = vsnprintf(out, n, fmt, a); va_end(a); return r; }
 void voice_import_load(int disc, const char* text) { (void)disc; (void)text; }   /* (host/voices.c) */
 static uint32_t rd(const unsigned char* p) { uint32_t v; memcpy(&v, p, 4); return v; }
 

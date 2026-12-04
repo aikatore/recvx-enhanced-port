@@ -174,7 +174,7 @@ static void draw_editor(const TouchCtl* c, float l, float r, float s)
     TouchCtl b[TE_N];
     int sel = touch_edit_sel();
     float ty;
-    char buf[96];
+    char buf[TR_TEXT_MAX];
     pc_ui_rrect(l, 0, r, 480, 0, 0x90000000, Z - 0.05f);
     for (int i = 0; i < TC_EDIT_N; i++) {
         alpha = touch_hidden(i) ? 0.3f : 0.95f;
@@ -195,7 +195,7 @@ static void draw_editor(const TouchCtl* c, float l, float r, float s)
     for (int i = 0; i < TE_N; i++) pill(&b[i], i < TE_HIDE ? bn[i] : tr(i == TE_HIDE && touch_hidden(sel) ? "SHOW" : bn[i]), NULL, 0, i < TE_RESET && sel < 0, 1, 0);
     ty = b[0].y > 160 ? b[0].y - 62 : b[0].y + 26;   /* the words above the buttons (below them near the top) */
     text_c((l + r) / 2, ty, tr("EDIT TOUCH LAYOUT"), 0.6f, 0xFFFFD040);
-    if (sel >= 0) snprintf(buf, sizeof(buf), tr("Size %d%%. Drag to move, pinch to resize."), touch_scale(sel));
+    if (sel >= 0) tr_snprintf(buf, sizeof(buf), tr("Size %d%%. Drag to move, pinch to resize."), touch_scale(sel));
     else snprintf(buf, sizeof(buf), "%s", tr("Tap a control to choose it."));
     text_c((l + r) / 2, ty + 18, buf, 0.45f, 0xFFFFFFFF);
     zb = 0;

@@ -71,7 +71,7 @@ extern const ImportSource import_sources[IMPORT_SOURCES];
 typedef struct ImportProgress {
     volatile int running, done, total, failed;
     volatile int result;  /* the last run's import_run result, set before running drops to 0 */
-    char phase[160];      /* what is being done (always 0-terminated); after a run its summary or why the disc is unusable */
+    char phase[512];      /* (lang.h TR_TEXT_MAX: a translated reason with a path) what is being done (always 0-terminated); after a run its summary or why the disc is unusable */
 } ImportProgress;
 extern ImportProgress g_import_progress;
 

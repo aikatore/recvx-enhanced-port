@@ -228,17 +228,17 @@ static const char* flow_text(void)
 /* the free space (looked at on GENERATE's OK, look_mods): not enough is an error, close to it a warning; unknown neither */
 static const char* disk_why(void)
 {
-    static char t[160];
+    static char t[TR_TEXT_MAX];
     if (bm.free_mb < 0 || bm.free_mb >= BRDL_GEN_FREE_MB) return NULL;
-    snprintf(t, sizeof(t), tr("Not enough disk space to generate. BioRand needs about %d GB free in the mods folder while it runs; "
+    tr_snprintf(t, sizeof(t), tr("Not enough disk space to generate. BioRand needs about %d GB free in the mods folder while it runs; "
              "%.1f GB are free."), BRDL_GEN_FREE_MB / 1024, bm.free_mb / 1024.0);
     return t;
 }
 static int disk_low(void) { return bm.free_mb >= 0 && bm.free_mb < GEN_WARN_MB; }
 static const char* disk_text(void)
 {
-    static char t[200];
-    snprintf(t, sizeof(t), tr("Disk space is low: %.1f GB free in the mods folder. BioRand needs about %d GB while it runs. "
+    static char t[TR_TEXT_MAX];
+    tr_snprintf(t, sizeof(t), tr("Disk space is low: %.1f GB free in the mods folder. BioRand needs about %d GB while it runs. "
              "Generate anyway?"), bm.free_mb / 1024.0, BRDL_GEN_FREE_MB / 1024);
     return t;
 }

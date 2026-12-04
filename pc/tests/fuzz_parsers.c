@@ -9,6 +9,7 @@
 #include "../src/import/uc_voice.c"
 #include "../include/pc_parse.h"
 #include "../src/host/biorand.h"
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -18,6 +19,7 @@ const unsigned char FontSz[126];                 /* (the decomp's, for import/la
 unsigned int fstbl[24], fsheader[24], wallpaper[24];
 void* comevt_message_tab[8];
 const char* tr(const char* en) { return en; }
+int tr_snprintf(char* out, size_t n, const char* fmt, ...) { va_list a; va_start(a, fmt); int r = vsnprintf(out, n, fmt, a); va_end(a); return r; }
 void host_log(const char* fmt, ...) { (void)fmt; }
 void voice_import_load(int disc, const char* text) { (void)disc; (void)text; }
 void crash_thread_init(void) {}

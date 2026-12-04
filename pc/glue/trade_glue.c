@@ -251,7 +251,7 @@ static unsigned int sel_word(int side)
 
 static void draw_screen(void)
 {
-    char b[96];
+    char b[TR_TEXT_MAX];
     unsigned int mine = sel_word(0), theirs = sel_word(1), now = net_ms();
     int side;
     njColorBlendingMode(0, 8);
@@ -282,14 +282,14 @@ static void draw_screen(void)
     /* requests: the partner's (a button: offer it) and ours */
     if (g_trade.want[1] >= 0) {
         float hw;
-        snprintf(b, sizeof(b), tr("%s requests: %s"), g_trade.name, coop_item_name(g_trade.want_w[1]));
+        tr_snprintf(b, sizeof(b), tr("%s requests: %s"), g_trade.name, coop_item_name(g_trade.want_w[1]));
         hw = pc_ui_text_w(b, 0.5f) / 2 + 8;
         pc_ui_rect(320 - hw, WANT_Y - 3, 320 + hw, WANT_Y + 15, 0xC0402000, Z_UI);
         frame(320 - hw, WANT_Y - 3, 320 + hw, WANT_Y + 15, 1, pulse(0xFF9020));
         text_c(320, WANT_Y, b, 0.5f, 0xFFFFB040);
     }
     if (g_trade.want[0] >= 0) {
-        snprintf(b, sizeof(b), tr("You request: %s"), coop_item_name(g_trade.want_w[0]));
+        tr_snprintf(b, sizeof(b), tr("You request: %s"), coop_item_name(g_trade.want_w[0]));
         text_c(320, WANT_Y + 20, b, 0.45f, 0xFFFFB040);
     }
     /* the middle: what goes which way */
@@ -301,10 +301,10 @@ static void draw_screen(void)
     /* the result of the last swap, else why this pair does not swap */
     if (now < g_trade.msg_until) text_c(320, 406, g_trade.msg, 0.55f, 0xFFFFFFFF);
     else if (g_trade.why[0] && (mine || theirs || g_trade.sel[1] < 0)) text_c(320, 406, g_trade.why, 0.55f, 0xFFF0C060);
-    else if (g_trade.ready[0] && !g_trade.ready[1]) { snprintf(b, sizeof(b), tr("Waiting for %s to confirm"), g_trade.name); text_c(320, 406, b, 0.55f, 0xFFC0C0C0); }
+    else if (g_trade.ready[0] && !g_trade.ready[1]) { tr_snprintf(b, sizeof(b), tr("Waiting for %s to confirm"), g_trade.name); text_c(320, 406, b, 0.55f, 0xFFC0C0C0); }
     {
         static const char* const back[] = { "", "withdraw the request", "take back the offer", "decline the request", "leave" };
-        snprintf(b, sizeof(b), tr("Confirm: offer item, then ready. On %s's side: request item. Cancel: %s"), g_trade.name, back[coop_trade_back_what()]);
+        tr_snprintf(b, sizeof(b), tr("Confirm: offer item, then ready. On %s's side: request item. Cancel: %s"), g_trade.name, tr(back[coop_trade_back_what()]));
         text_c(320, 438, b, 0.42f, 0xFFA0A0A0);
     }
 }
@@ -406,9 +406,9 @@ unsigned int trade_pad(unsigned int pad)
     if (press & 0x2) move(0, 1);
     if (press & 0x4000) coop_trade_cursor(!g_trade.cur_side, g_trade.cur < g_trade.cells[!g_trade.cur_side] ? g_trade.cur : 0);   /* status (Tab): the other side */
     if (left) {
-        char b[96];
+        char b[TR_TEXT_MAX];   /* (as draw_screen measures it) */
         float hw = 0;
-        if (g_trade.want[1] >= 0) { snprintf(b, sizeof(b), tr("%s requests: %s"), g_trade.name, coop_item_name(g_trade.want_w[1])); hw = pc_ui_text_w(b, 0.5f) / 2 + 8; }
+        if (g_trade.want[1] >= 0) { tr_snprintf(b, sizeof(b), tr("%s requests: %s"), g_trade.name, coop_item_name(g_trade.want_w[1])); hw = pc_ui_text_w(b, 0.5f) / 2 + 8; }
         if (c >= 0) { coop_trade_cursor(side, c); coop_trade_activate(); }
         else if (in(mx, my, OK_X0, BTN_Y - 4, OK_X1, BTN_Y + 22)) coop_trade_ready();
         else if (in(mx, my, NO_X0, BTN_Y - 4, NO_X1, BTN_Y + 22)) coop_trade_back(0);

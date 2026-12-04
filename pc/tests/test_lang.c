@@ -6,7 +6,8 @@
    left to right on screen, so they must come out in the English order; the other languages' formats (an English text
    with a placeholder) too, as printf takes them in order: the whole placeholder but its flags and width (a "%.4s" or
    "%lu" read as "%s" or "%u" would read the wrong argument). The co-op messages formatted into fixed buffers
-   (coop.h COOP_MSG_MAX) fit in every language with their longest arguments; tr_snprintf cuts at a whole character. */
+   (coop.h COOP_MSG_MAX), and the menus' texts formatted into TR_TEXT_MAX buffers (lang.h), fit in every language with their
+   longest arguments; tr_snprintf cuts at a whole character. */
 #include "../src/host/lang.h"
 #include "../src/host/coop.h"
 #include <stdio.h>
@@ -149,6 +150,31 @@ int main(void)
             if (longest(msg[i].en) + msg[i].args >= COOP_MSG_MAX) {
                 printf("\"%s\": %zu bytes with its arguments in some language, its buffer COOP_MSG_MAX %d\n", msg[i].en,
                        longest(msg[i].en) + msg[i].args, COOP_MSG_MAX);
+                bad++;
+            }
+        }
+    }
+    {   /* texts formatted into TR_TEXT_MAX buffers (lang.h) with their longest arguments: a number %d 11 bytes, %.1f 24,
+           a co-op name COOP_NAME_MAX - 1, a path 260; keep this list as the sources have it */
+        static const char* const back[] = { "withdraw the request", "take back the offer", "decline the request", "leave" };   /* (trade_glue.c) */
+        size_t bw = 0;
+        for (size_t i = 0; i < sizeof(back) / sizeof(back[0]); i++) if (longest(back[i]) > bw) bw = longest(back[i]);
+        const struct { const char* en; size_t args; } txt[] = {
+            { "Size %d%%. Drag to move, pinch to resize.", 11 },                                                          /* touch_glue.c */
+            { "Confirm: offer item, then ready. On %s's side: request item. Cancel: %s", COOP_NAME_MAX - 1 + bw },          /* trade_glue.c */
+            { "Not enough disk space to generate. BioRand needs about %d GB free in the mods folder while it runs; "
+              "%.1f GB are free.", 11 + 24 },                                                                             /* biorand_menu.c */
+            { "Disk space is low: %.1f GB free in the mods folder. BioRand needs about %d GB while it runs. "
+              "Generate anyway?", 24 + 11 },
+            { "Cannot read the disc image: it must be an RVZ image (Dolphin): %s", 260 },                                  /* rvz.c */
+        };
+        for (size_t i = 0; i < sizeof(txt) / sizeof(txt[0]); i++) {
+            int found = 0;
+            for (size_t r = 0; r < sizeof(rows) / sizeof(rows[0]); r++) found |= !strcmp(rows[r].en, txt[i].en);
+            if (!found) { printf("no row \"%s\"\n", txt[i].en); bad++; }
+            if (longest(txt[i].en) + txt[i].args >= TR_TEXT_MAX) {
+                printf("\"%s\": %zu bytes with its arguments in some language, its buffer TR_TEXT_MAX %d\n", txt[i].en,
+                       longest(txt[i].en) + txt[i].args, TR_TEXT_MAX);
                 bad++;
             }
         }
