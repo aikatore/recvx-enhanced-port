@@ -111,6 +111,13 @@ const char* biorand_seed_decode(const char* in, BioOpts* o)
         }
     }
     if (t.GameVariant > 1) t.GameVariant = 1;   /* FromString: Math.Min(variant, 1) */
+    for (int i = 0; i < biorand_opt_n; i++) {   /* (a field wider than its row: Weapon0/1 are 3 bits, 0..4; the menus index names) */
+        const BioOpt* r = &biorand_opt[i];
+        if (*at(&t, r->off) < r->lo || *at(&t, r->off) > r->hi) {
+            snprintf(why, sizeof(why), "The seed string has a value out of range (%s).", r->key);
+            return why;
+        }
+    }
     *o = t;
     return NULL;
 }

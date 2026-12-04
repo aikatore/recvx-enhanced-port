@@ -129,11 +129,14 @@ int main(int argc, char** argv)
         for (int i = 0; i < biorand_opt_n; i++) biorand_opt_set(&o, i, (int)(xs() % 40) - 4);
         CHECK(roundtrip(&o));
     }
-    /* every field at all ones decodes and re-encodes (hidden fields too) */
+    /* every field at all ones decodes and re-encodes (hidden fields too), but Weapon0/1: their rows end at 4 (an all-'Z'
+       string is refused, below) */
     {
-        char all[BIORAND_SEED_CAP] = "R840-ZZZZ-";
-        memset(all + 10, 'Z', BIORAND_SEED_LEN - 10);
-        all[BIORAND_SEED_LEN] = 0;
+        char all[BIORAND_SEED_CAP];
+        memset(&o, 0xFF, sizeof(o));
+        o.Weapon0 = o.Weapon1 = 4;
+        o.Version = BIORAND_VERSION; o.Game = BIORAND_GAME_CVX;
+        CHECK(!biorand_seed_encode(&o, all, sizeof(all)));
         CHECK(!biorand_seed_decode(all, &d) && d.Seed == BIORAND_SEED_MAX && d.EnemyQuantity == 15 && d.Player1 == 127);
         biorand_seed_encode(&d, s, sizeof(s));
         CHECK(!biorand_seed_decode(s, &o) && !memcmp(&o, &d, sizeof(o)));
@@ -193,6 +196,10 @@ int main(int argc, char** argv)
         CHECK(strstr(biorand_seed_decode(s, &d), "RE2") != NULL);
         CHECK(strstr(biorand_seed_decode("R740-T1C0", &d), "version 7") != NULL);   /* S1's err.sh old version */
         CHECK(strstr(biorand_seed_decode("R840-T1C0", &d), "characters") != NULL);
+        /* every field at its widest (all 'Z'): Weapon0/1 read 7, past the 5 weapon kinds (review 8 U-P2-2): refused */
+        strcpy(s, "R840-0000-");
+        while (strlen(s) < BIORAND_SEED_LEN) strcat(s, "Z");
+        CHECK(rejected(s) && strstr(biorand_seed_decode(s, &d), "Weapon0") != NULL);
     }
 
     /* the distributions */
