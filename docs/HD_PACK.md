@@ -95,11 +95,13 @@ uncompressed RGBA/BGRA; PNG through SDL):
   up to 3 ms of it per frame (at least one file). Files read but not uploaded are capped at
   128 MB.
 - **Under a screen fade that lets the picture through** (`pc_frame_fade`: the game's fade alpha
-  between 0 and 255, as in a room's fade-in) a draw waits for its file instead: read on the
-  render thread if no loader thread has begun it, else waited for. A room's textures are first
-  drawn under its fade, so it shows its replacements from its first visible frame. The room is
-  first drawn one frame earlier under the black screen; that frame already hands its files to the
-  loader threads.
+  between 0 and 255, as in a room's fade-in) a draw waits for the loader threads to read its file
+  instead, up to 50 ms of waiting per executed frame (then the picture goes on with the originals
+  until the files are in). A room's textures are first drawn under its fade, so it shows its
+  replacements from its first visible frame. The room is first drawn one frame earlier under the
+  black screen; that frame already hands its files to the loader threads. Files the CPU must
+  decode (PNG, and on OpenGL ES without S3TC / BPTC the DDS files in those formats) are not waited
+  for: decoding a room's files took seconds on the render thread.
 - **Textures first drawn later** (another camera cut, an enemy, an effect, a menu without a
   fade) show the original until their file is in, usually one to a few frames later. Loading them
   where they were drawn (up to 0.6.3) paused the render thread at the cut: measured in nine
@@ -109,7 +111,11 @@ uncompressed RGBA/BGRA; PNG through SDL):
   pack), whatever the disk.
 - A room's first visible frame waits for its files: in the same nine rooms up to 33 ms with the
   files in the page cache, up to 90 ms from a cold disk on the first visit (46 files, 195 MB);
-  read on the render thread alone they took up to 72 and 303 ms.
+  read on the render thread alone they took up to 72 and 303 ms. A 14-room tour on its first visit
+  (every file checked) stood still 495 ms in all, at most 220 ms at once, while the render thread
+  still read files itself; with the wait capped, 115 ms and 71 ms. On OpenGL ES without S3TC / BPTC
+  (the files decoded on the CPU) it stood still 4.0 s in all, up to 0.85 s at once; now 0.8 s and
+  79 ms.
 
 Which replacements a room needs is known only when it is drawn: native texture definitions are
 recorded at a TIM2's first upload, which the ordering-table walker makes when it first draws
@@ -118,11 +124,11 @@ nothing is loaded ahead of the first draw.
 
 Loaded replacements stay in a budget of 1024 MB, 512 MB with OpenGL ES (Android: the GPU's memory is
 the device's; `RECVX_HD_CACHE_MB`); the least recently used are dropped and read again when needed,
-but none drawn in the last 2 s (128 executed frames: a view that needs more than the budget keeps all
+but none drawn in the last 128 executed frames (about 4 s: a view that needs more than the budget keeps all
 it draws, instead of reading its files again and again). A replacement is at most 8192 x 8192 texels (8 times the
 PS2's largest texture) and 384 MB in memory (a DDS file as it is, mipmaps included; a PNG, or a
-DDS the GPU cannot sample (OpenGL ES without S3TC / BPTC), decoded to RGBA); a larger one, a DDS declaring more mipmap levels than its size has or one whose levels do
-not fit the file is skipped (`cannot load ...` in the log). This is read from the file's size and
+DDS the GPU cannot sample (OpenGL ES without S3TC / BPTC), decoded to RGBA); a larger one, a DDS declaring more mipmap levels than its size has or one whose first level does
+not fit the file is skipped (`cannot load ...` in the log); of a mipmap chain only the levels the file holds are used. This is read from the file's size and
 header before the file is: a loader thread starts a file only when its memory fits, with the files
 read but not uploaded yet and those the other threads are reading, in 128 MB (a larger file is
 read alone). One log line sums it up 2 s after lookups and loads stop

@@ -67,6 +67,64 @@ static int all_px(const uint8_t* o, uint32_t w, uint32_t h, uint8_t v)
     return 1;
 }
 
+/* Under a screen fade (hdpack_bind -> fade_wait) the render thread waits for the loader threads, at most FADE_WAIT_NS
+   a frame, never for a file the CPU decodes, and never reads a file itself (no GL context: the upload of a block format
+   fails, st 4; the calls of an RGBA8 upload do nothing) */
+static void GLAPIENTRY no_gen(GLsizei n, GLuint* t) { for (GLsizei i = 0; i < n; i++) t[i] = 1; }
+static void GLAPIENTRY no_bind(GLenum a, GLuint t) { (void)a; (void)t; }
+static void GLAPIENTRY no_store(GLenum a, GLint v) { (void)a; (void)v; }
+static void GLAPIENTRY no_param(GLenum a, GLenum p, GLint v) { (void)a; (void)p; (void)v; }
+static void GLAPIENTRY no_image(GLenum a, GLint l, GLint i, GLsizei w, GLsizei h, GLint b, GLenum f, GLenum ty, const void* p)
+{ (void)a; (void)l; (void)i; (void)w; (void)h; (void)b; (void)f; (void)ty; (void)p; }
+static int fade_check(void)
+{
+    char dir[] = "/tmp/test_hdpack.XXXXXX", path[2][64];
+    size_t n;
+    uint8_t* d = make_dds(64, 64, 1, white, &n);
+    uint64_t t0;
+    CHECK(mkdtemp(dir));
+    for (int i = 0; i < 2; i++) {
+        FILE* f;
+        SDL_snprintf(path[i], sizeof(path[i]), "%s/%d.dds", dir, i);
+        CHECK((f = fopen(path[i], "wb")) && fwrite(d, 1, n, f) == n && !fclose(f));
+    }
+    free(d);
+    nents = cents = 2;
+    ents = calloc(2, sizeof(Entry)); names = malloc(128); map = calloc(cmap = 8, sizeof(*map));
+    for (int i = 0; i < 2; i++) { SDL_strlcpy(names + i * 64, path[i], 64); ents[i].name = (uint32_t)i * 64; ents[i].verdict = V_OK; map[1 + i] = (uint32_t)i + 1; }
+    state = 1;
+    queue_ = malloc(2 * sizeof(int)); qm = SDL_CreateMutex(); qc = SDL_CreateCondition();   /* no loader thread yet */
+    gl_GenTextures = no_gen; gl_BindTexture = no_bind; gl_PixelStorei = no_store; gl_TexImage2D = no_image; gl_TexParameteri = no_param;
+
+    /* a DXT1 file decoded on the CPU (OpenGL ES without S3TC): queued, waited for at most FADE_WAIT_NS, not read */
+    SDL_SetAtomicInt(&cpu_bc13, 1);
+    hdpack_frame(1);
+    t0 = SDL_GetTicksNS();
+    CHECK(hdpack_bind(1, &(float){ 0 }) == 1);
+    t0 = SDL_GetTicksNS() - t0;
+    CHECK(ents[0].st == 1 && ents[0].job == J_QUEUED);
+    CHECK(t0 >= FADE_WAIT_NS - 2000000 && t0 < FADE_WAIT_NS + 30000000);
+    t0 = SDL_GetTicksNS();
+    CHECK(hdpack_bind(1, &(float){ 0 }) == 1);   /* this frame's wait is spent */
+    CHECK(SDL_GetTicksNS() - t0 < 5000000);
+    /* begun by a loader as a CPU decode: not waited for */
+    ents[0].job = J_RUNNING; ents[0].cpu = 1;
+    hdpack_frame(1);
+    t0 = SDL_GetTicksNS();
+    CHECK(hdpack_bind(1, &(float){ 0 }) == 1);
+    CHECK(SDL_GetTicksNS() - t0 < 5000000 && ents[0].st == 1);
+    ents[0].job = J_QUEUED;
+
+    /* a file the GPU samples (S3TC): a loader thread reads it, the draw waits and finishes it */
+    SDL_SetAtomicInt(&cpu_bc13, 0);
+    hdpack_frame(1);
+    SDL_DetachThread(SDL_CreateThread(loader, "hdpack", NULL));
+    CHECK(hdpack_bind(2, &(float){ 0 }) == 2);
+    CHECK(ents[1].st == 4);   /* (read, finished; no GL context to upload to) */
+    remove(path[0]); remove(path[1]); remove(dir);
+    return 0;
+}
+
 int main(void)
 {
     PcDds hx;
@@ -123,6 +181,7 @@ int main(void)
     CHECK((o = decode(d, n, 2052, 2048, 1, &hx)));
     free(o); free(d);
 
+    CHECK(!fade_check());
     printf("hdpack: ok\n");
     return 0;
 }

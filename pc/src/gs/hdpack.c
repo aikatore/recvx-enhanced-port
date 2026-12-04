@@ -56,6 +56,7 @@ typedef struct {
     uint8_t flags;          /* the lookup's NTEX_* tags as it was loaded */
     uint8_t dec;            /* data is the DDS decoded to RGBA8 (dds_decode_all), not the file */
     uint8_t rewait;         /* lost with the GL context: a draw waits for it (hdpack_gl_restored) */
+    uint8_t cpu;            /* the loader thread decodes it on the CPU (need_bytes; set as the job starts): no fade_wait */
     int8_t r;               /* read_check: the check's result, -1 none */
     void* data; size_t n;   /* the file read (DDS bytes, or a PNG as an RGBA surface), until uploaded */
     uint64_t rns, cns;      /* time it took to read and check */
@@ -626,10 +627,14 @@ static int content_check(Entry* e, const void* data, size_t n)
    file from the page cache, 100+ ms for a burst from a cold disk) is done by loader threads
    while the draws keep the original texture; the render thread only uploads what is ready, a
    few ms of it per frame. Under a screen fade that lets the picture through (the fade-in of a
-   room) a draw waits for its file instead, so a room shows its replacements from its first
-   visible frame; under a black screen the files are read in the meantime. Textures first drawn
-   later (another camera cut, an enemy, an effect) show the original until their file is in. */
+   room) a draw waits for its file instead (fade_wait), so a room shows its replacements from its
+   first visible frame; under a black screen the files are read in the meantime. That wait is
+   capped per frame, and never for a file the CPU must decode (OpenGL ES without S3TC / BPTC:
+   seconds for a room's files on a phone): the picture goes on with the originals instead.
+   Textures first drawn later (another camera cut, an enemy, an effect) show the original until
+   their file is in. */
 #define UPLOAD_BUDGET_NS 3000000   /* render-thread time for finishing loads per executed frame */
+#define FADE_WAIT_NS 50000000      /* render-thread time waiting for files under a fade per executed frame */
 #define READY_MAX (128u << 20)     /* files read but not uploaded yet and being read (a 32-bit process; one larger file is read alone) */
 #define LOADERS 3                  /* loader threads: reads overlap, checks run in parallel */
 static SDL_Mutex* qm;
@@ -639,6 +644,7 @@ static uint64_t ready;             /* bytes read, not uploaded */
 static uint64_t running;           /* bytes the loader threads reserved for the files they read (need_bytes) */
 static int fade;                   /* hdpack_frame: 1 the picture shows through a fade */
 static uint64_t spent;             /* this frame's time in finish */
+static uint64_t waited;            /* this frame's time in fade_wait */
 static int nloading;               /* entries in st 1 */
 
 /* may this lookup use the file? Ones that differ from the original only with hd_textures_font
@@ -654,14 +660,15 @@ static int usable(const Entry* e, uint32_t flags)
 /* the memory loading the file takes (the DDS file read; a PNG's file, its decoded surface and the RGBA
    copy), from its size and header, before it is read; 0: not usable (not a DDS of the formats used or
    a PNG, larger than PC_HD_MAX_DIM a side or PC_HD_MAX_BYTES, a DDS with more mipmap levels than its
-   size has) */
-static uint64_t need_bytes(const Entry* e)
+   size has). *cpu: 1 if it is decoded on the CPU (a PNG, a DDS cpu_decoded), else 0 */
+static uint64_t need_bytes(const Entry* e, int* cpu)
 {
     const char* path = names + e->name;
     uint8_t h[148];
     size_t got;
     Sint64 size;
     SDL_IOStream* f = SDL_IOFromFile(path, "rb");
+    *cpu = 0;
     if (!f) return 0;
     size = SDL_GetIOSize(f);
     got = SDL_ReadIO(f, h, sizeof(h));
@@ -671,12 +678,14 @@ static uint64_t need_bytes(const Entry* e)
         uint32_t w, hh;
         uint64_t px;
         if (!pc_png_size(h, got, &w, &hh) || !w || !hh || w > PC_HD_MAX_DIM || hh > PC_HD_MAX_DIM || (px = (uint64_t)w * hh * 4) > PC_HD_MAX_BYTES) return 0;
+        *cpu = 1;
         return (uint64_t)size + 2 * px;
     } else {
         PcDds x;
         uint64_t dec;
         if ((uint64_t)size > PC_HD_MAX_BYTES || !pc_dds_parse(h, got, (uint64_t)size, &x)) return 0;
         if (!cpu_decoded(&x)) return (uint64_t)size;
+        *cpu = 1;
         dec = decoded_bytes(&x);   /* the file, its decoded copy (RGBA8 counts as a PNG's) and the box filter's sums */
         return dec <= PC_HD_MAX_BYTES ? (uint64_t)size + dec + shrink_temp_bytes(&x) : 0;
     }
@@ -718,18 +727,19 @@ static int SDLCALL loader(void* unused)
     for (;;) {
         Entry* e;
         uint64_t need;
+        int cpu;
         while (!qn) SDL_WaitCondition(qc, qm);
         e = &ents[queue_[qh]]; qh = (qh + 1) % nents; qn--;
         e->inq = 0;
-        if (e->job != J_QUEUED) continue;   /* the render thread took it over */
+        if (e->job != J_QUEUED) continue;
         SDL_UnlockMutex(qm);
-        need = need_bytes(e);
+        need = need_bytes(e, &cpu);
         SDL_LockMutex(qm);
         /* its memory reserved before it starts, within READY_MAX with the files read but not uploaded
-           and the other jobs' (one alone always runs); until then the render thread may take it over */
-        while (e->job == J_QUEUED && (ready || running) && ready + running + need > READY_MAX) SDL_WaitCondition(qc, qm);
-        if (e->job != J_QUEUED) continue;
+           and the other jobs' (one alone always runs) */
+        while ((ready || running) && ready + running + need > READY_MAX) SDL_WaitCondition(qc, qm);
         e->job = J_RUNNING;
+        e->cpu = (uint8_t)cpu;
         running += need;
         SDL_UnlockMutex(qm);
         read_check(e, need);
@@ -809,7 +819,7 @@ static void start(Entry* e, uint32_t flags)
 {
     e->st = 1; e->flags = (uint8_t)flags;
     nloading++;
-    if (!qm) { read_check(e, need_bytes(e)); finish(e); return; }
+    if (!qm) { int cpu; read_check(e, need_bytes(e, &cpu)); finish(e); return; }
     SDL_LockMutex(qm);
     e->job = J_QUEUED;
     if (!e->inq) { e->inq = 1; queue_[(qh + qn++) % nents] = (int)(e - ents); }
@@ -817,30 +827,41 @@ static void start(Entry* e, uint32_t flags)
     SDL_UnlockMutex(qm);
 }
 
-/* st 1: finished if read; wait: read now if no loader thread has begun it, else wait for it */
-static void poll(Entry* e, int wait)
+/* st 1: finished if a loader thread has read it */
+static void poll(Entry* e)
 {
-    int job;
+    int done;
     SDL_LockMutex(qm);
-    if (wait) {
-        if (e->job == J_QUEUED) e->job = J_NONE;
-        while (e->job == J_RUNNING) SDL_WaitCondition(qc, qm);
-    }
-    job = e->job;
-    if (job == J_DONE) { ready -= e->n; e->job = J_NONE; SDL_BroadcastCondition(qc); }
+    if ((done = e->job == J_DONE)) { ready -= e->n; e->job = J_NONE; SDL_BroadcastCondition(qc); }
     SDL_UnlockMutex(qm);
-    if (job == J_NONE) read_check(e, need_bytes(e));
-    if (job == J_NONE || job == J_DONE) finish(e);
+    if (done) finish(e);
+}
+
+/* st 1 under a fade (or back from a lost context): wait for the loader threads to read it, within FADE_WAIT_NS of this
+   frame, and not for a file the CPU decodes; then finished. The render thread does not read it itself: a
+   read, check or decode cannot be cut short (a 4096 x 4096 BC7 decode is 0.1 s on a desktop, more on a phone), and it
+   bypassed the loaders' memory reservation */
+static void fade_wait(Entry* e)
+{
+    uint64_t t0 = SDL_GetTicksNS(), dt = 0;
+    SDL_LockMutex(qm);
+    while (waited + dt < FADE_WAIT_NS && (e->job == J_QUEUED || (e->job == J_RUNNING && !e->cpu))) {
+        SDL_WaitConditionTimeout(qc, qm, (Sint32)((FADE_WAIT_NS - waited - dt) / 1000000) + 1);
+        dt = SDL_GetTicksNS() - t0;
+    }
+    SDL_UnlockMutex(qm);
+    waited += dt;
+    poll(e);
 }
 
 /* a game frame is executed: what the loader threads have read is uploaded, a few ms of it */
 void hdpack_frame(int faded)
 {
     fade = faded;
-    spent = 0;
+    spent = waited = 0;
     marks[nmark++ % IN_USE_FRAMES] = clock_;   /* (the oldest is next) */
     for (int i = 0; qm && nloading && i < nents && spent < UPLOAD_BUDGET_NS; i++)
-        if (ents[i].st == 1) poll(&ents[i], 0);
+        if (ents[i].st == 1) poll(&ents[i]);
 }
 
 unsigned int hdpack_bind(unsigned int t, float* ascale)
@@ -852,7 +873,7 @@ unsigned int hdpack_bind(unsigned int t, float* ascale)
     e = &ents[(map[t] & 0x0FFFFFFF) - 1];
     if (e->st == 3 && usable(e, map[t] >> 28)) e->st = 0;   /* not used so far, now asked for (font / UI setting) */
     if (e->st == 0) start(e, map[t] >> 28);
-    if (e->st == 1 && (fade || e->rewait)) poll(e, 1);   /* (back from a lost context: as it was, not the original for a while) */
+    if (e->st == 1 && qm && (fade || e->rewait)) fade_wait(e);   /* (back from a lost context: as it was, not the original for a while) */
     if (e->st != 2 || !usable(e, map[t] >> 28)) return t;
     e->last = ++clock_;
     /* GS alpha (0x80 = 1.0) as the original: the replacement's 0..255 scaled, or the original's constant */
