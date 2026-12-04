@@ -200,6 +200,15 @@ int main(int argc, char** argv)
         strcpy(s, "R840-0000-");
         while (strlen(s) < BIORAND_SEED_LEN) strcat(s, "Z");
         CHECK(rejected(s) && strstr(biorand_seed_decode(s, &d), "Weapon0") != NULL);
+        /* one weapon out of its row, the rest as the menu makes it (a co-op host's EV_BRSEED goes through the same decode):
+           Weapon0 = 7, Weapon1 = 5..7 refused; 4 taken */
+        for (int w = 0; w < 2; w++)
+            for (int v = w ? 5 : 7; v <= 8; v++) {
+                biorand_opts_default(&o);
+                *(w ? &o.Weapon1 : &o.Weapon0) = v & 7 ? v : 4;   /* (8: the in-range control, 4) */
+                CHECK(!biorand_seed_encode(&o, s, sizeof(s)));
+                CHECK(v == 8 ? !biorand_seed_decode(s, &d) : rejected(s) && strstr(biorand_seed_decode(s, &d), w ? "Weapon1" : "Weapon0") != NULL);
+            }
     }
 
     /* the distributions */
