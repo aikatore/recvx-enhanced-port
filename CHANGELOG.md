@@ -6,7 +6,6 @@
 
 - **Linux arm64 build (experimental)**: a build for Linux on 64-bit ARM processors, next to the 64-bit
   builds. It plays the same game, shares saves and plays co-op with all other builds.
-
 - **Darkside Chronicles import**: like Umbrella Chronicles, import the characters (they blink and talk), monsters
   and voice lines from your own *Resident Evil: The Darkside Chronicles* disc image (Wii, US) with F9.
 
