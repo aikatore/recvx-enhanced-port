@@ -27,6 +27,9 @@ void     stream_submit(void);                       /* end of frame (buffer swap
 void     stream_download(void* dst, uint32_t len);  /* StoreImage: waits for the pixels */
 uint64_t stream_game_frames(void);
 /* render thread */
+/* the quit (host.c): the game thread stops for good at its next frame hand-off (or a wait for a free frame or a
+   download); 1 once it has, 0 after timeout_ms (it is elsewhere, a long disc read) */
+int      stream_park(int timeout_ms);
 Frame*   stream_pop(int timeout_ms);
 void     stream_release(Frame* f);
 int      stream_is_partial(const Frame* f);

@@ -48,15 +48,7 @@ static int cvx_zombie(int i) { return actor_models[i].id == 1 || actor_models[i]
 static int cvx_char(int i) { return actor_models[i].id >= 31 && !cvx_zombie(i); }
 
 /* import k's folder name ("EZ00": .../<id>/<id>.cvxm) */
-static const char* imp_id(int k, char* buf, int n)
-{
-    const char* f = actor_import_file[k];
-    const char* s = f ? strrchr(f, '/') : NULL;
-    int l = s ? (int)strlen(s + 1) : 0;
-    if (l > 5 && !strcmp(s + 1 + l - 5, ".cvxm")) l -= 5;
-    snprintf(buf, (size_t)n, "%.*s", l, s ? s + 1 : "");
-    return buf;
-}
+static const char* imp_id(int k, char* buf, int n) { return actor_import_key(k, 1, buf, n); }
 static int imp_ok(int k) { return actor_imports[k].name && actor_import_shown(k); }
 unsigned emodel_import_key(int k)
 {
@@ -170,7 +162,7 @@ static const char* key_of(int v, char* buf, int n)
 {
     char id[64];
     if (v > 0 && v < EM_RANDOM_END) { snprintf(buf, (size_t)n, "random:%s", rkeys[v]); return buf; }
-    if (v >= EM_IMPORT && v - EM_IMPORT < imports()) { snprintf(buf, (size_t)n, "import:%s", imp_id(v - EM_IMPORT, id, sizeof(id))); return buf; }
+    if (v >= EM_IMPORT && v - EM_IMPORT < imports()) { snprintf(buf, (size_t)n, "import:%s", actor_import_key(v - EM_IMPORT, 0, id, sizeof(id))); return buf; }
     if (v >= EM_MODEL && v - EM_MODEL < ACTOR_MODELS) return actor_models[v - EM_MODEL].name;
     return "original";
 }
@@ -186,6 +178,8 @@ int emodel_ini_line(const char* key, const char* val)
     for (v = 1; v < EM_RANDOM_END; v++) if (!strcmp(val, key_of(v, b, sizeof(b)))) { g_emodel[c] = v; return 1; }
     for (v = 0; v < ACTOR_MODELS; v++) if (!strcmp(val, actor_models[v].name)) { g_emodel[c] = EM_MODEL + v; return 1; }
     for (v = 0; v < ni; v++) if (!strcmp(val, key_of(EM_IMPORT + v, b, sizeof(b)))) { g_emodel[c] = EM_IMPORT + v; return 1; }
+    for (v = 0; !strncmp(val, "import:", 7) && !strchr(val, '/') && v < ni; v++)   /* an older file: "import:<id>" without the source: the first */
+        if (!strcmp(val + 7, imp_id(v, b, sizeof(b)))) { g_emodel[c] = EM_IMPORT + v; return 1; }
     return 1;   /* (an import deleted since: Original) */
 }
 

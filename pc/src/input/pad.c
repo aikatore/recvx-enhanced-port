@@ -78,7 +78,7 @@ static void ensure_gamepad(void)
     source = g_input_source; pad = g_input_pad;
     want = bind_pick_pad();
     if (ok && SDL_GetGamepadID(gamepad) == want) return;
-    if (gamepad) { SDL_CloseGamepad(gamepad); gamepad = NULL; }
+    if (gamepad) { SDL_Gamepad* g = gamepad; bind_set_gamepad(NULL); gamepad = NULL; SDL_CloseGamepad(g); }   /* (no one holds it once closed) */
     if (want) gamepad = SDL_OpenGamepad(want);
     bind_set_gamepad(gamepad);
 }

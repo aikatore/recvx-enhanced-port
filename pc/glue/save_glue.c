@@ -226,15 +226,16 @@ int pc_save_card(MEMORYCARDSTATE* mc)
     char path[1400];
     if (mc->ulState == 1) {   /* ReadMemoryCard (mcReadStartSaveFile) */
         unsigned char d[SAVE_DATA_BYTES];
+        const char* bad = NULL;
         snprintf(path, sizeof(path), "%s/%s", save_native_dir(), i >= 0 && i < saves_n ? saves[i].file : "");
-        if (i >= 0 && i < saves_n && mc->ulFileSize == SAVE_DATA_BYTES && savestore_read(path, d)) {
+        if (i >= 0 && i < saves_n && mc->ulFileSize == SAVE_DATA_BYTES && savestore_read(path, d) && !(bad = coop_save_valid(d))) {
             memcpy(mc->vpAddr, d, SAVE_DATA_BYTES);
             mc->ulState = 9;
             host_log("saves: loaded %s\n", saves[i].file);
         } else {
             mc->ulState = 0;
             mc->ulError = 1;
-            host_log("saves: cannot read save row %d\n", i + 1);
+            host_log("saves: cannot read save row %d%s%s\n", i + 1, bad ? ": " : "", bad ? bad : "");
         }
     } else if (mc->ulState == 2) {   /* WriteMemoryCard (mcWriteStartSaveFile) */
         int old = i >= 0 && i < saves_n, num = 0;

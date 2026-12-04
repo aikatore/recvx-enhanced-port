@@ -57,6 +57,9 @@ static void names(void)
     CHECK(!strcmp(b, "002_Claire_Gef\xC3\xA4ngnis-\xE6\x97\xA5\xE6\x9C\xAC.sav"));
     savestore_filename(b, sizeof(b), 3, "x\xC3y\xFFz");   /* broken UTF-8 */
     CHECK(!strcmp(b, "003_x-y-z.sav"));
+    savestore_filename(b, sizeof(b), 8, "x\xE0\x80\xAFy\xED\xA0\x80z\xF4\x90\x80\x80w\xF0\x8F\xBF\xBFv\xED\x9F\xBF\xF0\x9F\x98\x80");   /* overlong, surrogate,
+        past U+10FFFF: dropped (Windows refuses such names); U+D7FF and U+1F600 kept */
+    CHECK(!strcmp(b, "008_x-y-z-w-v\xED\x9F\xBF\xF0\x9F\x98\x80.sav"));
     savestore_filename(b, sizeof(b), 4, "");
     CHECK(!strcmp(b, "004_save.sav"));
     {   /* long: at most 64 bytes of label, no character cut in half */

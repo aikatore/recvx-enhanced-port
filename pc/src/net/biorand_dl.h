@@ -43,6 +43,8 @@ int  biorand_cli_present(void);      /* that file is there */
 int  biorand_cli_check_update(void); /* starts the thread: the API only, then BRDL_CURRENT or BRDL_NEWER; 0 if one runs already */
 int  biorand_cli_install(void);      /* starts the thread: API, download, verify, extract, install, then BRDL_INSTALLED; 0 if one runs */
 void biorand_cli_cancel(void);       /* the running thread stops (kills curl/wget/tar) and ends BRDL_CANCELLED */
+int  biorand_cli_quit(void);         /* the quit (host.c): cancels; 1 while its thread or any child process (curl, wget,
+                                        tar, the CLI; the update's too) has not ended and been reaped */
 void biorand_cli_status(BrdlStatus* s);   /* any thread; error only in BRDL_ERROR */
 /* starts the thread: runs `cli -s seed -i iso -o mods/biorand -f` (absolute paths) with BIORAND_CONFIG=cfg (a
    settings.json) and its temporary files in mods/biorand-temp, reading its stderr; then BRDL_GENERATED, or

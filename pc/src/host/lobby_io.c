@@ -225,12 +225,19 @@ int lobby_save_list(LobbySave** out)
     return CARD_SLOTS;
 }
 
+static int loadable(int ok, const unsigned char* region)
+{
+    const char* bad = ok ? coop_save_valid(region) : NULL;
+    if (bad) host_log("saves: a save refused: %s\n", bad);
+    return ok && !bad;
+}
+
 int lobby_read_listed(const LobbySave* s, unsigned char* out)
 {
     char p[1400];
     if (!save_native()) return lobby_read_save(s->slot, out);
     SDL_snprintf(p, sizeof(p), "%s/%s", save_native_dir(), s->file);
-    return savestore_read(p, out);
+    return loadable(savestore_read(p, out), out);
 }
 
 int lobby_read_save(int slot, unsigned char* out)
@@ -239,7 +246,7 @@ int lobby_read_save(int slot, unsigned char* out)
     FILE* f;
     unsigned int sum = 0, ck;
     int i, n;
-    if (save_native()) return native_path(p, sizeof(p), slot) && savestore_read(p, out);   /* a folder scan: lists read lobby_read_listed */
+    if (save_native()) return loadable(native_path(p, sizeof(p), slot) && savestore_read(p, out), out);   /* a folder scan: lists read lobby_read_listed */
     if (slot < 0 || slot >= CARD_SLOTS) return 0;
     card_path(p, sizeof(p), slot);
     if (!(f = pc_fopen(p, "rb"))) return 0;
@@ -248,7 +255,7 @@ int lobby_read_save(int slot, unsigned char* out)
     if (n != LOBBY_SAVE_BYTES) return 0;
     for (i = 0; i < LOBBY_SAVE_BYTES - 4; i++) sum += out[i];   /* MemoryCardGetSum */
     memcpy(&ck, out + LOBBY_SAVE_BYTES - 4, 4);
-    return ck == sum && (out[0] | out[1] | out[2] | out[3]);   /* an empty slot is all zero */
+    return loadable(ck == sum && (out[0] | out[1] | out[2] | out[3]), out);   /* an empty slot is all zero */
 }
 
 int lobby_write_save(int slot, const void* region, int size)

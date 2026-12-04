@@ -104,7 +104,10 @@ int main(void)
     CHECK(!strcmp(got_key, "enemy_model_tyrant") && !strcmp(got_val, "Steve (Cutscene Model)"));
     memset(g_emodel, 0, sizeof(g_emodel));
     CHECK(emodel_ini_line("enemy_model_zombies", "random:uc_zombies") && g_emodel[EM_ZOMBIES] == EM_RANDOM_UC_ZOMBIE);
-    CHECK(emodel_ini_line("enemy_model_hunter", "import:ENS1") && g_emodel[EM_HUNTER] == EM_IMPORT + 4);
+    CHECK(emodel_ini_line("enemy_model_hunter", "import:ENS1") && g_emodel[EM_HUNTER] == EM_IMPORT + 4);   /* (an older file's key) */
+    CHECK(emodel_ini_line("enemy_model_hunter", "import:umbrella/EZ01") && g_emodel[EM_HUNTER] == EM_IMPORT + 1);
+    CHECK(emodel_ini_line("enemy_model_hunter", "import:outbreak2/EZ01") && g_emodel[EM_HUNTER] == EM_ORIGINAL);   /* (another game's) */
+    CHECK(emodel_ini_line("enemy_model_hunter", "import:umbrella/ENS1") && g_emodel[EM_HUNTER] == EM_IMPORT + 4);
     CHECK(emodel_ini_line("enemy_model_tyrant", "Steve (Cutscene Model)") && g_emodel[EM_TYRANT] == EM_MODEL + steve);
     CHECK(emodel_ini_line("enemy_model_sweeper", "import:GONE") && g_emodel[EM_SWEEPER] == EM_ORIGINAL);
     CHECK(!emodel_ini_line("enemy_random", "1"));

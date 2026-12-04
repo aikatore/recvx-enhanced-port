@@ -55,8 +55,18 @@ static int ask_github(void)
     if (!dir || !*dir) dir = "/tmp";
 #endif
     if (!dir) return 0;
-    /* the answer in a file of the system's temporary folder (the game's folder may be read-only), one per process */
+    /* the answer in a file of the system's temporary folder (the game's folder may be read-only), one per process; POSIX:
+       made by us (mkstemp) before curl writes it, so no one else's file or link of that name is written through */
+#ifdef _WIN32
     SDL_snprintf(file, sizeof(file), "%s/recvx-update-%llu.json", dir, (unsigned long long)SDL_GetCurrentThreadID());
+#else
+    {
+        int fd;
+        SDL_snprintf(file, sizeof(file), "%s/recvx-update-XXXXXX", dir);
+        if ((fd = mkstemp(file)) < 0) { host_log("update: cannot create a file in %s\n", dir); return 0; }
+        close(fd);
+    }
+#endif
     if (brdl_fetch(&cj, url, file, API_MAX, 1)) body = SDL_LoadFile(file, &len);
     SDL_RemovePath(file);
     if (!body) return 0;   /* (brdl_fetch logged why) */
@@ -202,6 +212,7 @@ void update_open_page(void)
 /* ---------------------------------------------------------------- install */
 static BrdlJob ij = { .log = "update", .too_big = "Download is larger than expected. Try again later." };
 static SDL_AtomicInt ist, ibusy;   /* BRDL_* */
+static SDL_AtomicInt iput;         /* 1 while put() runs, 2 after update_quit: no put() any more */
 static char base[1024];            /* the executable's folder, with a trailing separator */
 static char exe[1100];             /* the running executable (whatever its name) */
 static char top[1200], arc[1200];  /* the archive's folder, unpacked; the archive */
@@ -340,6 +351,7 @@ static int install(void)
 {
     char x[1200], hex[65], name[160];
     SDL_PathInfo info;
+    int ok;
     if (!set_paths()) return brdl_fail(&ij, "Cannot find the game folder.");
     SDL_snprintf(name, sizeof(name), "recvx-enhanced-port-%s" UPD_PLATFORM, newest + 1);
     SDL_snprintf(x, sizeof(x), "%s/x", tmp);
@@ -370,8 +382,11 @@ static int install(void)
     nfiles = 0;
     if (!collect(top, "", 0)) return 0;
     if (__atomic_load_n(&ij.cancel, __ATOMIC_ACQUIRE)) return brdl_fail(&ij, "cancelled");
-    /* 3. in place */
-    if (!put()) return 0;
+    /* 3. in place: as a whole, a quit waits for it (update_quit) */
+    if (!SDL_CompareAndSwapAtomicInt(&iput, 0, 1)) return brdl_fail(&ij, "cancelled");
+    ok = put();
+    SDL_SetAtomicInt(&iput, 0);
+    if (!ok) return 0;
     for (int i = 0; i < nfiles; i++) host_log("update: installed %s\n", files[i].rel);
     host_log("update: %s installed into %s (the old files in %s until the next start)\n", newest, base, tmp);
     return BRDL_INSTALLED;
@@ -415,6 +430,14 @@ int update_install(void)
 
 void update_install_cancel(void) { __atomic_store_n(&ij.cancel, 1, __ATOMIC_RELEASE); }
 
+int update_quit(void)
+{
+    while (!SDL_CompareAndSwapAtomicInt(&iput, 0, 2) && SDL_GetAtomicInt(&iput) != 2) SDL_Delay(10);   /* put() (renames) to its end */
+    __atomic_store_n(&ij.cancel, 1, __ATOMIC_RELEASE);
+    __atomic_store_n(&cj.cancel, 1, __ATOMIC_RELEASE);
+    return SDL_GetAtomicInt(&ibusy);
+}
+
 void update_install_status(BrdlStatus* s)
 {
     memset(s, 0, sizeof(*s));
@@ -452,6 +475,7 @@ void update_relaunch(int argc, char** argv, const char* cwd)
     args[n] = NULL;
     props = SDL_CreateProperties();
     SDL_SetPointerProperty(props, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, (void*)args);
+    SDL_SetEnvironmentVariable(SDL_GetEnvironment(), "RECVX_LOG_APPEND", "1", true);   /* (log.c: --log goes on in the same file) */
     if (cwd && *cwd) SDL_SetStringProperty(props, SDL_PROP_PROCESS_CREATE_WORKING_DIRECTORY_STRING, cwd);   /* (relative paths as before) */
     pr = SDL_CreateProcessWithProperties(props);
     SDL_DestroyProperties(props);

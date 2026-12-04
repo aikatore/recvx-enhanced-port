@@ -17,6 +17,9 @@ static int said_first(const VoiceLine* l) { return l == voice_line(2, 0) ? 0 : -
 static int said_second(const VoiceLine* l) { return l == voice_line(2, 1) ? 0 : -1; }
 static VoiceSaid hist;
 static int hist_age(const VoiceLine* l) { return voice_said_age(&hist, l); }
+static char off_lines[8][128];
+static int off_n;
+static void off_line(const char* key, void* ud) { (void)ud; if (off_n < 8) snprintf(off_lines[off_n++], sizeof(off_lines[0]), "%s", key); }
 static int len_var(const VoiceLine* l) { return 400 + (int)((l->vid * 7919u) % 9000u); }   /* (0.4 to 9.4 s) */
 
 int main(void)
@@ -393,8 +396,9 @@ int main(void)
             actor_import_file[1] = "mods/import/outbreak2/cindy01/cindy01.cvxm";
             actor_import_file[2] = "mods/import/outbreak2/jim01/jim01.cvxm";
             CHECK(nl == nb + 3 && pos[nb] == nb && mdl[nb + 2] == ACTOR_MODELS + 2 && cast_custom_list(0, 0, pos, mdl, 128) == nb);
-            CHECK(!strcmp(cast_entry_key(ACTOR_MODELS + 1, k, sizeof(k)), "import:cindy01") && !strcmp(cast_entry_name(ACTOR_MODELS + 1), "Cindy"));
-            CHECK(cast_off_key(0, cast_off, "import:cindy01") && cast_off_at(cast_off, nb + 1) && !cast_off_at(cast_off, nb) && cast_custom_count(0, cast_off, 3, NULL) == nb + 2);
+            CHECK(!strcmp(cast_entry_key(ACTOR_MODELS + 1, k, sizeof(k)), "import:outbreak2/cindy01") && !strcmp(cast_entry_name(ACTOR_MODELS + 1), "Cindy"));
+            CHECK(cast_off_key(0, cast_off, "import:outbreak2/cindy01") && cast_off_at(cast_off, nb + 1) && !cast_off_at(cast_off, nb) && cast_custom_count(0, cast_off, 3, NULL) == nb + 2);
+            CHECK(!cast_off_key(0, cast_off, "import:outbreak2/gone") && !cast_off_key(0, cast_off, "import:darkside/cindy01"));
             for (s = 0; s < 200; s++)
                 for (c = 0; c < CAST_CHARACTERS; c++) {
                     int a = cast_model((unsigned)s, 0, c, 2, 3, cast_off, CAST_ENEMY_SAME, NULL);
@@ -820,6 +824,26 @@ int main(void)
         for (k = 0, t = 0; k < n - 1; k += 2) { CHECK(out[k] <= 5 && out[k + 1] >= 4 && out[k + 1] <= 254); t += out[k + 1]; }
         CHECK(t == 1200 && out[n - 3] == 1);   /* (1/60 s: 600 ticks; the long loud end split under 255) */
         CHECK(voice_lips_make(lv, 0, out, sizeof out) == 0 && voice_lips_make(lv, 600, out, 5) <= 5);
+    }
+    {   /* Umbrella's and Darkside's PCR1 (one id in both games): keys of their own in recvx.ini, so one off stays that one after a
+           write and a read; an older file's "import:PCR1": the first not yet off (one line: Umbrella's, as read before; two: both) */
+        unsigned char off[CAST_OFF_BYTES] = { 0 }, back[CAST_OFF_BYTES] = { 0 };
+        int nb = cast_custom_count(1, off, 0, NULL);   /* (the built-in entries: the imports' after them) */
+        actor_import_n = 2;
+        actor_import_file[0] = "m/import/umbrella/PCR1/PCR1.cvxm"; actor_import_src[0] = IMPORT_UMBRELLA;
+        actor_import_file[1] = "m/import/darkside/PCR1/PCR1.cvxm"; actor_import_src[1] = IMPORT_DARKSIDE;
+        cast_off_put(off, nb + 1, 1);
+        off_n = 0;
+        cast_off_write(1, off, off_line, NULL);
+        CHECK(off_n == 1 && !strcmp(off_lines[0], "import:darkside/PCR1"));
+        CHECK(cast_off_key(1, back, off_lines[0]) && !cast_off_at(back, nb) && cast_off_at(back, nb + 1));
+        memset(back, 0, sizeof back);
+        CHECK(cast_off_key(1, back, "import:PCR1") && cast_off_at(back, nb) && !cast_off_at(back, nb + 1));
+        CHECK(cast_off_key(1, back, "import:PCR1") && cast_off_at(back, nb + 1) && !cast_off_key(1, back, "import:PCR1"));
+        off_n = 0;
+        cast_off_write(1, back, off_line, NULL);   /* (written back in the new form) */
+        CHECK(off_n == 2 && !strcmp(off_lines[0], "import:umbrella/PCR1") && !strcmp(off_lines[1], "import:darkside/PCR1"));
+        actor_import_n = 0; actor_import_file[0] = actor_import_file[1] = NULL; actor_import_src[0] = actor_import_src[1] = 0;
     }
     printf("cast: ok\n");
     return 0;

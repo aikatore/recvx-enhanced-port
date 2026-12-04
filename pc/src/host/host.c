@@ -20,6 +20,8 @@
 #include "touch.h"
 extern char g_lang_us_iso[1024];   /* import/lang.c */
 #include "../net/update.h"
+#include "../net/biorand_dl.h"
+#include "../movie/movie.h"
 void render_loop(void);
 #include <SDL3/SDL.h>
 #ifdef __ANDROID__
@@ -162,6 +164,34 @@ void host_quit(void)
     SDL_PushEvent(&e);
 }
 
+/* SDL_EVENT_QUIT (the window's close, the title's EXIT, SIGTERM/SIGINT through SDL, Android's end), one sequence for
+   every platform: an update's file swap to its end, the background jobs and their child processes (curl, wget, tar,
+   biorand-cli) stopped and reaped, the game thread stopped at its frame hand-off, then the movie and sound threads;
+   exit()'s handlers (coop's goodbye, the settings save, the rumble off, the port mapping) then run with no other
+   thread of ours left. ponytail: 2 s at most for the jobs and the game thread (a long disc read): after that it exits
+   as before */
+static void quit(void)
+{
+    uint64_t until = SDL_GetTicks() + 2000;
+    int parked, busy;
+    update_quit();   /* (waits for an install's renames: a quit never leaves the game folder half-swapped) */
+#ifdef __ANDROID__
+    brzip_cancel();   /* (Import BioRand Pack) */
+#define BRZIP_BUSY (brzip_status(NULL, NULL, NULL) == BZ_BUSY)
+#else
+#define BRZIP_BUSY 0
+#endif
+    biorand_cli_quit();
+    parked = stream_park(2000);
+    while ((busy = update_quit() | biorand_cli_quit() | BRZIP_BUSY) && SDL_GetTicks() < until) SDL_Delay(10);
+    if (parked) movie_close();   /* (the game thread's otherwise) */
+    else host_log("quit: the game thread did not stop in time\n");
+    if (busy) host_log("quit: a background job did not stop in time\n");
+    audio_close();   /* (SDL_CloseAudioDevice ends the sound thread; Android: no exit() under AAudio's threads) */
+    update_relaunch(main_argc, main_argv, start_dir);   /* after an update's RESTART NOW (net/update.h) */
+    exit(0);
+}
+
 void host_pump_events(void)
 {
     SDL_Event ev;
@@ -183,11 +213,7 @@ void host_pump_events(void)
         lobby_io_event(&ev);
         switch (ev.type) {
         case SDL_EVENT_QUIT:
-            update_relaunch(main_argc, main_argv, start_dir);   /* after an update's RESTART NOW (net/update.h) */
-#ifdef __ANDROID__
-            audio_close();   /* (audio.c: no exit() under AAudio's threads) */
-#endif
-            exit(0);
+            quit();
         case SDL_EVENT_WINDOW_DISPLAY_CHANGED:   /* moved to another monitor: its modes for Fullscreen resolution */
         case SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED:   /* the desktop resized: a borderless window covers it again */
             settings_display_modes();

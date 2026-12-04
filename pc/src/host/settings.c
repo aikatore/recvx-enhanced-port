@@ -732,6 +732,11 @@ void settings_save_later(void) { __atomic_store_n(&dirty_any, 1, __ATOMIC_RELEAS
 #define SAVE_DELAY_MS 500
 static int save_pending;
 static void save_at_exit(void) { if (__atomic_exchange_n(&save_pending, 0, __ATOMIC_ACQ_REL)) config_save(); }
+void settings_flush(void)
+{
+    if (__atomic_load_n(&dirty_any, __ATOMIC_ACQUIRE)) __atomic_store_n(&save_pending, 1, __ATOMIC_RELEASE);   /* (its appliers: the next poll) */
+    save_at_exit();
+}
 
 /* main thread, once per pumped frame: changes from either menu are applied here (F1 also
    applies its own widgets at once) and recvx.ini is written once they stop. This and the exit

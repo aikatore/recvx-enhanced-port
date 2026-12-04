@@ -343,12 +343,9 @@ const char* cast_entry_group(int m) { return appear_group(m == CAST_ZOMBIES ? CO
 
 const char* cast_entry_key(int m, char* buf, int n)
 {
-    if (m >= ACTOR_MODELS && m < ACTOR_PART) {   /* an import: its folder (names repeat; .../<id>/<id>.cvxm) */
-        const char* f = m - ACTOR_MODELS < listed() ? actor_import_file[m - ACTOR_MODELS] : NULL;
-        const char* s = f ? strrchr(f, '/') : NULL;
-        int l = s ? (int)strlen(s + 1) : 0;
-        if (l > 5 && !strcmp(s + 1 + l - 5, ".cvxm")) l -= 5;
-        snprintf(buf, (size_t)n, "import:%.*s", l, s ? s + 1 : "");
+    if (m >= ACTOR_MODELS && m < ACTOR_PART) {   /* an import: its source and folder (names repeat; actors.h actor_import_key) */
+        char k[128];
+        snprintf(buf, (size_t)n, "import:%s", actor_import_key(m - ACTOR_MODELS, 0, k, sizeof(k)));
         return buf;
     }
     snprintf(buf, (size_t)n, "%s", m == CAST_ZOMBIES ? "Zombies" : appear_name(chr_of(m)));
@@ -361,6 +358,10 @@ int cast_off_key(int list, unsigned char* off, const char* key)
     char k[128];
     for (j = 0; j < n; j++)
         if (!strcmp(cast_entry_key(imp ? ACTOR_MODELS + j : b[j], k, sizeof(k)), key)) { cast_off_put(off, imp ? nb + j : j, 1); return 1; }
+    /* an older file: "import:<id>" without the source, written once per entry off. The first entry of that id
+       not yet off (so two lines of one id, Umbrella's and Darkside's PCR1, are both off again; one line: the first, as read before) */
+    for (j = 0; imp && !strchr(key, '/') && j < n; j++)
+        if (!cast_off_at(off, nb + j) && !strcmp(actor_import_key(j, 1, k, sizeof(k)), key + 7)) { cast_off_put(off, nb + j, 1); return 1; }
     return 0;
 }
 

@@ -25,6 +25,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <errno.h>
 
 static int cast_custom_set;   /* 1: the cutscene cast's "Custom" list is its cast_custom_off lines (0: cast_default) */
 static int enemy_custom_set;  /* 1: "Enemy Models"' list is its enemy_custom_off lines (0: its characters unchecked too, cast_default) */
@@ -262,6 +263,19 @@ static int look_in_use(int chr)
     return 0;
 }
 
+/* recvx.ini is there but cannot be read (permissions, another program holding it, an I/O error): this run uses
+   what was read (or the defaults) and never writes the file, so nothing in it is lost (a missing file is a first start) */
+static void unreadable(const char* p, int err)
+{
+    char msg[1300];
+    g_config_readonly = 1;
+    SDL_snprintf(msg, sizeof(msg), "Cannot read the settings file %s (%s).\n\nThe game runs with default settings and does not save "
+                 "settings this time, so the file is kept as it is. Check the file's permissions, or close the program that holds it, "
+                 "then start the game again.", p, strerror(err));
+    host_log("config: %s\n", msg);
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "Code: Veronica X", msg, NULL);   /* (before SDL_Init is allowed) */
+}
+
 void config_load(void)
 {
     char p[1100], line[1100], k[64], val[128];
@@ -274,6 +288,8 @@ void config_load(void)
         if (import_sources[s].cat == IMPORT_CAT_CHARACTERS) g_import_hidden |= 1u << s;
     path(p, sizeof(p));
     if (!(f = pc_fopen(p, "r"))) {   /* first start: the defaults (player_id saves them) */
+        int err = errno;
+        if (SDL_GetPathInfo(p, NULL)) unreadable(p, err);
         import_registry_load();
         cast_default(0);
         default_name();
@@ -312,6 +328,7 @@ void config_load(void)
         else if (sscanf(line, " %63[a-z_0-9] = %d", k, &v) == 2)
             for (size_t i = 0; i < SDL_arraysize(keys); i++)
                 if (!strcmp(k, keys[i].key) && v >= keys[i].lo && v <= keys[i].hi) *keys[i].val = v;
+    if (ferror(f)) unreadable(p, errno);   /* (part read) */
     if (!import_shown_version)   /* a file from before the checkboxes (it wrote only = 0, absent was shown): its imported games stay
                                     checked after updating; only a new install starts them unchecked */
         for (int s = 0; s < IMPORT_SOURCES; s++)

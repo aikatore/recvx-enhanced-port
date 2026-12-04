@@ -6,6 +6,8 @@
 #include <SDL3/SDL.h>
 #include <stdio.h>
 #include <string.h>
+#include "../host/savestore.h"
+#include "../host/coop.h"
 
 #define MC_FREE_CLUSTERS 8000   /* KB a card holds; what its folder's files take is used */
 
@@ -13,8 +15,9 @@ static int last_cmd, last_result, pending;
 static char curdir[2][256] = { "/", "/" };   /* per card, as libmc keeps them */
 static FILE* fds[16];
 static signed char fd_save[16];   /* the game's save file open on it: lobby.h slot (card 2: 15 + nn), -1 another file */
-static unsigned char fd_wrote[16];
-void coop_save_written(int slot);   /* pc/glue/coop_glue.c: the host's saved partner inventories go with the save */
+static unsigned char fd_wrote[16], fd_err[16];
+static char fd_tmp[16][1100], fd_dst[16][1100];   /* a descriptor open for writing writes a temporary file (fileio.h pc_open_temp), renamed
+                                                     over the save at its close: a full disk or a crash never leaves half a save */
 static int save_slot(const char* name)
 {
     const char* s = strstr(name, "SAVEDATA-");
@@ -103,9 +106,20 @@ int sceMcOpen(int port, int slot, const char* name, int mode)
     if (mode & 0x200) m = (mode & 3) == 1 ? "rb" : "w+b";   /* CREAT */
     else m = (mode & 3) == 1 ? "rb" : "r+b";
     for (int fd = 0; fd < 16; fd++) if (!fds[fd])   /* libmc descriptors start at 0; the game relies on it */ {
-        fds[fd] = pc_fopen(p, m);
+        fd_tmp[fd][0] = 0;
+        if (m[0] == 'r' && m[1] != '+') fds[fd] = pc_fopen(p, m);
+        else if ((fds[fd] = pc_open_temp(p, "w+b", fd_tmp[fd], sizeof(fd_tmp[0])))) {   /* (r+b: the file's bytes first) */
+            size_t len = 0;
+            void* old = m[0] == 'r' ? SDL_LoadFile(p, &len) : NULL;
+            SDL_strlcpy(fd_dst[fd], p, sizeof(fd_dst[0]));
+            if (m[0] == 'r' && (!old || fwrite(old, 1, len, fds[fd]) != len || fseek(fds[fd], 0, SEEK_SET))) {
+                pc_replace_file(fds[fd], 0, fd_tmp[fd], p);   /* (no file to open: as r+b fails) */
+                fds[fd] = NULL;
+            }
+            SDL_free(old);
+        }
         fd_save[fd] = (signed char)(save_slot(name) < 0 ? -1 : save_slot(name) + 15 * CARD(port));
-        fd_wrote[fd] = 0;
+        fd_wrote[fd] = fd_err[fd] = 0;
         done(2, fds[fd] ? fd : -4);
         return 0;
     }
@@ -116,16 +130,39 @@ int sceMcOpen(int port, int slot, const char* name, int mode)
 int sceMcClose(int fd)
 { MC_BUSY();
     if (fd >= 0 && fd < 16 && fds[fd]) {
-        fclose(fds[fd]); fds[fd] = NULL; done(3, 0);
-        if (fd_wrote[fd] && fd_save[fd] >= 0) coop_save_written(fd_save[fd]);   /* a save written */
+        int r = 0;
+        if (fd_tmp[fd][0]) r = pc_replace_file(fds[fd], !fd_err[fd], fd_tmp[fd], fd_dst[fd]);   /* (failed: the old file stays) */
+        else fclose(fds[fd]);
+        fds[fd] = NULL;
+        done(3, r ? -4 : 0);
+        if (!r && fd_wrote[fd] && fd_save[fd] >= 0) coop_save_written(fd_save[fd]);   /* a save written */
     } else done(3, -4);
     return 0;
 }
 int sceMcSeek(int fd, int off, int whence) { MC_BUSY(); if (fd >= 0 && fd < 16 && fds[fd]) { fseek(fds[fd], off, whence); done(4, (int)ftell(fds[fd])); } else done(4, -4); return 0; }
-int sceMcRead(int fd, void* buf, int size)  { MC_BUSY(); done(5, (fd >= 0 && fd < 16 && fds[fd]) ? (int)fread(buf, 1, (size_t)size, fds[fd]) : -4); return 0; }
+int sceMcRead(int fd, void* buf, int size)
+{ MC_BUSY();
+    if (fd >= 0 && fd < 16 && fds[fd]) {
+        long at = ftell(fds[fd]);
+        int n = (int)fread(buf, 1, (size_t)size, fds[fd]);
+        const char* bad = NULL;
+        /* a whole save the game would take (its sum right) that it cannot load (coop.h coop_save_valid): a read error */
+        if (fd_save[fd] >= 0 && !at && n == SAVE_DATA_BYTES && savestore_card_valid(buf) && (bad = coop_save_valid(buf))) {
+            host_log("saves: memory card save %d refused: %s\n", fd_save[fd] % 15 + 1, bad);
+            n = -4;
+        }
+        done(5, n);
+    } else done(5, -4);
+    return 0;
+}
 int sceMcWrite(int fd, const void* buf, int size)
 { MC_BUSY();
-    if (fd >= 0 && fd < 16 && fds[fd]) { int n = (int)fwrite(buf, 1, (size_t)size, fds[fd]); fflush(fds[fd]); fd_wrote[fd] = 1; done(6, n); }
+    if (fd >= 0 && fd < 16 && fds[fd]) {
+        int n = (int)fwrite(buf, 1, (size_t)size, fds[fd]);
+        fd_err[fd] |= n != size || fflush(fds[fd]) != 0;
+        fd_wrote[fd] = 1;
+        done(6, n);
+    }
     else done(6, -4);
     return 0;
 }
