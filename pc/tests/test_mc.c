@@ -1,6 +1,8 @@
 /* Memory Card mode (pc/src/ps2/mc.c): a save is written to a temporary file renamed over it at the close, so
    - a process killed in a loop of saves (SIGKILL at random times) leaves the old or the new save, never a part of one;
-   - a write that fails (the file size limit standing in for a full disk) keeps the old save and the close reports it.
+   - a write that fails (the file size limit standing in for a full disk) keeps the old save and the close reports it;
+   - a save the game would take (its sum right) that it cannot load (coop_save_valid: a room that does not exist) reads
+     as a card error.
    Usage: test_mc <scratch folder> (made if missing; the test's files are deleted). Linux. */
 #include "../src/ps2_platform.h"
 #include "libmc.h"
@@ -21,6 +23,7 @@
 HostConfig g_config;
 int save_native(void) { return 0; }
 void coop_save_written(int slot) { (void)slot; }
+const char* coop_save_valid(const unsigned char* r) { return r[9] > 9 ? "room unavailable" : NULL; }   /* (stg_no) */
 void ps2_poll_interrupts(void) {}
 void host_log(const char* fmt, ...) { va_list ap; va_start(ap, fmt); vprintf(fmt, ap); va_end(ap); }
 
@@ -111,6 +114,25 @@ int main(int argc, char** argv)
         CHECK(WIFEXITED(st) && WEXITSTATUS(st) == 0 && on_disk(path) == 3);
     }
 
+    /* a save its sum lets through that names no room: a card error at its read; a good one reads whole */
+    {
+        int fd;
+        make(d, 5);
+        CHECK(write_save(5) == 0);
+        sceMcOpen(0, 0, SAVE, 1);
+        CHECK((fd = sync_result()) >= 0);
+        sceMcRead(fd, d, SAVE_DATA_BYTES);
+        CHECK(sync_result() == SAVE_DATA_BYTES);
+        sceMcClose(fd);
+        sync_result();
+        CHECK(write_save(12) == 0 && on_disk(path) == 12);   /* (stg_no 12) */
+        sceMcOpen(0, 0, SAVE, 1);
+        CHECK((fd = sync_result()) >= 0);
+        sceMcRead(fd, d, SAVE_DATA_BYTES);
+        CHECK(sync_result() == -4);
+        sceMcClose(fd);
+        sync_result();
+    }
     SDL_RemovePath(path);
     SDL_RemovePath(card);
     SDL_snprintf(card, sizeof(card), "%s/card0", g_config.save_dir);

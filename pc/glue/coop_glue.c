@@ -237,6 +237,7 @@ static const char* blob_valid(const unsigned char* b)
     return NULL;
 #undef BF
 }
+const char* coop_save_valid(const unsigned char* region) { return blob_valid(region); }
 static unsigned int last[NFLAG];        /* the flag block as the partner knows it */
 static unsigned int xlast[ENEMY_XDEAD_WORDS];   /* and the extra enemies' dead flags (EV_FLAGS words NFLAG..; enemyopt_glue.c) */
 static void last_sync(void)

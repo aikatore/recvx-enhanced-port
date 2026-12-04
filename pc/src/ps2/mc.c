@@ -6,6 +6,8 @@
 #include <SDL3/SDL.h>
 #include <stdio.h>
 #include <string.h>
+#include "../host/savestore.h"
+#include "../host/coop.h"
 
 #define MC_FREE_CLUSTERS 8000   /* KB a card holds; what its folder's files take is used */
 
@@ -16,7 +18,6 @@ static signed char fd_save[16];   /* the game's save file open on it: lobby.h sl
 static unsigned char fd_wrote[16], fd_err[16];
 static char fd_tmp[16][1100], fd_dst[16][1100];   /* a descriptor open for writing writes a temporary file (fileio.h pc_open_temp), renamed
                                                      over the save at its close: a full disk or a crash never leaves half a save */
-void coop_save_written(int slot);   /* pc/glue/coop_glue.c: the host's saved partner inventories go with the save */
 static int save_slot(const char* name)
 {
     const char* s = strstr(name, "SAVEDATA-");
@@ -139,7 +140,21 @@ int sceMcClose(int fd)
     return 0;
 }
 int sceMcSeek(int fd, int off, int whence) { MC_BUSY(); if (fd >= 0 && fd < 16 && fds[fd]) { fseek(fds[fd], off, whence); done(4, (int)ftell(fds[fd])); } else done(4, -4); return 0; }
-int sceMcRead(int fd, void* buf, int size)  { MC_BUSY(); done(5, (fd >= 0 && fd < 16 && fds[fd]) ? (int)fread(buf, 1, (size_t)size, fds[fd]) : -4); return 0; }
+int sceMcRead(int fd, void* buf, int size)
+{ MC_BUSY();
+    if (fd >= 0 && fd < 16 && fds[fd]) {
+        long at = ftell(fds[fd]);
+        int n = (int)fread(buf, 1, (size_t)size, fds[fd]);
+        const char* bad = NULL;
+        /* a whole save the game would take (its sum right) that it cannot load (coop.h coop_save_valid): a read error */
+        if (fd_save[fd] >= 0 && !at && n == SAVE_DATA_BYTES && savestore_card_valid(buf) && (bad = coop_save_valid(buf))) {
+            host_log("saves: memory card save %d refused: %s\n", fd_save[fd] % 15 + 1, bad);
+            n = -4;
+        }
+        done(5, n);
+    } else done(5, -4);
+    return 0;
+}
 int sceMcWrite(int fd, const void* buf, int size)
 { MC_BUSY();
     if (fd >= 0 && fd < 16 && fds[fd]) {

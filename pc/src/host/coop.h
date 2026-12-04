@@ -258,6 +258,10 @@ int coop_host_gameover_both(void);
 /* the memory card (pc/src/ps2/mc.c, game thread): save file `slot` (SAVEDATA-nn) was written. The
    host's saved partner inventories go with its saves (a file per slot). */
 void coop_save_written(int slot);
+/* a save's region (sys->version..save_end, as a card save holds it) the game can load: a room this build has, a character, a
+   difficulty, items and weapons the game knows (it indexes tables with them; a forged save's room: an endless black screen).
+   NULL: fine; else what is wrong. The lobby's and both save systems' loads refuse it (lobby_io.c, save_glue.c, mc.c) */
+const char* coop_save_valid(const unsigned char* region);
 
 /* decomp hooks (game thread, only called while coop_on) */
 void coop_control_remote(void);     /* game.c bhMainSequence, after bhControlPlayer */

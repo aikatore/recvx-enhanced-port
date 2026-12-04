@@ -74,10 +74,13 @@ void savestore_label(char* out, int n, const unsigned char* d)
     snprintf(out, n, "%s_%d-%02d", chr[d[8] & 3], d[9], d[10]);
 }
 
-/* length of the valid UTF-8 sequence at s (0: none) */
+/* length of the valid UTF-8 sequence at s (0: none; no overlong forms, surrogates or code points past U+10FFFF, which
+   Windows' file names refuse) */
 static int utf8_len(const unsigned char* s)
 {
-    int n = *s >= 0xF0 && *s <= 0xF4 ? 4 : *s >= 0xE0 ? 3 : *s >= 0xC2 && *s < 0xE0 ? 2 : 0;
+    int n = *s >= 0xF0 && *s <= 0xF4 ? 4 : *s >= 0xE0 && *s <= 0xEF ? 3 : *s >= 0xC2 && *s < 0xE0 ? 2 : 0;
+    unsigned lo = *s == 0xE0 ? 0xA0 : *s == 0xF0 ? 0x90 : 0x80, hi = *s == 0xED ? 0x9F : *s == 0xF4 ? 0x8F : 0xBF;   /* (the second byte) */
+    if (n && (s[1] < lo || s[1] > hi)) return 0;
     for (int i = 1; i < n; i++) if ((s[i] & 0xC0) != 0x80) return 0;
     return n;
 }
