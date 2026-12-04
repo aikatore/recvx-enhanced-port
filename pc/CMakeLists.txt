@@ -493,6 +493,15 @@ add_executable(test_savestore tests/test_savestore.c src/host/savestore.c src/ho
 target_compile_options(test_savestore PRIVATE -std=gnu11)
 target_link_libraries(test_savestore PRIVATE SDL3::SDL3)
 add_test(NAME savestore COMMAND test_savestore)
+# review 8 batch E: Memory Card mode saves through a temporary file (pc/src/ps2/mc.c): killed mid-save, a failed write,
+# a save naming no room
+if(NOT WIN32 AND NOT ANDROID)
+    add_executable(test_mc tests/test_mc.c src/ps2/mc.c src/host/savestore.c src/host/fileio.c)
+    target_include_directories(test_mc PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include/sdk ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    target_compile_options(test_mc PRIVATE -std=gnu11)
+    target_link_libraries(test_mc PRIVATE SDL3::SDL3)
+    add_test(NAME mc COMMAND test_mc ${CMAKE_CURRENT_BINARY_DIR}/mc_test)
+endif()
 
 # co-op server protocol and server core (src/net/rdv_proto.c, server/server.c): messages, malformed
 # input and fuzz, the end-to-end encryption, room codes (unique, collisions, grace period), hijacks,

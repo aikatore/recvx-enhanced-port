@@ -1,9 +1,7 @@
 /* fileio.h: UTF-8 paths, saving by replace-on-rename. */
 #include "fileio.h"
 #include <stdlib.h>
-#ifdef __ANDROID__
 #include <string.h>
-#endif
 #ifdef _WIN32
 #include <windows.h>
 #include <io.h>
@@ -76,19 +74,19 @@ static void delete_file(const char* path)
 #endif
 }
 
-int pc_save_file(const char* path, const char* mode, int (*fill)(FILE*, void*), void* ud)
+/* per process: two instances sharing a save directory (co-op on one PC) never share one */
+static int pid(void)
 {
-    char tmp[4096];
-    FILE* f;
-    int ok;
-    /* per process: two instances sharing a save directory (co-op on one PC) never share one */
 #ifdef _WIN32
-    snprintf(tmp, sizeof(tmp), "%s.%d.tmp", path, _getpid());
+    return _getpid();
 #else
-    snprintf(tmp, sizeof(tmp), "%s.%d.tmp", path, (int)getpid());
+    return (int)getpid();
 #endif
-    if (!(f = pc_fopen(tmp, mode))) return -1;
-    ok = fill(f, ud) == 0 && !ferror(f) && fflush(f) == 0;
+}
+
+int pc_replace_file(FILE* f, int ok, const char* tmp, const char* path)
+{
+    ok = ok && !ferror(f) && fflush(f) == 0;
 #ifdef _WIN32
     ok = ok && _commit(_fileno(f)) == 0;
 #else
@@ -98,6 +96,22 @@ int pc_save_file(const char* path, const char* mode, int (*fill)(FILE*, void*), 
     if (ok && replace(tmp, path) == 0) return 0;
     delete_file(tmp);
     return -1;
+}
+
+FILE* pc_open_temp(const char* path, const char* mode, char* tmp, size_t n)
+{
+    const char* s = strrchr(path, '/');
+    snprintf(tmp, n, "%.*s.%s.%d.tmp", s ? (int)(s - path + 1) : 0, path, s ? s + 1 : path, pid());
+    return pc_fopen(tmp, mode);
+}
+
+int pc_save_file(const char* path, const char* mode, int (*fill)(FILE*, void*), void* ud)
+{
+    char tmp[4096];
+    FILE* f;
+    snprintf(tmp, sizeof(tmp), "%s.%d.tmp", path, pid());
+    if (!(f = pc_fopen(tmp, mode))) return -1;
+    return pc_replace_file(f, fill(f, ud) == 0, tmp, path);
 }
 
 char** pc_utf8_argv(int argc, char** argv)

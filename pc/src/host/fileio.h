@@ -12,6 +12,11 @@ int   pc_chdir(const char* utf8_path);   /* 1 = changed */
    the data is flushed to disk and renamed over the file (rename on POSIX, MoveFileEx on
    Windows). On any error the file is left as it was. Returns 0 on success, -1 on error. */
 int pc_save_file(const char* utf8_path, const char* mode, int (*fill)(FILE* f, void* ud), void* ud);
+/* the same in steps, for a file written over time (the Memory Card's): pc_open_temp opens <folder>/.<name>.<pid>.tmp (its path in
+   tmp), pc_replace_file flushes it to disk, closes it and renames it over path when ok and nothing failed; else deletes it and
+   leaves path as it was (-1) */
+FILE* pc_open_temp(const char* utf8_path, const char* mode, char* tmp, size_t n);
+int   pc_replace_file(FILE* f, int ok, const char* tmp, const char* utf8_path);
 /* main()'s arguments as UTF-8 (Windows: from the wide command line; elsewhere argv itself) */
 char** pc_utf8_argv(int argc, char** argv);
 
