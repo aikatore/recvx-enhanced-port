@@ -1599,7 +1599,7 @@ static int key_edge(int sc)
     const bool* k = bind_keys();
     int down = k && k[sc], was = st.keys_prev[sc];
     st.keys_prev[sc] = (unsigned char)down;
-    return down && !was;
+    return down && !was && pad_game_input_enabled();
 }
 
 static int row_at(float x, float y)   /* x: left to right */
@@ -1675,7 +1675,7 @@ static int input(int port)
         hit = row_at(x, mt.y);
         c = mt.left ? bar_hit(x, mt.y) : 0;
         if ((mt.left && hit >= 0) || c == UG_OK) { st.typing = 0; g_lobby_io.text_on = 0; if (hit >= 0) SEL = hit; CallSystemSe(0, 2); }
-        else if (mt.right || c == UG_BACK) { search_end(); CallSystemSe(0, 0); }
+        else if (mt.right || c == UG_BACK || (press & cancel)) { search_end(); CallSystemSe(0, 0); }   /* (Cancel: a gamepad; the keyboard types) */
         return UR_STAY;
     }
     if (st.screen == MS_SETTINGS && st.only < 0 && !st.depth && (slash || (find && ctrl))) { search_begin(); return UR_STAY; }

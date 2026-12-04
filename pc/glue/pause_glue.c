@@ -71,7 +71,7 @@ static int options_button(void)
 static int esc_edge(void)
 {
     const bool* k = bind_keys();
-    int down = k && k[SC_ESC], r = down && !esc_prev;
+    int down = k && k[SC_ESC], r = down && !esc_prev && pad_game_input_enabled();
     esc_prev = down;
     return r;
 }

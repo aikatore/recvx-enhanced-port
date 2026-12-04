@@ -2769,7 +2769,7 @@ static int nm_frame(void)
     {
         const bool* k = bind_keys();
         int down = k && k[41];
-        nm.esc_edge = down && !nm.esc;
+        nm.esc_edge = down && !nm.esc && pad_game_input_enabled();
         nm.esc = down;
     }
     font_ok = font_ready();

@@ -664,7 +664,7 @@ static int nm_input(int port)
     unsigned int press = Pad[port].press, rept = Pad[port].Rept;
     unsigned int ok = AdvGetOkButton() | BTN_START, cancel = AdvGetCancelButton() | BTN_SELECT;
     const bool* keys = bind_keys();
-    int esc = keys && keys[41], esc_edge = esc && !im.esc_was, hit, c;
+    int esc = keys && keys[41], esc_edge = esc && !im.esc_was && pad_game_input_enabled(), hit, c;
     MouseTake* m = &im.mt;
     float mx;
     im.esc_was = esc;

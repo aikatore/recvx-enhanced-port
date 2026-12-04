@@ -234,7 +234,7 @@ static int key_edge(int sc)
     const bool* k = bind_keys();
     int down = k && k[sc], was = wn.keys[sc];
     wn.keys[sc] = (unsigned char)down;
-    return down && !was;
+    return down && !was && pad_game_input_enabled();
 }
 static int bar_at(float x, float y)   /* the hint's action, 0 none (x: left to right) */
 {

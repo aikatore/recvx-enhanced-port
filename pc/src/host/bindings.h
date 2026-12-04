@@ -80,6 +80,8 @@ int  bind_hotkey(const void* sdl_event, int row);               /* a key-down ev
 void* bind_gamepad(void);              /* the open SDL_Gamepad (pad.c): game thread only */
 void bind_set_gamepad(void* gamepad);  /* game thread: pad.c opened or closed it */
 const bool* bind_keys(void);           /* SDL keyboard state plus scripted keys (RECVX_KEYS) */
+int pad_game_input_enabled(void);      /* 0 while an F1/F2/F3 window or the touch layout editor has the input (pad.c): the menus'
+                                          own key presses (Esc, Delete, ...) read from bind_keys are none then */
 void bind_latch_event(const void* sdl_event);              /* main thread: a key or button change, for bind_latch_frame */
 const bool* bind_latch_frame(int on, const bool* keys);    /* pad report: on (a menu, Smooth menus), keys and buttons that changed since the last report at least once each */
 void bind_latch_end(void);                                 /* the report's device reads are done */
