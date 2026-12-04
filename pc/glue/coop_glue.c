@@ -1490,6 +1490,22 @@ static void regroup_check(void)
     cine_was = cine; cng_was = sys->cng_pid; pid_was = sys->ply_id;
 }
 
+/* host: the game state goes while we are in control, not from a menu, an event or a door (a scene's half-done state). A
+   new game's or a load's start before the first control is the exception (the room's entry scenes, which the guest's own
+   load of the room runs again from the same flags): the opening of 0/0 (the prologue, "If I were equipped with a
+   lighter...", the status screen it opens, the lighter's scene) kept a guest out of a new game for minutes, and for good
+   while the message stayed open. Not while one of our world event blocks runs (its result follows when it ends), in a
+   door, or after our game over's CONTINUE (its state as before: "Game over: Both"). */
+static int ctl_seen = 1;                /* our player was in control since the game (re)started (a session that begins in a game: as before) */
+static int world_event_running(void);
+static int blob_now(int game)
+{
+    if (!game || !plp) return 0;
+    if (tx_in_game && local_visible()) return ctl_seen = 1;
+    return !ctl_seen && !go_cont && (tx_in_game || ((sys->st_flg & 0x8) && room_ready())) && !world_event_running() && !(sys->cb_flg & 0x1) && !(sys->gm_flg & 0x9);   /* (st_flg 8: the
+        status screen, where our player does not run) */
+}
+
 /* at the hand-off, after receive() */
 static void session(void)
 {
@@ -1507,9 +1523,11 @@ static void session(void)
     if (is_host) {
         if (game) regroup_check();
         if (sys->tk_flg & 0x20) blob_due = 1;   /* a game (re)starts: new game, load, continue */
+        if (!game || (sys->tk_flg & 0x20)) ctl_seen = 0;   /* (the title, a game's end: the next one starts) */
         if (have_rx && (rx.flags & PF_WANT_BLOB) && (int)(blob_end - ring.head) < 0) blob_due = 1;   /* none in flight */
+        int now = blob_now(game);   /* (every frame: it notes our control) */
         if (blob_due) {
-            if (have_peer && have_rx && id_ok && game && tx_in_game && local_visible()) send_blob();   /* id_ok: who it is decides its items */
+            if (have_peer && have_rx && id_ok && now) send_blob();   /* id_ok: who it is decides its items */
             return;
         }
     } else {
@@ -1971,6 +1989,7 @@ static AtrRec obj_known[OBJ_N];
 static int atr_key = -1;                /* the room (and case) they belong to */
 typedef struct Win { int open; unsigned int at; unsigned short levels; } Win;
 static Win win_tx, win_rx;              /* our block's events / the partner's events, replayed */
+static int world_event_running(void) { return win_tx.open; }
 static struct { unsigned char kind, ix; AtrRec r; } atr_pend[64];   /* the partner's records, applied again when win_rx closes */
 static int atr_pend_n;
 
@@ -4233,6 +4252,7 @@ static void stop(void)
     own_reset(1);   /* (single player again: the hidden ones shown) */
     peer_sid = blob_end = 0;
     blob_due = need_blob = pop_pending = popping = follow_pending = 0;
+    ctl_seen = 1;   /* a session that begins in a game sends from our control only */
     host_room = -1;
     bye_reason = NULL;
     left_msg[0] = 0;
