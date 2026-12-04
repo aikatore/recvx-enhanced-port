@@ -15,17 +15,24 @@
 #     --windowsarm64 build-winarm64/ (cmake/mingw-aarch64.cmake -DRECVX_64BIT=ON, experimental, never run)
 #                                                     -> recvx-enhanced-port-VER-windows-arm64.zip (+ -debug)
 #     --server    build-server/ (cmake -S pc/server)  -> recvx-server-VER-linux-x86_64.tar.gz
-# Also writes OUT_DIR/RELEASE_NOTES.md and OUT_DIR/SHA256SUMS (over every archive in OUT_DIR).
+# Also writes OUT_DIR/RELEASE_NOTES.md and OUT_DIR/SHA256SUMS (over every archive in OUT_DIR); stops when CHANGELOG.md
+# has no "## VER" section with text in it (a release needs its notes).
+# Each archive carries licenses/: BUILD_DIR/licenses/ (the build copies there the licence texts of what it links,
+# cmake/licenses.cmake); without it the archive is not made.
 # The -debug archives hold the unstripped binaries, for addr2line on crash-log addresses.
 # Tools: strip (STRIP), i686-w64-mingw32-strip (WIN_STRIP) and x86_64-w64-mingw32-strip (WIN64_STRIP; or
 # $MINGW_PREFIX/bin), aarch64-linux-gnu-strip (ARM64_STRIP), aarch64-w64-mingw32-strip (WINARM64_STRIP; or
 # $LLVM_MINGW/bin), tar, zip, sha256sum.
 set -eu
 root=$(cd "$(dirname "$0")/../.." && pwd)
-[ $# -ge 1 ] || { sed -n 2,22p "$0"; exit 2; }
+[ $# -ge 1 ] || { sed -n 2,25p "$0"; exit 2; }
 out=$(mkdir -p "$1" && cd "$1" && pwd); shift
 ver=$(sed -n 's/^project(recvx_pc VERSION \([0-9.]*\).*/\1/p' "$root/CMakeLists.txt")
 [ -n "$ver" ] || { echo "no version in CMakeLists.txt" >&2; exit 1; }
+# the changelog section of this version ("## VER" or "## VER (date)", not "## Unreleased"), checked before any archive
+notes=$(awk -v v="$ver" '/^## /{p = $2 == v; next} p' "$root/CHANGELOG.md")
+[ -n "$(printf '%s' "$notes" | tr -d ' \t\n')" ] || {
+    echo "CHANGELOG.md has no text under \"## $ver\": rename \"## Unreleased\" to \"## $ver (date)\" for a release" >&2; exit 1; }
 stage=$(mktemp -d); trap 'rm -rf "$stage"' EXIT
 docs="README.md LICENSE THIRD_PARTY_NOTICES.md CHANGELOG.md docs/USER_GUIDE.md"
 
@@ -97,9 +104,9 @@ while [ $# -gt 0 ]; do
     shift 2
 done
 
-# release notes: the changelog section of this version, first start, the AI note of the README
+# release notes: the changelog section (above), first start, the AI note of the README
 {
-    awk -v v="$ver" '/^## /{p = index($0, v) > 0; next} p' "$root/CHANGELOG.md"
+    printf '%s\n' "$notes"
     echo
     cat <<EOF
 ## Requirements / first start

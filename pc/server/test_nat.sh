@@ -7,10 +7,12 @@
 #   hostA (10.0.1.2) behind natA, hostB (10.0.2.2) behind natB, hostC (10.0.3.2) also behind natA
 # Each case runs two recvx-clients (the game's client code) and checks the path they end up with;
 # the last two add netem delay and loss on every link and compare the round trip direct vs relayed.
-# usage: test_nat.sh BIN_DIR   (re-executes itself under `unshare -rn`; exit 77 when that is not allowed)
+# usage: test_nat.sh BIN_DIR   (re-executes itself under `unshare -rn`; exit 77 when that is not allowed, a failure
+# instead with RDV_NAT_REQUIRED=1, as CI sets it where it could allow user namespaces)
 bin=$(cd "$1" && pwd)
+skip() { echo "rdv_nat: not allowed here: $1"; [ -z "${RDV_NAT_REQUIRED:-}" ] || exit 1; exit 77; }
 if [ -z "$RDV_NAT_INSIDE" ]; then
-    RDV_NAT_INSIDE=1 unshare -rn true 2>/dev/null || exit 77
+    RDV_NAT_INSIDE=1 unshare -rn true 2>/dev/null || skip "unshare -rn (user namespaces)"
     RDV_NAT_INSIDE=1 exec unshare -rn sh "$0" "$bin"
 fi
 set -u
@@ -18,7 +20,7 @@ fails=0; pids=""; tmp=$(mktemp -d)   # (its own: two runs at once must not read 
 box() { unshare -n sleep 600 & eval "$1=$!"; pids="$pids $!"; }
 ns() { p=$1; shift; nsenter -t "$p" -n "$@"; }
 link() {   # link A_PID|- B_PID A_IF A_ADDR B_IF B_ADDR
-    ip link add "$3" type veth peer name "$5" || exit 77
+    ip link add "$3" type veth peer name "$5" || skip veth
     if [ "$1" != - ]; then ip link set "$3" netns "$1"; fi
     ip link set "$5" netns "$2"
     if [ "$1" != - ]; then ns "$1" ip addr add "$4" dev "$3"; ns "$1" ip link set "$3" up
@@ -46,7 +48,7 @@ ns "$natB" ip route add default via 198.51.101.1
 ns "$hostA" ip route add default via 10.0.1.1
 ns "$hostB" ip route add default via 10.0.2.1
 ns "$hostC" ip route add default via 10.0.3.1
-for n in "$natA" "$natB"; do ns "$n" sh -c 'echo 1 > /proc/sys/net/ipv4/ip_forward' || exit 77; done
+for n in "$natA" "$natB"; do ns "$n" sh -c 'echo 1 > /proc/sys/net/ipv4/ip_forward' || skip ip_forward; done
 
 nat() {   # nat PID WAN_IF cone|symmetric
     ns "$1" nft flush ruleset
@@ -92,7 +94,7 @@ case_ "symmetric NAT / symmetric NAT" symmetric symmetric "$hostB" relay
 case_ "same router (LAN)" cone cone "$hostC" "direct (LAN)"
 # latency and loss: 20 ms each way on each router's internet link, 15 ms more to the server, 2% loss
 for d in iA wA iB wB; do
-    if [ "${d#i}" != "$d" ]; then tc qdisc add dev "$d" root netem delay 20ms loss 2% || exit 77
+    if [ "${d#i}" != "$d" ]; then tc qdisc add dev "$d" root netem delay 20ms loss 2% || skip netem
     else ns "$([ "$d" = wA ] && echo "$natA" || echo "$natB")" tc qdisc add dev "$d" root netem delay 20ms loss 2%; fi
 done
 tc qdisc add dev sA root netem delay 15ms

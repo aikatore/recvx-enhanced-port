@@ -370,6 +370,15 @@ top-level `CMakeLists.txt` (`project(recvx_pc VERSION ...)`):
 
 It also writes `RELEASE_NOTES.md` (this version's CHANGELOG section, requirements and first start,
 a note on the 64-bit and the arm64 builds when their archives are in `OUT_DIR`, the README's AI note) and `SHA256SUMS`. No disc image or game data goes into any archive.
+The CHANGELOG section is the one headed `## VER` or `## VER (date)` exactly; when it is missing or empty (the
+version bumped while the heading still says `## Unreleased`) `package.sh` stops before making anything, so neither
+a tag's build jobs nor its release go out without notes.
+
+`licenses/` in each archive holds the licence texts of what its binaries link statically (`THIRD_PARTY_NOTICES.md`
+lists them): the build copies them from the fetched sources and `pc/licenses/` into `BUILD_DIR/licenses/`
+(`cmake/licenses.cmake`, the list at the end of `pc/CMakeLists.txt`, the server's in `pc/server/CMakeLists.txt`),
+and `package.sh` refuses a build without them. A new dependency needs its text in that list: ctest `licenses`
+fails until it is there and in `THIRD_PARTY_NOTICES.md`.
 `recvx --version` and `recvx-server --version` print the version plus `git describe` as of the
 last CMake configure.
 
@@ -378,10 +387,19 @@ last CMake configure.
 `.github/workflows/build.yml` runs on pushes to `main`, pull requests, `v*` tags and by hand:
 `linux-i686` (Ubuntu 24.04, GCC 13 multilib and the `:i386` SDL backend libraries; build, tests,
 package), `windows-x86` (cross build with Ubuntu's `mingw-w64` POSIX-thread GCC; package) and
-`server` (standalone build, `rdv_paths`/`rdv_nat`, package), plus the experimental
+`server` (standalone build, `rdv_paths`/`rdv_nat`/`rdv_handover`, package), plus the experimental
 [64-bit jobs](#the-64-bit-jobs) and the [Android job](#the-android-job). A `v*` tag whose version matches
 `CMakeLists.txt` (`v0.1.0`, or `v0.1.0-rc1`) also creates a GitHub release with the archives,
-`SHA256SUMS` and the generated notes; `-rc` tags and 0.x versions are marked as pre-releases.
+`SHA256SUMS` and the generated notes; `-rc` tags and 0.x versions are marked as pre-releases. The release fails
+when `CHANGELOG.md` has no text under `## VER` (see [Release packages](#release-packages)).
+
+The Linux jobs run every test that needs no disc, the Python ones too (`python3-numpy`, `python3-pil` for
+`tools_re4`), but not the three timing-sensitive server tests. The `server` job runs those. Ubuntu 24.04 forbids
+unprivileged user namespaces through AppArmor, which `rdv_nat` needs (it then skips itself): the job sets
+`kernel.apparmor_restrict_unprivileged_userns=0` and loads the `veth`, `netem` and nftables modules first. Where
+`unshare -rn` then works it sets `RDV_NAT_REQUIRED=1`, which turns a skip into a failure; where it does not, the
+job shows a warning and `rdv_nat` is skipped. The Windows jobs build only `recvx` and never run it (no Windows
+runner).
 
 The CI Windows build is not identical to the documented local one (Arch's `mingw-w64-gcc`):
 

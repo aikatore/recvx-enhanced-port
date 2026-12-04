@@ -319,8 +319,16 @@ jobs:
           cmake -S pc/server -B build-server -DCMAKE_BUILD_TYPE=Release
           cmake --build build-server
           build-server/recvx-server --version
+      - name: Allow user namespaces (rdv_nat)
+        # Ubuntu 24.04 restricts unprivileged user namespaces through AppArmor; rdv_nat needs them (unshare -rn) and
+        # netem/nftables, whose modules a user namespace cannot load. Where this works, rdv_nat must run (a skip fails)
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          for m in veth sch_netem nf_tables nft_chain_nat nft_masq nft_ct; do sudo modprobe "$m" || true; done
+          if unshare -rn true; then echo "RDV_NAT_REQUIRED=1" >> "$GITHUB_ENV"
+          else echo "::warning::no user namespaces on this runner: rdv_nat skips itself"; fi
       - name: Test
-        # rdv_paths: a local server and two clients; rdv_nat: NAT types in user namespaces (skips itself where not allowed);
+        # rdv_paths: a local server and two clients; rdv_nat: NAT types in user namespaces (see above);
         # rdv_handover: --take-over, --drain, the control socket (only here: it times the handover)
         run: ctest --test-dir build-server --output-on-failure
       - name: Package
@@ -352,7 +360,7 @@ jobs:
           esac
           # the -debug archives (unstripped binaries) stay with the build jobs' artifacts, not on the release page
           mkdir -p debug && find dist -maxdepth 1 -name '*-debug*' -exec mv -t debug {} +
-          pc/tools/package.sh dist
+          pc/tools/package.sh dist   # (fails when CHANGELOG.md has no text under "## $ver", e.g. still "## Unreleased")
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -366,7 +374,8 @@ jobs:
         env:
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
         run: |
-          ver=${GITHUB_REF_NAME#v}
-          awk -v v="$ver" '/^## /{p = index($0, v) > 0; next} p' CHANGELOG.md > dist/discord_notes.md
-          python3 .github/scripts/discord_release.py dist/discord_notes.md "recvx-enhanced-port $ver" \
+          # the section package.sh put into the release notes (it refuses an empty one): "## VER" exactly
+          ver=$(sed -n 's/^project(recvx_pc VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          awk -v v="$ver" '/^## /{p = $2 == v; next} p' CHANGELOG.md > dist/discord_notes.md
+          python3 .github/scripts/discord_release.py dist/discord_notes.md "recvx-enhanced-port ${GITHUB_REF_NAME#v}" \
             "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$GITHUB_REF_NAME"
