@@ -28,8 +28,8 @@ no failures; the players, about 8 seconds; `RECVX_IMPORT_WHAT=5` with the monste
 ## Disc format
 
 The same as UC's: RVZ (`rvz.c`, zstd, 128 KiB chunks, the game partition stored decrypted), the disc id `SBDE08` (other discs
-are refused: "Use a US Resident Evil: The Darkside Chronicles disc image (SBDE08)."). `dsc_open` opens it, `rvz_list` lists
-the files under a folder, `dsc_chara_list` the character archives (shared with the audio import).
+are refused: "Use a US Resident Evil: The Darkside Chronicles disc image (SBDE08)."). `dsc_open` opens it; the character
+archives are taken from dsc.c's `chars[]` table by key, and the audio import (`dsc_voice.c`) reads its files by path.
 
 `Data/chara/<KEY>.arc` is a U8 archive: `<KEY>.brres` (the model), `<KEY>.exp` (helper bones, a binary table, below),
 `.cgs`, `.dng`, `.gaz`, `.lis`, `.sft`, `<KEY>_look.opt`, sound / effect sequences. `<KEY>RE.arc` is the rail view's arms (no
