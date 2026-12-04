@@ -573,9 +573,9 @@ static int creature_line(unsigned seed, int m, int disc, int vid, int sp, int ow
 /* a file's length, read once */
 static int file_ms(int disc, int vid)
 {
-    static short len[3][2048];   /* (ms / 8 + 1, 0 not read; the longest line is 28 s) */
+    static short len[4][4096];   /* (ms / 8 + 1, 0 not read; the longest line is 28 s) */
     int d = disc - 1;
-    if (d < 0 || d > 2 || vid < 0 || vid >= 2048) return 0;
+    if (d < 0 || d > 3 || vid < 0 || vid >= 4096) return 0;
     if (!len[d][vid]) len[d][vid] = (short)(adx_length_ms(VOICE_PT + d, vid) / 8 + 1);
     return (len[d][vid] - 1) * 8;
 }
@@ -591,10 +591,10 @@ static int group_ms(int disc, int vid)
 static int line_ms(const VoiceLine* l) { return group_ms(l->disc, l->vid); }   /* (voice_pick) */
 
 /* the voice archives as partitions of their own (the game's 1 is the room's disc's), both for the lengths: 1 loaded, -1 not;
-   VOICE_PT + 2 the folder of the imported Umbrella Chronicles lines (<import dir>/umbrella/voice/<n>.adx: adx.c
-   adx_folder_partition), while there are any */
+   VOICE_PT + 2, 3 the folders of the imported lines of Umbrella Chronicles and The Darkside Chronicles (<import dir>/umbrella/voice/
+   <n>.adx, darkside/voice/: adx.c adx_folder_partition), while there are any */
 int adx_folder_partition(int ptid, const char* dir);   /* audio/adx.c */
-static int part[3];
+static int part[4];
 static void voice_parts(void)
 {
     static unsigned imp;
@@ -603,12 +603,14 @@ static void voice_parts(void)
             ADXF_LoadPartitionNw(VOICE_PT + d, d ? (char*)"\\VOICE2.AFS" : (char*)"\\VOICE1.AFS", NULL, NULL);
             part[d] = ADXF_GetPtStat(VOICE_PT + d) == 3 ? 1 : -1;   /* (ADXF_STAT_READEND) */
         }
-    if (!part[2] || imp != voice_import_hash()) {   /* (a new import: its folder again) */
-        char dir[1200];
+    if (!part[2] || imp != voice_import_hash()) {   /* (a new import: its folders again) */
         imp = voice_import_hash();
-        import_voices_path(dir, (int)sizeof dir - 8);
-        if (strrchr(dir, '/')) strcpy(strrchr(dir, '/') + 1, "voice");
-        part[2] = imp && adx_folder_partition(VOICE_PT + 2, dir) ? 1 : -1;
+        for (int d = 2; d < 4; d++) {
+            char dir[1200];
+            import_voices_path(d == 2 ? IMPORT_UMBRELLA : IMPORT_DARKSIDE, dir, (int)sizeof dir - 8);
+            if (strrchr(dir, '/')) strcpy(strrchr(dir, '/') + 1, "voice");
+            part[d] = imp && adx_folder_partition(VOICE_PT + d, dir) ? 1 : -1;
+        }
     }
 }
 
@@ -619,13 +621,13 @@ static void voice_parts(void)
 int adx_levels(int ptid, int fid, unsigned char* out, int max);   /* audio/adx.c */
 static const unsigned char* line_lips(const VoiceLine* l)
 {
-    static unsigned char* made[3][2048];   /* (disc, file) */
+    static unsigned char* made[4][4096];   /* (disc, file) */
     static unsigned char lv[30 * 60];      /* (a minute: the longest line is 28 s) */
     unsigned char out[sizeof lv * 2 + 1];  /* (a pair per tick at most) */
     const VoiceCurated* c = voice_curated(l->disc, l->vid);
     int d = l->disc - 1, n = 0, m, k, vid = l->vid;
     uint64_t t0 = SDL_GetTicks();
-    if ((l->lip && !(c && c->next != 0xFFFF)) || d < 0 || d > 2 || l->vid >= 2048) return l->lip;
+    if ((l->lip && !(c && c->next != 0xFFFF)) || d < 0 || d > 3 || l->vid >= 4096) return l->lip;
     if (made[d][l->vid]) return made[d][l->vid];
     for (k = 0; k < 8 && (m = adx_levels(VOICE_PT + d, vid, lv + n, (int)sizeof lv - n)) > 0; k++) {   /* (a group's parts, in turn) */
         n += m;

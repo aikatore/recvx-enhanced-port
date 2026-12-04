@@ -48,7 +48,7 @@ enum { IS_MENU, IS_ASK, IS_WORK, IS_RESULT };
 #define DC_SRC (im.src == IMPORT_DREAMCAST)   /* the Dreamcast release: one model (no groups to choose), Steve in cutscenes */
 enum { K_CAT, K_GAME, K_PLAYERS, K_NPCS, K_DISC, K_START, K_DELETE, K_BACK, K_CARD, K_HEAD, K_SHOW, K_VOICES, K_STEVE };   /* K_STEVE: the Dreamcast
     release's "Dreamcast Steve" (import.h g_import.dc_steve); K_SHOW: "Show in Model Lists" (actors.h
-    g_import_hidden); K_VOICES: Umbrella Chronicles' "Voice Lines" (IMPORT_VOICES, uc_voice.c) */
+    g_import_hidden); K_VOICES: the Wii games' "Voice Lines" (IMPORT_VOICES, uc_voice.c, dsc_voice.c) */
 #define TOGGLES(k) ((k) == K_PLAYERS || (k) == K_NPCS || (k) == K_VOICES)   /* (the On / Off rows of what to import) */
 #define TOGGLE_BIT(k) ((k) == K_PLAYERS ? IMPORT_PLAYERS : (k) == K_NPCS ? IMPORT_NPCS : IMPORT_VOICES)
 typedef struct { int kind, idx; } Row;

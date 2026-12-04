@@ -881,6 +881,7 @@ setting ([IMPORT_DREAMCAST.md](IMPORT_DREAMCAST.md)) is not a list entry and wor
 | Import | Swapped (and Random From: Story Characters) | Any Model, Custom |
 |---|---|---|
 | Umbrella Chronicles' playable characters with lines: Jill, Rebecca, Billy, Carlos, Richard, Ada, Wesker, Chris, HUNK (only while its voice lines are imported, `voice_import_hash`; `voice_model_chr` names their voice character) | yes: additional story characters, so Steve can be shown as UC Jill and say Jill's Umbrella Chronicles lines | yes |
+| The Darkside Chronicles' playable characters and companions with lines: Leon, Claire, Steve, Chris, Krauser, Ada, Sherry, Manuela, Annette, Marvin, Alfred, Alexia (likewise; [IMPORT_DARKSIDE.md](IMPORT_DARKSIDE.md) "Voice lines") | yes (Claire, Steve, Chris, Alfred, Alexia count as themselves) | yes |
 | Kenneth (no lines), Umbrella Chronicles' monsters and others, Outbreak's people | no | yes, as models without lines ("shown as a model without lines": quiet in place of the line) |
 | the Dreamcast Steve's cutscene model (the game's own format: Steve) | yes (never for Steve: his own look) | yes |
 

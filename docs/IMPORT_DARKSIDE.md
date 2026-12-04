@@ -19,7 +19,7 @@ and talking; its monsters as "Monsters and Others".
 | 3. Skeleton (rest pose, coats, hands) | done: UC's posing to Code: Veronica's rest pose (every limb within 0.1 degrees in game), coat tails and skirts on the thighs, weapons in the hands left out |
 | 4. Faces | done with the game's own bones: the blink from the lid bone `mabuta`, the mouth from the model's own `Jaw` (lips, teeth, tongue and the mouth's inside are in the models) |
 | 5. Monsters and others | done for 39: 28 zombies (EZ01, EZA1..EZZ1, EFZ1), Marvin as a zombie EMZ1, Hunters EHT1..2, Lickers ELK1..2, Ivy EIV3, the Tyrant ETY1, G EGF1..3, Alexia transformed EAX1. Not yet: EHT3, EIV1, ETY2, ETY3, EMS1, EMS3, EBS1 (skeletons of their own, "Next steps") |
-| 6. Voice lines | (the audio import, separate) |
+| 6. Voice lines | done: the 3529 lines the game plays and 197 grunts as ADX for "Randomize Voice Lines", speakers by the line's id (`dsc_voice.c`; "Voice lines" below) |
 
 Headless: `RECVX_MODS=<out> RECVX_IMPORT=darkside RECVX_IMPORT_ISO=<image>.rvz build/pc/recvx --save-dir <tmp>` (exit status 0 =
 no failures; the players, about 8 seconds; `RECVX_IMPORT_WHAT=5` with the monsters and others, 71 models in 10 seconds).
@@ -85,6 +85,73 @@ Kennedy (1..6), Chris Redfield (1..3), Jack Krauser (1..4), Steve Burnside (1, 2
 Alexia Ashford, Annette Birkin, Ada Wong, Manuela Hidalgo (1, 2), Ben Bertolucci, Marvin Branagh, Robert Kendo, Civilian
 (PJT1: a man with glasses and a bandaged leg, not named on the disc); women move with Claire's motions. The others: Zombie
 (1..28), Marvin Branagh (Zombie), Hunter (1, 2), Licker (1, 2), Ivy, Tyrant, G (1..3), Alexia Ashford (Transformed).
+
+## Voice lines
+
+`dsc_voice.c`: the IMPORT screen's row "Voice Lines" (on by default; `IMPORT_VOICES`, headless `RECVX_IMPORT=darkside
+RECVX_IMPORT_WHAT=16`, 21 with the models) writes the game's voice lines next to the models, for "Randomize Voice Lines", as Umbrella Chronicles'
+([IMPORT_UMBRELLA.md](IMPORT_UMBRELLA.md) "Voice lines": the files, their format, the game's side, the voice tool). The reading
+is shared (`uc_voice.c wii_voice_extract`, the game's settings a `WiiVoices`): Umbrella Chronicles' import stays byte for byte
+the same.
+
+**From the disc.** The lines: the stream sounds named `VO_...` of `Data/sound/bsrsound.brsar` (3533; 3529 of them on the disc,
+`Data/sound/stream/<name>.brstm`, 385 of those as `vo_...` in lower case: the disc's file table is read in any case; 21 more
+`VO_` files the brsar does not name are skipped as unused), DSP-ADPCM mono, 32 kHz. The grunts are sequenced sounds here
+(`CV111` .. `CV583`, RSEQ) playing the waves of a bank each: the banks `CV01` .. `CV05` (25..28 waves, 16 kHz) and the
+companions' `NP06`, `NP08`; their waves are taken from the bank's wave archive (RBNK -> RWAR: a table of RWAV files, each an
+INFO with the wave as RWSD's and a DATA block), one file per wave. Who a bank is: by the chapters whose sound groups load it
+(`CP101_Gr` .. `CP307_Gr`): `CV01` the first and third story's (Leon), `CV02` the first and second's (Claire), `CV03` the
+second's but its last chapter (Steve), `CV04` only that one (Chris), `CV05` the third's (Krauser); `NP06` the first story's
+chapters with Sherry, `NP08` the third's with Manuela (a suggestion: `NP06` also holds short sounds that are not a voice). The
+banks `NP01`, `NP07`, `CM_bank`, `MR_bank` hold no voices (no pitch) and are left out. The cutscenes are movies (`Data/movie`)
+and not used. The subtitles: `Data/message/mes_us.txtres` (as Umbrella Chronicles'), and `mes_jp.txtres` for the speaker's sex
+(below).
+
+**Who says it** (`dsc_voice_guess`): unlike Umbrella Chronicles, the id names the speaker: `VO_<story>0<chapter><speaker><nnn>`,
+the speaker a digit per story: the first (Memories of a Lost City) 1 Leon, 2 Claire; the second (Game of Oblivion) 2 Claire,
+3 Steve, 4 Chris; the third (Operation Javier) 0 Leon, 5 Krauser; 6 the chapter's companion (Ada in chapter 104, Sherry in 105
+and 108, Manuela in the third story); 7 the others; 8 announcements. Checked on the disc's subtitles: of the 3300 lines of a
+speaker digit none calls its own speaker by name (three name themselves: "Ada Wong.", "It's me, Claire!", "Manuela."), and
+the Japanese sentence endings that mark a woman or a man agree with the digit's speaker on all but two of about 380 such lines;
+a sample of 40 read by hand: all 40 right. These are `sure` (the companion's `pair`). The others (7): the chapter's cast
+(Marvin; Sherry, Annette; Alfred, Alexia, Wesker; Javier) as a `weak` suggestion, the one whose sex the Japanese ending gives
+(wa, wa yo, no yo, kashira, atashi: a woman; ze, zo, ore, boku: a man), else the chapter's first; a Japanese subtitle in the
+polite form of a public address (kudasai; masu, mashita at the end) and the second story's 8 are `radio`. On the US disc: 3726
+files (3529 lines, 197 grunts; 6869 s, 125 MB; about 2 minutes), 3300 sure, 166 by the companion, 221 weak, 39 none; usable
+before any check: Claire 1149, Leon 1029, Steve 585, Krauser 411, Chris 126, Manuela 124, Ada 25, Sherry 17 (grunts counted).
+Of the weak ones read by hand: Marvin's, Annette's, Alexia's in chapter 207 and Javier's right; Alfred's mostly (Wesker's four
+lines in chapter 204 and Alexia's there come out as Alfred: check them in the voice tool).
+
+**Files** in `<import dir>/darkside/`: `voice/<n>.adx` (the lines by id, then the banks' waves: `CV01_0` ..), `voices.txt` and
+`voices_text.txt` as Umbrella Chronicles' (`# recvx Darkside Chronicles voice lines 1: ...`; the scenario field the chapter,
+`101` .. `306`, or the bank, `CV01`).
+
+**In the game** (`host/voices.c`, `glue/cast_glue.c`): `import_registry_load` reads both imports' voices.txt
+(`voice_import_load(VOICE_DISC_UC / VOICE_DISC_DSC, text)`); The Darkside Chronicles' lines are disc 4 (`VOICE_DISC_DSC`), played
+from the folder partition 31 (`<dir>/darkside/voice/<n>.adx`), checked by hand as `voice_curated(4, n)`. The voice characters
+gain Leon, Krauser, Sherry, Annette, Manuela, Javier, Marvin (named, after Outbreak's), and the imported pools of Claire, Steve,
+Alfred and Alexia (after Chris's and Wesker's, which both imports share; Ada's lines of both games are Ada's): never mixed with
+the cast's own (`voice_base`; "Swapped" counts them as their character). `voice_model_chr` gives a Darkside model's by its id:
+PLO Leon, PCL Claire, PST Steve, PCR Chris, PKR Krauser, PAD Ada, PSH Sherry, PAN Annette, PMA Manuela, PMB Marvin, PAF Alfred,
+PAX Alexia (the cast's: their imported lines while there are any, else their own; the others none). The key of the imported
+lines (`voice_import_hash`) is Umbrella Chronicles' alone as before when there is no Darkside import, so every catalogue,
+plan and co-op key is as before without it.
+
+**The voice tool** (local): its **Darkside** tab is the Imported page for this import (`serve.py /api/imported?disc=4`,
+`/api/wav?disc=4`), curated under `"4:<n>"` in `"imported"`; lines said as one are merged there (M, split S; also on the
+Umbrella Chronicles page). `spkid.py --disc 4` writes its voice-ID suggestions (`spk_suggestions_darkside.json`).
+`voice_curation.py [--dsc-voices <dir>/voices.txt]` (default `mods/import/darkside/voices.txt`) writes the rows `{ 4, n, ... }`.
+
+**Verified:** Umbrella Chronicles' and Outbreak's imports (UC with its voice lines) by main's build and this one: all 2503
+files the same; the Darkside import with its models and voice lines (`RECVX_IMPORT_WHAT=21`): exit 0, 71 models and 3726
+voice files in about 100 seconds, the voice files the same on a second run; ctest (`import`: `dsc_voice_guess` on made-up
+lines; `cast`: both imports' lines, the key, the models); `--voice-plan` with the user's settings, without imports, with the
+Umbrella Chronicles import, and with the story characters' pool and the imports shown: the same JSON as main's; with the
+Darkside import too, the plan picks 78 Darkside lines (Claire's, for a role shown as her Darkside model), and a headless
+cutscene (RM_1020, Alfred shown as Claire, Costume 2) plays them from partition 31 with lips made from the sound;
+`identity_check.sh` (intro, play, door, fx) as main's; `voice_curation.py` on the user's curation: the same
+`voice_curation.inc` as before. Voice ID (`spkid.py --disc 4`, leave-one-out over the sure lines): 95.4 % agree with the id's
+speaker (the misses mostly Claire / Sherry and Leon / Krauser), so the digits hold by the voices too.
 
 ## Verification
 

@@ -24,7 +24,7 @@ enum { IMPORT_CAT_CHARACTERS, IMPORT_CAT_LANGUAGES };   /* what a source gives (
    RECVX_IMPORT_WHAT) */
 enum { IMPORT_GROUP_PLAYERS, IMPORT_GROUP_CUTSCENE, IMPORT_GROUP_NPCS, IMPORT_GROUP_ENEMIES, IMPORT_GROUPS };
 enum { IMPORT_PLAYERS = 1, IMPORT_CUTSCENE = 2, IMPORT_NPCS = 4, IMPORT_ENEMIES = 8, IMPORT_ALL = 15 };
-#define IMPORT_VOICES 16   /* not a group of models: Umbrella Chronicles' voice lines (uc_voice.c; ImportSource.offered) */
+#define IMPORT_VOICES 16   /* not a group of models: the Wii games' voice lines (uc_voice.c, dsc_voice.c; ImportSource.offered) */
 /* the groups offered for now (Outbreak's; each source has its own, ImportSource.offered): F9's checkboxes and table, what
    import_run extracts and what "You appear as" lists (a manifest of an older run may hold the others: left out). The
    cutscene / high-detail versions and the enemies work the same way; IMPORT_ALL here brings them back. */
@@ -182,12 +182,29 @@ typedef struct UcVoiceLine {
     char scen[8];                    /* "10", "CV3", "-" */
     int ms, bank, pair;
     float f0;                        /* the median pitch in Hz (uc_voice_f0), 0 unknown */
+    int wave;                        /* a grunt's wave in its bank */
+    char alt[400];                   /* the subtitle in WiiVoices.alt's language (Darkside: the Japanese, for the speaker's sex) */
 } UcVoiceLine;
 void uc_voice_guess(UcVoiceLine* l, int n);
 float uc_voice_f0(const short* x, int n, int rate);
 unsigned char* uc_adx_encode(const short* x, int n, int rate, size_t* size);   /* mono 16-bit to a standard ADX file (malloc'd, *size bytes) */
-/* the voices.txt of the import (n | id | ...; its path), for the game (host/voices.c voice_import_load) */
-void import_voices_path(char* out, int n);
+/* the voice reading both Wii games share (uc_voice.c): the stream sounds VO_... of the sound archive (brsar) that are on the disc
+   (Data/sound/stream/<name>.brstm), then the grunts: the waves of the named banks (RBNK: their RWAR; Darkside), or (banks NULL)
+   the RWSD of the groups CV1_Gr .. CV9_Gr (Umbrella Chronicles); written as in uc_voice_extract. guess: the speakers of the
+   lines 0..vo-1 (sorted by id: id, text, alt, f0) and of the grunts vo..n-1 (bank 1.. in the list, wave) */
+typedef struct WiiVoices {
+    const char *tag, *brsar, *mes, *alt, *head;   /* the log's name, the sound archive, the subtitles (and another language's, NULL none), voices.txt's first line */
+    const char* const* banks;                      /* NULL-ended */
+    int grunts;                                    /* about how many (the progress) */
+    void (*guess)(UcVoiceLine* l, int n, int vo);
+} WiiVoices;
+int wii_voice_extract(RvzDisc* d, const char* outdir, const WiiVoices* g);
+/* Darkside Chronicles' voice lines (dsc_voice.c; docs/IMPORT_DARKSIDE.md "Voice lines"), as uc_voice_extract; dsc_voice_guess: the
+   speakers of n lines (id, text, alt, f0 set; sorted by id), the grunts after vo */
+int dsc_voice_extract(RvzDisc* d, const char* outdir);
+void dsc_voice_guess(UcVoiceLine* l, int n, int vo);
+/* the voices.txt of src's import (IMPORT_UMBRELLA, IMPORT_DARKSIDE: n | id | ...; its path), for the game (host/voices.c voice_import_load) */
+void import_voices_path(int src, char* out, int n);
 
 #ifdef __cplusplus
 }
