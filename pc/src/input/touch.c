@@ -7,7 +7,8 @@
  * as they are (the dead zones too: Movement Dead Zone, the game's own for the classic scheme).
  * SDL turns the first finger into mouse events (which = SDL_TOUCH_MOUSEID) before the finger event: such a twin of a
  * finger on the pad, and in play every one, is swallowed here, so the pad never clicks a menu or fires; a tap elsewhere in
- * a menu stays a click (also with Input Devices "Gamepad Only": touch is the screen, not the mouse). In a cutscene, a
+ * a menu stays a click (also with Input Devices "Gamepad Only": touch is the screen, not the mouse); in a menu a finger
+ * on the stick drives it only once it moves, a tap there is a click too (a row under the stick). In a cutscene, a
  * movie or another screen without the pad a tap presses the key type's confirm (and, in a cutscene or movie, skip)
  * buttons. A real gamepad's press makes it the gamepad read (Auto also hides the pad, but for the game's menus' CROSS,
  * CIRCLE and CLOSE); a touch makes the pad the one read again (and shows it).
@@ -54,7 +55,8 @@ static unsigned tap_bits;             /* a tap's: confirm, in a cutscene or movi
 static SDL_AtomicU32 bits_until;      /* a tap's DS2 bits are held until then (SDL_GetTicks, low 32 bits) */
 static int look_x, look_y;            /* the look area's drag, 1/64 mouse pixel (atomic) */
 
-typedef struct { SDL_FingerID id; int ctl; float x, y; } Finger;   /* ctl: TC_*, -1 none (a click), -2 a tap */
+typedef struct { SDL_FingerID id; int ctl; float x, y, x0, y0, wx, wy; } Finger;   /* ctl: TC_*, -1 none (a click), -2 a tap,
+    -3 on the stick in a menu, not yet moved (x0, y0: where it landed; wx, wy: there in window coordinates) */
 static Finger fingers[10];
 static int held[TC_N];
 static Uint64 hold_until[TC_N];       /* a quick tap stays down this long (ms), so a game frame sees it */
@@ -302,6 +304,11 @@ static void finger_down(SDL_FingerID id, float x, float y)
         return;
     }
     if (c < 0) return;
+    if (c == TC_STICK && (m == TM_MENU || (m == TM_GMENU && menu_mouse_on()))) {   /* a menu's rows may lie under the stick (PAUSE's
+        RETURN TO TITLE on a wide screen): there a tap is a click (finger_up) and only a finger that moves drives the stick */
+        f->ctl = -3; f->x0 = x; f->y0 = y;
+        return;
+    }
     held[c]++;
     hold_until[c] = SDL_GetTicks() + 70;
     if (c == TC_STICK) {
@@ -340,6 +347,14 @@ static void finger_move(SDL_FingerID id, float x, float y)
 {
     Finger* f = finger_of(id);
     if (!f) return;
+    if (f->ctl == -3 && (x - f->x0) * (x - f->x0) + (y - f->y0) * (y - f->y0) > 4 * 4) {   /* moved: the stick's (as finger_down) */
+        TouchCtl l[TC_N];
+        touch_layout(l, edge_l(), edge_r());
+        f->ctl = TC_STICK;
+        held[TC_STICK]++;
+        stick_floating = 0;
+        stick_bx = l[TC_STICK].x; stick_by = l[TC_STICK].y;
+    }
     if (f->ctl == TC_STICK) { stick_to(x, y); apply(); }
     if (f->ctl == TC_LOOK) {   /* as mouse pixels: half the 4:3 width is 800 at 100% (96 degrees at the mouse's 100%) */
         float k = 2.5f * g_touch.look / 100.0f;
@@ -353,6 +368,15 @@ static void finger_up(SDL_FingerID id)
 {
     Finger* f = finger_of(id);
     if (!f) return;
+    if (f->ctl == -3) {   /* a tap on the stick in a menu: a click there, as a tap elsewhere (its mouse twin was the pad's) */
+        SDL_Event e;
+        SDL_zero(e);
+        e.button.which = SDL_TOUCH_MOUSEID; e.button.button = SDL_BUTTON_LEFT;
+        e.button.windowID = SDL_GetWindowID(g_window); e.button.x = f->wx; e.button.y = f->wy;
+        for (int d = 1; d >= 0; d--) { e.type = d ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP; menu_mouse_event(&e); }
+        twin_x = f->wx; twin_y = f->wy; twin_seen = 1; twin_held = 0;   /* (menu_mouse_update keeps the pointer there) */
+        if (sim) host_log("touch: frame %llu stick tap in a menu: a click at %.0f %.0f\n", (unsigned long long)gs_frame_count(), f->wx, f->wy);
+    }
     if (f->ctl >= 0 && held[f->ctl]) held[f->ctl]--;
     if (f->ctl == TC_STICK && !held[TC_STICK]) stick_dx = stick_dy = 0;
     f->id = 0;
@@ -579,9 +603,20 @@ int touch_event(const void* ev)
             else edit_up(e->tfinger.fingerID + 1);
             return 1;
         }
-        if (e->type == SDL_EVENT_FINGER_DOWN) { if (shown()) finger_down(e->tfinger.fingerID + 1, x, y); }   /* (+ 1: 0 is a free slot) */
+        if (e->type == SDL_EVENT_FINGER_DOWN) {   /* (+ 1: 0 is a free slot) */
+            Finger* f;
+            int lw, lh;
+            if (!shown()) break;
+            finger_down(e->tfinger.fingerID + 1, x, y);
+            SDL_GetWindowSize(g_window, &lw, &lh);
+            if ((f = finger_of(e->tfinger.fingerID + 1))) f->wx = e->tfinger.x * lw, f->wy = e->tfinger.y * lh;
+        }
         else if (e->type == SDL_EVENT_FINGER_MOTION) finger_move(e->tfinger.fingerID + 1, x, y);
-        else finger_up(e->tfinger.fingerID + 1);
+        else {
+            Finger* f = finger_of(e->tfinger.fingerID + 1);
+            if (f && f->ctl == -3 && e->type == SDL_EVENT_FINGER_CANCELED) f->ctl = -1;   /* (no click) */
+            finger_up(e->tfinger.fingerID + 1);
+        }
         break;
     case SDL_EVENT_MOUSE_MOTION:
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
