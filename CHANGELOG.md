@@ -30,6 +30,9 @@
   Jill's). Import again under EXTRA > IMPORT to get it; older imports keep working.
 - **Umbrella and Darkside Chronicles imports**: hair is drawn as on the Wii, without dark or bright blocks when the
   light changes (noticeable on Leon). Import again under EXTRA > IMPORT to get it.
+- **Randomize Voice Lines**: Alexia's and Alfred's lines in their scenes (e.g. after the gas valve, at the golden
+  key door) are spoken by the character shown in their place again, and imported monsters standing in for a story
+  character make monster sounds instead of the original line.
 - Imported voice lines play right after an import, not only from the next room on.
 - **Japanese and Korean**: the save and load screens are now in the language too (import the language again).
 - Extra and spawned enemies no longer grab or bite the player during cutscenes, and a player killed right as a
