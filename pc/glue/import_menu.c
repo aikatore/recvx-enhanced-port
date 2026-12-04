@@ -31,6 +31,7 @@ extern ADV_WORK AdvWork;
 void pc_ui_text(float x, float y, const char* s, float sc, unsigned int argb);
 float pc_ui_text_w(const char* s, float sc);
 int  pc_ui_text_wrap(float x, float y, float w, const char* s, float sc, unsigned int argb, int max_lines);
+int  pc_ui_text_lines(float w, const char* s, float sc, int max_lines);
 void pc_ui_rect(float x0, float y0, float x1, float y1, unsigned int argb, float z);
 void pc_ui_arrow(float x, float y, int dir, unsigned int argb);
 void pc_title_word_import(float cx, float y, unsigned int col, unsigned int shadow);
@@ -584,6 +585,7 @@ int  ui_frame_import_cat(float x, float y);
 #define N_ROW 20.0f
 #define N_HELP 392.0f
 #define N_PREVIEW 412.0f
+#define N_HELP_LINES 4                  /* (as ui_rows.c HELP_LINES) */
 #define N_BAR 458.0f
 #define C_ROW 0xFFA0A09Bu
 #define C_GOLD 0xFFD6B668u
@@ -789,6 +791,27 @@ static const char* nm_disc(int src, char* t, int n)
     im.src = keep;
     return t;
 }
+/* RECVX_HELP_CHECK (ui_rows.c ui_rows_help_check): the help of every game's row, and of a characters game's other rows,
+   as nm_draw makes it (no lock), in its box; *n texts, *cut cut */
+int pc_ui_help_check(const char* where, const char* s, float w, float sc, int max_lines);
+void import_menu_help_check(int* n, int* cut)
+{
+    static const int kinds[] = { K_GAME, K_PLAYERS, K_VOICES, K_NPCS, K_DISC };
+    char t[480], d[200], where[160];
+    int keep = im.src;
+    for (int src = 0; src < IMPORT_SOURCES; src++)
+        for (int k = 0; k < (import_sources[src].cat == IMPORT_CAT_CHARACTERS ? 5 : 1); k++) {
+            Row r = { kinds[k], src };
+            im.src = src;
+            d[0] = 0;
+            if ((k == 0 && import_sources[src].cat == IMPORT_CAT_CHARACTERS && !import_sources[src].help) || kinds[k] == K_DISC) nm_disc(src, d, sizeof(d));
+            snprintf(t, sizeof(t), "%s%s%s", tr(nm_help(&r)), d[0] ? " " : "", d);
+            snprintf(where, sizeof(where), "%s IMPORT %s (%d)", lang_codes[g_lang], import_sources[src].key, kinds[k]);
+            *cut += pc_ui_help_check(where, t, N_PREVIEW - 34, 0.42f, N_HELP_LINES);
+            ++*n;
+        }
+    im.src = keep;
+}
 
 static void nm_draw(void)
 {
@@ -814,7 +837,7 @@ static void nm_draw(void)
         if (im.say_t > 0) { snprintf(t, sizeof(t), "%s", im.say); col = im.say_err ? C_LOCK : 0xFFFFE080; }
         else {
             char d[200] = "";
-            if ((r->kind == K_GAME && import_sources[r->idx].cat == IMPORT_CAT_CHARACTERS) || r->kind == K_DISC)   /* (the editions' help names theirs) */
+            if ((r->kind == K_GAME && import_sources[r->idx].cat == IMPORT_CAT_CHARACTERS && !import_sources[r->idx].help) || r->kind == K_DISC)   /* (a game with its own help names its disc there: the editions, Umbrella, Darkside, Dreamcast) */
                 nm_disc(r->kind == K_GAME ? r->idx : im.src, d, sizeof(d));
             snprintf(t, sizeof(t), "%s%s%s%s%s", why ? tr(why) : "", why ? " " : "", tr(nm_help(r)), d[0] ? " " : "", d);
             if (why) col = C_LOCK;
@@ -827,7 +850,7 @@ static void nm_draw(void)
         case K_START: nm_text(20, N_HELP - 2, tr("START IMPORT"), 0.55f, N_PREVIEW - 34, 0xFFFFFFFF); break;
         case K_DELETE: nm_text(20, N_HELP - 2, tr(langs() >= 0 ? "DELETE IMPORTED LANGUAGES" : "DELETE IMPORTED MODELS"), 0.55f, N_PREVIEW - 34, 0xFFFFFFFF); break;
         }
-        nm_wrap(20, N_HELP + 16, N_PREVIEW - 34, t, 0.42f, col, 3);
+        nm_wrap(20, N_HELP + 16 - (pc_ui_text_lines(N_PREVIEW - 34, t, 0.42f, N_HELP_LINES) > 3 ? 6 : 0), N_PREVIEW - 34, t, 0.42f, col, N_HELP_LINES);   /* (as ui_rows.c help_y) */
         nm_preview(N_PREVIEW, N_HELP, N_X1 - N_PREVIEW);
     }
 }

@@ -228,17 +228,17 @@ static float rtl_w(const char* s, int n, void* sc)
 
 /* at most `w` wide: the words that fit, then the next line (returns the lines drawn). Arabic (in display order,
    lang.h lang_shape): its first line is the right end of the text, so lines are taken from there (lang_rtl_cut).
-   wrap_right (pc_ui_text_wrap_r): each line right-aligned in x..x + w */
-static int wrap_right;
-static int text_wrap(float x, float y, float w, const char* s, float sc, unsigned int argb, int max_lines)
+   wrap_right (pc_ui_text_wrap_r): each line right-aligned in x..x + w; wrap_dry: the lines counted, none drawn.
+   s is translated (text_raw: its lines are not looked up again) */
+static int wrap_right, wrap_dry;
+static int wrap_lines(float x, float y, float w, const char* s, float sc, unsigned int argb, int max_lines)
 {
     char line[160], rl[400];
     int n = 0;
-    s = tr(s);
     if (lang_rtl(s)) {
         for (int len = (int)strlen(s); len > 0 && n < max_lines;) {
             int cut = lang_rtl_cut(s, len, w, rtl_w, &sc);
-            if (len - cut < (int)sizeof(rl)) {
+            if (!wrap_dry && len - cut < (int)sizeof(rl)) {
                 memcpy(rl, s + cut, (size_t)(len - cut));
                 rl[len - cut] = 0;
                 text(wrap_right ? x + w - text_w(rl, sc) : x, y + n * 28 * sc * 1.05f, rl, sc, argb);
@@ -261,11 +261,33 @@ static int text_wrap(float x, float y, float w, const char* s, float sc, unsigne
         if (!s[len]) fit = len;
         if (!fit) fit = len ? len : 1;
         memcpy(line, s, fit); line[fit] = 0;
-        text(wrap_right ? x + w - text_w(line, sc) : x, y + n * 28 * sc * 1.05f, line, sc, argb);
+        if (!wrap_dry) text(wrap_right ? x + w - text_w(line, sc) : x, y + n * 28 * sc * 1.05f, line, sc, argb);
         n++;
         s += fit;
         while (*s == ' ') s++;
     }
+    return n;
+}
+/* the same, a text that needs more than max_lines at sc shrunk until it fits (down to WRAP_MIN of sc; below that
+   cut at max_lines). *k: the scale it gets; the lines it needs there (more than max_lines: cut) */
+#define WRAP_MIN 0.75f
+static int wrap_fit(float w, const char* s, float sc, int max_lines, float* k)
+{
+    int n;
+    wrap_dry = 1;
+    for (*k = sc; (n = wrap_lines(0, 0, w, s, *k, 0, max_lines + 1)) > max_lines && *k * 0.96f >= sc * WRAP_MIN;) *k *= 0.96f;
+    wrap_dry = 0;
+    return n;
+}
+static int text_wrap(float x, float y, float w, const char* s, float sc, unsigned int argb, int max_lines)
+{
+    int raw = text_raw, n;
+    float k;
+    if (!raw) s = tr(s);
+    text_raw = 1;   /* (a line of a translated text is no key: not looked up, so not replaced by another row's translation) */
+    wrap_fit(w, s, sc, max_lines, &k);
+    n = wrap_lines(x, y, w, s, k, argb, max_lines);
+    text_raw = raw;
     return n;
 }
 
@@ -540,6 +562,12 @@ void pc_title_mouse(int level, int flag)
     ADV_WORK* ap = &AdvWork;
     int hit = -1, i, n = ap->CursorMax[level];
     if (level == 0) menu_choice_apply();   /* Menu Style Legacy switched (menu_layout.h): here, with no menu of ours or OPTION open */
+    if (level == 0 && (sys->ss_flg & 0x40)) {   /* RECVX_HELP_CHECK=1: every help text measured once, in this language (ui_rows.c) */
+        static int checked;
+        void ui_rows_help_check(void);
+        if (!checked && getenv("RECVX_HELP_CHECK")) ui_rows_help_check();
+        checked = 1;
+    }
     menu_mouse_take(&mt);
     if (level == 0 && coop_biorand_offer(NULL)) {   /* a co-op guest (F3, --coop-join): the host's BioRand seed, offered on the
                                                        BIORAND screen as from its row (the lobby opens it itself: pc_lobby);
@@ -3023,6 +3051,30 @@ int pc_ui_text_wrap(float x, float y, float w, const char* s, float sc, unsigned
 {
     font_ok = (sys->ss_flg & 0x40) != 0;
     return text_wrap(x, y, w, s, sc, argb, max_lines);
+}
+/* the lines pc_ui_text_wrap draws s in (shrunk to fit max_lines, else cut at it) */
+int pc_ui_text_lines(float w, const char* s, float sc, int max_lines)
+{
+    int raw = text_raw, n;
+    float k;
+    if (!raw) s = tr(s);
+    text_raw = 1;
+    n = wrap_fit(w, s, sc, max_lines, &k);
+    text_raw = raw;
+    return n < max_lines ? n : max_lines;
+}
+/* RECVX_HELP_CHECK (ui_rows.c ui_rows_help_check): a composed help text s (translated) in a box w wide, max_lines at sc:
+   logged when it is drawn smaller, or cut even at WRAP_MIN (1) */
+int pc_ui_help_check(const char* where, const char* s, float w, float sc, int max_lines)
+{
+    int raw = text_raw, n;
+    float k;
+    text_raw = 1;
+    n = wrap_fit(w, s, sc, max_lines, &k);
+    text_raw = raw;
+    if (n > max_lines) host_log("help check: %s: CUT (more than %d lines at %.2f): %s\n", where, max_lines, k, s);
+    else if (k < sc) host_log("help check: %s: smaller, %.2f instead of %.2f (%d lines)\n", where, k, sc, n);
+    return n > max_lines;
 }
 int pc_ui_text_wrap_r(float x, float y, float w, const char* s, float sc, unsigned int argb, int max_lines)
 {

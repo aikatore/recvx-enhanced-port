@@ -93,6 +93,7 @@ enum { SC_F = 9, SC_ESC = 41, SC_SLASH = 56, SC_HOME = 74, SC_PGUP = 75, SC_DEL 
 #define ROW_H 20.0f
 #define VIS 16
 #define Y_HELP 392.0f
+#define HELP_LINES 4                    /* a help text's lines; one that needs more is drawn smaller (lobby_glue.c text_wrap) */
 #define X_PREVIEW 412.0f
 #define Y_BAR 458.0f
 #define SC_ROW 0.55f
@@ -1417,10 +1418,64 @@ void ui_no_gt(char* t)
     if (lang_rtl(t)) while ((p = strstr(t, " < "))) { p[1] = ','; memmove(p + 2, p + 3, strlen(p + 3) + 1); }
 }
 
+/* the help text's top: a fourth line starts it 6 higher (its last line, also Arabic's low letters, ends above the button bar's rule) */
+int pc_ui_text_lines(float w, const char* s, float sc, int max_lines);
+static float help_y(float w, const char* t) { return Y_HELP + 16 - (pc_ui_text_lines(w, t, 0.42f, HELP_LINES) > 3 ? 6 : 0); }
+
+/* a row's help line: its lock, its mark's words, its help, "Applies when you leave this menu." (in Arabic from the
+   right); 1 locked */
+static int item_help(const Row* r, char* t, int n)
+{
+    const Setting* s = row_set(r);
+    const char* lock = lock_of(r);
+    const char* help = r->m->kind == ML_BIO || r->m->kind == ML_VAR ? setup_help(r->m) : r->m->help ? r->m->help : s ? s->help : NULL;
+    char ap[160] = "";
+    if (s && (s->flags & SET_ACTION) && !lock && !(s->flags & SET_NOW) && r->m->kind != ML_SHORTCUT)
+        snprintf(ap, sizeof(ap), "%s%s", help ? " " : "", tr(pc_in_game() ? "Runs when you resume." : "Applies when you leave this menu."));
+    if (r->m->kind == ML_SCREEN && r->m->arg == 1 && pc_in_game()) lock = NULL;
+    if (rtl) snprintf(t, n, "%s%s%s%s%s", ap, help ? tr(help) : "", row_mark(r) == 1 ? tr("Restart needed. ") : row_mark(r) == 2 && !lock && !has(help, "next room") ? tr("Applies from the next room. ") : "", lock ? " " : "", lock ? lock : "");
+    else snprintf(t, n, "%s%s%s%s%s", lock ? lock : "", lock ? " " : "", row_mark(r) == 1 ? tr("Restart needed. ") : row_mark(r) == 2 && !lock && !has(help, "next room") ? tr("Applies from the next room. ") : "", help ? tr(help) : "", ap);
+    return lock != NULL;
+}
+
+/* RECVX_HELP_CHECK=1 (lobby_glue.c, once at the title): every new-menu row's help as draw_help makes it, the old
+   ENHANCED SETTINGS' (options_glue.c draw_help: 560 wide, 0.45, 3 lines) and IMPORT's, each measured in its box in
+   this language; the ones shrunk or still cut are logged (lobby_glue.c pc_ui_help_check) */
+int pc_ui_help_check(const char* where, const char* s, float w, float sc, int max_lines);
+void import_menu_help_check(int* n, int* cut);
+void ui_rows_help_check(void)
+{
+    char t[640], nm[96], where[200];
+    int n = 0, cut = 0;
+    rtl = lang_rtl_text();
+    for (int i = 0; i < menu_rows_n; i++) {
+        Row r = { R_ITEM, &menu_rows[i], setting_of(&menu_rows[i]), 0 };
+        if (r.m->kind == ML_RETIRED || r.m->kind == ML_MERGED) continue;
+        item_help(&r, t, sizeof(t));
+        ui_no_gt(t);
+        if (!t[0]) continue;
+        snprintf(where, sizeof(where), "%s %s > %s", lang_codes[g_lang], menu_cats[r.m->cat].name, row_label(&r, nm, sizeof(nm)));
+        cut += pc_ui_help_check(where, t, X_PREVIEW - CAT_X0 - 14, 0.42f, HELP_LINES);
+        n++;
+    }
+    for (int i = 0; i < g_settings_n; i++) {   /* (as options_glue.c draw_help K_SET, unlocked) */
+        const Setting* s = &g_settings[i];
+        char ap[160] = "";
+        if (!s->help) continue;
+        if ((s->flags & SET_ACTION) && !(s->flags & SET_NOW)) snprintf(ap, sizeof(ap), tr("%sApplies when you leave this menu."), " ");
+        if (rtl) snprintf(t, sizeof(t), "%s%s%s", ap, tr(s->help), (s->flags & SET_RESTART) ? tr("Restart needed. ") : "");
+        else snprintf(t, sizeof(t), "%s%s%s", (s->flags & SET_RESTART) ? tr("Restart needed. ") : "", tr(s->help), ap);
+        snprintf(where, sizeof(where), "%s ENHANCED SETTINGS %s", lang_codes[g_lang], s->label);
+        cut += pc_ui_help_check(where, t, 560, 0.45f, 3);
+        n++;
+    }
+    import_menu_help_check(&n, &cut);
+    host_log("help check: %s: %d texts, %d cut\n", lang_codes[g_lang], n, cut);
+}
+
 static void draw_help(void)
 {
     const Row* r = &rows[SEL];
-    const Setting* s = row_set(r);
     char t[640], nm[96], name[256];
     unsigned int col = C_HELP;
     float w = X_PREVIEW - CAT_X0 - 14;
@@ -1448,22 +1503,11 @@ static void draw_help(void)
     case R_CUSTOM: snprintf(t, sizeof(t), "%s", tr(r->idx == 2 ? "Choose the monsters cutscene monsters can look like." : r->idx ? "Choose the looks your random look is picked from."
                                                        : "Choose the looks the story characters can have.")); break;
     case R_RESET_CAT: snprintf(t, sizeof(t), tr("Put every setting of %s back to its default."), tr(menu_cats[st.cat].name)); break;
-    case R_ITEM: {
-        const char* lock = lock_of(r);
-        const char* help = r->m->kind == ML_BIO || r->m->kind == ML_VAR ? setup_help(r->m) : r->m->help ? r->m->help : s ? s->help : NULL;
-        char ap[160] = "";
-        if (s && (s->flags & SET_ACTION) && !lock && !(s->flags & SET_NOW) && r->m->kind != ML_SHORTCUT)
-            snprintf(ap, sizeof(ap), "%s%s", help ? " " : "", tr(pc_in_game() ? "Runs when you resume." : "Applies when you leave this menu."));
-        if (r->m->kind == ML_SCREEN && r->m->arg == 1 && pc_in_game()) lock = NULL;
-        if (rtl) snprintf(t, sizeof(t), "%s%s%s%s%s", ap, help ? tr(help) : "", row_mark(r) == 1 ? tr("Restart needed. ") : row_mark(r) == 2 && !lock && !has(help, "next room") ? tr("Applies from the next room. ") : "", lock ? " " : "", lock ? lock : "");
-        else snprintf(t, sizeof(t), "%s%s%s%s%s", lock ? lock : "", lock ? " " : "", row_mark(r) == 1 ? tr("Restart needed. ") : row_mark(r) == 2 && !lock && !has(help, "next room") ? tr("Applies from the next room. ") : "", help ? tr(help) : "", ap);
-        if (lock) col = C_LOCK;
-        break;
-    }
+    case R_ITEM: if (item_help(r, t, sizeof(t))) col = C_LOCK; break;
     }
     ui_no_gt(t);
     if (name[0]) text_m(CAT_X0, Y_HELP - 2, name, 0.55f, 0xFFFFFFFF);
-    (rtl ? pc_ui_text_wrap_r : pc_ui_text_wrap)(rtl ? 640 - CAT_X0 - w : CAT_X0, Y_HELP + 16, w, t, 0.42f, col, 3);
+    (rtl ? pc_ui_text_wrap_r : pc_ui_text_wrap)(rtl ? 640 - CAT_X0 - w : CAT_X0, help_y(w, t), w, t, 0.42f, col, HELP_LINES);
     if (!st.capture && !st.list && !(st.search && st.typing)) draw_preview(r);
 }
 
@@ -1552,13 +1596,13 @@ static void draw(void)
     }
     if (st.edit) {   /* the character grid draws itself over this (text_grid.c): the help line alone */
         char nm[96];
-        text_m(CAT_X0, Y_HELP - 2, tr(row_label(&rows[SEL], nm, sizeof(nm))), 0.55f, 0xFFFFFFFF);
-        (rtl ? pc_ui_text_wrap_r : pc_ui_text_wrap)(rtl ? 640 - ROWS_X1 : CAT_X0, Y_HELP + 16, ROWS_X1 - CAT_X0,
 #ifdef __ANDROID__   /* (the system's keyboard: text_grid.c) */
-            tr("Type with the keyboard; a direction button: the grid. Enter: OK; Back: leave it as it was."), 0.42f, 0xFFFFE080, 3);
+        const char* h = tr("Type with the keyboard; a direction button: the grid. Enter: OK; Back: leave it as it was.");
 #else
-            tr("Choose characters on the grid, or type them. Start or Enter: OK; Cancel or Esc: leave it as it was."), 0.42f, 0xFFFFE080, 3);
+        const char* h = tr("Choose characters on the grid, or type them. Start or Enter: OK; Cancel or Esc: leave it as it was.");
 #endif
+        text_m(CAT_X0, Y_HELP - 2, tr(row_label(&rows[SEL], nm, sizeof(nm))), 0.55f, 0xFFFFFFFF);
+        (rtl ? pc_ui_text_wrap_r : pc_ui_text_wrap)(rtl ? 640 - ROWS_X1 : CAT_X0, help_y(ROWS_X1 - CAT_X0, h), ROWS_X1 - CAT_X0, h, 0.42f, 0xFFFFE080, HELP_LINES);
         AdvEasySetTextureList(0);
         return;
     }
