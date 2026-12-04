@@ -73,7 +73,7 @@ fullscreen. All keys and buttons can be changed.
 
 **Graphics and camera**
 - Widescreen (up to ultrawide), internal resolution up to 8x, anti-aliasing, banding reduction.
-- Smooth Motion: in-between frames up to your monitor's refresh rate, while the game itself keeps
+- Smoother Motion: in-between frames up to your monitor's refresh rate, while the game itself keeps
   its original 30 FPS.
 - Three camera modes: the original fixed cameras, **Over Shoulder** (third person with free aim)
   and **First Person**. Optional modern controls for the fixed cameras, and moving while aiming.
@@ -95,7 +95,8 @@ fullscreen. All keys and buttons can be changed.
 
 **Imports and mods** (from your own discs, nothing is included)
 - Characters from *Resident Evil Outbreak File #2* (PS2) and characters and monsters from
-  *Resident Evil: The Umbrella Chronicles* (Wii, `.rvz`), to play as and in the cutscene cast.
+  *Resident Evil: The Umbrella Chronicles* and *Resident Evil: The Darkside Chronicles* (Wii, `.rvz`), to play as and
+  in the cutscene cast.
 - Steve with his Dreamcast hairstyle, from the Dreamcast release of *Code: Veronica*.
 - Replacement rooms and other game files from the `mods/` folder.
 
@@ -133,7 +134,7 @@ shared loot and the rules: [docs/COOP.md](docs/COOP.md).
 | "Cannot reserve game memory" (older versions) | another program, usually an overlay or antivirus, held memory the game needs; newer versions move around it |
 | Linux: "GLIBC_2.xx not found", "cannot open shared object", no file selector | glibc 2.34 or newer is needed, and for the 32-bit build the 32-bit OpenGL, X11/Wayland and audio libraries (or use the 64-bit build); without a desktop portal or `zenity`, pass the `.iso` on the command line |
 | No picture, or the game closes at once | the game needs OpenGL 3.3: update the graphics driver |
-| Low frame rate | lower Internal Resolution or turn off Smooth Motion; F1 > Performance shows where time goes |
+| Low frame rate | lower Internal Resolution or turn off Smoother Motion; F1 > Performance shows where time goes |
 
 More in [docs/USER_GUIDE.md](docs/USER_GUIDE.md#troubleshooting). If the game crashes, please
 attach `recvx-crash.log` to an [issue](https://github.com/aikatore/recvx-enhanced-port/issues) and
