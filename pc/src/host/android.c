@@ -19,6 +19,7 @@
 #include "ps2_platform.h"
 #include "touch.h"
 #include "lobby.h"
+#include "settings.h"
 #include <SDL3/SDL.h>
 #include <android/log.h>
 #include <errno.h>
@@ -203,6 +204,9 @@ extern SDL_GLContext g_gl;
 /* main thread, every event host_pump_events takes */
 void android_event(const SDL_Event* e)
 {
+    /* the app goes to the background: the system may end it there without a quit, so a settings change still due is written
+       now (SDL pumps these once more before it blocks) */
+    if (e->type == SDL_EVENT_WILL_ENTER_BACKGROUND || e->type == SDL_EVENT_DID_ENTER_BACKGROUND) settings_flush();
     if (e->type != SDL_EVENT_RENDER_DEVICE_RESET) return;
     g_gl = SDL_GL_GetCurrentContext();
     host_log("android: the GL context was lost and made again\n");
