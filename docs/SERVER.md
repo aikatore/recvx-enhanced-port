@@ -282,7 +282,9 @@ Counters and gauges kept in memory, readable three ways:
   prints everything in the Prometheus text format. For Prometheus, a cron job can write it to a
   node_exporter textfile collector
   (`recvx-client 127.0.0.1 status > recvx.prom.$$ && mv recvx.prom.$$ .../textfile_collector/recvx.prom`).
-  There is no HTTP port.
+  There is no HTTP port. STATUS, status-json and history-json trust the source address 127.x: do not
+  put a local UDP proxy (nginx stream, socat) in front of the server, or every player arrives as
+  127.0.0.1 (those answers go to the internet, and the per-address limits see one address).
 - **status-json** (the same STATUS, only to 127.0.0.1): `recvx-client 127.0.0.1[:PORT] status-json`
   prints one JSON object on one line, for monitoring and management tools (exit 0; 1 when the
   server does not answer, or is a version without status-json):
@@ -588,7 +590,8 @@ of 1280 or more. A punched path carries +28 bytes per datagram, a relayed one +5
 - **With a password** neither a malicious server nor anyone on the path can read, alter or
   downgrade the session: the keys also depend on the Argon2id password key, which the server never
   has. It holds only the verifier, from which it could try to guess weak passwords offline.
-- Direct P2P (`ip:port#CODE`) is not encrypted.
+- Direct P2P (`ip:port#CODE`) does not pass the server and is encrypted too: a handshake bound to the
+  whole join code gives its keys (protocol 28, [COOP.md](COOP.md) "Security").
 
 ### End-to-end encryption
 

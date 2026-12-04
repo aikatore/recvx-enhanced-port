@@ -9,7 +9,7 @@
 #   pc/tools/coop_scene_check.sh OUT [PORT] [SCENE] [SLOT]
 # Environment: RECVX_ISO (disc image), RECVX_BIN (host, default build/pc/recvx), RECVX_BIN2 (guest, default RECVX_BIN), RECVX_TIMEOUT (s, 600), NETEM (e.g. "delay 40ms 10ms loss 2%":
 # put on lo with tc; needs a network namespace of our own, e.g. unshare -rn sh -c 'ip link set lo up; NETEM=... ./this OUT').
-out=$1; port=${2:-48471}; scene=${3:-1330}; slot=${4:-0}
+out=$1; port=${2:-48475}; scene=${3:-1330}; slot=${4:-0}
 root=$(cd "$(dirname "$0")/../.." && pwd)
 iso=${RECVX_ISO:-$root/ISO/SLUS-20184 ROM.iso}
 bin=${RECVX_BIN:-$root/build/pc/recvx}

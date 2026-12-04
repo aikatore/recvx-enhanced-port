@@ -13,17 +13,19 @@
 #     connection, a systemd that answers the barrier after the time-out, the old server frozen
 #     after "ok" until the new one's time-out has passed.
 #   - a SIGHUP to every process of the unit during a take-over: the new server survives it.
-# usage: test_handover.sh DIR_WITH_BINARIES [PORT]
-bin=$1; port=${2:-17251}; tmp=$(mktemp -d); fails=0
+# usage: test_handover.sh DIR_WITH_BINARIES [PORT]   (PORT..PORT+2; default: from 20000..31999 by our pid, so parallel runs differ)
+bin=$1; port=${2:-$((20000 + $$ % 3000 * 4))}; tmp=$(mktemp -d); fails=0
 command -v python3 >/dev/null || { echo "python3 is missing"; exit 77; }
 srv() { "$bin/recvx-client" 127.0.0.1:$port "$@"; }
 ok() { echo "ok   $1"; }
 alive() { s=$(ps -o stat= -p "$1" 2>/dev/null); [ -n "$s" ] && [ "${s#Z}" = "$s" ]; }   # a zombie (nobody reaped it yet) is gone
 bad() { echo "FAIL $1"; fails=$((fails + 1)); }
+up() { for i in $(seq 1 20); do "$bin/recvx-client" 127.0.0.1:$1 status > /dev/null 2>&1 && return; done; }   # the server on port $1 answers
+sock() { for i in $(seq 1 50); do [ -S "$1" ] && return; sleep 0.1; done; }   # a fake systemd's socket is there
 code_of() { for i in $(seq 1 25); do c=$(sed -n 's/.*rdv: room \([A-Z0-9-]*\).*/\1/p' "$1" | head -1); [ -n "$c" ] && { echo "$c"; return; }; sleep 0.2; done; }
 ctl=$tmp/control.sock
 p2=$((port + 2)); ctl_s=3   # main.c CTL_TIMEOUT_MS
-cleanup() { kill $notifier $pids 2>/dev/null; pkill -f "recvx-server.*--port ($port|$p2)" 2>/dev/null; rm -rf "$tmp"; }
+cleanup() { kill $notifier $pids 2>/dev/null; pkill -f -- "--control $tmp/" 2>/dev/null; rm -rf "$tmp"; }   # (ours only: each has its control socket in $tmp)
 trap cleanup EXIT
 
 # a fake systemd: logs each notify message, closes what a BARRIER passes (that answers it)
@@ -37,12 +39,12 @@ while True:
     out.write(msg.decode() + "\n")
 ' "$tmp/notify" "$tmp/notify.txt" &
 notifier=$!
-sleep 0.3
+sock "$tmp/notify"
 export NOTIFY_SOCKET=$tmp/notify
 
 "$bin/recvx-server" --port $port --control "$ctl" --rooms-per-ip-per-min 1000 --rooms-per-ip 100 --debug > "$tmp/s1.txt" 2>&1 &
 old=$!
-sleep 0.3
+up $port
 [ "$(stat -c %a "$ctl")" = 600 ] && ok "control socket mode 0600" || bad "control socket mode $(stat -c %a "$ctl")"
 grep -qx "READY=1" "$tmp/notify.txt" && ok "READY=1 at the start" || bad "no READY=1 at the start"
 
@@ -165,9 +167,9 @@ else bad "drain did not stop the server"; ps -o pid,stat,cmd -p $new; ls -la "$c
 
 # the control socket file: a stale one (a killed server) is replaced, a live one is refused
 "$bin/recvx-server" --port $port --control "$ctl" > "$tmp/s3.txt" 2>&1 & s3=$!
-sleep 0.3; kill -9 $s3; wait $s3 2>/dev/null
+up $port; kill -9 $s3; wait $s3 2>/dev/null
 "$bin/recvx-server" --port $port --control "$ctl" > "$tmp/s4.txt" 2>&1 & s4=$!
-sleep 0.3
+up $port
 kill -0 $s4 2>/dev/null && ok "a stale control socket is replaced" || { bad "stale control socket"; cat "$tmp/s4.txt"; }
 "$bin/recvx-server" --port $((port + 1)) --control "$ctl" > "$tmp/s5.txt" 2>&1
 r=$?
@@ -195,7 +197,7 @@ while True:   # (the log goes on meanwhile: a MAINPID back to the old one is see
         else: threading.Timer(wait, answer, (fds,)).start()
 ' "$1" "$2" "$3" "${4:-0}" &
     pids="$pids $!"
-    sleep 0.3
+    sock "$1"
 }
 # take_over NAME SLOW_SYSTEMD_ARGS: a take-over on port p2; then exactly one server: the new one
 # (exit 0) or the old one; the last MAINPID systemd heard (if any) is that one, and it answers
@@ -205,7 +207,7 @@ take_over() {
     NOTIFY_SOCKET=$tmp/$t.sock "$bin/recvx-server" --take-over --port $p2 --control "$tmp/c2.sock" > "$tmp/$t.txt" 2>&1
     r=$?
     sleep 0.5
-    new2=$(pgrep -f "recvx-server --take-over --port $p2")
+    new2=$(pgrep -f -- "--take-over --port $p2 --control $tmp/c2.sock")
     if [ $r -eq 0 ]; then want=$new2; alive $s6 && want=; else want=$s6; [ -n "$new2" ] && want=; fi
     m=$(sed -n 's/^MAINPID=//p' "$tmp/$t.notify" | tail -1)
     if [ -n "$want" ] && alive $want && { [ -z "$m" ] || [ "$m" = "$want" ]; } && "$bin/recvx-client" 127.0.0.1:$p2 status-json > /dev/null; then return 0; fi
@@ -213,7 +215,7 @@ take_over() {
     return 1
 }
 "$bin/recvx-server" --port $p2 --control "$tmp/c2.sock" > "$tmp/s6.txt" 2>&1 & s6=$!
-sleep 0.3
+up $p2
 python3 -c 'import socket, sys, time; s = socket.socket(socket.AF_UNIX); s.connect(sys.argv[1]); time.sleep(30)' "$tmp/c2.sock" & holder=$!
 sleep 0.5
 "$bin/recvx-server" --drain --control "$tmp/c2.sock" > "$tmp/d2.txt" 2>&1 && bad "--drain behind a silent control connection succeeded" || \
@@ -231,7 +233,7 @@ old3=$new2
 slow_systemd "$tmp/t4.sock" "$tmp/t4.notify" 1.5
 NOTIFY_SOCKET=$tmp/t4.sock "$bin/recvx-server" --take-over --port $p2 --control "$tmp/c2.sock" > "$tmp/t4.txt" 2>&1 & launcher=$!
 sleep 0.5
-child=$(pgrep -f "recvx-server --take-over --port $p2" | grep -vx -e "$launcher" -e "$old3")
+child=$(pgrep -f -- "--take-over --port $p2 --control $tmp/c2.sock" | grep -vx -e "$launcher" -e "$old3")
 kill -HUP $launcher $child $old3
 wait $launcher; r=$?
 sleep 2

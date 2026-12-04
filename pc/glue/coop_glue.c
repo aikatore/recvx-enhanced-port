@@ -202,7 +202,9 @@ _Static_assert(offsetof(SYS_WORK, save_end) - offsetof(SYS_WORK, version) == 0x8
 static CoopXfer blob_x;
 
 /* the host's save region names a room this build has, a character, a difficulty, items and
-   weapons the game knows (it indexes tables with them when it loads) */
+   weapons the game knows, a floor (rom->grand[flr_no + 2] when the save loads): it indexes tables with them when it loads.
+   pos_no and evt_posno index the posp[] of the room they were set for, which need not be this one (a door or a script
+   between): not refused here */
 /* a room file of this stage and room exists (case < 0: any case) */
 static int room_exists(int stg, int rom_no, int rcase)
 {
@@ -223,7 +225,7 @@ static const char* blob_valid(const unsigned char* b)
 #define BF(f) (*(const __typeof__(sys->f)*)(b + ((const char*)&sys->f - (const char*)&sys->version)))
     int i;
     if (BF(version) != 10 || (unsigned char)BF(ply_id) > 3 || BF(stg_no) < 0 || BF(stg_no) > 9 || BF(rom_no) < 0 || BF(rcase) < 0 ||
-        BF(rcase) > 9 || BF(pos_no) < 0 || BF(gm_mode) < 0 || BF(gm_mode) > 2 || !finite3(BF(ply_pos).x, BF(ply_pos).y, BF(ply_pos).z))
+        BF(rcase) > 9 || BF(pos_no) < 0 || BF(flr_no) < -2 || BF(flr_no) > 29 || BF(gm_mode) < 0 || BF(gm_mode) > 2 || !finite3(BF(ply_pos).x, BF(ply_pos).y, BF(ply_pos).z))
         return "incompatible save data";
     if (!room_exists(BF(stg_no), BF(rom_no), BF(rcase))) return "room unavailable";
     for (i = 0; i < 4; i++)

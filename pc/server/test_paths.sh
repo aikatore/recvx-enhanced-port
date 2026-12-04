@@ -5,12 +5,12 @@
 # (relay forced), punches dropped (relay fallback), a password (right and wrong), 10% loss, an
 # unknown room, no end-to-end encryption; a game-sized stream through the relay (sustained
 # delivery, no server drops). Both ends must succeed.
-# usage: test_paths.sh DIR_WITH_BINARIES [PORT]
-bin=$1; port=${2:-17241}; tmp=$(mktemp -d); fails=0
+# usage: test_paths.sh DIR_WITH_BINARIES [PORT]   (default: one of 20000..31999 by our pid, so parallel runs differ)
+bin=$1; port=${2:-$((20000 + $$ % 3000 * 4))}; tmp=$(mktemp -d); fails=0
 "$bin/recvx-server" --port "$port" --debug --rooms-per-ip-per-min 1000 > "$tmp/server.txt" 2>&1 &
 srv=$!
 trap 'kill $srv 2>/dev/null; rm -rf "$tmp"' EXIT
-sleep 0.3
+for i in $(seq 1 20); do "$bin/recvx-client" 127.0.0.1:$port status > /dev/null 2>&1 && break; done   # it answers
 
 # run NAME EXPECTED_PATH HOST_OPTS -- JOIN_OPTS
 run() {

@@ -324,6 +324,26 @@ static void test_events(void)
     BAD(EV_SPAWN, 0, e->u.sp.pad = SPAWN_NOTE_XDONE + 1);
     { Event e = ev(EV_SPAWN); e.u.sp.pad = SPAWN_NOTE_XDONE; e.u.sp.rec = SPAWN_XDONE_NONE; CHECK(coop_check_event(&e, 0) == COOP_OK);
       e.u.sp.rec = ENEMY_EXTRA_MAX; CHECK(coop_check_event(&e, 0) == COOP_OK); }
+    /* the record type indexes its enemy's tables (en01 *Type[16], en13/14 BrainType[2], en18 InitAction[10] ...), the floor
+       rom->grand[flr + 2] (32): either way, from either side */
+    BAD(EV_SPAWN, 1, (e->u.sp.id = 1, e->u.sp.type = 200, e->u.sp.flr = -100));
+    BAD(EV_SPAWN, 0, (e->u.sp.id = 1, e->u.sp.type = 200));
+    BAD(EV_SPAWN, 0, e->u.sp.flr = -3);
+    BAD(EV_SPAWN, 1, e->u.sp.flr = 30);
+    { Event e = ev(EV_SPAWN); e.u.sp.flr = -2; CHECK(coop_check_event(&e, 1) == COOP_OK); e.u.sp.flr = 29; CHECK(coop_check_event(&e, 0) == COOP_OK); }
+    {
+        static const int T[][2] = { { 1, 16 }, { 3, 8 }, { 4, 3 }, { 5, 8 }, { 6, 1 }, { 7, 5 }, { 9, 11 }, { 11, 5 }, { 12, 2 }, { 13, 2 }, { 14, 2 },
+                                    { 18, 10 }, { 19, 3 }, { 22, 1 }, { 23, 2 }, { 24, 1 }, { 30, 1 }, { 54, 1 }, { 55, 1 } };
+        int k;
+        for (k = 0; k < (int)(sizeof(T) / sizeof(T[0])); k++) {
+            Event e = ev(EV_SPAWN);
+            e.u.sp.id = (unsigned char)T[k][0];
+            e.u.sp.type = (unsigned char)(T[k][1] - 1); CHECK(coop_check_event(&e, 1) == COOP_OK && coop_check_event(&e, 0) == COOP_OK);
+            e.u.sp.type = (unsigned char)T[k][1]; CHECK(coop_check_event(&e, 1) == COOP_BAD_FIELD && coop_check_event(&e, 0) == COOP_BAD_FIELD);
+            CHECK(!coop_ene_type_ok(T[k][0], T[k][1]) && coop_ene_type_ok(T[k][0], 0));
+        }
+        CHECK(coop_ene_type_ok(71, 5) && coop_ene_type_ok(29, 3) && coop_ene_type_ok(20, 255));   /* (no table by type: the disc's own types) */
+    }
     BAD(EV_EOPTS, 1, e->u.eo.extra = ENEMY_EXTRA_MAX + 1);
     BAD(EV_EOPTS, 1, e->u.eo.seed = -1);
     BAD(EV_EOPTS, 1, e->u.eo.rand = 2);
@@ -1490,7 +1510,8 @@ static void test_ene_modes(void)
     CHECK(coop_ene_modes_ok(7, 1, 1, 1, 8, 0) && !coop_ene_modes_ok(7, 1, 1, 1, 9, 0) && coop_ene_modes_ok(7, 1, 3, 0, 200, 0));   /* a bat: Damage has no table */
     CHECK(coop_ene_modes_ok(19, 2, 5, 0, 0, 0) && !coop_ene_modes_ok(19, 0, 4, 0, 0, 0) && !coop_ene_modes_ok(19, 3, 1, 0, 0, 0));   /* the Tyrant: NULL Mode0[4] */
     CHECK(!coop_ene_modes_ok(24, 0, 6, 0, 0, 0));   /* a baby spider inside its mother (Mode0[6]) never takes a partner's state */
-    CHECK(coop_ene_modes_ok(13, 255, 255, 255, 255, 0));   /* not a type that changes hands */
+    CHECK(coop_ene_modes_ok(13, 1, 255, 255, 255, 0) && !coop_ene_modes_ok(13, 2, 0, 0, 0, 0));   /* not a type that changes hands: its type only */
+    CHECK(coop_ene_modes_ok(18, 9, 0, 0, 0, 0) && !coop_ene_modes_ok(18, 10, 0, 0, 0, 0) && coop_ene_modes_ok(29, 200, 1, 0, 0, 0));
     /* (protocol 57) the bosses: their real modes pass, past their tables or a NULL Mode0 entry not */
     CHECK(coop_ene_modes_ok(2, 1, 1, 1, 5, 0) && coop_ene_modes_ok(2, 0, 4, 0, 1, 0) && !coop_ene_modes_ok(2, 0, 1, 0, 6, 0) &&
           !coop_ene_modes_ok(2, 0, 3, 0, 2, 0) && !coop_ene_modes_ok(2, 0, 6, 0, 0, 0));   /* the Gulp Worm */
@@ -1821,11 +1842,45 @@ static void test_server(void)
     CHECK(!strcmp(COOP_DEFAULT_SERVER, COOP_US_SERVER));
 }
 
+/* the partner's index fields our game takes from its state (docs/COOP.md "Security"): EV_GRAB's image of our player
+   (bhCtrPly_mode0[9] by mode0, bhEne01_PlyDmgMode[2] by mode2) and EV_ESTATE's enemy work (coop_ene_idx_fit). A new field
+   our game indexes with gets a row here */
+static void test_index_fields(void)
+{
+    static const struct { int off, lo, hi; } F[] = {   /* CoopEneIdx field, its range with a model of 40 nodes */
+        { offsetof(CoopEneIdx, flr_no), -2, 30 }, { offsetof(CoopEneIdx, flr_nob), -2, 30 }, { offsetof(CoopEneIdx, wpnr_no), 0, 23 },
+        { offsetof(CoopEneIdx, wpnl_no), 0, 23 }, { offsetof(CoopEneIdx, djnt_no), -1, 40 }, { offsetof(CoopEneIdx, lok_jno), 0, 40 },
+    };
+    const CoopEneIdx own = { 3, 3, 5, 0, 12, 10, { 1, 5, 12, 30, 9, 27, 32, -1 } };
+    int k, v, m0, m2;
+    for (m0 = 0; m0 < 256; m0++)
+        for (m2 = 0; m2 < 256; m2++) CHECK(coop_grab_ply_ok(m0, m2) == (m0 == 4 && m2 < 2));
+    for (k = 0; k < (int)(sizeof(F) / sizeof(F[0])); k++)
+        for (v = -300; v < 300; v++) {
+            CoopEneIdx x = own, bad = own;
+            *(int*)((char*)&x + F[k].off) = v;
+            coop_ene_idx_fit(&x, &own, 40);
+            CHECK(*(int*)((char*)&x + F[k].off) == (v >= F[k].lo && v < F[k].hi ? v : *(const int*)((const char*)&own + F[k].off)));
+            *(int*)((char*)&bad + F[k].off) = 1000;   /* ours out of range too (another model): 0 */
+            x = bad; *(int*)((char*)&x + F[k].off) = v;
+            coop_ene_idx_fit(&x, &bad, 40);
+            CHECK(*(int*)((char*)&x + F[k].off) == (v >= F[k].lo && v < F[k].hi ? v : 0));
+        }
+    for (v = -128; v < 128; v++) {   /* clp_jno: -1 ends the list */
+        CoopEneIdx x = own;
+        x.clp_jno[3] = (signed char)v;
+        coop_ene_idx_fit(&x, &own, 40);
+        CHECK(x.clp_jno[3] == (v >= -1 && v < 40 ? v : 30));
+    }
+    { CoopEneIdx x = own; x.djnt_no = 63; coop_ene_idx_fit(&x, &own, 100); CHECK(x.djnt_no == 63); x.djnt_no = 64; coop_ene_idx_fit(&x, &own, 100); CHECK(x.djnt_no == 12); }
+}
+
 int main(int argc, char** argv)
 {
     if (argc > 1 && !strcmp(argv[1], "playout")) { test_playout(); printf("%d checks, %d failed\n", checks, fails); return fails != 0; }
     test_target();
     test_ene_modes();
+    test_index_fields();
     test_server();
     int iters = argc > 1 ? atoi(argv[1]) : 200000;
     test_events();
