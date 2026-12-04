@@ -50,6 +50,10 @@ const ImportSource import_sources[IMPORT_SOURCES] = {
       "Steve with his Dreamcast hairstyle: his player model to play him or wear as a look, and his cutscene models, face and mouth moving as the game's own. Import them from your own disc image of the US Dreamcast release (disc 1) as a CUE, GDI or CHD image.",
       "Needs the US Dreamcast disc 1 of Resident Evil Code: Veronica as a CUE, GDI or CHD image: %s.", IMPORT_PLAYERS, "cue;gdi;chd;cd1",
       { "Dreamcast Models", "Dreamcast Models", "Dreamcast Models", "Dreamcast Models" } },
+    { "darkside", "Resident Evil: The Darkside Chronicles", "SBDE08", IMPORT_CAT_CHARACTERS,
+      "Claire, Leon, Chris, Krauser, Steve, Sherry, Alfred, Alexia, Annette, Ada, Manuela and others in their costumes, and the game's monsters. Import them from your own disc image of the US Wii release (SBDE08) in Dolphin's RVZ format.",
+      "Needs a clean US disc image of Resident Evil: The Darkside Chronicles in Dolphin's RVZ format: %s.", IMPORT_PLAYERS | IMPORT_NPCS, "rvz",
+      { "Darkside Chronicles Characters", "Darkside Chronicles Cutscenes", "Darkside Chronicles Monsters and Others", "Darkside Chronicles Enemies" } },
 };
 
 const char* import_filter_name(int src)
@@ -151,7 +155,7 @@ int import_results(int src, ImportItem* out, int max, char* when, int wn)
         x->ok = atoi(fld[3]); x->nodes = atoi(fld[4]); x->meshes = atoi(fld[5]); x->verts = atoi(fld[6]);
         x->tris = atoi(fld[7]); x->textures = atoi(fld[8]); x->player = atoi(fld[9]); x->female = atoi(fld[10]);
         snprintf(x->note, sizeof(x->note), "%s", fld[11] ? fld[11] : "");
-        x->group = src == IMPORT_UMBRELLA ? uc_group(x->id) : src == IMPORT_DREAMCAST ? IMPORT_GROUP_PLAYERS : ob2_group(x->id);
+        x->group = src == IMPORT_UMBRELLA || src == IMPORT_DARKSIDE ? uc_group(x->id) : src == IMPORT_DREAMCAST ? IMPORT_GROUP_PLAYERS : ob2_group(x->id);
     }
     fclose(f);
     return n;
@@ -175,6 +179,7 @@ int import_run(int src, int what)
     what &= import_sources[src].offered;
     r = src == IMPORT_UMBRELLA ? uc_extract(g_import.iso[src], dir, what, items, ITEMS_MAX, &n)
         : src == IMPORT_DREAMCAST ? dc_extract(g_import.iso[src], dir, what, items, ITEMS_MAX, &n)
+        : src == IMPORT_DARKSIDE ? dsc_extract(g_import.iso[src], dir, what, items, ITEMS_MAX, &n)
         : ob2_extract(g_import.iso[src], dir, what, items, ITEMS_MAX, &n);
     if (r < 0) { host_log("import: %s: %s\n", import_sources[src].key, pg->phase); return -1; }
     Save s = { src, n, items, g_import.iso[src] };

@@ -43,7 +43,7 @@ enum { BTN_START = 0x800, BTN_UP = 0x1000, BTN_RIGHT = 0x2000, BTN_DOWN = 0x4000
 enum { P_CATS, P_GAMES, P_OPTS, P_SAVES };
 enum { IS_MENU, IS_ASK, IS_WORK, IS_RESULT };
 #define OFFERED (import_sources[im.src].offered)   /* the groups the game offers (ImportSource.offered) */
-#define UC_SRC (im.src == IMPORT_UMBRELLA)   /* Umbrella Chronicles: its second group is its monsters and an office worker */
+#define UC_SRC (im.src == IMPORT_UMBRELLA || im.src == IMPORT_DARKSIDE)   /* the Wii games: their second group is their monsters and others */
 #define NPCS_NAME (UC_SRC ? "Monsters and Others" : "NPCs")
 #define DC_SRC (im.src == IMPORT_DREAMCAST)   /* the Dreamcast release: one model (no groups to choose), Steve in cutscenes */
 enum { K_CAT, K_GAME, K_PLAYERS, K_NPCS, K_DISC, K_START, K_DELETE, K_BACK, K_CARD, K_HEAD, K_SHOW, K_VOICES, K_STEVE };   /* K_STEVE: the Dreamcast
@@ -443,7 +443,8 @@ static const char* row_help(const Row* r)
                                                                               : "Import from your own disc image of this game.";
     case K_PLAYERS: return "The playable characters and their costumes.";
     case K_VOICES: return "The characters' lines and shouts, for Randomize Voice Lines: the imported models say them. Who says each line is guessed.";
-    case K_NPCS: return UC_SRC ? "The zombies, the Hunter, the Licker, Nemesis, the Tyrants, Lisa Trevor, the Eliminator, Ivy and an office worker." : "The other people of the game. Some have no names; they are listed by their file.";
+    case K_NPCS: return im.src == IMPORT_DARKSIDE ? "The zombies, the Hunters, the Lickers, Ivy, the Tyrant, G and Alexia transformed."
+                      : UC_SRC ? "The zombies, the Hunter, the Licker, Nemesis, the Tyrants, Lisa Trevor, the Eliminator, Ivy and an office worker." : "The other people of the game. Some have no names; they are listed by their file.";
     case K_DISC: return DC_SRC ? "Choose your disc image (.cue, .gdi or .chd) in a file dialog."
                         : import_sources[im.src].ext ? "Choose your disc image (.rvz, Dolphin's format) in a file dialog." : "Choose your disc image (.iso) in a file dialog.";
     case K_START: return langs() >= 0 ? "Import every language of the disc image. This takes a few seconds."

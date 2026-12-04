@@ -2,7 +2,8 @@
    game (languages; docs/LANGUAGES.md). The user's own disc image is read in place; what is extracted goes to
    <dir>/<source>/ (default mods/import), never into the repository. Sources: Resident Evil Outbreak File #2
    (SLUS-20984, characters), Resident Evil: The Umbrella Chronicles (RBUE08, characters), Code: Veronica's Dreamcast release
-   (T-1204N, Steve's cutscene model; docs/IMPORT_DREAMCAST.md); languages from Resident Evil Code: Veronica X European (SLES-50306), the US disc with
+   (T-1204N, Steve's cutscene model; docs/IMPORT_DREAMCAST.md), Resident Evil: The Darkside Chronicles (SBDE08, characters;
+   docs/IMPORT_DARKSIDE.md); languages from Resident Evil Code: Veronica X European (SLES-50306), the US disc with
    the Russian fan translation by Brosko (SLUS-20184), Biohazard Code: Veronica Kanzenban (SLPM-65022), the European
    disc with the Turkish fan translation by Patriots Çeviri (SLES-50306), the US disc with the Brazilian Portuguese
    fan translation by gledson999 (SLUS-20184), the European disc with the Arabic fan translation by Abdulaziz Al-Amri
@@ -16,7 +17,7 @@ extern "C" {
 #endif
 
 enum { IMPORT_OUTBREAK2, IMPORT_SLES50306, IMPORT_SLUS20184RU, IMPORT_SLPM65022, IMPORT_SLES50306TR, IMPORT_SLUS20184PT, IMPORT_SLES50306AR,
-       IMPORT_SLPM65022KO, IMPORT_SLES50306IT, IMPORT_UMBRELLA, IMPORT_DREAMCAST, IMPORT_SOURCES };   /* (new ones at the end: g_import_hidden's bits) */
+       IMPORT_SLPM65022KO, IMPORT_SLES50306IT, IMPORT_UMBRELLA, IMPORT_DREAMCAST, IMPORT_DARKSIDE, IMPORT_SOURCES };   /* (new ones at the end: g_import_hidden's bits) */
 enum { IMPORT_CAT_CHARACTERS, IMPORT_CAT_LANGUAGES };   /* what a source gives (the IMPORT screen's categories) */
 
 /* the groups of models (F9 lists them by group), and what to extract: bits 1 << group (F9 checkboxes,
@@ -139,9 +140,37 @@ AfsFile* imp_afs_list(FILE* f, int64_t base, uint64_t size, int* count);
    RVZ image of zstd or stored groups), a file of the game partition by path (malloc'd), a file of a U8 archive by name */
 typedef struct RvzDisc RvzDisc;
 RvzDisc* rvz_open(const char* path, char* id, int idn);
+/* the same, refused unless the disc id is `want` (NULL; the reason, `refuse` or that it is no RVZ image, in g_import_progress.phase) */
+RvzDisc* rvz_open_id(const char* path, const char* want, const char* refuse);
 unsigned char* rvz_file(RvzDisc* d, const char* path, uint32_t* size);
+/* every file under the folder `dir` ("Data/sound/stream/", any case; "" all): fn(its path, its size, ud) in the file table's
+   order; how many */
+int rvz_list(RvzDisc* d, const char* dir, void (*fn)(const char* path, uint32_t size, void* ud), void* ud);
 void rvz_close(RvzDisc* d);
 int u8_find(const unsigned char* d, uint32_t n, const char* name, const unsigned char** out, uint32_t* size);
+
+/* Resident Evil: The Darkside Chronicles (dsc.c; docs/IMPORT_DARKSIDE.md): its disc opened (the id SBDE08 checked, as
+   rvz_open_id); the keys of its character archives Data/chara/<KEY>.arc (the top folder; keys of up to 15 characters, the
+   longer ones are doors), how many */
+RvzDisc* dsc_open(const char* rvz);
+int dsc_chara_list(RvzDisc* d, char (*keys)[16], int max);
+int dsc_extract(const char* rvz, const char* outdir, int what, ImportItem* items, int max, int* n);
+
+/* The Wii games' characters (uc.c converts them; docs/IMPORT_UMBRELLA.md, IMPORT_DARKSIDE.md): what differs per game is
+   this table. Data/chara/<key>.arc each, the group by uc_group (P players, E / O the others) */
+typedef struct UcChar { const char* key; const char* name; const char* variant; int female; } UcChar;
+typedef struct UcGame {
+    const UcChar* chars; int n;
+    unsigned gindex;                /* the textures' global indices: gindex + 16 x the character's place + k */
+    const char* blink_bone;         /* a lid bone turned blink_deg about its own z axis shuts the eyes (The Darkside Chronicles'
+                                       mabuta): made the blink morph; NULL: the model's own morph (UC's) */
+    float blink_deg;
+    const char* const* held_tex;    /* weapons held in a hand by their textures (and blades by their length); NULL: UC's rule */
+    int tidy;                       /* a material's layers taken by their slot, the textures of meshes left out dropped (0: UC's files
+                                       as they always were: Wesker's and Lisa Trevor's colour maps come by their links' order) */
+} UcGame;
+/* each character of g whose group is in `what` (IMPORT_* bits) from the open disc into <outdir>/<key>/: how many failed */
+int uc_convert_all(const UcGame* g, RvzDisc* d, const char* outdir, int what, ImportItem* items, int max, int* count);
 
 /* Umbrella Chronicles' voice lines (uc_voice.c; docs/IMPORT_UMBRELLA.md "Voice lines"): <outdir>/voice/<n>.adx, voices.txt,
    voices_text.txt from the open disc; how many failed, -1 none readable. uc_voice_guess: the speaker guesses of n lines (id,
