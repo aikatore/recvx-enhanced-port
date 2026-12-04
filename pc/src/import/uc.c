@@ -1566,16 +1566,10 @@ out:
 int uc_extract(const char* iso, const char* outdir, int what, ImportItem* items, int max, int* count)
 {
     ImportProgress* pg = &g_import_progress;
-    char id[16];
     int fails = 0;
     *count = 0;
-    RvzDisc* d = rvz_open(iso, id, sizeof(id));
-    if (!d || strcmp(id, "RBUE08")) {
-        if (d || id[0]) snprintf(pg->phase, sizeof(pg->phase), tr("Use a US Resident Evil: The Umbrella Chronicles disc image (RBUE08)."));
-        else snprintf(pg->phase, sizeof(pg->phase), tr("Cannot read the disc image: it must be an RVZ image (Dolphin): %s"), iso);
-        rvz_close(d);
-        return -1;
-    }
+    RvzDisc* d = rvz_open_id(iso, "RBUE08", "Use a US Resident Evil: The Umbrella Chronicles disc image (RBUE08).");
+    if (!d) return -1;
     pg->total = 0;
     for (int i = 0; i < NPLAYERS; i++) pg->total += (what >> uc_group(players[i].key)) & 1;
     for (int i = 0; i < NPLAYERS && *count < max; i++) {

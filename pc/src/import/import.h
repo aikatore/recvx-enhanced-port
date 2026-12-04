@@ -136,9 +136,20 @@ AfsFile* imp_afs_list(FILE* f, int64_t base, uint64_t size, int* count);
    RVZ image of zstd or stored groups), a file of the game partition by path (malloc'd), a file of a U8 archive by name */
 typedef struct RvzDisc RvzDisc;
 RvzDisc* rvz_open(const char* path, char* id, int idn);
+/* the same, refused unless the disc id is `want` (NULL; the reason, `refuse` or that it is no RVZ image, in g_import_progress.phase) */
+RvzDisc* rvz_open_id(const char* path, const char* want, const char* refuse);
 unsigned char* rvz_file(RvzDisc* d, const char* path, uint32_t* size);
+/* every file under the folder `dir` ("Data/sound/stream/", any case; "" all): fn(its path, its size, ud) in the file table's
+   order; how many */
+int rvz_list(RvzDisc* d, const char* dir, void (*fn)(const char* path, uint32_t size, void* ud), void* ud);
 void rvz_close(RvzDisc* d);
 int u8_find(const unsigned char* d, uint32_t n, const char* name, const unsigned char** out, uint32_t* size);
+
+/* Resident Evil: The Darkside Chronicles (dsc.c; docs/IMPORT_DARKSIDE.md): its disc opened (the id SBDE08 checked, as
+   rvz_open_id); the keys of its character archives Data/chara/<KEY>.arc (the top folder; keys of up to 15 characters, the
+   longer ones are doors), how many */
+RvzDisc* dsc_open(const char* rvz);
+int dsc_chara_list(RvzDisc* d, char (*keys)[16], int max);
 
 /* Umbrella Chronicles' voice lines (uc_voice.c; docs/IMPORT_UMBRELLA.md "Voice lines"): <outdir>/voice/<n>.adx, voices.txt,
    voices_text.txt from the open disc; how many failed, -1 none readable. uc_voice_guess: the speaker guesses of n lines (id,
