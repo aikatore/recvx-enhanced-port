@@ -634,8 +634,8 @@ static int quit_menu(void)
     menu_mouse_take(&mt);
     if (press || rept || mt.left || mt.right || mt.moved) StopAdvScreenSaver(0);
     hit = pc_ui_dialog_hit(y1, "YES", "NO", 0, mt.x, mt.y);
+    if (!qt.going && hit >= 0 && (mt.moved || mt.left) && hit != qt.sel) { qt.sel = hit; CallSystemSe(0, 2); }   /* (and a tap answers at once, as the other questions) */
     if (qt.going) ;   /* (the window closes) */
-    else if (hit >= 0 && (mt.moved || mt.left) && hit != qt.sel) { qt.sel = hit; CallSystemSe(0, 2); }
     else if (rept & (BTN_LEFT | BTN_RIGHT)) { qt.sel ^= 1; CallSystemSe(0, 2); }
     else if ((mt.left && hit >= 0) || (press & (BTN_START | AdvGetOkButton()))) {
         CallSystemSe(0, qt.sel ? 0 : 3);
