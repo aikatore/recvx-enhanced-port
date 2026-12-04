@@ -12,7 +12,7 @@
 - **Linux arm64 build (experimental)**: a build for Linux on 64-bit ARM processors, next to the 64-bit
   builds. It plays the same game, shares saves and plays co-op with all other builds.
 - **Darkside Chronicles import**: like Umbrella Chronicles, import the characters (they blink and talk), monsters
-  and voice lines from your own *Resident Evil: The Darkside Chronicles* disc image (Wii, US) with F9.
+  and voice lines from your own *Resident Evil: The Darkside Chronicles* disc image (Wii, US) under EXTRA > IMPORT.
 
 ### Fixes
 
@@ -27,7 +27,7 @@
   longer has to wait until the host takes control.
 - **Umbrella Chronicles imports**: characters with lots of hair (Carlos, Jill) and the UC zombie draw much faster,
   and the imported grunts and gasps (e.g. HUNK's) no longer play as static; fewer wrongly assigned voice lines (e.g.
-  Jill's). Import again with F9 to get it; older imports keep working.
+  Jill's). Import again under EXTRA > IMPORT to get it; older imports keep working.
 - Imported voice lines play right after an import, not only from the next room on.
 - **Japanese and Korean**: the save and load screens are now in the language too (import the language again).
 - Extra and spawned enemies no longer grab or bite the player during cutscenes, and a player killed right as a
