@@ -30,6 +30,7 @@
 - **Japanese and Korean**: the save and load screens are now in the language too (import the language again).
 - Extra and spawned enemies no longer grab or bite the player during cutscenes, and a player killed right as a
   cutscene starts now dies after it instead of walking on.
+- **Android**: quitting from the title no longer crashes at the end.
 - **Android**: Back closes the topmost window first, the touch layout editor can also be left with Esc, a controller
   or a right click, and the F1/F2/F3 windows are sized for phone and tablet screens.
 - Long help texts in other languages are no longer cut off.
