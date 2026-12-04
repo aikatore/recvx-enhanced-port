@@ -40,6 +40,7 @@ void _exit(int);
 NJS_TEXLIST** pc_et_lp(int id, int ver);   /* room.c: sys->et_lp[id][ver] */
 extern unsigned int Ps2_texmemlist_num;
 int coop_is_guest(void);
+int coop_ene_type_ok(int id, int type); /* coop_proto.c */
 void enemy_extras_frame(void);          /* enemyopt_glue.c */
 void variant_spawned(int slot, int id); /* variant_glue.c */
 void variant_release(void);
@@ -367,6 +368,7 @@ const char* spawn_at(const ActorModel* am, const SpawnNote* n, int want, int mod
 
     if (!loading && !ready()) return "Finish the menu, scene or door transition first.";
     if (spawn_refused(am->id)) return spawn_refused(am->id);
+    if (!coop_ene_type_ok(am->id, n->type) || n->flr < -2 || n->flr > 29) return "This enemy's variant or floor is out of range.";   /* (a partner's note) */
     for (k = 0; k < PC_ENE_SLOTS; k++)   /* (helper code: each type's parts run its own, eneset.c pc_call_enemy) */
         if (!(ene[k].flg & 0x1)) { free_n++; if (slot < 0) slot = k; }
     if (want >= 0) {

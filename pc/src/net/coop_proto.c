@@ -476,6 +476,7 @@ int coop_check_event(const Event* e, int from_host)
             (e->u.sp.pad == SPAWN_NOTE_DONE && e->u.sp.rec > 128) ||
             (e->u.sp.pad == SPAWN_NOTE_XDONE && e->u.sp.rec > ENEMY_EXTRA_MAX && e->u.sp.rec != SPAWN_XDONE_NONE)) return COOP_BAD_FIELD;   /* (1: before protocol 52,
                                                                                                       SPAWN_NOTE_KEPT) */
+        if (!coop_ene_type_ok(e->u.sp.id, e->u.sp.type) || e->u.sp.flr < -2 || e->u.sp.flr > 29) return COOP_BAD_FIELD;   /* (its code's tables by type; rom->grand[flr + 2]) */
         if (from_host && e->u.sp.pad == SPAWN_NOTE_XDONE) return COOP_BAD_DIR;   /* (protocol 53: the guest's randomizer results and its own extras) */
         return fin(e->u.sp.px) && fin(e->u.sp.py) && fin(e->u.sp.pz) ? COOP_OK : COOP_BAD_FLOAT;
     case EV_EOPTS:
@@ -1077,6 +1078,36 @@ int coop_pick_target(int cur, const CoopTgtIn* in)
     return in->d[oth] * 1.5f < in->d[cur] ? oth : cur;
 }
 
+int coop_ene_type_ok(int id, int type)
+{
+    /* the record types each enemy's code takes (its tables by type: en01 *Type[16], en03 BrainType after its init clears
+       bits 2 and 4, en07's init maps 2..4 and drops the rest, en13/14 BrainType[2], en18 InitAction[10], en19 BrainType[3],
+       en30 BrainType[1] ...); the ids not listed index nothing by type */
+    static const uint8_t t[][2] = { { 1, 16 }, { 3, 8 }, { 4, 3 }, { 5, 8 }, { 6, 1 }, { 7, 5 }, { 9, 11 }, { 11, 5 }, { 12, 2 }, { 13, 2 },
+                                    { 14, 2 }, { 18, 10 }, { 19, 3 }, { 22, 1 }, { 23, 2 }, { 24, 1 }, { 30, 1 }, { 54, 1 }, { 55, 1 } };
+    unsigned int k;
+    if (type < 0) return 0;
+    for (k = 0; k < sizeof(t) / sizeof(t[0]); k++)
+        if (t[k][0] == id) return type < t[k][1];
+    return 1;
+}
+
+int coop_grab_ply_ok(int mode0, int mode2) { return mode0 == 4 && mode2 >= 0 && mode2 < 2; }
+
+static int idx_fit(int v, int lo, int hi, int own) { return v >= lo && v < hi ? v : own >= lo && own < hi ? own : 0; }
+
+void coop_ene_idx_fit(CoopEneIdx* v, const CoopEneIdx* own, int obj_num)
+{
+    int k, n = obj_num < 1 ? 1 : obj_num > 64 ? 64 : obj_num;
+    v->flr_no = idx_fit(v->flr_no, -2, 30, own->flr_no);   /* rom->grand[flr_no + 2], 32 of them */
+    v->flr_nob = idx_fit(v->flr_nob, -2, 30, own->flr_nob);
+    v->wpnr_no = idx_fit(v->wpnr_no, 0, 23, own->wpnr_no);   /* WpnTab, DmgReact, WpnDamageTbl, Combo_Eff ... (as EV_ENE_HIT) */
+    v->wpnl_no = idx_fit(v->wpnl_no, 0, 23, own->wpnl_no);
+    v->djnt_no = idx_fit(v->djnt_no, -1, n, own->djnt_no);   /* mlwP->owP[], BloodTbl[] */
+    v->lok_jno = idx_fit(v->lok_jno, 0, n, own->lok_jno);    /* mlwP->owP[] (pwksub.c) */
+    for (k = 0; k < 8; k++) v->clp_jno[k] = (signed char)idx_fit(v->clp_jno[k], -1, n, own->clp_jno[k]);   /* -1 ends the list */
+}
+
 int coop_ene_modes_ok(int id, int type, int m0, int m1, int m2, int upper)
 {
     /* per mode0 1..4 (Move, Nage, Damage, Die) the size of the table mode2 indexes (255: none); Init (0) and the event
@@ -1113,7 +1144,7 @@ int coop_ene_modes_ok(int id, int type, int m0, int m1, int m2, int upper)
     };
     unsigned int k;
     for (k = 0; k < sizeof(t) / sizeof(t[0]) && t[k].id != id; k++) {}
-    if (id != 1 && k == sizeof(t) / sizeof(t[0])) return 1;
+    if (id != 1 && k == sizeof(t) / sizeof(t[0])) return coop_ene_type_ok(id, type);   /* (en13/14/18/30 index by type too) */
     if (m0 < 0 || m0 > 5 || m1 < 0 || m2 < 0 || type < 0 || (id != 1 && t[k].nul >> m0 & 1)) return 0;
     if (id == 1) {   /* en01: the *Type[16]; types 2 3 6 7 9 (MVType02, DGType02) add 10 to mode2 when moving or hit */
         static const uint8_t n[4] = { 17, 4, 17, 4 };

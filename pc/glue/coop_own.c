@@ -472,6 +472,18 @@ int ene_modes_ok(const BH_PWORK* ep, int type, const unsigned char* m, const uns
     }
     return 1;
 }
+static void idx_get(const BH_PWORK* p, CoopEneIdx* x)
+{
+    int k;
+    x->flr_no = p->flr_no; x->flr_nob = p->flr_nob; x->wpnr_no = p->wpnr_no; x->wpnl_no = p->wpnl_no; x->djnt_no = p->djnt_no; x->lok_jno = p->lok_jno;
+    for (k = 0; k < 8; k++) x->clp_jno[k] = p->clp_jno[k];
+}
+static void idx_put(BH_PWORK* p, const CoopEneIdx* x)
+{
+    int k;
+    p->flr_no = (char)x->flr_no; p->flr_nob = (char)x->flr_nob; p->wpnr_no = x->wpnr_no; p->wpnl_no = x->wpnl_no; p->djnt_no = x->djnt_no; p->lok_jno = x->lok_jno;
+    for (k = 0; k < 8; k++) p->clp_jno[k] = (char)x->clp_jno[k];
+}
 int ene_unpack(BH_PWORK* ep, const unsigned char* in, int mdl, int mnw)
 {
     BH_PWORK rw;
@@ -480,6 +492,8 @@ int ene_unpack(BH_PWORK* ep, const unsigned char* in, int mdl, int mnw)
     const OwnType* t = own_type(ep);
     const unsigned char* x = in + PW32_SIZE;
     ATR_WORK* a[3] = { 0 };
+    CoopEneIdx own, ix;
+    int keep[4];
     uint32_t w;
     unsigned int k;
     pw32_view(&rw, in);
@@ -501,10 +515,18 @@ int ene_unpack(BH_PWORK* ep, const unsigned char* in, int mdl, int mnw)
         memcpy(&w, x + 0x48, 4);
         if (w > 50 || ((*(const int*)(x + 0x40) & 0x80000008) == 0x80000008 && !(((FW_WORK*)ep->exp0)->clw0P && ((FW_WORK*)ep->exp0)->clw2P))) return 0;
     }
+    idx_get(ep, &own);
+    keep[0] = ep->kdnidx; keep[1] = ep->flr_snd; keep[2] = ep->footeff; keep[3] = ep->src_no;
     pw32_unpack(ep, in, 2);   /* (not flg, type) */
     ep->flg = (r->flg & ~0x81u) | (ep->flg & 0x81u);
     ep->type = r->type;   /* (its AI variant: a zombie crawls after a leg cut, a Cerberus or Bandersnatch woke up) */
     if (mdl >= 0) ep->mlwP = &ep->mdl[mdl];
+    /* the index fields: ours where each game finds its own (kdnidx: bhClrUseKaidanFlag's etcp[] with our kdnp), the others
+       within their tables (coop_ene_idx_fit) */
+    ep->kdnidx = keep[0]; ep->flr_snd = keep[1]; ep->footeff = keep[2]; ep->src_no = keep[3];
+    idx_get(ep, &ix);
+    coop_ene_idx_fit(&ix, &own, ep->mlwP ? ep->mlwP->obj_num : 64);
+    idx_put(ep, &ix);
     mnw_set(ep, mnw);
     if (!ep->exp0 || !t) return 1;
     {
@@ -963,7 +985,7 @@ void grab_in(const Event* e)
     c = ene_slot(ep->exp1);
     set = !e->u.gr.pset ? plp->mnwPb : e->u.gr.mnw >= 0 && e->u.gr.mnw < COOP_MNW_MAX && ep->mnwPb ? ep->mnwPb + e->u.gr.mnw
                                      : e->u.gr.mnw == MNW_ROOM ? sys->rmthp : ep->mnwP;
-    if (!have || ep->id != 1 || !ep->exp0 ||
+    if (!have || ep->id != 1 || !ep->exp0 || !coop_grab_ply_ok(a->mode0, a->mode2) ||   /* (our player's modes from here on: bhCtrPly_mode0[mode0]) */
         c != child_here(i, e->u.gr.child) || (c < PC_ENE_SLOTS && !(ene[c].flg & 0x1)) || !finite3(a->px, a->py, a->pz) || !mtn_ok(ep, set, a->mtn_no, a->frm_no) ||
         wall_between(plp, a) || !ene_unpack(ep, estate, e->u.gr.mdl, e->u.gr.mnw)) {
         host_log("coop: enemy %d grabs us, but its state does not fit here\n", i);

@@ -818,9 +818,18 @@ void coop_atr_merge(AtrRec* rec, const AtrRec* in, int kind, int ix, const AtrSe
 /* A partner's enemy state that our game would run (EV_ENEOWN, EV_GRAB/UNGRAB, a snapshot's modes): the types that change
    hands call through tables by their type, mode0 and mode2 (bhEne01_MoveTypeW[type], bhEne04_Mode0[mode0],
    bhEne05_MoveMode2[mode2], bhEne09_BrainMode2[mode2] ...) and a few by mode1. 1: every index within its table and not
-   one of its NULL entries; id 1 `upper`: the zombie's upper half (en01b's tables, exp0 0x40 bit 31). Other ids: 1 (not
-   known here). */
+   one of its NULL entries; id 1 `upper`: the zombie's upper half (en01b's tables, exp0 0x40 bit 31). Other ids: their type only
+   (coop_ene_type_ok; their modes are not known here). */
 int coop_ene_modes_ok(int id, int type, int mode0, int mode1, int mode2, int upper);
+/* An enemy record's type (EV_SPAWN, spawn_glue.c spawn_at): within the tables enemy `id`'s code indexes by it (en13/14/18 too). */
+int coop_ene_type_ok(int id, int type);
+/* EV_GRAB's image of our player (coop_own.c grab_in): thrown (mode0 4: bhCtrPly_mode0[9]), mode2 within bhEne01_PlyDmgMode[2]. */
+int coop_grab_ply_ok(int mode0, int mode2);
+/* EV_ESTATE: the fields of an enemy's work its code (and ours) indexes with. coop_ene_idx_fit puts each one out of its range
+   back to `own` (ours), or to 0 when ours is out of it too; obj_num: the enemy's model's (mlwP->owP[]). kdnidx, flr_snd, footeff
+   and src_no ene_unpack keeps as ours (each game finds them itself); cpcl_no indexes nothing. */
+typedef struct CoopEneIdx { int flr_no, flr_nob, wpnr_no, wpnl_no, djnt_no, lok_jno; signed char clp_jno[8]; } CoopEneIdx;
+void coop_ene_idx_fit(CoopEneIdx* v, const CoopEneIdx* own, int obj_num);
 
 #ifdef __cplusplus
 }
