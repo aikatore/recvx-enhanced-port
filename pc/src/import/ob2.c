@@ -675,6 +675,16 @@ static void ob2_fit(const char* id, const ImpModel* m, ImpFit* fit)
     fit->n = 2;
 }
 
+/* an AFS entry's item id: its name before the last dot, up to 15 characters, upper case */
+static const char* ob2_id(const char* name, char id[16])
+{
+    const char* dot = strrchr(name, '.');
+    int idl = dot ? (int)(dot - name) : (int)strlen(name);
+    snprintf(id, 16, "%.*s", idl < 15 ? idl : 15, name);
+    for (char* c = id; *c; c++) *c = (char)SDL_toupper((unsigned char)*c);
+    return id;
+}
+
 int ob2_extract(const char* isopath, const char* outdir, int what, ImportItem* items, int max, int* count)
 {
     FILE* f = pc_fopen(isopath, "rb");
@@ -703,7 +713,8 @@ int ob2_extract(const char* isopath, const char* outdir, int what, ImportItem* i
     for (int i = 0; list && i < nrom; i++) {
         const char* n = rom[i].name;
         const char* dot = strrchr(n, '.');
-        if (!dot || SDL_strcasecmp(dot, ".nbd")) continue;
+        char id[16];
+        if (!dot || SDL_strcasecmp(dot, ".nbd") || !import_id_ok(ob2_id(n, id))) continue;   /* (the id names its output folder) */
         int g = ob2_group(n);
         if (g >= 0 && (what & (1 << g))) list[nl++] = i;
     }
@@ -714,9 +725,7 @@ int ob2_extract(const char* isopath, const char* outdir, int what, ImportItem* i
         ImpModel m;
         char id[16], dir[1200], path[1300], err[160] = "";
         memset(it, 0, sizeof(*it));
-        int idl = (int)(strrchr(e->name, '.') - e->name);
-        snprintf(id, sizeof(id), "%.*s", idl < 15 ? idl : 15, e->name);
-        for (char* c = id; *c; c++) *c = (char)SDL_toupper((unsigned char)*c);
+        ob2_id(e->name, id);
         snprintf(it->id, sizeof(it->id), "%s", id);
         it->group = ob2_group(e->name);
         {   /* names: the cast for P, EP (event) and HP (high detail); the others by their file */
@@ -738,7 +747,7 @@ int ob2_extract(const char* isopath, const char* outdir, int what, ImportItem* i
         /* a playable character's first costume is converted from its high-detail model (HP<c>, "Round 8") when
            there is one that reads as such (the disc has two HP03: the other, among the NPCs, is not on that rig) */
         int hd = -1;
-        if (id[0] == 'P' && !strcmp(id + 3, "_00"))
+        if (id[0] == 'P' && strlen(id) >= 3 && !strcmp(id + 3, "_00"))
             for (int k = nrom - 1; k >= 0 && hd < 0; k--) {
                 char want[16];
                 snprintf(want, sizeof(want), "HP%.2s.nbd", id + 1);

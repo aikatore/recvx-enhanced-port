@@ -555,6 +555,10 @@ int main(int argc, char** argv)
             gd_close(d);
         }
 
+        /* item ids name output folders (ob2_extract writes, import_results reads): no path, nothing but [A-Za-z0-9_] */
+        CHECK(import_id_ok("P0_00") && import_id_ok("HE01_56") && import_id_ok("PCR1") && !import_id_ok(""));
+        CHECK(!import_id_ok("P0/../../X") && !import_id_ok("P0\\..") && !import_id_ok("C:X") && !import_id_ok("..") && !import_id_ok("P0 X"));
+
         {   /* CHD (gdrom.c chd_hunk): copies of copies, run-length types, a parent's type, targets outside the map */
             static uint8_t chd[8 * CHDB_HUNK];
             static const struct { int n, type[10]; uint32_t ref[10]; int sb, opens; uint32_t lba; int want; } c[] = {

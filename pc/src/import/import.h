@@ -85,6 +85,8 @@ int  import_present(int src);
 
 /* the results of the last extraction of `src` (read from its manifest; a language source has none: lang.h) */
 int import_results(int src, ImportItem* out, int max, char* when, int wn);
+/* 1: id may name an item's folder in the import dir (letters, digits, '_'; no path), as written and as read back */
+int import_id_ok(const char* id);
 /* 1: the game's models come from an older importer whose output an import again improves (manifest version, import.c) */
 int import_old(int src);
 
