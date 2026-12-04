@@ -150,6 +150,23 @@ int u8_find(const unsigned char* d, uint32_t n, const char* name, const unsigned
    longer ones are doors), how many */
 RvzDisc* dsc_open(const char* rvz);
 int dsc_chara_list(RvzDisc* d, char (*keys)[16], int max);
+int dsc_extract(const char* rvz, const char* outdir, int what, ImportItem* items, int max, int* n);
+
+/* The Wii games' characters (uc.c converts them; docs/IMPORT_UMBRELLA.md, IMPORT_DARKSIDE.md): what differs per game is
+   this table. Data/chara/<key>.arc each, the group by uc_group (P players, E / O the others) */
+typedef struct UcChar { const char* key; const char* name; const char* variant; int female; } UcChar;
+typedef struct UcGame {
+    const UcChar* chars; int n;
+    unsigned gindex;                /* the textures' global indices: gindex + 16 x the character's place + k */
+    const char* blink_bone;         /* a lid bone turned blink_deg about its own z axis shuts the eyes (The Darkside Chronicles'
+                                       mabuta): made the blink morph; NULL: the model's own morph (UC's) */
+    float blink_deg;
+    const char* const* held_tex;    /* weapons held in a hand by their textures (and blades by their length); NULL: UC's rule */
+    int tidy;                       /* a material's layers taken by their slot, the textures of meshes left out dropped (0: UC's files
+                                       as they always were: Wesker's and Lisa Trevor's colour maps come by their links' order) */
+} UcGame;
+/* each character of g whose group is in `what` (IMPORT_* bits) from the open disc into <outdir>/<key>/: how many failed */
+int uc_convert_all(const UcGame* g, RvzDisc* d, const char* outdir, int what, ImportItem* items, int max, int* count);
 
 /* Umbrella Chronicles' voice lines (uc_voice.c; docs/IMPORT_UMBRELLA.md "Voice lines"): <outdir>/voice/<n>.adx, voices.txt,
    voices_text.txt from the open disc; how many failed, -1 none readable. uc_voice_guess: the speaker guesses of n lines (id,

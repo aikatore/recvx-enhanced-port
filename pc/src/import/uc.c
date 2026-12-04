@@ -149,13 +149,15 @@ static unsigned char* pow2(unsigned char* p, int* w, int* h)
       kata / jowan / kawan / te, momo / sune / asikub; C1E the Eliminator's: its legs hang from hara, its spine is koshi
    C2 Japanese names with L_ / R_ (the Licker, Nemesis, the T-103s, the office worker OSIT1): locator2, koshi, hara,
       mune, kubi, kao, sako / kata / hiji / te, momo / hiza / ashi; the jaw ago (OSIT1's mouth: kuchi)
+   D  The Darkside Chronicles' players and cast (a HumanIK skeleton): N_ALL, Hips (the legs on its pivot HipsBone), Spine,
+      Spine1, Neck, Head, Right / Left Shoulder, Arm, ForeArm, Hand, UpLeg, Leg, Foot; the jaw Jaw (the lids: mabuta, a blink)
    A family is taken only if its bones hang from each other as the roles do (the arm from the chest, the forearm from
    the upper arm ...): the Hunter's _05 is its jaw, not a clavicle, so family A does not fit it. */
 enum { R_ROOT, R_PELVIS, R_SPINE, R_CHEST, R_NECK, R_HEAD, R_RCLAV, R_RSH, R_REL, R_RWR, R_LCLAV, R_LSH, R_LEL, R_LWR,
        R_RTHIGH, R_RKNEE, R_RANKLE, R_LTHIGH, R_LKNEE, R_LANKLE, R_JAW, R_LIDL, R_LIDR, ROLES };
 #define R_BODY R_JAW   /* (the roles every family has; the face's after them) */
 static const signed char role_parent[ROLES] = { -1, 0, 1, 2, 3, 4, 3, 6, 7, 8, 3, 10, 11, 12, 1, 14, 15, 1, 17, 18, 5, 5, 5 };
-enum { FAM_NONE, FAM_A, FAM_B, FAM_H, FAM_C1, FAM_C1E, FAM_C2, FAMS };
+enum { FAM_NONE, FAM_A, FAM_B, FAM_H, FAM_C1, FAM_C1E, FAM_C2, FAM_D, FAMS };
 static const char* const fam_names[FAMS][ROLES] = {
     { 0 },
     { "N_ALL", "_00", "_01", "_02", "_03", "_04", "_05", "_07", "_08", "_09", "_10", "_12", "_13", "_14", "_16", "_17", "_18", "_20", "_21", "_22", "_24" },
@@ -167,6 +169,8 @@ static const char* const fam_names[FAMS][ROLES] = {
       "momo_r", "sune_r", "asikubi_r", "momo_l", "sune_l", "asikubi_l", "ago" },
     { "locator2", "koshi", "hara", "mune", "kubi", "kao", "R_sako", "R_kata", "R_hiji", "R_te", "L_sako", "L_kata", "L_hiji", "L_te",
       "R_momo", "R_hiza", "R_ashi", "L_momo", "L_hiza", "L_ashi", "ago|kuchi" },
+    { "N_ALL", "Hips", "Spine", "Spine1", "Neck", "Head", "RightShoulder", "RightArm", "RightForeArm", "RightHand", "LeftShoulder", "LeftArm",
+      "LeftForeArm", "LeftHand", "RightUpLeg", "RightLeg", "RightFoot", "LeftUpLeg", "LeftLeg", "LeftFoot", "Jaw" },
 };
 /* a bone's name against one name of a table (its first l characters): "_05_" (family B) matches "_05_S11" and "_05_s11",
    not "_06_D05_07_50"; loose: also with "0" or "_root_<n>" after it */
@@ -191,6 +195,7 @@ typedef struct Uc {
     int held, outside;           /* meshes left out: held in a hand (the weapons); reaching far out of the body (the Licker's tongue) */
     FILE* dump;                  /* test aid (RECVX_IMPORT_MESHES): per object what became of it */
     const char* key;             /* the model's (PBI1 ...) */
+    const UcGame* game;
 } Uc;
 
 static int find_bone(const Uc* u, const char* pat)   /* the first bone of the names "a|b|..." (exact names first) */
@@ -211,7 +216,7 @@ static int is_above(const Uc* u, int a, int b)   /* bone a is an ancestor of bon
 
 static int family(Uc* u)
 {
-    static const int order[] = { FAM_B, FAM_A, FAM_H, FAM_C1, FAM_C1E, FAM_C2 };
+    static const int order[] = { FAM_B, FAM_A, FAM_H, FAM_C1, FAM_C1E, FAM_C2, FAM_D };
     for (size_t f = 0; f < sizeof(order) / sizeof(order[0]); f++) {
         int fam = order[f], ok = 1;
         for (int r = 0; r < ROLES; r++) u->core[r] = fam_names[fam][r] ? find_bone(u, fam_names[fam][r]) : -1;
@@ -233,11 +238,29 @@ static int family(Uc* u)
     return u->family = FAM_NONE;
 }
 
-/* "a b 2.0 radv": bone a turns by 1 / 2.0 of bone b's rotation (the arms' twist bones) */
+/* "a b 2.0 radv": bone a turns by 1 / 2.0 of bone b's rotation (the arms' twist bones). The Darkside Chronicles' <KEY>.exp is a
+   table: a count (u32), then per 0x7C bytes the driving bone's name (32 bytes), the driven one's (32), the share of each
+   axis's turn (3 floats; 0.5: As_LeftShoulder half of LeftArm) */
 static void read_exp(Uc* u, const unsigned char* d, uint32_t n)
 {
     char tok[4][24];
     int nt = 0;
+    if (n >= 8 && !d[0]) {
+        uint32_t cnt = (uint32_t)d[1] << 16 | d[2] << 8 | d[3];
+        for (uint32_t i = 0; i < cnt && i < 32 && 8 + 0x7C * i + 76 <= n && u->nradv < 32; i++) {
+            const unsigned char* e = d + 8 + 0x7C * i;
+            int a = -1, b = -1;
+            uint32_t fv = (uint32_t)e[64] << 24 | e[65] << 16 | e[66] << 8 | e[67];
+            float f;
+            memcpy(&f, &fv, 4);
+            for (int k = 0; k < u->nb; k++) {
+                if (memchr(e, 0, 32) && !strcmp(u->bone[k].name, (const char*)e)) b = k;
+                if (memchr(e + 32, 0, 32) && !strcmp(u->bone[k].name, (const char*)e + 32)) a = k;
+            }
+            if (a >= 0 && b >= 0 && f > 0 && f <= 1) { u->radv[u->nradv].a = a; u->radv[u->nradv].b = b; u->radv[u->nradv].f = f; u->nradv++; }
+        }
+        return;
+    }
     for (uint32_t i = 0; i < n;) {
         while (i < n && (d[i] <= ' ' || d[i] == '{' || d[i] == '}')) i++;
         uint32_t s = i;
@@ -379,6 +402,22 @@ static int variant(const char* v)
     for (size_t i = 0; i < sizeof(pre) / sizeof(pre[0]); i++) if (!SDL_strncasecmp(v, pre[i], strlen(pre[i]))) return 1;
     return 0;
 }
+/* a bone of a hand: the wrist (its role's bone) or one below it not named as it is (The Darkside Chronicles' rifle on
+   RightHand/Rifle/Rifle_body; not the fingers RightHandIndex1 ...); -1 none */
+static int hand_of(const Uc* u, int b)
+{
+    for (int s = 0; s < 2; s++) {
+        int w = u->core[s ? R_LWR : R_RWR];
+        if (b == w || (is_above(u, w, b) && strncmp(u->bone[b].name, u->bone[w].name, strlen(u->bone[w].name)))) return w;
+    }
+    return -1;
+}
+static int held_tex(const char* t, const char* const* pat)   /* the texture names a weapon's (any case) */
+{
+    for (; *pat; pat++) if (SDL_strcasestr(t, *pat)) return 1;
+    return 0;
+}
+
 /* the hands' relaxed (0) and gun-grip (1) poses are both kept: IMP_HAND_* of a visibility bone hand_r0 / r1 / l0 / l1 */
 static int hand_pose(const char* v)
 {
@@ -489,6 +528,12 @@ static int read_mdl0(B* b, uint32_t mo, const Ent* tex, int ntexe, Uc* u, ImpMod
                 }
         }
     }
+    for (int j = 0; j < nmat && u->game->tidy; j++)   /* the layers by their slot (The Darkside Chronicles' links come by name: its
+        "CHL_dummy" first) */
+        for (int k = 1; k < mats[j].nl; k++)
+            for (int q = k; q > 0 && mats[j].l[q].slot < mats[j].l[q - 1].slot; q--) {
+                __typeof__(mats[j].l[0]) t = mats[j].l[q]; mats[j].l[q] = mats[j].l[q - 1]; mats[j].l[q - 1] = t;
+            }
     /* objects */
     n = SEC(sec_objs) ? dict(b, SEC(sec_objs), e, ENT_MAX) : 0;
     for (int i = 0; i < n; i++) {   /* (the position arrays in use: the others are the blink's) */
@@ -618,14 +663,18 @@ static int read_mdl0(B* b, uint32_t mo, const Ent* tex, int ntexe, Uc* u, ImpMod
         /* a weapon held in a hand (Ada's and Carlos's pistols, HUNK's gun, Jill's stun gun): every vertex on a wrist alone, past
            it, flat (under 0.6 high: a T-pose hand with its thumb is 0.8..1); not the hands themselves (Kenneth's are not named hand_) */
         if (m->nv > nv0 && u->family != FAM_NONE) {
-            int on = m->jnt[nv0][0], all = 1;
-            float ax = 0, y0 = 1e9f, y1 = -1e9f;
+            const char* const* ht = u->game->held_tex;
+            int on = m->jnt[nv0][0], all = 1, hand = ht ? hand_of(u, on) : on;
+            float ax = 0, y0 = 1e9f, y1 = -1e9f, z0 = 1e9f, z1 = -1e9f;
             for (int v = nv0; v < m->nv && all; v++) {
-                all = m->wgt[v][0] > 0.999f && m->jnt[v][0] == on;
-                ax += fabsf(m->pos[v][0]); y0 = fminf(y0, m->pos[v][1]); y1 = fmaxf(y1, m->pos[v][1]);
+                all = m->wgt[v][0] > 0.999f && (ht ? hand_of(u, m->jnt[v][0]) == hand : m->jnt[v][0] == on);
+                ax += fabsf(m->pos[v][0]); y0 = fminf(y0, m->pos[v][1]); y1 = fmaxf(y1, m->pos[v][1]); z0 = fminf(z0, m->pos[v][2]); z1 = fmaxf(z1, m->pos[v][2]);
             }
-            if (all && SDL_strncasecmp(vis, "hand_", 5) && (on == u->core[R_RWR] || on == u->core[R_LWR]) && y1 - y0 < 0.6f &&
-                ax / (m->nv - nv0) > fabsf(u->bone[on].W[3]) + 0.3f) {
+            /* (The Darkside Chronicles: anything flat on a hand's bones with a weapon's texture, or reaching 1.4 forward: a blade, a
+               grip; its fingers reach 1.2, some as flat) */
+            if (ht ? all && hand >= 0 && y1 - y0 < 0.6f && (z1 - z0 > 1.4f || (tslot >= 0 && held_tex(u->tname[tslot], ht))) :
+                     all && SDL_strncasecmp(vis, "hand_", 5) && (on == u->core[R_RWR] || on == u->core[R_LWR]) && y1 - y0 < 0.6f &&
+                     ax / (m->nv - nv0) > fabsf(u->bone[on].W[3]) + 0.3f) {
                 if (u->dump) fprintf(u->dump, "%s %s %s %d held\n", e[oi].name, vis, tslot >= 0 ? u->tname[tslot] : "-", m->nv - nv0);
                 m->nv = nv0; m->ns = ns0; m->nidx = ni0; u->held++;
                 continue;
@@ -685,6 +734,37 @@ out:
 #undef SEC
     free(e); free(pa); free(na); free(ua); free(mats); free(mtx_node); free(envn); free(env);
     return ok;
+}
+
+/* The Darkside Chronicles' blink: the upper lids of both eyes on one bone (mabuta) that its cutscenes turn about the bone's
+   own z axis (30 degrees, open to shut and back in 7 frames). Made the blink morph as UC's own: per vertex its offset with
+   the eyes shut, by its weight on the bone (turned the way that brings the lids down) */
+static void bone_blink(const Uc* u, ImpModel* m, const char* name, float deg)
+{
+    int b = -1;
+    for (int i = 0; i < u->nb && b < 0; i++) if (!strcmp(u->bone[i].name, name)) b = i;
+    if (b < 0 || !m->morph) return;
+    const float* W = u->bone[b].W;
+    float a[3] = { W[2], W[6], W[10] }, l = sqrtf(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]), R[2][9], dy[2] = { 0, 0 };
+    if (l < 1e-6f) return;
+    for (int s = 0; s < 2; s++) {   /* (Rodrigues: cos I + sin [a]x + (1 - cos) a a^T) */
+        float t = (s ? -deg : deg) * 3.14159265f / 180, c = cosf(t), sn = sinf(t), x = a[0] / l, y = a[1] / l, z = a[2] / l;
+        float M[9] = { c + x * x * (1 - c), x * y * (1 - c) - z * sn, x * z * (1 - c) + y * sn,
+                       y * x * (1 - c) + z * sn, c + y * y * (1 - c), y * z * (1 - c) - x * sn,
+                       z * x * (1 - c) - y * sn, z * y * (1 - c) + x * sn, c + z * z * (1 - c) };
+        memcpy(R[s], M, sizeof(M));
+    }
+    for (int pass = 0; pass < 3; pass++)   /* (0, 1: how far each way moves the lids down; 2: the offsets) */
+        for (int v = 0; v < m->nv; v++) {
+            float w = 0, q[3], o[3];
+            for (int k = 0; k < 4; k++) if (m->jnt[v][k] == b) w += m->wgt[v][k];
+            if (w <= 0) continue;
+            const float* M = R[pass < 2 ? pass : dy[1] < dy[0]];
+            for (int c = 0; c < 3; c++) q[c] = m->pos[v][c] - W[4 * c + 3];
+            for (int c = 0; c < 3; c++) o[c] = M[3 * c] * q[0] + M[3 * c + 1] * q[1] + M[3 * c + 2] * q[2] - q[c];
+            if (pass < 2) dy[pass] += w * o[1];
+            else for (int c = 0; c < 3; c++) m->morph[v][c] = w * o[c];
+        }
 }
 
 /* ---------------------------------------------------------------- textures that repeat
@@ -1414,7 +1494,7 @@ static int reduce(Uc* u, const ImpModel* m, ImpModel* r, char* err, int en)
 }
 
 /* ---------------------------------------------------------------- the extraction */
-static const struct { const char* key; const char* name; const char* variant; int female; } players[] = {
+static const UcChar players[] = {
     { "PCR1", "Chris Redfield", "S.T.A.R.S.", 0 }, { "PCR2", "Chris Redfield", "Umbrella's End", 0 },
     { "PJL1", "Jill Valentine", "S.T.A.R.S.", 1 }, { "PJL2", "Jill Valentine", "Raccoon City", 1 }, { "PJL3", "Jill Valentine", "Umbrella's End", 1 },
     { "PRB1", "Rebecca Chambers", "", 1 }, { "PRC1", "Richard Aiken", "", 0 }, { "PKS1", "Kenneth J. Sullivan", "", 0 },
@@ -1443,7 +1523,7 @@ int uc_group(const char* id) { return id[0] == 'P' ? IMPORT_GROUP_PLAYERS : id[0
 
 /* one model: <KEY>.arc's <KEY>.brres (+ expression.exp) into dir: the glTF of the whole skeleton, its textures as PNG,
    the .cvxm */
-static int convert(const unsigned char* arc, uint32_t an, const char* key, const char* dir, unsigned gindex, ImportItem* it, char* err, int en)
+static int convert(const UcGame* g, const unsigned char* arc, uint32_t an, const char* key, const char* dir, unsigned gindex, ImportItem* it, char* err, int en)
 {
     char name[32], path[1300];
     const unsigned char *br, *ex;
@@ -1453,7 +1533,7 @@ static int convert(const unsigned char* arc, uint32_t an, const char* key, const
     ImpModel m, r;
     Ent tex[256], top[16], mdl[8];
     memset(&m, 0, sizeof(m)); memset(&r, 0, sizeof(r));
-    if (u) u->key = key;
+    if (u) u->key = key, u->game = g;
     snprintf(name, sizeof(name), "%s.brres", key);
     if (!u || !u8_find(arc, an, name, &br, &bn)) { snprintf(err, en, "The model is missing from %s.arc.", key); free(u); return 0; }
     B b = { br, bn, 0 };
@@ -1473,7 +1553,17 @@ static int convert(const unsigned char* arc, uint32_t an, const char* key, const
     if (u->dump) fclose(u->dump);
     if (!rd) goto out;
     it->meshes = m.nmesh;
-    if (u8_find(arc, an, "expression.exp", &ex, &xn)) read_exp(u, ex, xn);
+    if (g->tidy) {   /* the textures of the meshes left out (the weapons in the hands: The Darkside Chronicles' rifle has five) not kept */
+        int map[IMP_TEX], k = 0;
+        for (int t = 0; t < m.ntex; t++) map[t] = -1;
+        for (int s = 0; s < m.ns; s++) if (m.strip[s].tex >= 0 && m.strip[s].tex < m.ntex) map[m.strip[s].tex] = 0;
+        for (int t = 0; t < m.ntex; t++) if (!map[t]) { map[t] = k; if (k != t) memcpy(u->tname[k], u->tname[t], sizeof(u->tname[k])); k++; }
+        for (int s = 0; s < m.ns; s++) if (m.strip[s].tex >= 0 && m.strip[s].tex < m.ntex) m.strip[s].tex = map[m.strip[s].tex];
+        m.ntex = k;
+    }
+    snprintf(name, sizeof(name), "%s.exp", key);   /* (The Darkside Chronicles': <KEY>.exp) */
+    if (u8_find(arc, an, "expression.exp", &ex, &xn) || u8_find(arc, an, name, &ex, &xn)) read_exp(u, ex, xn);
+    if (g->blink_bone) bone_blink(u, &m, g->blink_bone, g->blink_deg);
     for (int k = 0; k < m.ntex; k++) {   /* GX to RGBA, powers of two, 8 bits */
         uint32_t to = find(tex, ntex, u->tname[k]);
         int w = U16(&b, to + 0x1C), h = U16(&b, to + 0x1E), len;
@@ -1563,34 +1653,32 @@ out:
     return ok;
 }
 
-int uc_extract(const char* iso, const char* outdir, int what, ImportItem* items, int max, int* count)
+int uc_convert_all(const UcGame* g, RvzDisc* d, const char* outdir, int what, ImportItem* items, int max, int* count)
 {
     ImportProgress* pg = &g_import_progress;
     int fails = 0;
     *count = 0;
-    RvzDisc* d = rvz_open_id(iso, "RBUE08", "Use a US Resident Evil: The Umbrella Chronicles disc image (RBUE08).");
-    if (!d) return -1;
     pg->total = 0;
-    for (int i = 0; i < NPLAYERS; i++) pg->total += (what >> uc_group(players[i].key)) & 1;
-    for (int i = 0; i < NPLAYERS && *count < max; i++) {
-        if (!((what >> uc_group(players[i].key)) & 1)) continue;
+    for (int i = 0; i < g->n; i++) pg->total += (what >> uc_group(g->chars[i].key)) & 1;
+    for (int i = 0; i < g->n && *count < max; i++) {
+        if (!((what >> uc_group(g->chars[i].key)) & 1)) continue;
         ImportItem* it = &items[(*count)++];
         char path[1200], dir[1200], err[160] = "";
         uint32_t n;
         memset(it, 0, sizeof(*it));
-        snprintf(it->id, sizeof(it->id), "%s", players[i].key);
-        snprintf(it->name, sizeof(it->name), "%s", players[i].name);
-        snprintf(it->variant, sizeof(it->variant), "%s", players[i].variant);
-        it->female = players[i].female;
-        it->group = uc_group(players[i].key);
+        snprintf(it->id, sizeof(it->id), "%s", g->chars[i].key);
+        snprintf(it->name, sizeof(it->name), "%s", g->chars[i].name);
+        snprintf(it->variant, sizeof(it->variant), "%s", g->chars[i].variant);
+        it->female = g->chars[i].female;
+        it->group = uc_group(g->chars[i].key);
         snprintf(pg->phase, sizeof(pg->phase), "%s%s%s%s (%s)", it->name, it->variant[0] ? " (" : "", it->variant, it->variant[0] ? ")" : "", it->id);
-        snprintf(path, sizeof(path), "Data/chara/%s.arc", players[i].key);
+        snprintf(path, sizeof(path), "Data/chara/%s.arc", g->chars[i].key);
         unsigned char* arc = rvz_file(d, path, &n);
-        if (!arc) snprintf(err, sizeof(err), "Cannot read Data/chara/%s.arc from the disc.", players[i].key);
+        if (!arc) snprintf(err, sizeof(err), "Cannot read Data/chara/%s.arc from the disc.", g->chars[i].key);
         else {
             snprintf(dir, sizeof(dir), "%s/%s", outdir, it->id);
             SDL_CreateDirectory(dir);
-            convert(arc, n, players[i].key, dir, 0x00E00000u + 16u * (unsigned)i, it, err, sizeof(err));
+            convert(g, arc, n, g->chars[i].key, dir, g->gindex + 16u * (unsigned)i, it, err, sizeof(err));
         }
         free(arc);
         snprintf(it->note, sizeof(it->note), "%s", err);
@@ -1598,6 +1686,16 @@ int uc_extract(const char* iso, const char* outdir, int what, ImportItem* items,
         pg->failed = fails;
         pg->done++;
     }
+    return fails;
+}
+
+int uc_extract(const char* iso, const char* outdir, int what, ImportItem* items, int max, int* count)
+{
+    static const UcGame uc_game = { players, NPLAYERS, 0x00E00000u, NULL, 0, NULL, 0 };
+    *count = 0;
+    RvzDisc* d = rvz_open_id(iso, "RBUE08", "Use a US Resident Evil: The Umbrella Chronicles disc image (RBUE08).");
+    if (!d) return -1;
+    int fails = uc_convert_all(&uc_game, d, outdir, what, items, max, count);
     if (what & IMPORT_VOICES) uc_voice_extract(d, outdir);   /* (its failures logged: not the models') */
     rvz_close(d);
     return fails;
