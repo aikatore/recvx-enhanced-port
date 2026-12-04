@@ -53,6 +53,11 @@ void vu1_xgkick(const VuVec* mem, uint32_t qw, uint32_t mask)
         uint32_t qwc;
         if (nreg == 0) nreg = 16;
         qwc = flg == 0 ? nloop * nreg : flg == 1 ? (nloop * nreg + 1) / 2 : nloop;
+        if (qwc > mask) {   /* (more data than VU memory holds: what there is, wrapped as the hardware reads it) */
+            static int warned;
+            if (!warned++) host_log("vif: a GIF tag of %u qwords at VU1 %u, more than VU memory: cut\n", qwc, qw & mask);
+            qwc = mask;
+        }
         if ((qw & mask) + 1 + qwc > mask + 1) {
             /* wraps around the end of VU memory: copy */
             static uint32_t tmp[1024 * 4];

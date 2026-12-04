@@ -244,36 +244,6 @@ RvzDisc* rvz_open_id(const char* path, const char* want, const char* refuse)
     return NULL;
 }
 
-/* every file of the game partition under the folder `dir` ("Data/chara/", any case; "" all): fn(its path, size), in the
-   file table's order; how many */
-int rvz_list(RvzDisc* d, const char* dir, void (*fn)(const char* path, uint32_t size, void* ud), void* ud)
-{
-    const unsigned char* f = d->fst;
-    uint32_t n = be32(f + 8), end[32];
-    size_t nlen = d->fstn - n * 12, dl = strlen(dir), pl[32];
-    char path[512];
-    int depth = 0, count = 0;
-    pl[0] = 0;
-    for (uint32_t i = 1; i < n; i++) {
-        while (depth > 0 && i >= end[depth - 1]) depth--;   /* (out of a folder) */
-        uint32_t a = be32(f + 12 * i), b = be32(f + 12 * i + 8), no = a & 0xFFFFFF;
-        const char* nm = no < nlen ? (const char*)f + n * 12 + no : "";
-        size_t l = no < nlen ? strnlen(nm, nlen - no) : 0, at = depth ? pl[depth] : 0;
-        if (at + l + 2 > sizeof(path)) continue;
-        memcpy(path + at, nm, l);
-        if (a >> 24) {   /* a folder: its entries up to b */
-            if (depth >= 31 || b <= i) continue;
-            path[at + l] = '/';
-            end[depth] = b > n ? n : b;
-            pl[++depth] = at + l + 1;
-            continue;
-        }
-        path[at + l] = 0;
-        if (at + l >= dl && !SDL_strncasecmp(path, dir, dl)) { fn(path, b, ud); count++; }
-    }
-    return count;
-}
-
 /* a file of the game partition by its path ("Data/chara/PCR1.arc", any case): malloc'd, *size bytes */
 unsigned char* rvz_file(RvzDisc* d, const char* path, uint32_t* size)
 {

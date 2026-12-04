@@ -85,6 +85,8 @@ int  import_present(int src);
 
 /* the results of the last extraction of `src` (read from its manifest; a language source has none: lang.h) */
 int import_results(int src, ImportItem* out, int max, char* when, int wn);
+/* 1: id may name an item's folder in the import dir (letters, digits, '_'; no path), as written and as read back */
+int import_id_ok(const char* id);
 /* 1: the game's models come from an older importer whose output an import again improves (manifest version, import.c) */
 int import_old(int src);
 
@@ -143,17 +145,12 @@ RvzDisc* rvz_open(const char* path, char* id, int idn);
 /* the same, refused unless the disc id is `want` (NULL; the reason, `refuse` or that it is no RVZ image, in g_import_progress.phase) */
 RvzDisc* rvz_open_id(const char* path, const char* want, const char* refuse);
 unsigned char* rvz_file(RvzDisc* d, const char* path, uint32_t* size);
-/* every file under the folder `dir` ("Data/sound/stream/", any case; "" all): fn(its path, its size, ud) in the file table's
-   order; how many */
-int rvz_list(RvzDisc* d, const char* dir, void (*fn)(const char* path, uint32_t size, void* ud), void* ud);
 void rvz_close(RvzDisc* d);
 int u8_find(const unsigned char* d, uint32_t n, const char* name, const unsigned char** out, uint32_t* size);
 
 /* Resident Evil: The Darkside Chronicles (dsc.c; docs/IMPORT_DARKSIDE.md): its disc opened (the id SBDE08 checked, as
-   rvz_open_id); the keys of its character archives Data/chara/<KEY>.arc (the top folder; keys of up to 15 characters, the
-   longer ones are doors), how many */
+   rvz_open_id) */
 RvzDisc* dsc_open(const char* rvz);
-int dsc_chara_list(RvzDisc* d, char (*keys)[16], int max);
 int dsc_extract(const char* rvz, const char* outdir, int what, ImportItem* items, int max, int* n);
 
 /* The Wii games' characters (uc.c converts them; docs/IMPORT_UMBRELLA.md, IMPORT_DARKSIDE.md): what differs per game is

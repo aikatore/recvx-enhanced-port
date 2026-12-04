@@ -452,7 +452,8 @@ void ADXT_StartAfs(void* h, int ptid, int fid)
 }
 
 /* how long file fid of partition ptid plays (its ADX header, as ADXT_StartAfs finds it), ms; 0 unknown (the voice
-   lines: pc/glue/cast_glue.c) */
+   lines: pc/glue/cast_glue.c; also a damaged header: a rate below 8000 Hz or over 10 minutes, which a line's wait for
+   its end would take as is) */
 int adx_length_ms(int ptid, int fid)
 {
     uint32_t lsn, size;
@@ -463,8 +464,9 @@ int adx_length_ms(int ptid, int fid)
     hf = entry_open(ptid, fid, &size, path, sizeof path);
     if (hf) { rewind(hf); ok = fread(hdr, 1, SECTOR, hf) >= 0x34; fclose(hf); }
     else ok = adx_afs_locate(ptid, fid, &lsn, &size) && cdvd_read_sectors(lsn, 1, hdr);
-    if (!ok || hdr[0] != 0x80 || !be32(hdr + 8)) return 0;
-    return (int)((uint64_t)be32(hdr + 12) * 1000 / be32(hdr + 8));
+    if (!ok || hdr[0] != 0x80 || be32(hdr + 8) < 8000) return 0;
+    uint64_t ms = (uint64_t)be32(hdr + 12) * 1000 / be32(hdr + 8);
+    return ms <= 10 * 60 * 1000 ? (int)ms : 0;
 }
 
 /* file fid of partition ptid as ADXT_StartAfs plays it (a mods file first): its loudness per 1/30 s (audio_adx_levels) */

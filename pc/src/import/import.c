@@ -129,6 +129,14 @@ int import_old(int src)
     return v < MANIFEST_VERSION;
 }
 
+int import_id_ok(const char* id)
+{
+    if (!*id) return 0;
+    for (; *id; id++)
+        if (!SDL_isalnum((unsigned char)*id) && *id != '_') return 0;
+    return 1;
+}
+
 int import_results(int src, ImportItem* out, int max, char* when, int wn)
 {
     char p[1100], line[512];
@@ -146,7 +154,7 @@ int import_results(int src, ImportItem* out, int max, char* when, int wn)
         char* fld[13] = { 0 };
         int k = 0;
         for (char* s = line + 5; s && k < 13; k++) { fld[k] = s; s = strchr(s, '|'); if (s) *s++ = 0; }
-        if (k < 12 || strpbrk(fld[0], "/\\:") || strstr(fld[0], "..")) continue;   /* (the id names a folder in the import dir: no path) */
+        if (k < 12 || !import_id_ok(fld[0])) continue;
         ImportItem* x = &out[n++];
         memset(x, 0, sizeof(*x));
         snprintf(x->id, sizeof(x->id), "%s", fld[0]);
