@@ -260,24 +260,114 @@ unsigned char* lang_sysmes(const unsigned char* us, uint32_t nus, const unsigned
     return o;
 }
 
-/* the Japanese SYSMES.ALD (l, *n bytes; its codes moved up in place) in the US order: its messages up to the files,
-   its load question (right after them) at the US one's place; the US English elsewhere (the files are pictures:
-   lang.txt "fpics"; the US disc's later memory card block has no Japanese counterpart). NULL: unknown layout */
-static unsigned char* ja_sysmes(const unsigned char* us, uint32_t nus, unsigned char* l, uint32_t* n)
+/* The memory card screens' messages (ps2_SaveScreen.c, ps2_LoadScreen.c: US 451..490 and 253) from the Japanese
+   disc's own: its executable draws them from 238..255 and 282..299, in other cuts (docs/LANGUAGES.md "Japanese").
+   Per US message: the Japanese one, ja2 a second one after an empty line (the Japanese screen draws it below),
+   q: a question whose last two lines are its YES / NO (the US screen draws 466 under it). A US message not here
+   keeps its text (454, 474, 491..493: none on the Japanese disc; English in the look-alikes). Numbers only. */
+static const struct { short us, ja, ja2, q; } ja_card[] = {
+    { 253, 253, 0, 1 }, { 451, 238, 299, 0 }, { 452, 239, 0, 0 }, { 453, 241, 0, 0 }, { 455, 296, 0, 0 },
+    { 456, 255, 0, 0 }, { 457, 297, 0, 0 }, { 458, 247, 0, 0 }, { 459, 298, 0, 1 }, { 460, 251, 299, 0 },
+    { 461, 252, 0, 0 }, { 462, 246, 0, 0 }, { 464, 256, 0, 0 }, { 465, 257, 0, 0 }, { 471, 238, 299, 0 },
+    { 472, 239, 0, 0 }, { 473, 240, 0, 0 }, { 475, 282, 0, 0 }, { 476, 244, 0, 0 }, { 477, 292, 0, 1 },
+    { 478, 293, 0, 0 }, { 479, 294, 0, 0 }, { 480, 295, 0, 0 }, { 481, 289, 0, 1 }, { 482, 287, 0, 1 },
+    { 483, 242, 0, 1 }, { 484, 250, 299, 0 }, { 485, 288, 0, 0 }, { 486, 245, 0, 0 }, { 487, 283, 0, 1 },
+    { 488, 284, 0, 0 }, { 489, 285, 0, 0 }, { 490, 286, 0, 0 },
+};
+#define JA_CARD_MES 300   /* the Japanese disc's system messages */
+#define JA_CARD_W 26      /* the cells a line holds on those screens (x 90 .. 610 at scale 0.71, 28 wide) */
+#define JA_CARD_YN 298    /* a question whose last two lines are YES / NO: US 466 */
+#define JA_CARD_CARD 258  /* "MEMORY CARD B1": up to its last space is US 463 ("MEMORY CARD") */
+
+/* t (len codes with its 0xFFFF) appended to o at k (cap codes) without its last `drop` lines, its lines' trailing
+   spaces and its trailing new lines; a line longer than JA_CARD_W cells broken at its last space (Korean runs whole
+   sentences on one line), else where it is full. from_end: only its last `from_end` lines, without leading spaces. -1: too long */
+static int card_put(uint16_t* o, int k, int cap, const uint16_t* t, uint32_t len, int drop, int from_end)
 {
+    int s = 0, e = (int)len - 1, k0 = k, ls = k, sp = -1, col = 0, lead = from_end;   /* lead: spaces here are left out */
+    for (int nl = 0; e > 0 && nl < drop; ) if (t[--e] == 0xFF00) nl++;
+    for (int nl = 0, i = e; from_end && i > 0 && nl < from_end; ) if (t[--i] == 0xFF00 && ++nl == from_end) s = i + 1;
+    for (int i = s; i < e; i++) {
+        uint16_t c = t[i];
+        if (k + 3 > cap) return -1;
+        if (c == 0xFF00 || (c == 0xFF01 && col >= JA_CARD_W)) {   /* (a space where the line is full: its end) */
+            while (k > ls && o[k - 1] == 0xFF01) k--;
+            o[k++] = 0xFF00; ls = k; sp = -1; col = 0; lead = from_end || c == 0xFF01;
+            continue;
+        }
+        if (c == 0xFF01 && lead) continue;
+        lead = 0;
+        if (c == 0xFF02 || c == 0xFF03) { o[k++] = c; if (i + 1 < e) o[k++] = t[++i]; continue; }
+        if (c >= 0xFE00 && c != 0xFF01 && c != 0xFF04) { o[k++] = c; continue; }
+        if (col >= JA_CARD_W) {   /* (full: the break at its last space, else here) */
+            if (sp > ls) { o[sp] = 0xFF00; ls = sp + 1; col = k - ls; }
+            else { o[k++] = 0xFF00; ls = k; col = 0; }
+            sp = -1;
+        }
+        if (c == 0xFF01) sp = k;
+        o[k++] = c; col++;
+    }
+    while (k > k0 && (o[k - 1] == 0xFF01 || o[k - 1] == 0xFF00)) k--;
+    return k;
+}
+
+/* the memory card messages of the Japanese system messages j put at their US places in sys (buf: their texts) */
+static void ja_card_mes(const Mes* j, Mes* sys, uint16_t* buf, int cap)
+{
+    int k = 0;
+    if (j->n < JA_CARD_MES || sys->n < 491) return;   /* (another layout: the US texts stay) */
+    for (int e = -2; e < (int)(sizeof(ja_card) / sizeof(ja_card[0])); e++) {
+        int us = e == -2 ? 463 : e == -1 ? 466 : ja_card[e].us, at = k, m = e == -2 ? JA_CARD_CARD : e == -1 ? JA_CARD_YN : ja_card[e].ja;
+        if (e == -2) {   /* (the card's name: up to the last space) */
+            int x = (int)j->len[m] - 1, w;
+            while (x > 0 && j->t[m][x - 1] == 0xFF01) x--;
+            while (x > 0 && j->t[m][x - 1] != 0xFF01) x--;
+            w = x;
+            while (w > 0 && j->t[m][w - 1] == 0xFF01) w--;
+            if (w <= 0 || k + w + 1 > cap) continue;
+            memcpy(buf + k, j->t[m], 2 * w);
+            k += w;
+        } else {
+            int nl = 0, q = e == -1 || ja_card[e].q;
+            for (uint32_t i = 0; q && i < j->len[m]; i++) nl += j->t[m][i] == 0xFF00;
+            if (q && nl < 2) continue;   /* (no YES / NO lines) */
+            if ((k = card_put(buf, k, cap, j->t[m], j->len[m], e >= 0 && ja_card[e].q ? 2 : 0, e == -1 ? 2 : 0)) < 0) return;
+            if (e >= 0 && ja_card[e].ja2 && k + 2 < cap) {
+                int n2 = k + 2;
+                buf[k] = buf[k + 1] = 0xFF00;
+                if ((n2 = card_put(buf, n2, cap, j->t[ja_card[e].ja2], j->len[ja_card[e].ja2], 0, 0)) < 0) return;
+                k = n2;
+            }
+        }
+        if (k + 1 > cap) return;
+        buf[k++] = 0xFFFF;
+        if (!visible(buf + at)) { k = at; continue; }   /* (nothing to see: the US text stays) */
+        sys->t[us] = buf + at;
+        sys->len[us] = (uint32_t)(k - at);
+    }
+}
+
+/* the Japanese SYSMES.ALD (l, *n bytes; its codes moved up in place) in the US order: its messages up to the files,
+   its load question (right after them) at the US one's place, its memory card messages at the US ones' (ja_card);
+   the US English elsewhere (the files are pictures: lang.txt "fpics"). NULL: unknown layout */
+unsigned char* lang_ja_sysmes(const unsigned char* us, uint32_t nus, unsigned char* l, uint32_t* n)
+{
+    enum { CARD_CAP = 8192 };
     Ald *a = malloc(sizeof(Ald)), *b = malloc(sizeof(Ald));
     Mes* sys = malloc(sizeof(Mes));
+    uint16_t* card = malloc(2 * CARD_CAP);
     unsigned char* o = NULL;
     int tu = MES_FILES + fsheader[23] + fstbl[23] + 1;
-    if (a && b && sys && ald_read(us, nus, a) && ald_read(l, *n, b) && a->items.n == b->items.n && b->sys.n >= MES_FILES + 2 && tu + 2 <= a->sys.n) {
+    if (a && b && sys && card && ald_read(us, nus, a) && ald_read(l, *n, b) && a->items.n == b->items.n && b->sys.n >= MES_FILES + 2 && tu + 2 <= a->sys.n) {
         ja_mes(&b->items);
         ja_mes(&b->sys);
         *sys = a->sys;
         for (int i = 0; i < MES_FILES; i++) { sys->t[i] = b->sys.t[i]; sys->len[i] = b->sys.len[i]; }
         for (int i = 0; i < 2; i++) { sys->t[tu + i] = b->sys.t[MES_FILES + i]; sys->len[tu + i] = b->sys.len[MES_FILES + i]; }
+        ja_card_mes(&b->sys, sys, card, CARD_CAP);
         o = ald_write(&b->items, sys, n);
     }
-    free(a); free(b); free(sys);
+    free(a); free(b); free(sys); free(card);
     return o;
 }
 
@@ -542,14 +632,14 @@ typedef struct LangTxt {
     const char* extra;       /* more lines (the executable's texts), or NULL */
 } LangTxt;
 /* version 2: the messages whole past 0xFF03 0xFFFF (1 cut the item messages there: lang_glue.c lang_old_import); 3: the
-   opening's text crawl (Russian, Brazilian Portuguese), the movies (Japanese) */
+   opening's text crawl (Russian, Brazilian Portuguese), the movies (Japanese); 4: the memory card messages (Japanese, Korean) */
 static int write_txt(FILE* o, void* ud)
 {
     const LangTxt* t = ud;
     char when[64];
     time_t now = time(NULL);
     strftime(when, sizeof(when), "%Y-%m-%d %H:%M", localtime(&now));
-    fprintf(o, "# recvx language 3\nlang|%s\nsource|%s\niso|%s\nwhen|%s\nsubtitles|%d\nwidths|", lang_codes[t->lang], t->src, t->iso, when, t->subs);
+    fprintf(o, "# recvx language 4\nlang|%s\nsource|%s\niso|%s\nwhen|%s\nsubtitles|%d\nwidths|", lang_codes[t->lang], t->src, t->iso, when, t->subs);
     for (int i = 0; i < t->nw; i++) fprintf(o, "%s%d", i ? "," : "", t->w[i]);
     if (t->ox) {
         fprintf(o, "\noffsets|");
@@ -838,7 +928,7 @@ static int one_disc(FILE* f, FILE* uf, const LangSource* s, const char* outdir, 
     }
     if (!(d = read_file(f, "SYSMES.ALD", 1u << 20, &n))) { host_log("lang: %s: SYSMES.ALD missing\n", lname); return 0; }
     if (ja) {
-        unsigned char* b = ja_sysmes(us, nus, d, &n);
+        unsigned char* b = lang_ja_sysmes(us, nus, d, &n);
         ok = b && put(dir, "SYSMES.ALD", b, n);
         free(b);
     } else {   /* the US layout (checked) */

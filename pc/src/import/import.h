@@ -125,6 +125,9 @@ int lang_extract(int src, const char* iso, const char* outdir);   /* languages: 
    (*n bytes); its file tables fl, hl moved to its pages appended after the US messages in hl_out; NULL: an unknown layout */
 unsigned char* lang_sysmes(const unsigned char* us, uint32_t nus, const unsigned char* l, uint32_t* n,
                            const unsigned* fl, const unsigned* hl, unsigned* hl_out);
+/* ... the Japanese (and Korean) one (its codes moved up in place): its messages up to the files, its load question and
+   its memory card messages (moved, the questions without their YES / NO) at the US places, the US ones elsewhere */
+unsigned char* lang_ja_sysmes(const unsigned char* us, uint32_t nus, unsigned char* l, uint32_t* n);
 
 /* disc reading (ob2.c): a file of the ISO 9660 image (`path` with '/' for folders, any case); bytes at an offset;
    the files of an AFS archive at `base` (malloc'd; names from its name table or "#i"; an entry outside: size 0) */

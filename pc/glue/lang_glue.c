@@ -158,10 +158,11 @@ void lang_scan(void)
 
 int lang_installed(int l) { return l >= 0 && l < LANG_COUNT && __atomic_load_n(&info[l].ok, __ATOMIC_ACQUIRE); }
 /* (the Russian system messages were copied whole; version 3 added the Russian and Brazilian Portuguese opening's text
-   crawl, the Japanese movies: lang.c crawl, movies) */
+   crawl, the Japanese movies: lang.c crawl, movies; version 4 the Japanese and Korean memory card messages: lang.c ja_card) */
 int lang_old_import(int l)
 {
-    return l > 0 && lang_installed(l) && ((l != LANG_RU && info[l].ver < 2) || ((l == LANG_RU || l == LANG_PT || l == LANG_JA) && info[l].ver < 3));
+    return l > 0 && lang_installed(l) && ((l != LANG_RU && info[l].ver < 2) || ((l == LANG_RU || l == LANG_PT || l == LANG_JA) && info[l].ver < 3) ||
+                                          (lang_cjk(l) && info[l].ver < 4));
 }
 int lang_has_subtitles(int l) { return lang_installed(l) && info[l].subs; }
 int lang_has_voices(int l) { return lang_installed(l) && info[l].voices; }
