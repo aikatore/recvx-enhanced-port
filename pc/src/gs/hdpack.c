@@ -125,8 +125,16 @@ static SDL_EnumerationResult SDLCALL scan_cb(void* ud, const char* dir, const ch
         return SDL_ENUM_CONTINUE;
     }
     size_t len = strlen(path) + 1;
-    if (nents == cents) { cents = cents * 2 + 1024; ents = realloc(ents, (size_t)cents * sizeof(Entry)); }
-    while (nnames + len > cnames) { cnames = cnames * 2 + 65536; names = realloc(names, cnames); }
+    if (nents == cents) {
+        Entry* e = realloc(ents, (size_t)(cents * 2 + 1024) * sizeof(Entry));
+        if (!e) return SDL_ENUM_FAILURE;   /* (out of memory: the pack's files so far) */
+        ents = e; cents = cents * 2 + 1024;
+    }
+    while (nnames + len > cnames) {
+        char* n = realloc(names, cnames * 2 + 65536);
+        if (!n) return SDL_ENUM_FAILURE;
+        names = n; cnames = cnames * 2 + 65536;
+    }
     memcpy(names + nnames, path, len);
     ents[nents++] = (Entry){ .k = k, .name = (uint32_t)nnames };
     nnames += len;

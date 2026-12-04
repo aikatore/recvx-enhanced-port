@@ -595,7 +595,8 @@ static int rooms(FILE* f, const char* dir, const char* rdx, const char* lname, i
         snprintf(pg->phase, sizeof(pg->phase), tr("%s: room messages"), lname);
         pg->done++;
         if (!a[i].size) continue;
-        if (a[i].size > (64u << 20) || !(pk = realloc(pk, a[i].size)) || !imp_read_at(f, a[i].off, pk, a[i].size)) { ok = 0; break; }
+        unsigned char* npk = a[i].size <= (64u << 20) ? realloc(pk, a[i].size) : NULL;   /* (pk kept on failure: freed below) */
+        if (!npk || !imp_read_at(f, a[i].off, pk = npk, a[i].size)) { ok = 0; break; }
         /* (lax: the Russian rooms end without PRS's end mark) */
         if ((xn = pc_prs_expand_ex(pk, a[i].size, &ex, &cap, 1)) < 0x200) continue;   /* (not a room: no messages) */
         hed = pc_rd32(ex + 16);
