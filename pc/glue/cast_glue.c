@@ -699,14 +699,16 @@ int pc_voice_on(int vid, int kind, int rec, const unsigned char* next, int* ptid
     if (cv && cv->flags & VOICE_CONFIRMED) {   /* the speaker checked by hand: that character's record (the LipSet's mouth stays the script's) */
         if (cv->chr < 0) KEEP("none of the cast says it, checked by hand");
         if (sp < 0 || sp >= rom->ene_n || sp >= RECS || cast_character(ene[sp].id, ene[sp].mdlver) != cv->chr) {
+            int s0 = sp, twin = sp >= 0 && sp < rom->ene_n && sp < RECS && cast_character(ene[sp].id, ene[sp].mdlver) == voice_twin(cv->chr);
             for (sp = 0; sp < rom->ene_n && sp < RECS && cast_character(ene[sp].id, ene[sp].mdlver) != cv->chr; sp++);
-            lip = -1; before = 0;
+            if ((sp >= rom->ene_n || sp >= RECS) && twin) sp = s0;   /* (none of that character: the VoiceOn's record, the twin, says it, cast.h voice_twin) */
+            else lip = -1, before = 0;
             if (sp >= rom->ene_n || sp >= RECS) { sp = -1; KEEP("its speaker, checked by hand, is not in the room"); }
         }
         sure = 1;
     }
     if (sp < 0 || sp >= rom->ene_n || sp >= RECS) KEEP("no speaker");
-    own = cast_character(ene[sp].id, ene[sp].mdlver);
+    own = sure ? cv->chr : cast_character(ene[sp].id, ene[sp].mdlver);   /* (checked by hand: that character's line, also from the twin's record) */
     m = shown_model(sp);
     chr = voice_model_chr(m);
     if (own >= 0 && chr < 0 && creature_line((unsigned)o->seed, m, disc, vid, sp, own)) return -1;   /* (bhVoiceOn plays nothing) */
@@ -906,8 +908,9 @@ static int plan_find(int room, int ofs, int vid, int chr, const VoiceLine** l)
 
 /* what the plan depends on: the catalogue's key (the room files, the lines checked by hand), the played lengths, the seed
    and the cast options in effect (a co-op guest's: the host's); 0 none yet (the catalogue not read) */
-#define PLAN_FORMAT 3   /* (bump with a change to what the plan picks; 2: the looks and monsters of D20, coop_look_model, cast_want; 3: the
-                           imported voice lines, disc 3) */
+#define PLAN_FORMAT 4   /* (bump with a change to what the plan picks; 2: the looks and monsters of D20, coop_look_model, cast_want; 3: the
+                           imported voice lines, disc 3; 4: a checked line of an Ashford twin said by the other's record, voice_twin;
+                           an imported monster makes the sounds of the game's like it, voice_creature) */
 static unsigned plan_key(const EnemyOpts* o)
 {
     int imports = import_count(o);

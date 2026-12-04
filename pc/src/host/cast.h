@@ -140,6 +140,9 @@ enum { VOICE_JILL = CAST_CHARACTERS, VOICE_REBECCA, VOICE_BILLY, VOICE_CARLOS, V
 #define VOICE_DISC_DSC 4   /* ... of an imported Darkside Chronicles line: <import dir>/darkside/voice/<vid>.adx */
 const char* voice_name(int c);   /* "Jill"; the cast's: cast_name; the imported pools: "Chris", "Wesker", "Claire", ... */
 int voice_base(int c);           /* the cast character c's pool stands in for (VOICE_UC_CHRIS: Chris), else c */
+int voice_twin(int c);           /* the other Ashford twin (Alfred 4, Alexia 5), -1 none: a line checked by hand as one's, said where
+   only the other is (Alfred dressed as Alexia in RM_2030; Alexia's look on Alfred's record type 96 in 3230, 3240, 6060), is said
+   by the VoiceOn's record of the twin (voice_room_lines, pc_voice_on) */
 /* voices.txt of an import (disc VOICE_DISC_UC, VOICE_DISC_DSC; import.c import_registry_load; NULL: none): its lines whose
    speaker is known (sure, by the scenario, guessed; or checked by hand, voice_curated(disc, n)) join the catalogue at its next
    build. voice_import_hash: of the texts, 0 none (the catalogue's and co-op's keys; with Umbrella Chronicles' alone its text's
@@ -269,7 +272,9 @@ int voice_said_by(int room, int vid);
 /* An enemy model (catalogue entry m: a zombie look, a creature) makes its own sounds in place of the line instead
    (docs/ACTORS.md "Voice lines"): the room file whose sound pack's enemy bank (SE bank 3) has them and their programs
    (prog: max >= 44), place alt 0, 1, 2 the next one to look in when the programs are not in that bank (a zombie: its
-   look's moans in its room, any moans there, RM_0030's); the count, 0 none (not an enemy, or one without sounds). */
+   look's moans in its room, any moans there, RM_0030's); the count, 0 none (not an enemy, or one without sounds). An imported
+   monster of Umbrella Chronicles or The Darkside Chronicles makes the sounds of the game's monster like it (voices.c imp_monster:
+   zombies a civilian zombie's, Hunter and Licker the Hunter's, Tyrants and Nemesis the Tyrant's, ...). */
 int voice_creature(int m, int alt, int* room, unsigned char* prog, int max);
 /* the one sound made in place of file vid of disc's archive in room file room for seed, a line of ms milliseconds: of n
    sounds of len[i] ms, one of those that last at most max_ms, weighted as voice_pick's by how much of the ms they fill,

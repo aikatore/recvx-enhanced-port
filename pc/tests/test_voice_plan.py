@@ -39,6 +39,12 @@ with tempfile.TemporaryDirectory() as tmp:
             if r["kind"] == "original": assert (r["disc"], r["vid"]) == (l["disc"], l["vid"])
             if r["kind"] == "group_silent": assert l["group"] is not None and l["group_part"] > 0
     assert n > 600, n
+    # a line checked by hand as one Ashford twin's, said by the other's record (cast.h voice_twin: Alexia's by Alfred's record type 96 in
+    # 3240 and 6060, Alfred's by Alexia's in 2030), has its speaker: replaced where that record is drawn as another
+    tw = {(s["room"], l["vid"]): l for s in d["scenes"] for l in s["lines"] if (s["room"], l["disc"], l["vid"]) in {("RM_3240", 1, 324), ("RM_6060", 2, 35), ("RM_2030", 1, 237)}}
+    assert len(tw) == 3 and tw[("RM_3240", 324)]["speaker"] == tw[("RM_6060", 35)]["speaker"] == "Alexia" and tw[("RM_2030", 237)]["speaker"] == "Alfred", tw
+    bad = [(s["room"], l["vid"]) for s in d["scenes"] for l in s["lines"] if l["repl"]["kind"] == "original" and l["drawn_as"] not in (None, l["speaker"])]
+    assert not bad, bad   # (never the original's voice from a speaker drawn as another character: without imports every pick has lines)
     kinds = {l["repl"]["kind"] for s in d["scenes"] for l in s["lines"]}
     assert {"line", "original"} <= kinds, kinds   # (the cast on: replaced lines and kept ones)
     first = open(out).read()

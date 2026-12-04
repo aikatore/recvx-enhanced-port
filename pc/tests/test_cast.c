@@ -641,6 +641,21 @@ int main(void)
                         for (c = 2; c < CAST_CHARACTERS; c++) { i = cast_model((unsigned)s, 0, c, 0, 4, NULL, CAST_ENEMY_SAME, NULL); sj += i == ACTOR_MODELS; CHECK(i != ACTOR_MODELS + 3); }
                     }
                     CHECK(sj > 0 && voice_model_chr(ACTOR_MODELS + 2) == 3);   /* (UC Wesker without lines of his: Wesker's own) */
+                    {   /* an imported monster makes the sounds of the game's like it (voices.c imp_monster), a person none */
+                        unsigned char pa[64], pb[64];
+                        int ra = 0, rb = 0, z, h, na_;
+                        for (z = 0; z < ACTOR_MODELS && !(actor_models[z].id == 1 && actor_models[z].mdlver == 37); z++);
+                        for (h = 0; h < ACTOR_MODELS && !(actor_models[h].id == 5 && !actor_models[h].mdlver); h++);
+                        na_ = voice_creature(ACTOR_MODELS + 3, 0, &ra, pa, 64);   /* (UC EZ00: a civilian zombie's moans) */
+                        CHECK(na_ > 0 && na_ == voice_creature(z, 0, &rb, pb, 64) && ra == rb && !memcmp(pa, pb, (size_t)na_));
+                        CHECK(!voice_creature(ACTOR_MODELS + 2, 0, &ra, pa, 64));   /* (UC Wesker: a person) */
+                        actor_import_file[3] = "m/import/darkside/EHT1/EHT1.cvxm"; actor_import_src[3] = IMPORT_DARKSIDE;
+                        na_ = voice_creature(ACTOR_MODELS + 3, 0, &ra, pa, 64);   /* (Darkside's Hunter: the Hunter's cries) */
+                        CHECK(na_ > 0 && na_ == voice_creature(h, 0, &rb, pb, 64) && ra == rb && !memcmp(pa, pb, (size_t)na_));
+                        actor_import_file[3] = "m/import/darkside/PRK1/PRK1.cvxm";
+                        CHECK(!voice_creature(ACTOR_MODELS + 3, 0, &ra, pa, 64));   /* (Robert Kendo: a person, his original line) */
+                        actor_import_file[3] = "m/import/umbrella/EZ00/EZ00.cvxm"; actor_import_src[3] = IMPORT_UMBRELLA;
+                    }
                     g_import_hidden = 1u << IMPORT_UMBRELLA;   /* the game unchecked: none of them */
                     CHECK(cast_pool(0, 4, p, 128, NULL) == nc && cast_pool(1, 4, p, 128, NULL) == na);
                     g_import_hidden = 0;

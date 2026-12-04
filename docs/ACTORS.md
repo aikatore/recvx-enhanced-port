@@ -882,7 +882,7 @@ setting ([IMPORT_DREAMCAST.md](IMPORT_DREAMCAST.md)) is not a list entry and wor
 |---|---|---|
 | Umbrella Chronicles' playable characters with lines: Jill, Rebecca, Billy, Carlos, Richard, Ada, Wesker, Chris, HUNK (only while its voice lines are imported, `voice_import_hash`; `voice_model_chr` names their voice character) | yes: additional story characters, so Steve can be shown as UC Jill and say Jill's Umbrella Chronicles lines | yes |
 | The Darkside Chronicles' playable characters and companions with lines: Leon, Claire, Steve, Chris, Krauser, Ada, Sherry, Manuela, Annette, Marvin, Alfred, Alexia (likewise; [IMPORT_DARKSIDE.md](IMPORT_DARKSIDE.md) "Voice lines") | yes (Claire, Steve, Chris, Alfred, Alexia count as themselves) | yes |
-| Kenneth (no lines), Umbrella Chronicles' monsters and others, Outbreak's people | no | yes, as models without lines ("shown as a model without lines": quiet in place of the line) |
+| Kenneth (no lines), Umbrella Chronicles' and The Darkside Chronicles' monsters and others, Outbreak's people | no | yes: people without lines say the original line ("shown as a model without lines"), the monsters the sounds of the game's monster like them ("Voice lines") |
 | the Dreamcast Steve's cutscene model (the game's own format: Steve) | yes (never for Steve: his own look) | yes |
 
 Umbrella Chronicles' Wesker and Chris count as Wesker and Chris (`cast.c model_char`: `voice_base` of their voice
@@ -1423,8 +1423,12 @@ group's next part (`voice_curated`, `cast.h`). The rules:
 * **Speaker checked** (`VOICE_CONFIRMED`): the line is that character's, over the `LipSet`'s or the record's guess.
   In the catalogue it is that character's line, also without a `LipSet` (no lips of its own: it is inserted with lips
   made from its sound, "Voice lines" "Lips made from the sound"). As an original, the record of that character in the room says it (the first one of that character; none
-  there: the line stays, `its speaker, checked by hand, is not in the room`), and it is replaced when that one is shown
-  as another; Talking Mouths counts its speaker as sure. "None of the cast" (narration, radio, crowds, creatures): never
+  there: the record the script names for it, if that is the other Ashford twin, `cast.h voice_twin`; else the line stays,
+  `its speaker, checked by hand, is not in the room`), and it is replaced when that one is shown as another; Talking
+  Mouths counts its speaker as sure. The twins stand in for each other because the disc's records do: Alfred speaks
+  1/237, 239, 242 from Alexia's record (type 95) in 2030, dressed as her, and Alexia's checked lines in 3230, 3240
+  (1/304..306, 324) and 6060 (2/35..42) come from Alfred's record type 96 with her look. Until plan format 4 those 12
+  lines found no record of their speaker and kept the original voice from whatever model the record was drawn as. "None of the cast" (narration, radio, crowds, creatures): never
   inserted and never replaced.
 * **Do not use** (`VOICE_EXCLUDE`): never inserted. As an original it is replaced as any line where its speaker is
   swapped (the tool's help says "and not replaced", but these include Claire waking up in 6000, 2/1, and Alfred's
@@ -1662,7 +1666,28 @@ line is stopped (the next line's start, faded out by then; or the end of the tim
   loaded at the first such line; a mods folder's `VOICE1.AFS/<n>` counts as for the game's), so Chris's lines can be
   said in Claire's part.
   The original line's speaker shown as itself, as its own character's other model, or anything without lines (and
-  without sounds, "Enemy models"): the game's own line.
+  without sounds, "Enemy models"): the game's own line. So a person without lines of their own (Darkside's Robert Kendo,
+  Marvin while his lines are not imported, Kenneth, Umbrella Chronicles' office worker, Outbreak's people) says the
+  original line in the original voice (the user's choice, 2026-12-04).
+  **Imported monsters** make the sounds of the game's monster like them, as the game's own do ("Enemy models"): their own
+  sounds are not imported (`voices.c imp_monster`, by the model's id, Umbrella Chronicles' and The Darkside Chronicles'):
+
+  | Imported | Sounds of |
+  |---|---|
+  | zombies (`EZ..`, Darkside's `EFZ1`, Marvin as a zombie `EMZ1`) | a civilian zombie (`Zombie: Civilian`, type 1 version 37: its moans) |
+  | Hunter (`EHT`), Licker (`ELK`: none of its kind here) | Hunter |
+  | Tyrant (`ETY`), Nemesis (`ENS`) | Tyrant |
+  | G (`EGF`), Lisa Trevor (`ELT`) | Nosferatu (a mutated man's cries) |
+  | Alexia transformed (`EAX1`) | Alexia (First Form) |
+  | the Eliminator (`EEL0`, an ape) | Cerberus |
+  | Ivy (`EIV`, a plant) | Bandersnatch |
+
+  Before plan format 4 they said the original line. Their real sounds are on the discs: the enemy banks `EMnn` of
+  `Data/sound/biosound.brsar` (Umbrella Chronicles: 43 `EMnn_Gr` banks, 485 sound names) and `Data/sound/bsrsound.brsar`
+  (The Darkside Chronicles: 41 `EMnn` banks, 763 waves, 7.4 MB of DSP-ADPCM), read as the grunt banks already are
+  (`uc_voice.c bank_rwar`, the RWAR's waves). Importing them would take each monster's bank (the games' enemy tables in
+  `main.dol`, as `cv_who` names the grunt banks, or by ear), the waves written as ADX per bank, and a creature path that
+  plays them from an import folder instead of the room's sound bank (`creature_line`); not done.
 * The mouth: the `LipSet` after it (the speaker's) runs as the game's, then `pc_voice_lip` points the record's lip data
   (`exp0[268]`) at the inserted line's entry; `LipStart` plays it, and the model shown takes the record's lips as
   always (`face_step`: the bank past or still in the model's face table is its first). The bank stays the script's

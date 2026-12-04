@@ -38,6 +38,7 @@ static const char* const voice_names[VOICE_CHARACTERS] = { NULL, NULL, NULL, NUL
 const char* voice_name(int c) { return c >= CAST_CHARACTERS && c < VOICE_CHARACTERS ? voice_names[c] : cast_name(c); }
 int voice_base(int c) { return c >= VOICE_UC_CHRIS && c < VOICE_CHARACTERS ? "\1\3\0\2\4\5"[c - VOICE_UC_CHRIS] : c; }   /* (Chris, Wesker, Claire,
     Steve, Alfred, Alexia) */
+int voice_twin(int c) { return c == 4 ? 5 : c == 5 ? 4 : -1; }
 
 /* the imported lines (voice_import_load), of each import (VOICE_DISC_UC + k): published whole, never freed (the scan thread may read
    the one before) */
@@ -383,7 +384,9 @@ int voice_room_lines(int room, const unsigned char* d, int n, int (*insn)(const 
                 if ((cv = voice_curated(disc, v->vid)) && cv->flags & VOICE_CONFIRMED) {   /* (the speaker checked by hand: that character's record) */
                     if (cv->chr < 0) v->own = -2;
                     else if (v->own != cv->chr) {
+                        int s0 = v->sp, twin = v->own >= 0 && v->own == voice_twin(cv->chr);
                         for (v->sp = 0; v->sp < nr && CHR_OF(v->sp) != cv->chr; v->sp++);
+                        if (v->sp >= nr && twin) v->sp = s0;   /* (none of that character: the VoiceOn's record, the twin, says it) */
                         v->own = v->sp < nr ? cv->chr : -3;
                     }
                 }
@@ -723,10 +726,34 @@ static const unsigned char zom_typ[][2] = { { 0, 0 }, { 1, 1 }, { 31, 2 }, { 18,
 static const unsigned char zom_add[27] = { 28, 32, 16, 0, 4, 8, 32, 36, 0, 8, 20, 24, 8, 12, 8, 12, 16, 4, 40, 36, 40, 0, 8, 24, 20, 28, 8 };
 #define ZOM_TYPES (int)(sizeof zom_typ / sizeof zom_typ[0])
 
+/* an imported monster of Umbrella Chronicles or The Darkside Chronicles (their own sounds are not imported) as the game's monster
+   whose sounds it makes, by its id: the actor model of that type and model version, -1 none (the people) */
+static int imp_monster(int m)
+{
+    static const struct { char id[4]; unsigned char type, ver; } as[] = {
+        { "EZ", 1, 37 }, { "EFZ", 1, 37 }, { "EMZ", 1, 37 },   /* zombies: a civilian zombie's moans */
+        { "EHT", 5, 0 }, { "ELK", 5, 0 },                      /* Hunter; the Licker none of its own: the Hunter's cries */
+        { "ETY", 19, 0 }, { "ENS", 19, 0 },                    /* Tyrants; Nemesis a Tyrant */
+        { "EGF", 15, 0 }, { "ELT", 15, 0 },                    /* G, Lisa Trevor: Nosferatu's (a mutated man's cries) */
+        { "EAX", 12, 0 },                                      /* Alexia transformed: Alexia (First Form) */
+        { "EEL", 4, 0 },                                       /* the Eliminator (an ape): Cerberus' growls */
+        { "EIV", 9, 0 } };                                     /* Ivy (a plant): the Bandersnatch's */
+    int k = m - ACTOR_MODELS;
+    const char *f, *s;
+    if (k < 0 || k >= __atomic_load_n(&actor_import_n, __ATOMIC_ACQUIRE) || !(f = actor_import_file[k]) ||
+        (actor_import_src[k] != IMPORT_UMBRELLA && actor_import_src[k] != IMPORT_DARKSIDE)) return -1;
+    s = strrchr(f, '/') ? strrchr(f, '/') + 1 : f;
+    for (int i = 0; i < (int)(sizeof as / sizeof as[0]); i++)
+        if (!strncmp(s, as[i].id, strlen(as[i].id)))
+            for (int a = 0; a < ACTOR_MODELS; a++) if (actor_models[a].id == as[i].type && actor_models[a].mdlver == as[i].ver) return a;
+    return -1;
+}
+
 int voice_creature(int m, int alt, int* room, unsigned char* prog, int max)
 {
     const ActorModel* am = m >= 0 && m < ACTOR_MODELS ? &actor_models[m] : NULL;
     int i, n = 0, add = 0;
+    if (!am && (i = imp_monster(m)) >= 0) return voice_creature(i, alt, room, prog, max);
     if (!am || max < 44) return 0;
     if (am->id == 1 || am->id == 51 || am->id == 52) {   /* a zombie: its look's moans in its room, any there, RM_0030's */
         for (i = 0; i < ZOM_TYPES && zom_typ[i][0] != am->mdlver; i++);
