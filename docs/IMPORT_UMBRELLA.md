@@ -62,7 +62,9 @@ bones, positions, normals, colours, UVs, materials, shaders, objects, texture li
 
 ## Conversion (`uc.c`)
 
-Per model, in this order:
+Both Wii games go through `uc_convert_all` with a table of their own (`import.h UcGame`: the characters, the Gindex base, The
+Darkside Chronicles' blink bone and held weapons: [IMPORT_DARKSIDE.md](IMPORT_DARKSIDE.md)); UC's files are as before. Per
+model, in this order:
 
 1. **The meshes of the body**: every object with a draw call and a textured material. Left out: materials without
    layers (environment shells), the hands' half-open poses (`hand_l2`, `hand_r2`; the relaxed `hand_?0` and the gun grip
