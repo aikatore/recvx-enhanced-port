@@ -50,6 +50,15 @@ static bool tps_key_wait;   /* the next key pressed becomes the third-person tog
 static int open_req, pad_hold, key_hold;   /* key_hold: the same for the key that ended the touch layout editor (Esc) */
 static SDL_JoystickID pad_hold_id;
 static float ui_k = 1.0f;   /* Android: the screen's density (SDL_GetWindowDisplayScale, 1 = 160 dpi): the windows' sizes and font in dp */
+/* a size in dp (Android; ui_k 1 on the desktop: as given) */
+static float dp(float v) { return v * ui_k; }
+/* a window's first size in dp, on a phone no bigger than the screen right of and below its first position (x, y) */
+static ImVec2 dp_size(float w, float h, float x, float y)
+{
+    if (ui_k <= 1.0f) return ImVec2(w, h);
+    ImVec2 d = ImGui::GetIO().DisplaySize;
+    return ImVec2(SDL_min(w * ui_k, d.x - x), SDL_min(h * ui_k, d.y - y));
+}
 extern "C" void overlay_request(int which) { __atomic_store_n(&open_req, which, __ATOMIC_RELEASE); }
 
 void overlay_init(void* window, void* gl_context)
@@ -405,7 +414,7 @@ static void perf_body(void)
     ImGui::PlotLines("##ft", total, n, 0, tr("frame time (ms)"), 0.0f, 66.7f, ImVec2(-1, 60));
     for (int c = 0; c < PROF_COUNT; c++) {
         ImGui::Text(tr("%-8s %6.2f ms"), prof_names[c], avg[c]);
-        ImGui::SameLine(160);
+        ImGui::SameLine(dp(160));
         ImGui::ProgressBar(avg_total > 0 ? avg[c] / avg_total : 0, ImVec2(-1, 0), "");
     }
     ImGui::TextDisabled(tr("'wait' is idle time; run with --profile for a CSV."));
@@ -445,7 +454,7 @@ static void settings_window(void)
     SDL_GetWindowSizeInPixels(win, &ww, &wh);
 
     ImGui::SetNextWindowPos(ImVec2(20, 20), ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowSize(ImVec2(460, 0), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(dp_size(460, 0, 20, 20), ImGuiCond_FirstUseEver);
     char title[160];
     if (ov_rtl()) SDL_snprintf(title, sizeof title, RECVX_VERSION "%s###f1", tr("Resident Evil Code: Veronica X  -  settings (F1)  -  "));
     else SDL_snprintf(title, sizeof title, "%s" RECVX_VERSION "###f1", tr("Resident Evil Code: Veronica X  -  settings (F1)  -  "));
@@ -559,8 +568,8 @@ static float fit_x(float x, float w)
 static void cheat_window(void)
 {
     CheatState* c = &g_cheat;
-    ImGui::SetNextWindowPos(ImVec2(fit_x(500, 420), 20), ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowSize(ImVec2(420, 0), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowPos(ImVec2(fit_x(500, dp(420)), 20), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(dp_size(420, 0, 0, 20), ImGuiCond_FirstUseEver);
     if (!ImGui::Begin(tr("Cheats (F2)"), &cheats_visible)) { ImGui::End(); return; }
     ImGui::Text(tr("%s  HP %d   stage %d  room %d  pos %d"), c->player ? "Chris" : "Claire", c->hp, c->stg, c->rom, c->pos);
     bool b = c->inf_health;
@@ -727,8 +736,8 @@ static void coop_window(void)
 {
     CoopState* c = &g_coop;
     bool off = cs.state == COOP_OFF, changed = false;
-    ImGui::SetNextWindowPos(ImVec2(fit_x(940, 420), 20), ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowSize(ImVec2(420, 0), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowPos(ImVec2(fit_x(940, dp(420)), 20), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(dp_size(420, 0, 0, 20), ImGuiCond_FirstUseEver);
     if (!ImGui::Begin(tr(cs.at_title ? "Co-op lobby (F3)###coop" : "Co-op (F3)###coop"), &coop_visible)) { ImGui::End(); return; }
     auto tr_item = [](void* d, int i) -> const char* { return tr(((const char* const*)d)[i]); };   /* a list's names in the language */
     static const char* loots[] = { "Shared loot", "Individual loot" };
@@ -1166,7 +1175,7 @@ static void import_window(void)
         settings_save_later();
     }
     ImGui::SetNextWindowPos(ImVec2(60, 60), ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowSize(ImVec2(820, 560), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(dp_size(820, 560, 60, 60), ImGuiCond_FirstUseEver);
     if (!ImGui::Begin(tr("Import (F9)"), &import_visible)) { ImGui::End(); return; }
     wrapped("%s", tr("Import from your own disc images: character models (Character Model) and languages (Language)."));
     for (int s = 0; s < IMPORT_SOURCES; s++) {
@@ -1402,10 +1411,10 @@ static void devcat_tab(void)
         made = named;
     }
     SDL_snprintf(path, sizeof path, "%s/dev_cutscene_list.txt", g_config.save_dir);
-    ImGui::SetNextItemWidth(320);
+    ImGui::SetNextItemWidth(dp(320));
     ImGui::InputTextWithHint("##find", "Search: room, name, ev 1:1, character, MV_005", dc_find, sizeof dc_find);
     ImGui::SameLine();
-    ImGui::SetNextItemWidth(230);
+    ImGui::SetNextItemWidth(dp(230));
     ImGui::Combo("Play as", &chr, as, IM_ARRAYSIZE(as));
     ImGui::SameLine();
     ImGui::Checkbox("Hide short shots", &hide_short);
@@ -1480,7 +1489,7 @@ static void devcine_window(const DevCine* l, int n, int open)
     bool show = g_devcine_show != 0;
     SDL_snprintf(path, sizeof path, "%s/dev_cutscenes.txt", g_config.save_dir);
     ImGui::SetNextWindowPos(ImVec2(60, 140), ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowSize(ImVec2(900, 440), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(dp_size(900, 440, 60, 140), ImGuiCond_FirstUseEver);
     SDL_snprintf(line, sizeof line, "Cutscene Log (%s)###devcine", bind_code_name(BIND_KB, bind_get(B_DEVCINE, BIND_KB, 0), key, sizeof key));
     if (!ImGui::Begin(line, &devcine_visible)) { ImGui::End(); return; }
     if (!ImGui::BeginTabBar("##devcinetabs")) { ImGui::End(); return; }
