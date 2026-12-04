@@ -425,6 +425,31 @@ architecture: `-linux-i686`, `-linux-x86_64`, `-linux-arm64` (`.tar.gz`), `-wind
 archive in `package.sh` or the APK in `build.yml` strands that build's installs: the `update` test compares the
 names in `package.sh` and `build.yml` with the updater's.
 
+## Dependency versions
+
+Everything a build downloads is pinned, so a moved tag upstream changes nothing here:
+
+- **CMake dependencies** (`FetchContent_Declare` in `pc/CMakeLists.txt` and `pc/server/CMakeLists.txt`): GitHub's
+  archive of one commit (`URL .../archive/<commit>.tar.gz`, the tag as a comment) with its `URL_HASH SHA256`.
+- **GitHub Actions** (`.github/workflows/build.yml`): `uses: owner/action@<commit>  # vX.Y.Z`.
+- **Android**: the Gradle wrapper (checksummed, `android/gradle/wrapper/gradle-wrapper.properties`), the Android
+  Gradle plugin and the SDK packages by version (`android/settings.gradle`, `android/app/build.gradle`, the
+  workflow's `sdkmanager` line).
+
+Update them before a release (and read the upstream changelogs). A CMake dependency, e.g. SDL to `release-3.4.18`:
+
+```sh
+git ls-remote https://github.com/libsdl-org/SDL.git 'refs/tags/release-3.4.18*'   # the commit (an annotated tag: the ^{} line)
+curl -sL https://github.com/libsdl-org/SDL/archive/<commit>.tar.gz | sha256sum   # its SHA256
+```
+
+Put both into the `FetchContent_Declare`, the tag into the comment and into `THIRD_PARTY_NOTICES.md`, then build from
+scratch (`cmake -B build-new ...`: a configure re-downloads only when the URL changed) and run ctest. SDL also needs
+its Java copied into `android/` (see [Android](#android); ctest `sdl_java` checks it). An Action, e.g.
+`actions/checkout` to v7.1.0: `git ls-remote https://github.com/actions/checkout.git 'refs/tags/v7.1.0*'` (the
+`^{}` line if there is one), then `uses: actions/checkout@<commit>  # v7.1.0` in every job. Builds that use
+`-DFETCHCONTENT_SOURCE_DIR_<NAME>=...` (or `-PrecvxDeps`) take those folders as they are: update them too.
+
 ## CMake options
 
 | Option | Default | Meaning |

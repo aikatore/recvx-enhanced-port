@@ -1,5 +1,7 @@
 # Builds Linux (i686), Windows (i686, mingw-w64 cross build), the experimental 64-bit Linux (x86-64, arm64) and Windows builds, Android and the co-op server, runs the tests,
 # packages the release archives (pc/tools/package.sh) and, for a v* tag, publishes a GitHub release.
+# The actions are pinned by commit, their version in the comment; updating them and the CMake dependencies:
+# docs/BUILDING.md "Dependency versions".
 name: build
 
 on:
@@ -29,7 +31,7 @@ jobs:
       CMAKE_C_COMPILER_LAUNCHER: ccache     # CMake reads these as the default launchers
       CMAKE_CXX_COMPILER_LAUNCHER: ccache
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           submodules: recursive   # decomp + its header submodules; the mwcc submodule is `update = none` and skipped
       - name: Install dependencies
@@ -46,7 +48,7 @@ jobs:
             libxrandr-dev:i386 libxss-dev:i386 libxtst-dev:i386 libxkbcommon-dev:i386 \
             libwayland-dev:i386 libdecor-0-dev:i386 libgl-dev:i386 libegl-dev:i386 \
             libasound2-dev:i386 libpipewire-0.3-dev:i386 libudev-dev:i386 libdbus-1-dev:i386
-      - uses: actions/cache@v6
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: .ccache
           key: ccache-${{ github.job }}-${{ github.sha }}
@@ -70,7 +72,7 @@ jobs:
         run: ctest --test-dir build --output-on-failure -j4 -E 'rdv_paths|rdv_nat|rdv_handover'
       - name: Package
         run: pc/tools/package.sh dist --linux build
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: linux-i686
           path: |
@@ -85,7 +87,7 @@ jobs:
       CMAKE_C_COMPILER_LAUNCHER: ccache     # CMake reads these as the default launchers
       CMAKE_CXX_COMPILER_LAUNCHER: ccache
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           submodules: recursive
       - name: Install dependencies
@@ -98,7 +100,7 @@ jobs:
             binutils-mingw-w64-i686 mingw-w64-i686-dev ninja-build ccache zip
           sudo update-alternatives --set i686-w64-mingw32-gcc /usr/bin/i686-w64-mingw32-gcc-posix
           sudo update-alternatives --set i686-w64-mingw32-g++ /usr/bin/i686-w64-mingw32-g++-posix
-      - uses: actions/cache@v6
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: .ccache
           key: ccache-${{ github.job }}-${{ github.sha }}
@@ -109,7 +111,7 @@ jobs:
         run: cmake --build build --target recvx && ccache -s
       - name: Package
         run: MINGW_PREFIX=/usr pc/tools/package.sh dist --windows build
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: windows-x86
           path: dist/*.zip
@@ -123,7 +125,7 @@ jobs:
       CMAKE_C_COMPILER_LAUNCHER: ccache
       CMAKE_CXX_COMPILER_LAUNCHER: ccache
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           submodules: recursive
       - name: Install dependencies
@@ -135,7 +137,7 @@ jobs:
             libxrandr-dev libxss-dev libxtst-dev libxkbcommon-dev \
             libwayland-dev libdecor-0-dev libgl-dev libegl-dev \
             libasound2-dev libpipewire-0.3-dev libudev-dev libdbus-1-dev
-      - uses: actions/cache@v6
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: .ccache
           key: ccache-${{ github.job }}-${{ github.sha }}
@@ -157,7 +159,7 @@ jobs:
         run: ctest --test-dir build --output-on-failure -j4 -E 'rdv_paths|rdv_nat|rdv_handover'
       - name: Package
         run: pc/tools/package.sh dist --linux64 build
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: linux-x86_64_experimental
           path: |
@@ -172,7 +174,7 @@ jobs:
       CMAKE_C_COMPILER_LAUNCHER: ccache
       CMAKE_CXX_COMPILER_LAUNCHER: ccache
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           submodules: recursive
       - name: Install dependencies
@@ -184,7 +186,7 @@ jobs:
             libxrandr-dev libxss-dev libxtst-dev libxkbcommon-dev \
             libwayland-dev libdecor-0-dev libgl-dev libegl-dev \
             libasound2-dev libpipewire-0.3-dev libudev-dev libdbus-1-dev
-      - uses: actions/cache@v6
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: .ccache
           key: ccache-${{ github.job }}-${{ github.sha }}
@@ -206,7 +208,7 @@ jobs:
         run: ctest --test-dir build --output-on-failure -j4 -E 'rdv_paths|rdv_nat|rdv_handover'
       - name: Package
         run: ARM64_STRIP=strip pc/tools/package.sh dist --linuxarm64 build   # the runner's own strip is arm64's
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: linux-arm64_experimental
           path: |
@@ -221,7 +223,7 @@ jobs:
       CMAKE_C_COMPILER_LAUNCHER: ccache
       CMAKE_CXX_COMPILER_LAUNCHER: ccache
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           submodules: recursive
       - name: Install dependencies
@@ -232,7 +234,7 @@ jobs:
             binutils-mingw-w64-x86-64 mingw-w64-x86-64-dev ninja-build ccache zip
           sudo update-alternatives --set x86_64-w64-mingw32-gcc /usr/bin/x86_64-w64-mingw32-gcc-posix
           sudo update-alternatives --set x86_64-w64-mingw32-g++ /usr/bin/x86_64-w64-mingw32-g++-posix
-      - uses: actions/cache@v6
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: .ccache
           key: ccache-${{ github.job }}-${{ github.sha }}
@@ -243,7 +245,7 @@ jobs:
         run: cmake --build build --target recvx && ccache -s
       - name: Package
         run: MINGW_PREFIX=/usr pc/tools/package.sh dist --windows64 build
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: windows-x64_experimental
           path: dist/*.zip
@@ -252,11 +254,11 @@ jobs:
   android_experimental:   # the experimental Android APK (docs/BUILDING.md "Android"; arm64-v8a)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           submodules: recursive
-      - uses: gradle/actions/wrapper-validation@v6   # android/gradle/wrapper/gradle-wrapper.jar is a genuine Gradle release
-      - uses: actions/setup-java@v5
+      - uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c  # v6.4.1; android/gradle/wrapper/gradle-wrapper.jar is a genuine Gradle release
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961  # v5.7.0
         with:
           distribution: temurin
           java-version: '17'
@@ -297,7 +299,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/$n"
           cp "app/build/intermediates/merged_native_libs/$v/merge${V}NativeLibs/out/lib/arm64-v8a/libmain.so" "$RUNNER_TEMP/$n/"
           tar -C "$RUNNER_TEMP" --owner=0 --group=0 --numeric-owner --sort=name -czf "../dist/$n.tar.gz" "$n"
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: android_experimental
           path: |
@@ -308,7 +310,7 @@ jobs:
   server:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7   # pc/server builds without the decomp
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1; pc/server builds without the decomp
       - name: Install dependencies
         timeout-minutes: 10   # a hung apt mirror fails the job instead of blocking it for hours
         run: sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update && sudo apt-get install -y --no-install-recommends nftables
@@ -323,7 +325,7 @@ jobs:
         run: ctest --test-dir build-server --output-on-failure
       - name: Package
         run: pc/tools/package.sh dist --server build-server
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: server
           path: dist/*.tar.gz
@@ -336,8 +338,8 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7   # CHANGELOG.md, README.md and pc/tools/package.sh for the notes
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1; CHANGELOG.md, README.md and pc/tools/package.sh for the notes
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           path: dist
           merge-multiple: true

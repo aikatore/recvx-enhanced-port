@@ -2,6 +2,9 @@
 # Part of the game's build (pc/CMakeLists.txt adds it), or on its own for a server machine:
 #   cmake -S pc/server -B build-server -DCMAKE_BUILD_TYPE=Release && cmake --build build-server
 cmake_minimum_required(VERSION 3.20)
+if(POLICY CMP0135)   # Monocypher is a commit archive: its files dated when extracted
+    cmake_policy(SET CMP0135 NEW)
+endif()
 if(NOT DEFINED PROJECT_NAME)
     # standalone: the release version of the top-level CMakeLists.txt
     file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/../../CMakeLists.txt _v REGEX "^project\\(recvx_pc VERSION")
@@ -14,7 +17,8 @@ endif()
 # Monocypher (BSD-2-Clause / CC0): BLAKE2b, Argon2id, X25519, XChaCha20-Poly1305. Shared with the game.
 if(NOT TARGET monocypher)
     include(FetchContent)
-    FetchContent_Declare(monocypher GIT_REPOSITORY https://github.com/LoupVaillant/Monocypher.git GIT_TAG 4.0.2 GIT_SHALLOW TRUE)
+    FetchContent_Declare(monocypher URL https://github.com/LoupVaillant/Monocypher/archive/0d85f98c9d9b0227e42cf795cb527dff372b40a4.tar.gz   # 4.0.2
+                         URL_HASH SHA256=7339f8a4729d5339ad6df61ba11937f8d5d163ba5a49edf5fdf3d8717b73d1a9)
     FetchContent_MakeAvailable(monocypher)   # no CMakeLists.txt there: only fetched
     add_library(monocypher STATIC ${monocypher_SOURCE_DIR}/src/monocypher.c)
     target_include_directories(monocypher PUBLIC ${monocypher_SOURCE_DIR}/src)
