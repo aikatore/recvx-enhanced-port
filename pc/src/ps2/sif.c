@@ -29,12 +29,22 @@ int iop_alloc(uint32_t size)
     return (int)a;
 }
 
-void iop_write(uint32_t iop_addr, const void* src, uint32_t size) { memcpy(iop_ptr(iop_addr), src, size); }
+/* size cut at the end of IOP memory (a sound file's size from the disc or a mod: the copy stays in iop_ram) */
+static uint32_t iop_size(uint32_t iop_addr, uint32_t size)
+{
+    uint32_t room = IOP_RAM_SIZE - (iop_addr & (IOP_RAM_SIZE - 1));
+    if (size <= room) return size;
+    static int warned;
+    if (!warned++) host_log("sif: a transfer of %u bytes at IOP 0x%X runs past IOP memory: cut to %u\n", size, iop_addr, room);
+    return room;
+}
+
+void iop_write(uint32_t iop_addr, const void* src, uint32_t size) { memcpy(iop_ptr(iop_addr), src, iop_size(iop_addr, size)); }
 
 void iop_read(void* dst, uint32_t iop_addr, uint32_t size)
 {
     snd_iop_status(iop_addr);   /* the sound driver's status block: brought up to date */
-    memcpy(dst, iop_ptr(iop_addr), size);
+    memcpy(dst, iop_ptr(iop_addr), iop_size(iop_addr, size));
 }
 
 /* the boot sequence (ps2_dummy.c) and the transfer waits (ps2_sg_sd.c): nothing to do */
