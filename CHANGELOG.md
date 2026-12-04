@@ -23,6 +23,10 @@
 - **Umbrella Chronicles imports**: characters with lots of hair (Carlos, Jill) and the UC zombie draw much faster.
   Import again with F9 to get it; older imports keep working.
 - **Japanese and Korean**: the save and load screens are now in the language too (import the language again).
+- Settings are no longer reset to defaults when `recvx.ini` exists but cannot be read; the game warns and leaves it
+  untouched.
+- Memory Card mode saves can no longer be destroyed by a crash or a full disk while saving.
+- Quitting during an update download or a BioRand generation no longer leaves programs running in the background.
 - A cutscene that starts while an enemy is holding the player (for example with Extra Enemies in the music box
   room on Rockfort) no longer leaves doors, documents and menus blocked afterwards.
 
