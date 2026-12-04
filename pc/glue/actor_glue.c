@@ -2254,7 +2254,7 @@ static void face_init(Disguise* d, int idx)
 static int bank_still(const Disguise* d, int b)
 {
     const PARAM_WORK* t = (const PARAM_WORK*)PC_SLOT(intptr_t, d->w.exp0, 267 * 4) + b * 6;   /* (the mask work's face table, face.c) */
-    for (int f = 0; f < 6; f++) {
+    for (int f = 0; f < 6 && b * 6 + f < d->face; f++) {   /* (the faces the table has: callers check only up to the line's highest phoneme) */
         if (*(const int*)&t[f].jawang) return 0;   /* (an angle, as fmCnkSetParamLip reads it) */
         for (int k = 12; k < 26; k++) if (t[f].muscle[k] != t[0].muscle[k]) return 0;
     }
