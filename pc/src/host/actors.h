@@ -49,6 +49,9 @@ extern int actor_dc_part;
    deleted. A look already chosen stays in use and listed (appear_in_use) until it is changed. 0 here (tests): all checked */
 extern unsigned g_import_hidden;
 int actor_import_shown(int k);        /* import k's source is not hidden */
+/* import k's name in recvx.ini's lists (cast.c, enemymdl.c): "<source>/<id>" from its path .../<source>/<id>/<id>.cvxm (Umbrella
+   and Darkside Chronicles share ids such as PCR1); id_only: "<id>", the folder alone (how older files keyed it; enemymdl.c's tests) */
+const char* actor_import_key(int k, int id_only, char* buf, int n);
 unsigned actor_import_sources(void);  /* bit 1 << source of every source with a listed model */
 void appear_sources_toggle(void);     /* the lists' quick toggle: hide every source if one shows, else the ones shown before */
 /* a look in use (settings.c: Your Look, Claire's, Chris's, a random look of this game): kept listed though its source is

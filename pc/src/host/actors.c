@@ -3,6 +3,8 @@
    for a model with its own motions, its type's motion set; docs/ACTORS.md "You appear as"). */
 #include "actors.h"
 #include <stddef.h>
+#include <stdio.h>
+#include <string.h>
 
 #define MA ANIM_MALE    /* a man's (Chris's while Claire is played) */
 #define FE ANIM_FEMALE  /* a woman's (Claire's while a man is played) */
@@ -116,6 +118,21 @@ int appear_file(int chr)
 {
     if (chr == COOP_CHR_DC) return ACTOR_DC_PART;
     return chr >= 1 && chr <= 4 ? chr - 1 : chr == 5 ? 4 : -1;
+}
+
+const char* actor_import_key(int k, int id_only, char* buf, int n)
+{
+    char p[1200], *s, *id, *src = NULL;
+    int l;
+    snprintf(p, sizeof(p), "%s", k >= 0 && k < imports() && actor_import_file[k] ? actor_import_file[k] : "");
+    if (!(s = strrchr(p, '/'))) { snprintf(buf, (size_t)n, "%s", ""); return buf; }
+    *s++ = 0;   /* s: the file's name, p: its folders */
+    l = (int)strlen(s);
+    if (l > 5 && !strcmp(s + l - 5, ".cvxm")) s[l - 5] = 0;
+    if (!id_only && (id = strrchr(p, '/'))) { *id = 0; src = (src = strrchr(p, '/')) ? src + 1 : p; }
+    if (src && *src) snprintf(buf, (size_t)n, "%s/%s", src, s);
+    else snprintf(buf, (size_t)n, "%s", s);
+    return buf;
 }
 
 unsigned actor_import_sources(void)
