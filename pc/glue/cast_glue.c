@@ -573,10 +573,10 @@ static int creature_line(unsigned seed, int m, int disc, int vid, int sp, int ow
 /* a file's length, read once */
 static int file_ms(int disc, int vid)
 {
-    static short len[4][4096];   /* (ms / 8 + 1, 0 not read; the longest line is 28 s) */
+    static int len[4][4096];   /* (ms / 8 + 1, 0 not read; the longest line is 28 s) */
     int d = disc - 1;
     if (d < 0 || d > 3 || vid < 0 || vid >= 4096) return 0;
-    if (!len[d][vid]) len[d][vid] = (short)(adx_length_ms(VOICE_PT + d, vid) / 8 + 1);
+    if (!len[d][vid]) len[d][vid] = adx_length_ms(VOICE_PT + d, vid) / 8 + 1;
     return (len[d][vid] - 1) * 8;
 }
 
