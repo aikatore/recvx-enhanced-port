@@ -1417,9 +1417,16 @@ void ui_no_gt(char* t)
     if (lang_rtl(t)) while ((p = strstr(t, " < "))) { p[1] = ','; memmove(p + 2, p + 3, strlen(p + 3) + 1); }
 }
 
-/* the help text's top: a fourth line starts it 6 higher (its last line, also Arabic's low letters, ends above the button bar's rule) */
+/* the help text's top: a fourth line starts it 6 higher (its last line, also Arabic's low letters, ends above the button bar's rule);
+   its title over it then 2 higher and smaller, so the title's low letters end above the help's first line */
 int pc_ui_text_lines(float w, const char* s, float sc, int max_lines);
-static float help_y(float w, const char* t) { return Y_HELP + 16 - (pc_ui_text_lines(w, t, 0.42f, HELP_LINES) > 3 ? 6 : 0); }
+static int help_4(float w, const char* t) { return pc_ui_text_lines(w, t, 0.42f, HELP_LINES) > 3; }
+static float help_y(float w, const char* t) { return Y_HELP + 16 - (help_4(w, t) ? 6 : 0); }
+static void help_title(float w, const char* t, const char* name)
+{
+    int four = help_4(w, t);
+    text_m(CAT_X0, Y_HELP - (four ? 4 : 2), name, four ? 0.5f : 0.55f, 0xFFFFFFFF);
+}
 
 /* a row's help line: its lock, its mark's words, its help, "Applies when you leave this menu." (in Arabic from the
    right); 1 locked */
@@ -1505,7 +1512,7 @@ static void draw_help(void)
     case R_ITEM: if (item_help(r, t, sizeof(t))) col = C_LOCK; break;
     }
     ui_no_gt(t);
-    if (name[0]) text_m(CAT_X0, Y_HELP - 2, name, 0.55f, 0xFFFFFFFF);
+    if (name[0]) help_title(w, t, name);
     (rtl ? pc_ui_text_wrap_r : pc_ui_text_wrap)(rtl ? 640 - CAT_X0 - w : CAT_X0, help_y(w, t), w, t, 0.42f, col, HELP_LINES);
     if (!st.capture && !st.list && !(st.search && st.typing)) draw_preview(r);
 }
@@ -1600,7 +1607,7 @@ static void draw(void)
 #else
         const char* h = tr("Choose characters on the grid, or type them. Start or Enter: OK; Cancel or Esc: leave it as it was.");
 #endif
-        text_m(CAT_X0, Y_HELP - 2, tr(row_label(&rows[SEL], nm, sizeof(nm))), 0.55f, 0xFFFFFFFF);
+        help_title(ROWS_X1 - CAT_X0, h, tr(row_label(&rows[SEL], nm, sizeof(nm))));
         (rtl ? pc_ui_text_wrap_r : pc_ui_text_wrap)(rtl ? 640 - ROWS_X1 : CAT_X0, help_y(ROWS_X1 - CAT_X0, h), ROWS_X1 - CAT_X0, h, 0.42f, 0xFFFFE080, HELP_LINES);
         AdvEasySetTextureList(0);
         return;

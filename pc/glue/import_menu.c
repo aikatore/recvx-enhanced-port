@@ -842,15 +842,17 @@ static void nm_draw(void)
             snprintf(t, sizeof(t), "%s%s%s%s%s", why ? tr(why) : "", why ? " " : "", tr(nm_help(r)), d[0] ? " " : "", d);
             if (why) col = C_LOCK;
         }
+        int four = pc_ui_text_lines(N_PREVIEW - 34, t, 0.42f, N_HELP_LINES) > 3;   /* (as ui_rows.c help_title: the title 2 higher and smaller) */
+        float ty = N_HELP - (four ? 4 : 2), ts = four ? 0.5f : 0.55f;
         switch (r->kind) {
-        case K_GAME: nm_text(20, N_HELP - 2, title_of(r->idx), 0.55f, N_PREVIEW - 34, 0xFFFFFFFF); break;
-        case K_CARD: nm_text(20, N_HELP - 2, tr("Import Memory Card Saves"), 0.55f, N_PREVIEW - 34, 0xFFFFFFFF); break;
+        case K_GAME: nm_text(20, ty, title_of(r->idx), ts, N_PREVIEW - 34, 0xFFFFFFFF); break;
+        case K_CARD: nm_text(20, ty, tr("Import Memory Card Saves"), ts, N_PREVIEW - 34, 0xFFFFFFFF); break;
         case K_PLAYERS: case K_NPCS: case K_DISC: case K_SHOW: case K_STEVE:
-            nm_text(20, N_HELP - 2, tr(r->kind == K_STEVE ? "Dreamcast Steve" : r->kind == K_PLAYERS ? "Playable Characters" : r->kind == K_NPCS ? NPCS_NAME : r->kind == K_SHOW ? "Show in Model Lists" : "Disc Image"), 0.55f, N_PREVIEW - 34, 0xFFFFFFFF); break;
-        case K_START: nm_text(20, N_HELP - 2, tr("START IMPORT"), 0.55f, N_PREVIEW - 34, 0xFFFFFFFF); break;
-        case K_DELETE: nm_text(20, N_HELP - 2, tr(langs() >= 0 ? "DELETE IMPORTED LANGUAGES" : "DELETE IMPORTED MODELS"), 0.55f, N_PREVIEW - 34, 0xFFFFFFFF); break;
+            nm_text(20, ty, tr(r->kind == K_STEVE ? "Dreamcast Steve" : r->kind == K_PLAYERS ? "Playable Characters" : r->kind == K_NPCS ? NPCS_NAME : r->kind == K_SHOW ? "Show in Model Lists" : "Disc Image"), ts, N_PREVIEW - 34, 0xFFFFFFFF); break;
+        case K_START: nm_text(20, ty, tr("START IMPORT"), ts, N_PREVIEW - 34, 0xFFFFFFFF); break;
+        case K_DELETE: nm_text(20, ty, tr(langs() >= 0 ? "DELETE IMPORTED LANGUAGES" : "DELETE IMPORTED MODELS"), ts, N_PREVIEW - 34, 0xFFFFFFFF); break;
         }
-        nm_wrap(20, N_HELP + 16 - (pc_ui_text_lines(N_PREVIEW - 34, t, 0.42f, N_HELP_LINES) > 3 ? 6 : 0), N_PREVIEW - 34, t, 0.42f, col, N_HELP_LINES);   /* (as ui_rows.c help_y) */
+        nm_wrap(20, N_HELP + 16 - (four ? 6 : 0), N_PREVIEW - 34, t, 0.42f, col, N_HELP_LINES);   /* (as ui_rows.c help_y) */
         nm_preview(N_PREVIEW, N_HELP, N_X1 - N_PREVIEW);
     }
 }
