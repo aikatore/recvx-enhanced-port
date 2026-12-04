@@ -71,8 +71,9 @@ static short* brstm_pcm(const unsigned char* d, uint32_t n, int* rate, int* coun
     if (*rate < 8000 || !total || total > MAX_SAMPLES || !(out = malloc(sizeof(short) * total))) return NULL;
     for (uint32_t b = 0; b < nblk && got < (int)total; b++) {
         uint32_t sz = b + 1 == nblk ? lpad : bs, ns = b + 1 == nblk ? lsam : spb;
-        if (!in(pos, sz, n)) break;
-        got += dsp_decode(d + pos, sz, (int)(ns < total - got ? ns : total - got), c, &h1, &h2, out + got);
+        int k;
+        if (!in(pos, sz, n) || !(k = dsp_decode(d + pos, sz, (int)(ns < total - got ? ns : total - got), c, &h1, &h2, out + got))) break;   /* (an empty block: the rest, up to 2^32 of them, would be too) */
+        got += k;
         pos += sz * (uint32_t)ch;
     }
     if (got < (int)total / 2) { free(out); return NULL; }
@@ -471,7 +472,8 @@ int wii_voice_extract(RvzDisc* disc, const char* outdir, const WiiVoices* g)
         for (uint32_t i = 0; ids && i < ns; i++) {
             uint32_t e = ref(&s, snd + 4 + 8 * i);
             const char* nm;
-            if (!in(e, 24, sn) || sar[e + 22] != 2 || strncmp(nm = sar_name(&s, be32(sar + e)), "VO_", 3) || strlen(nm) > 30) continue;
+            if (!in(e, 24, sn) || sar[e + 22] != 2 || strncmp(nm = sar_name(&s, be32(sar + e)), "VO_", 3) || strlen(nm) > 30 ||
+                strpbrk(nm, "|\r\n\t")) continue;   /* (voices.txt's separators: a name with one would add fields or lines) */
             ids[nid++] = SDL_strdup(nm);
         }
         if (nid) qsort(ids, (size_t)nid, sizeof *ids, by_str);
