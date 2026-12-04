@@ -42,6 +42,9 @@ typedef struct LangInfo {
     Term* term;                      /* the computer's lines (heap) */
 } LangInfo;
 static LangInfo info[LANG_COUNT];
+static char info_busy;   /* lang_scan's copy into info[] (main thread) against the game thread's use of a list it holds */
+static void info_lock(void) { while (__atomic_test_and_set(&info_busy, __ATOMIC_ACQUIRE)) {} }
+static void info_unlock(void) { __atomic_clear(&info_busy, __ATOMIC_RELEASE); }
 static int font_lang;   /* LANG_* of the font the game loaded last (SYSTEM.AFS/1) */
 static int mes_lang;    /* ... of the system messages (SYSMES.ALD: the file tables) */
 static int room_src;    /* LF_* of the room file read last */
@@ -146,12 +149,14 @@ void lang_scan(void)
         }
     }
     /* ponytail: the old lists' texts stay allocated (the game may still show one); a few KB per import or delete */
+    info_lock();   /* (a re-import during play: the game thread must not pair the new term count with the old list) */
     for (int l = 0; l < LANG_COUNT; l++) {   /* (the menus read it; the game thread takes a language at a game's start) */
         const int ok = fresh[l].ok, was = info[l].ok;
         fresh[l].ok = ok && was;   /* one just imported: its data first, then ok (release; lang_installed acquires) */
         memcpy(&info[l], &fresh[l], sizeof(info[l]));
         if (ok && !was) __atomic_store_n(&info[l].ok, 1, __ATOMIC_RELEASE);
     }
+    info_unlock();
     for (int l = 1; l < LANG_COUNT; l++)
         if (info[l].ok) host_log("lang: %s installed (%s)%s\n", lang_names[l], info[l].dir, lang_old_import(l) ? "; an older import: import it again" : "");
 }
@@ -181,6 +186,16 @@ static unsigned char* us_saveload;   /* the US save / load messages (heap) */
 static char** us_term[8];            /* the computer's US lines (heap copies of the pointer arrays) */
 static const int term_n[8] = { 27, 19, 17, 23, 20, 0, 0, 4 };
 
+/* SAVELOAD.MES: 45 offsets to messages of u16 ending in 0xFFFF; each within the file, the last message ended */
+static int saveload_ok(const unsigned char* d, long n)
+{
+    for (int i = 0; i < 45; i++) {
+        uint32_t o = pc_rd32(d + 4 + 4 * i);
+        if (o < 4 + 45 * 4 || o % 2 || o + 2 > (uint32_t)n) return 0;
+    }
+    return d[n - 2] == 0xFF && d[n - 1] == 0xFF;
+}
+
 /* the language's save / load messages and computer lines into the decomp's tables (the US ones back for another) */
 static void exe_texts(int l)
 {
@@ -193,7 +208,7 @@ static void exe_texts(int l)
         snprintf(p, sizeof(p), "%s/SAVELOAD.MES", lang_dir(l));
         if ((f = pc_fopen(p, "rb"))) {
             if (!fseek(f, 0, SEEK_END) && (n = ftell(f)) > 8 && n <= (long)sizeof(SaveLoadMessage) && !fseek(f, 0, SEEK_SET) && (d = malloc(n)) &&
-                fread(d, 1, n, f) == (size_t)n && pc_rd32(d) == 45 && pc_rd32(d + 4) == 4 + 45 * 4) {}
+                fread(d, 1, n, f) == (size_t)n && pc_rd32(d) == 45 && pc_rd32(d + 4) == 4 + 45 * 4 && saveload_ok(d, n)) {}
             else { free(d); d = NULL; }
             fclose(f);
         }
@@ -206,10 +221,12 @@ static void exe_texts(int l)
         if (!us_term[t] && (us_term[t] = malloc(term_n[t] * sizeof(char*)))) memcpy(us_term[t], a, term_n[t] * sizeof(char*));
         if (us_term[t]) memcpy(a, us_term[t], term_n[t] * sizeof(char*));
     }
+    info_lock();
     for (int i = 0; i < info[l].nterm; i++) {
         const Term* t = &info[l].term[i];
         if (term_n[t->tab] > t->idx) ((char**)comevt_message_tab[t->tab])[t->idx] = t->s;
     }
+    info_unlock();
 }
 
 const unsigned short* pc_lang_mes(int which, const unsigned short* us)
@@ -228,9 +245,9 @@ static int strcasecmp_(const char* a, const char* b)
 }
 
 /* SYSMES.ALD: the file tables to its pages; SYSTEM.AFS/1: the font's language (and the executable's texts) */
+static unsigned int us_fstbl[24], us_fsheader[24];   /* the US file page tables (saved at the first SYSMES.ALD) */
 void pc_lang_file_opened(const char* name, int src)
 {
-    static unsigned int us_fstbl[24], us_fsheader[24];
     static int saved;
     int l = src == LF_LANG ? data_lang() : LANG_EN;
     size_t n = strlen(name);
@@ -242,8 +259,10 @@ void pc_lang_file_opened(const char* name, int src)
         exe_texts(l);
     } else if (!strcasecmp_(name, "SYSMES.ALD")) {
         if (!saved) { memcpy(us_fstbl, fstbl, sizeof(us_fstbl)); memcpy(us_fsheader, fsheader, sizeof(us_fsheader)); saved = 1; }
+        info_lock();
         memcpy(fstbl, l ? info[l].fstbl : us_fstbl, sizeof(us_fstbl));
         memcpy(fsheader, l ? info[l].fsheader : us_fsheader, sizeof(us_fsheader));
+        info_unlock();
         mes_lang = l;
     }
 }
@@ -911,6 +930,19 @@ static const unsigned char* sys_shorter(uint32_t i, const unsigned char* m, uint
     return NULL;
 }
 
+/* a language's file pages (fileview.c: message 280 + fsheader[i] + page, pages 0..fstbl[i] & 15) among its n system
+   messages, or the US page tables (lang.txt's values are taken as they are) */
+static void file_pages_within(uint32_t n)
+{
+    for (int i = 0; i < 24; i++)
+        if (280ull + fsheader[i] + (fstbl[i] & 15) >= n) {
+            host_log("lang: the file pages of %s lie past its %u system messages: the English page tables\n", lang_names[mes_lang], n);
+            memcpy(fstbl, us_fstbl, sizeof(us_fstbl));
+            memcpy(fsheader, us_fsheader, sizeof(us_fsheader));
+            return;
+        }
+}
+
 unsigned int* pc_lang_sys_mes(unsigned int* sp)
 {
     static unsigned char* fixed[2];   /* (and the one before: a message may still show) */
@@ -929,6 +961,7 @@ unsigned int* pc_lang_sys_mes(unsigned int* sp)
     if (!(us = us_sys(&us_size))) return sp;   /* (nothing to fall back on) */
     nu = pc_range_ok(4, 4ull * pc_rd32(us), us_size) ? pc_rd32(us) : 0;
     if (n < nu) { bad += nu - n; n = nu; }
+    file_pages_within(n);
     if (!bad && !shorts) { free(us); return sp; }
     for (int pass = 0; pass < 2; pass++) {   /* its size, then the table */
         at = 4 + 4 * n;
