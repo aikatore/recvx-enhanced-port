@@ -486,7 +486,7 @@ add_test(NAME spoiler COMMAND test_spoiler)
 # WHAT'S NEW's lines (pc/src/host/changelog.c): a made-up changelog and the real one, nothing the game's font cannot draw
 add_executable(test_changelog tests/test_changelog.c src/host/changelog.c)
 target_compile_options(test_changelog PRIVATE -std=gnu11 -Wall)
-add_test(NAME changelog COMMAND test_changelog ${PROJECT_SOURCE_DIR}/CHANGELOG.md)
+add_test(NAME changelog COMMAND test_changelog ${PROJECT_SOURCE_DIR}/CHANGELOG.md ${PROJECT_VERSION})   # (+ the version's section)
 
 # co-op packets (pc/src/net/coop_proto.c): malformed events of every type, transfers, the event
 # ring, the join code, world event actions, and a fuzz loop

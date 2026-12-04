@@ -48,6 +48,14 @@ int main(int argc, char** argv)
         }
         CHECK(sections >= 10 && items >= 100, "%d sections, %d items", sections, items);
         CHECK(n && l[0].kind == CL_VERSION, "starts with a version");
+        if (argc > 2) {   /* the CMake version's own section, "## VER" or "## VER (date)", has text (package.sh: the release notes) */
+            size_t vl = strlen(argv[2]);
+            int found = 0;
+            for (int i = 0; i < n; i++)
+                if (l[i].kind == CL_VERSION && !strncmp(l[i].text, argv[2], vl) && (!l[i].text[vl] || l[i].text[vl] == ' '))
+                    found = i + 1 < n && l[i + 1].kind != CL_VERSION;
+            CHECK(found, "no text under \"## %s\": rename \"## Unreleased\" with the version bump", argv[2]);
+        }
     }
     printf(fails ? "changelog: %d failed\n" : "changelog: ok\n", fails);
     return fails != 0;

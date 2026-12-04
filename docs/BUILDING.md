@@ -531,7 +531,7 @@ more):
 | `menu_help`, `menu_tr` | every row of the new menu has a help line; every text it shows is translated into every language |
 | `textgrid` | the new menu's character grid for text fields |
 | `lang` | our translations against their languages' game fonts (no missing letter), as `tr()` reads them from the executable |
-| `changelog` | WHAT'S NEW's lines: a made-up changelog and the real one, nothing the game's font cannot draw |
+| `changelog` | WHAT'S NEW's lines: a made-up changelog and the real one, nothing the game's font cannot draw; the CMake version's section (`## VER`) has text, as a release needs |
 | `appear` | the "You appear as" model list |
 | `variants`, `emodel` | enemy variants (the built-in table, `mods/enemies.ini`); "Enemy Models": categories, choices, picks, ini keys |
 | `cast` | the cutscene cast randomizer's picks and the voice lines |
