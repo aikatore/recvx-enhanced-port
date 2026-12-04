@@ -177,7 +177,7 @@ static void census_time(int c, uint64_t t0)   /* time only (the second half of a
 #define REAL(name) static PFN_gl##name real_##name
 REAL(DrawArrays); REAL(BufferSubData); REAL(BufferData); REAL(TexImage2D); REAL(TexSubImage2D);
 REAL(BindFramebuffer); REAL(BlitFramebuffer); REAL(Clear); REAL(ReadPixels); REAL(ClientWaitSync);
-REAL(Finish); REAL(GetError); REAL(CompileShader); REAL(LinkProgram);
+REAL(Finish); REAL(GetError); REAL(CompileShader); REAL(LinkProgram); REAL(GetShaderiv); REAL(GetProgramiv);
 static void GLAPIENTRY c_DrawArrays(GLenum m, GLint f, GLsizei n) { uint64_t t = census_t0(); real_DrawArrays(m, f, n); census_add(GLC_DRAW, t, 0); }
 static void GLAPIENTRY c_BufferSubData(GLenum a, GLintptr o, GLsizeiptr n, const void* d) { uint64_t t = census_t0(); real_BufferSubData(a, o, n, d); census_add(GLC_VBO, t, (uint64_t)n); }
 static void GLAPIENTRY c_BufferData(GLenum a, GLsizeiptr n, const void* d, GLenum u) { uint64_t t = census_t0(); real_BufferData(a, n, d, u); census_add(GLC_VBO, t, d ? (uint64_t)n : 0); }
@@ -202,12 +202,15 @@ static void GLAPIENTRY c_Finish(void) { uint64_t t = census_t0(); real_Finish();
 static GLenum GLAPIENTRY c_GetError(void) { uint64_t t = census_t0(); GLenum r = real_GetError(); census_add(GLC_GETERR, t, 0); return r; }
 static void GLAPIENTRY c_CompileShader(GLuint s) { uint64_t t = census_t0(); real_CompileShader(s); census_add(GLC_COMPILE, t, 0); }
 static void GLAPIENTRY c_LinkProgram(GLuint p) { uint64_t t = census_t0(); real_LinkProgram(p); census_add(GLC_COMPILE, t, 0); }
+/* the status queries: where a driver that compiles or links in the background is waited for (counted with the compiles) */
+static void GLAPIENTRY c_GetShaderiv(GLuint o, GLenum n, GLint* r) { uint64_t t = census_t0(); real_GetShaderiv(o, n, r); census_time(GLC_COMPILE, t); }
+static void GLAPIENTRY c_GetProgramiv(GLuint o, GLenum n, GLint* r) { uint64_t t = census_t0(); real_GetProgramiv(o, n, r); census_time(GLC_COMPILE, t); }
 #define WRAP(name) do { if (gl_##name && gl_##name != c_##name) { real_##name = gl_##name; gl_##name = c_##name; } } while (0)
 static void census_install(void)
 {
     WRAP(DrawArrays); WRAP(BufferSubData); WRAP(BufferData); WRAP(TexImage2D); WRAP(TexSubImage2D);
     WRAP(BindFramebuffer); WRAP(BlitFramebuffer); WRAP(Clear); WRAP(ReadPixels); WRAP(ClientWaitSync);
-    WRAP(Finish); WRAP(GetError); WRAP(CompileShader); WRAP(LinkProgram);
+    WRAP(Finish); WRAP(GetError); WRAP(CompileShader); WRAP(LinkProgram); WRAP(GetShaderiv); WRAP(GetProgramiv);
 }
 void gl_census_start(void)
 {

@@ -493,23 +493,26 @@ static void pass(GLuint p, int w, int h)
    file's VAO bound. */
 void aa_apply(int mode, unsigned int src, unsigned int dst_fbo, int w, int h, float scale)
 {
-    if (!vao) {
+    /* only the programs of the mode used, at its first use (SMAA's three are large: a driver without a shader cache
+       takes long for them; its tables take ~12 ms) */
+    if (!vao) glGenVertexArrays(1, &vao);
+    if (mode == 1 && !p_fxaa) { p_fxaa = gs_gl_compile(aa_vs, fxaa_fs); glUseProgram(p_fxaa); uni(p_fxaa, "u_src", 0); }
+    if (mode == 2 && !p_edges) {
         static unsigned char area[AA_AREA_W * AA_AREA_H * 2], search[AA_SEARCH_W * AA_SEARCH_H];
-        glGenVertexArrays(1, &vao);
-        p_fxaa = gs_gl_compile(aa_vs, fxaa_fs);
         p_edges = smaa_prog(smaa_edges_fs);
         p_weights = smaa_prog(smaa_weights_fs);
         p_blend = smaa_prog(smaa_blend_fs);
-        p_deband = gs_gl_compile(aa_vs, deband_fs);
-        p_copy = gs_gl_compile(aa_vs, copy_fs);
         aa_area_table(area);
         aa_search_table(search);
         t_area = tex(GL_RG8, AA_AREA_W, AA_AREA_H, GL_RG, area, GL_LINEAR);
         t_search = tex(GL_R8, AA_SEARCH_W, AA_SEARCH_H, GL_RED, search, GL_NEAREST);
-        glUseProgram(p_fxaa); uni(p_fxaa, "u_src", 0);
         glUseProgram(p_edges); uni(p_edges, "u_src", 0);
         glUseProgram(p_weights); uni(p_weights, "u_edges", 1); uni(p_weights, "u_area", 2); uni(p_weights, "u_search", 3);
         glUseProgram(p_blend); uni(p_blend, "u_src", 0); uni(p_blend, "u_blend", 1);
+    }
+    if (mode == 3 && !p_deband) {
+        p_deband = gs_gl_compile(aa_vs, deband_fs);
+        p_copy = gs_gl_compile(aa_vs, copy_fs);
         glUseProgram(p_deband); uni(p_deband, "u_src", 0); uni(p_deband, "u_small", 1);
         glUseProgram(p_copy); uni(p_copy, "u_src", 0);
     }
