@@ -48,6 +48,9 @@
 - **Android**: Back closes the topmost window first, the touch layout editor can also be left with Esc, a controller
   or a right click, and the F1/F2/F3 windows are sized for phone and tablet screens.
 - Long help texts in other languages are no longer cut off.
+- Cutscenes with story characters shown as other models no longer corrupt memory, which could crash the game a few
+  rooms later (mostly in the 64-bit builds), and switching between Claire and Chris no longer crashes with
+  gender-matched motions.
 - The game no longer crashes when a teleport (F2) leaves a room in the middle of its entry scene.
 - Settings are no longer reset to defaults when `recvx.ini` exists but cannot be read; the game warns and leaves it
   untouched.
