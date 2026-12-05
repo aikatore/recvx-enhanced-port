@@ -372,6 +372,7 @@ int coop_insn_len_raw(const unsigned char* p);   /* net/coop_proto.c */
 int adx_length_ms(int ptid, int fid);            /* audio/adx.c */
 int ADXF_LoadPartitionNw(int ptid, char* fname, void* dir, void* ptinfo);
 int ADXF_GetPtStat(int ptid);
+int adx_folder_partition(int ptid, const char* dir);   /* audio/adx.c */
 int actor_double_shown(const BH_PWORK* ep);      /* actor_glue.c */
 uint64_t SDL_GetTicks(void);
 void SDL_Delay(uint32_t ms);
@@ -465,6 +466,9 @@ extern int pc_se_xbank;                          /* ps2_sg_sd.c: the extra bank 
 #define CR_SLOT 10
 static struct { int n, last, last_m, xb, k, seq_n, seq[3], len[3]; uint64_t end, cap; } cr;   /* n: its sounds play (the one
     now until end), cut at cap (0 none); the program played last and its model; the bank, the sounds (seq), the one now (k) */
+#define MONSTER_PT 26   /* (+ 0 Umbrella Chronicles, 1 Darkside: adx.c folder partitions of <import dir>/<game>/monster/) */
+static struct { int n, k, pt, vid[3], last, last_m; uint64_t at[3]; } mq = { .last = -1, .last_m = -1 };   /* an imported monster's
+    own sounds (monster_line): n of them on partition pt, the next (k) at its time (at); the file played last and its model */
 
 static void cr_play(int prog)
 {
@@ -508,8 +512,9 @@ void pc_voice_tick(void)
             vl.fading = 1; vl.fend = now + VOICE_FADE_MS;
             host_log("voices: the inserted line is cut %d ms before its end (%d ms late), fading out over %d ms\n", (int)(vl.iend - now), (int)(now - vl.cap), VOICE_FADE_MS);
         }
-        vl.cap = 0; vl.gnext = -1;   /* (nor does a group's next part start after it) */
+        vl.cap = 0; vl.gnext = -1; mq.n = 0;   /* (nor does a group's next part start after it, nor a monster's next sound) */
     }
+    if (mq.k < mq.n && now >= mq.at[mq.k] && !vl.fading) PlayVoiceEx2(mq.pt, mq.vid[mq.k++], NULL, 1, 0, 0);   /* (an imported monster's next sound) */
     if (vl.gnext >= 0 && !AdxPlayFlag[1] && !vl.fading) {   /* an inserted group: its next part when one ends */
         const VoiceCurated* c = voice_curated(vl.gpt - VOICE_PT + 1, vl.gnext);
         PlayVoiceEx2(vl.gpt, vl.gnext, NULL, 1, 0, 0);
@@ -569,6 +574,47 @@ static int creature_line(unsigned seed, int m, int disc, int vid, int sp, int ow
     return 1;
 }
 
+/* An imported monster of Umbrella Chronicles or The Darkside Chronicles makes its own sounds (its import's monster/<n>.adx:
+   voices.c voice_monster) instead of the game's monster like it (creature_line, for an import without them): chosen alike
+   (voice_creature_plan from the seed and the line: one for a short line, filling it; up to three a short gap apart in half of a
+   longer one), played as an inserted line on the voice slot (bhVoiceOn plays the first where the original would, pc_voice_tick
+   the next ones after the gap, unpositioned), the script waiting the original's time; the mouth moves with the original's lips
+   while one sounds; faded out VOICE_GRACE_MS after the original's end where they go on longer (vl.cap). 1: done, *ret what
+   pc_voice_on returns (the first file, *ptid its partition; -1 quiet) */
+static int monster_line(unsigned seed, int m, int disc, int vid, int sp, int own, int* ret, int* ptid)
+{
+    int files[256], len[256], seq[3], imp = 0, n = voice_monster(m, &imp, files, len, 256), ms, k, i, c, tot = 0, at = 0;
+    char dir[1200], list[96];
+    if (n <= 0) return 0;
+    import_voices_path(imp ? IMPORT_DARKSIDE : IMPORT_UMBRELLA, dir, (int)sizeof dir - 8);
+    if (strrchr(dir, '/')) strcpy(strrchr(dir, '/') + 1, "monster");
+    if (!adx_folder_partition(MONSTER_PT + imp, dir)) return 0;   /* (the folder gone: the stand-ins) */
+    ms = adx_length_ms(PatId[1], vid);
+    for (k = 0; k < n && files[k] != mq.last; k++);   /* (the sound before, of this model) */
+    c = voice_creature_plan(seed, room_file_now(), disc, vid, len, n, ms, VOICE_GRACE_MS, mq.last_m == m && k < n ? k : -1, seq, 3);
+    vl.on = 1; vl.rec = sp; vl.ms = ms; vl.lip = NULL; vl.t0 = SDL_GetTicks();   /* (the script waits the original's time) */
+    vl.snd = 1; vl.hush[sp] = 1;
+    if (ms > 0 && ms < VOICE_SHORT_MS && len[seq[0]] > ms + VOICE_GRACE_MS) {   /* a gasp, and none of its sounds is as short: quiet */
+        host_log("voices: room %04d record %d: %s's line %d/%d (%d ms) is a short sound and %s has none: quiet\n", room_file_now(), sp, cast_name(own), disc, vid, ms, actor_model(m)->name);
+        vl.snd = 0;
+        *ret = -1;
+        return 1;
+    }
+    for (i = 0; i < c; i++) {
+        mq.vid[i] = files[seq[i]];
+        mq.at[i] = vl.t0 + (uint64_t)tot + (i ? VOICE_CR_GAP_MS : 0);
+        tot += (i ? VOICE_CR_GAP_MS : 0) + len[seq[i]];
+        at += snprintf(list + at, sizeof list - (size_t)at, "%s%d (%d ms)", i ? ", " : "", mq.vid[i], len[seq[i]]);
+    }
+    mq.n = c; mq.k = 1; mq.pt = MONSTER_PT + imp; mq.last = mq.vid[c - 1]; mq.last_m = m;
+    vl.iend = vl.t0 + (uint64_t)tot;
+    vl.cap = ms > 0 && tot > ms + VOICE_GRACE_MS ? vl.t0 + (uint64_t)(ms + VOICE_GRACE_MS) : 0;
+    host_log("voices: room %04d record %d: %s's line %d/%d (%d ms), shown as %s -> %d of its own sounds (%s monster/): %s%s\n", room_file_now(), sp,
+             cast_name(own), disc, vid, ms, actor_model(m)->name, c, imp ? "darkside" : "umbrella", list, vl.cap ? ", none shorter: cut" : "");
+    *ptid = mq.pt;
+    *ret = mq.vid[0];
+    return 1;
+}
 
 /* a file's length, read once */
 static int file_ms(int disc, int vid)
@@ -593,7 +639,6 @@ static int line_ms(const VoiceLine* l) { return group_ms(l->disc, l->vid); }   /
 /* the voice archives as partitions of their own (the game's 1 is the room's disc's), both for the lengths: 1 loaded, -1 not;
    VOICE_PT + 2, 3 the folders of the imported lines of Umbrella Chronicles and The Darkside Chronicles (<import dir>/umbrella/voice/
    <n>.adx, darkside/voice/: adx.c adx_folder_partition), while there are any */
-int adx_folder_partition(int ptid, const char* dir);   /* audio/adx.c */
 static int part[4];
 static void voice_parts(void)
 {
@@ -711,6 +756,7 @@ int pc_voice_on(int vid, int kind, int rec, const unsigned char* next, int* ptid
     own = sure ? cv->chr : cast_character(ene[sp].id, ene[sp].mdlver);   /* (checked by hand: that character's line, also from the twin's record) */
     m = shown_model(sp);
     chr = voice_model_chr(m);
+    if (own >= 0 && chr < 0 && monster_line((unsigned)o->seed, m, disc, vid, sp, own, &lms, ptid)) return lms;   /* (its own sounds) */
     if (own >= 0 && chr < 0 && creature_line((unsigned)o->seed, m, disc, vid, sp, own)) return -1;   /* (bhVoiceOn plays nothing) */
     if (own >= 0 && chr >= 0 && voice_base(chr) == own) KEEP("shown as its own character");   /* (an imported Chris too: his own lines) */
     if (own < 0 || chr < 0) KEEP(own < 0 ? "not a story character" : "shown as a model without lines");
@@ -863,7 +909,8 @@ static int plan_make(const EnemyOpts* o)
         else if (v->own < 0) p->res = "not a story character";
         else {
             int chr = p->chr = voice_model_chr(p->m);
-            if (chr < 0 && p->m >= 0 && voice_creature(p->m, 0, &k, (unsigned char[64]){ 0 }, 64) > 0) { p->kind = "enemy"; p->res = "shown as an enemy: its sounds"; }
+            if (chr < 0 && p->m >= 0 && voice_monster(p->m, &k, (int[1]){ 0 }, (int[1]){ 0 }, 1) > 0) { p->kind = "enemy"; p->res = "shown as an imported monster: its own sounds"; }
+            else if (chr < 0 && p->m >= 0 && voice_creature(p->m, 0, &k, (unsigned char[64]){ 0 }, 64) > 0) { p->kind = "enemy"; p->res = "shown as an enemy: its sounds"; }
             else if (chr >= 0 && voice_base(chr) == v->own) {
                 for (k = 0; v->own >= 2 && k < voice_count(chr); k++)
                     if (voice_line(chr, k)->disc == v->disc && voice_line(chr, k)->vid == v->vid) { voice_said_add(&plan_said, voice_line(chr, k)); break; }
@@ -1094,9 +1141,10 @@ static void voice_end(const char* by)   /* by: what stops an inserted line still
     memset(vl.hush, 0, sizeof vl.hush);
     if (vl.mouth && by) mouth_stop();   /* (a group's next part: the line in place of it plays on, its mouth too) */
     if (cr.n) { cr.n = 0; StopSe(CR_SLOT); }   /* (an enemy's sound stops as the line would) */
+    mq.n = 0;   /* (an imported monster's next ones start no more) */
 }
 
-static void voice_room(void) { cr.last = -1; }
+static void voice_room(void) { cr.last = -1; mq.last = -1; }
 
 /* StopVoice (sdfunc.c): VoiceOff, a skip, the line before an enemy's sounds; the slot stops or fades as the game asks */
 void pc_voice_stop(void)

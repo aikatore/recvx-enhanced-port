@@ -22,6 +22,7 @@ const char* tr(const char* en) { return en; }
 int tr_snprintf(char* out, size_t n, const char* fmt, ...) { va_list a; va_start(a, fmt); int r = vsnprintf(out, n, fmt, a); va_end(a); return r; }
 void host_log(const char* fmt, ...) { (void)fmt; }
 void voice_import_load(int disc, const char* text) { (void)disc; (void)text; }
+void voice_monster_load(int imp, const char* text) { (void)imp; (void)text; }
 void crash_thread_init(void) {}
 void settings_save_later(void) {}
 

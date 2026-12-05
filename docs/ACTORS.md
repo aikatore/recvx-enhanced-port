@@ -1669,8 +1669,11 @@ line is stopped (the next line's start, faded out by then; or the end of the tim
   without sounds, "Enemy models"): the game's own line. So a person without lines of their own (Darkside's Robert Kendo,
   Marvin while his lines are not imported, Kenneth, Umbrella Chronicles' office worker, Outbreak's people) says the
   original line in the original voice (the user's choice, 2026-12-04).
-  **Imported monsters** make the sounds of the game's monster like them, as the game's own do ("Enemy models"): their own
-  sounds are not imported (`voices.c imp_monster`, by the model's id, Umbrella Chronicles' and The Darkside Chronicles'):
+  **Imported monsters** make their own sounds, imported with the voice lines ([IMPORT_UMBRELLA.md](IMPORT_UMBRELLA.md) "Monster
+  sounds": each model's sound bank, `monster/<n>.adx`, `monsters.txt`; `voices.c voice_monster`, `cast_glue.c monster_line`):
+  chosen and timed as the stand-ins below, played on the voice slot. An import made before them (no `monsters.txt`) gives the
+  sounds of the game's monster like them, as the game's own do ("Enemy models"; `voices.c imp_monster`, by the model's id,
+  Umbrella Chronicles' and The Darkside Chronicles'):
 
   | Imported | Sounds of |
   |---|---|
@@ -1682,12 +1685,7 @@ line is stopped (the next line's start, faded out by then; or the end of the tim
   | the Eliminator (`EEL0`, an ape) | Cerberus |
   | Ivy (`EIV`, a plant) | Bandersnatch |
 
-  Before plan format 4 they said the original line. Their real sounds are on the discs: the enemy banks `EMnn` of
-  `Data/sound/biosound.brsar` (Umbrella Chronicles: 43 `EMnn_Gr` banks, 485 sound names) and `Data/sound/bsrsound.brsar`
-  (The Darkside Chronicles: 41 `EMnn` banks, 763 waves, 7.4 MB of DSP-ADPCM), read as the grunt banks already are
-  (`uc_voice.c bank_rwar`, the RWAR's waves). Importing them would take each monster's bank (the games' enemy tables in
-  `main.dol`, as `cv_who` names the grunt banks, or by ear), the waves written as ADX per bank, and a creature path that
-  plays them from an import folder instead of the room's sound bank (`creature_line`); not done.
+  Before plan format 4 they said the original line.
 * The mouth: the `LipSet` after it (the speaker's) runs as the game's, then `pc_voice_lip` points the record's lip data
   (`exp0[268]`) at the inserted line's entry; `LipStart` plays it, and the model shown takes the record's lips as
   always (`face_step`: the bank past or still in the model's face table is its first). The bank stays the script's

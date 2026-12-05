@@ -656,6 +656,22 @@ int main(void)
                         CHECK(!voice_creature(ACTOR_MODELS + 3, 0, &ra, pa, 64));   /* (Robert Kendo: a person, his original line) */
                         actor_import_file[3] = "m/import/umbrella/EZ00/EZ00.cvxm"; actor_import_src[3] = IMPORT_UMBRELLA;
                     }
+                    {   /* ... its own sounds where the import has them (monsters.txt, voice_monster): the first row of its key, their lengths */
+                        int f[8], l[8], imp = -1;
+                        CHECK(!voice_monster(ACTOR_MODELS + 3, &imp, f, l, 8));   /* (an import without them: the stand-ins) */
+                        voice_monster_load(0, "# head\n0 | EM0111 | idle | 1191\n1 | EM0141 | pain | 881\n2 | EM0531 | attack | 367\n"
+                                              "model | EZ0 | 1\nmodel | EZ | 0 1 7\nmodel | EHT | 2\n");
+                        CHECK(voice_monster(ACTOR_MODELS + 3, &imp, f, l, 8) == 1 && imp == 0 && f[0] == 1 && l[0] == 881);   /* (EZ00: EZ0's; 7 none) */
+                        actor_import_file[3] = "m/import/umbrella/EZ10/EZ10.cvxm";
+                        CHECK(voice_monster(ACTOR_MODELS + 3, &imp, f, l, 8) == 2 && f[0] == 0 && l[0] == 1191 && f[1] == 1);
+                        CHECK(voice_monster(ACTOR_MODELS + 3, &imp, f, l, 1) == 1 && !voice_monster(ACTOR_MODELS + 2, &imp, f, l, 8));   /* (at most max;
+                            UC Wesker: no row) */
+                        actor_import_src[3] = IMPORT_DARKSIDE;
+                        CHECK(!voice_monster(ACTOR_MODELS + 3, &imp, f, l, 8) && imp == 1);   /* (Darkside's: its own import's, none) */
+                        voice_monster_load(0, NULL);
+                        actor_import_file[3] = "m/import/umbrella/EZ00/EZ00.cvxm"; actor_import_src[3] = IMPORT_UMBRELLA;
+                        CHECK(!voice_monster(ACTOR_MODELS + 3, &imp, f, l, 8));
+                    }
                     g_import_hidden = 1u << IMPORT_UMBRELLA;   /* the game unchecked: none of them */
                     CHECK(cast_pool(0, 4, p, 128, NULL) == nc && cast_pool(1, 4, p, 128, NULL) == na);
                     g_import_hidden = 0;

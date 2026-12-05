@@ -8,6 +8,7 @@
    thread); nothing of the disc is in the repository. No game state here: ctest "cast". */
 #include "cast.h"
 #include "../import/import.h"
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "../../include/pc_math.h"   /* pc_sort: equal elements in the same order with every C library */
@@ -726,8 +727,8 @@ static const unsigned char zom_typ[][2] = { { 0, 0 }, { 1, 1 }, { 31, 2 }, { 18,
 static const unsigned char zom_add[27] = { 28, 32, 16, 0, 4, 8, 32, 36, 0, 8, 20, 24, 8, 12, 8, 12, 16, 4, 40, 36, 40, 0, 8, 24, 20, 28, 8 };
 #define ZOM_TYPES (int)(sizeof zom_typ / sizeof zom_typ[0])
 
-/* an imported monster of Umbrella Chronicles or The Darkside Chronicles (their own sounds are not imported) as the game's monster
-   whose sounds it makes, by its id: the actor model of that type and model version, -1 none (the people) */
+/* an imported monster of Umbrella Chronicles or The Darkside Chronicles (one whose import has not its own sounds: voice_monster)
+   as the game's monster whose sounds it makes, by its id: the actor model of that type and model version, -1 none (the people) */
 static int imp_monster(int m)
 {
     static const struct { char id[4]; unsigned char type, ver; } as[] = {
@@ -747,6 +748,64 @@ static int imp_monster(int m)
         if (!strncmp(s, as[i].id, strlen(as[i].id)))
             for (int a = 0; a < ACTOR_MODELS; a++) if (actor_models[a].id == as[i].type && actor_models[a].mdlver == as[i].ver) return a;
     return -1;
+}
+
+/* the imported monsters' own sounds (monsters.txt: voice_monster_load), of each import: published whole, never freed */
+typedef struct { char key[8]; int n; const unsigned short* f; } MonModel;
+typedef struct { int n, nm; const unsigned short* ms; const MonModel* m; unsigned hash; } Monsters;
+static Monsters* monsters[IMPORTS];
+
+void voice_monster_load(int imp, const char* text)
+{
+    unsigned h = 2166136261u;
+    Monsters* s;
+    unsigned short *ms, *f;
+    MonModel* mm;
+    int lines = 0, nf = 0;
+    const char* p;
+    if (imp < 0 || imp >= IMPORTS) return;
+    if (!text) { __atomic_store_n(&monsters[imp], (Monsters*)NULL, __ATOMIC_RELEASE); return; }
+    for (p = text; *p; p++) { h = (h ^ (unsigned char)*p) * 16777619u; lines += *p == '\n'; nf += *p == ' '; }
+    if (monsters[imp] && monsters[imp]->hash == h) return;
+    s = calloc(1, sizeof *s); ms = calloc((size_t)lines + 1, sizeof *ms); mm = calloc((size_t)lines + 1, sizeof *mm); f = calloc((size_t)nf + 1, sizeof *f);
+    if (!s || !ms || !mm || !f) { free(s); free(ms); free(mm); free(f); return; }
+    s->ms = ms; s->m = mm; s->hash = h;
+    for (p = text; *p; p = *p ? p + 1 : p) {   /* n | sound | class | ms; model | key | n n ... */
+        const char* e = p + strcspn(p, "\n");
+        int n;
+        if (*p >= '0' && *p <= '9') {
+            const char* q = p;
+            for (int k = 0; k < 3 && q; k++) q = memchr(q, '|', (size_t)(e - q)) ? (const char*)memchr(q, '|', (size_t)(e - q)) + 1 : NULL;
+            if (q && (n = atoi(p)) >= 0 && n < lines && n == s->n) ms[s->n++] = (unsigned short)(atoi(q) > 0xFFFF ? 0xFFFF : atoi(q) < 0 ? 0 : atoi(q));   /* (in order) */
+        } else if (!strncmp(p, "model | ", 8) && s->nm < lines) {
+            MonModel* m = &mm[s->nm];
+            const char *k = p + 8, *q = memchr(k, '|', (size_t)(e - k));
+            if (!q || q - k < 2 || q - k > (int)sizeof m->key) { p = e; continue; }
+            snprintf(m->key, sizeof m->key, "%.*s", (int)(q - k - 1), k);
+            m->f = f;
+            for (q++; q < e; q += strspn(q, " "))
+                if (*q >= '0' && *q <= '9') { if ((n = atoi(q)) < s->n) f[m->n++] = (unsigned short)n; q += strspn(q, "0123456789"); }
+                else q++;
+            f += m->n;
+            if (m->n) s->nm++;
+        }
+        p = e;
+    }
+    __atomic_store_n(&monsters[imp], s, __ATOMIC_RELEASE);
+}
+
+int voice_monster(int m, int* imp, int* out, int* len, int max)
+{
+    int k = m - ACTOR_MODELS, i, n = 0;
+    const char *f, *s;
+    const Monsters* ms;
+    if (k < 0 || k >= __atomic_load_n(&actor_import_n, __ATOMIC_ACQUIRE) || !(f = actor_import_file[k]) ||
+        (actor_import_src[k] != IMPORT_UMBRELLA && actor_import_src[k] != IMPORT_DARKSIDE)) return 0;
+    if (!(ms = __atomic_load_n(&monsters[*imp = actor_import_src[k] == IMPORT_DARKSIDE], __ATOMIC_ACQUIRE))) return 0;
+    s = strrchr(f, '/') ? strrchr(f, '/') + 1 : f;
+    for (i = 0; i < ms->nm && strncmp(s, ms->m[i].key, strlen(ms->m[i].key)); i++);   /* (the first row of the model's key) */
+    for (int j = 0; i < ms->nm && j < ms->m[i].n && n < max; j++) { out[n] = ms->m[i].f[j]; len[n++] = ms->ms[ms->m[i].f[j]]; }
+    return n;
 }
 
 int voice_creature(int m, int alt, int* room, unsigned char* prog, int max)

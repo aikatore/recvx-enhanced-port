@@ -276,6 +276,12 @@ int voice_said_by(int room, int vid);
    monster of Umbrella Chronicles or The Darkside Chronicles makes the sounds of the game's monster like it (voices.c imp_monster:
    zombies a civilian zombie's, Hunter and Licker the Hunter's, Tyrants and Nemesis the Tyrant's, ...). */
 int voice_creature(int m, int alt, int* room, unsigned char* prog, int max);
+/* monsters.txt of an import (imp 0 Umbrella Chronicles, 1 Darkside; import.c import_registry_load; NULL: none): its monster
+   sounds (<import dir>/<game>/monster/<n>.adx, their lengths) and the models' (key prefix: the files). voice_monster: an
+   imported monster's own sounds (catalogue entry m), its import (*imp) and its files (out) with their lengths (len, ms), at most
+   max; the count, 0 none (not an imported monster, or an import without them: voice_creature's stand-ins) */
+void voice_monster_load(int imp, const char* text);
+int voice_monster(int m, int* imp, int* out, int* len, int max);
 /* the one sound made in place of file vid of disc's archive in room file room for seed, a line of ms milliseconds: of n
    sounds of len[i] ms, one of those that last at most max_ms, weighted as voice_pick's by how much of the ms they fill,
    else the shortest; ms or max_ms 0: any, alike; not last (the one before; -1 none) while another ends in time; -1: none

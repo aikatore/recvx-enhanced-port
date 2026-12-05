@@ -12,6 +12,7 @@
 
 void host_log(const char* fmt, ...);
 void voice_import_load(int disc, const char* text);   /* host/voices.c */
+void voice_monster_load(int imp, const char* text);
 
 ImportSettings g_import;
 ImportProgress g_import_progress;
@@ -278,20 +279,22 @@ void import_registry_load(void)
             k++;
         }
     }
-    for (int v = 0; v < 2; v++) {   /* the voice lines of Umbrella Chronicles and The Darkside Chronicles (host/voices.c, discs 3 and 4): the
-        lists, none without */
+    for (int v = 0; v < 4; v++) {   /* the voice lines of Umbrella Chronicles and The Darkside Chronicles (host/voices.c, discs 3 and 4), then
+        their monsters' sounds (monsters.txt): the lists, none without */
         char p[1200];
         FILE* f;
         long len = 0;
         char* t = NULL;
-        import_voices_path(v ? IMPORT_DARKSIDE : IMPORT_UMBRELLA, p, sizeof(p));
+        import_voices_path(v & 1 ? IMPORT_DARKSIDE : IMPORT_UMBRELLA, p, sizeof(p));
+        if (v >= 2 && strrchr(p, '/')) strcpy(strrchr(p, '/') + 1, "monsters.txt");
         if ((f = pc_fopen(p, "rb"))) {
             if (!fseek(f, 0, SEEK_END) && (len = ftell(f)) > 0 && len < (4 << 20) && !fseek(f, 0, SEEK_SET) && (t = malloc((size_t)len + 1)) &&
                 fread(t, 1, (size_t)len, f) == (size_t)len) t[len] = 0;
             else { free(t); t = NULL; }
             fclose(f);
         }
-        voice_import_load(3 + v, t);
+        if (v < 2) voice_import_load(3 + v, t);
+        else voice_monster_load(v - 2, t);
         free(t);
     }
     if (full) host_log("import: the list of imported models is full (%d): %d more not listed\n", ACTOR_IMPORT_MAX, full);
