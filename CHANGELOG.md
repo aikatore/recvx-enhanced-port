@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.3 (2026-12-05)
 
 > [!NOTE]
 > If you use the 64-bit build of 0.8.2: its updater installs the 32-bit build for this one update. To stay on

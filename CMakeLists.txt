@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.20)
 if(POLICY CMP0135)   # the dependencies are commit archives (pc/CMakeLists.txt): their files dated when extracted
     cmake_policy(SET CMP0135 NEW)
 endif()
-project(recvx_pc VERSION 0.8.2 LANGUAGES C CXX)   # the release version (pc/server reads it from here too)
+project(recvx_pc VERSION 0.8.3 LANGUAGES C CXX)   # the release version (pc/server reads it from here too)
 include(cmake/version.cmake)
 
 # The decomp's data files and code assume the EE's 32-bit pointers: the release game is 32-bit.
