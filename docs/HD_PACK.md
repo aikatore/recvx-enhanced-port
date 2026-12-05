@@ -91,17 +91,21 @@ is loaded when its texture is first drawn (DDS: BC1/BC2/BC3/BC7 compressed as th
 uncompressed RGBA/BGRA; PNG through SDL):
 
 - Three **loader threads** read it and check it (the first time); the draws keep the original
-  texture meanwhile. At the start of each executed frame the render thread uploads what is read,
-  up to 3 ms of it per frame (at least one file). Files read but not uploaded are capped at
-  128 MB.
+  texture meanwhile. The render thread uploads what is read within 3 ms per executed frame: a file
+  when its estimated time (the measured time per byte of the uploads so far) still fits, the
+  frame's first one always. Files read but not uploaded are capped at 128 MB.
 - **Under a screen fade that lets the picture through** (`pc_frame_fade`: the game's fade alpha
-  between 0 and 255, as in a room's fade-in) a draw waits for the loader threads to read its file
-  instead, up to 50 ms of waiting per executed frame (then the picture goes on with the originals
-  until the files are in). A room's textures are first drawn under its fade, so it shows its
-  replacements from its first visible frame. The room is first drawn one frame earlier under the
-  black screen; that frame already hands its files to the loader threads. Files the CPU must
-  decode (PNG, and on OpenGL ES without S3TC / BPTC the DDS files in those formats) are not waited
-  for: decoding a room's files took seconds on the render thread.
+  between 0 and 255, as in a room's fade-in) a draw whose file is not uploaded yet waits for the
+  loader threads to read it, if nothing was uploaded in that frame yet, up to 50 ms of waiting per
+  executed frame; the other files of the frame come in within the budget, in the next frames. The
+  room is first drawn one frame earlier under the black screen; that frame already hands its files
+  to the loader threads. Files the CPU must decode (PNG, and on OpenGL ES without S3TC / BPTC the
+  DDS files in those formats) are not waited for: decoding a room's files took seconds on the
+  render thread. Up to 0.8.3 every file of the fade's first frame was uploaded in that frame: 180 MB
+  in one frame in a 14-room tour's room, 22 ms of uploads in a 24 ms frame (AMD iGPU, Mesa, fast
+  desktop CPU); on a first visit, with the waits, frames of 59-100 ms. Now the tour's longest frame
+  on its first visit is 11 ms (NVIDIA) and 14 ms (that AMD iGPU), 7 and 8 ms without a pack; a
+  replacement can come in a few frames into the fade-in instead.
 - **Textures first drawn later** (another camera cut, an enemy, an effect, a menu without a
   fade) show the original until their file is in, usually one to a few frames later. Loading them
   where they were drawn (up to 0.6.3) paused the render thread at the cut: measured in nine

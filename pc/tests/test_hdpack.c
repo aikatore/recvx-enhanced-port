@@ -125,6 +125,38 @@ static int fade_check(void)
     return 0;
 }
 
+/* The upload budget: files read are finished while their estimated time (ns_per_byte) fits UPLOAD_BUDGET_NS, the
+   frame's first always; under a fade a draw waits for a read only while nothing was finished in the frame */
+static int budget_check(void)
+{
+    uint64_t t0;
+    nents = cents = 4;
+    ents = calloc(4, sizeof(Entry)); names = calloc(4, 32); map = calloc(cmap = 8, sizeof(*map));
+    for (int i = 0; i < 4; i++) {
+        SDL_snprintf(names + i * 32, 32, "/nonexistent/%d.dds", i);
+        ents[i].name = (uint32_t)i * 32; ents[i].verdict = V_OK; ents[i].st = 1; ents[i].job = J_DONE; ents[i].n = 16u << 20; ents[i].r = -1;
+        map[1 + i] = (uint32_t)i + 1;
+    }
+    ents[3].job = J_QUEUED;
+    nloading = 4; ready = 3ull * (16u << 20);
+    state = 1;
+    queue_ = malloc(4 * sizeof(int)); qm = SDL_CreateMutex(); qc = SDL_CreateCondition();   /* no loader thread */
+    ns_per_byte = (double)UPLOAD_BUDGET_NS * 0.6 / (16u << 20);   /* 60 % of the budget each (the finishes themselves are fast) */
+    CHECK(fits(&ents[0]));
+    spent = UPLOAD_BUDGET_NS / 2;
+    CHECK(!fits(&ents[0]));
+    ns_per_byte = (double)UPLOAD_BUDGET_NS * 2 / (16u << 20);   /* twice the budget each: one a frame */
+    hdpack_frame(1);
+    CHECK(ents[0].st == 4 && ents[1].st == 1 && ents[1].job == J_DONE && ents[2].st == 1);   /* (no file, no GL: st 4) */
+    t0 = SDL_GetTicksNS();
+    CHECK(hdpack_bind(2, &(float){ 0 }) == 2 && hdpack_bind(4, &(float){ 0 }) == 4);   /* a file finished this frame: no more, no wait */
+    CHECK(SDL_GetTicksNS() - t0 < 5000000 && ents[1].st == 1 && ents[3].st == 1 && ents[3].job == J_QUEUED);
+    hdpack_frame(1);
+    CHECK(ents[1].st == 4 && ents[2].st == 1);
+    free(ents); free(names); free(map); cmap = 0;
+    return 0;
+}
+
 int main(void)
 {
     PcDds hx;
@@ -181,6 +213,7 @@ int main(void)
     CHECK((o = decode(d, n, 2052, 2048, 1, &hx)));
     free(o); free(d);
 
+    CHECK(!budget_check());
     CHECK(!fade_check());
     printf("hdpack: ok\n");
     return 0;

@@ -634,11 +634,12 @@ static int content_check(Entry* e, const void* data, size_t n)
 /* A replacement is loaded when its texture is first drawn. Reading and checking it (a few ms per
    file from the page cache, 100+ ms for a burst from a cold disk) is done by loader threads
    while the draws keep the original texture; the render thread only uploads what is ready, a
-   few ms of it per frame. Under a screen fade that lets the picture through (the fade-in of a
-   room) a draw waits for its file instead (fade_wait), so a room shows its replacements from its
-   first visible frame; under a black screen the files are read in the meantime. That wait is
-   capped per frame, and never for a file the CPU must decode (OpenGL ES without S3TC / BPTC:
-   seconds for a room's files on a phone): the picture goes on with the originals instead.
+   few ms of it per frame (also under a fade: a room's files uploaded in its first faded frame
+   were a 20+ ms frame). Under a screen fade that lets the picture through (the fade-in of a room)
+   the frame's first upload waits for its file (fade_wait); under a black screen the files are
+   read in the meantime. That wait is capped per frame, and never for a file the CPU must decode
+   (OpenGL ES without S3TC / BPTC: seconds for a room's files on a phone): the picture goes on
+   with the originals instead.
    Textures first drawn later (another camera cut, an enemy, an effect) show the original until
    their file is in. */
 #define UPLOAD_BUDGET_NS 3000000   /* render-thread time for finishing loads per executed frame */
@@ -654,6 +655,11 @@ static int fade;                   /* hdpack_frame: 1 the picture shows through 
 static uint64_t spent;             /* this frame's time in finish */
 static uint64_t waited;            /* this frame's time in fade_wait */
 static int nloading;               /* entries in st 1 */
+static double ns_per_byte = 0.15;  /* finish's time per byte of a file read, measured (for UPLOAD_BUDGET_NS) */
+
+/* may the file read be finished in this frame's UPLOAD_BUDGET_NS: the frame's first one always, others when their estimated
+   time fits (a 4096 x 4096 BC7 upload took 1-2 ms on a desktop; several in one frame stacked into a 20+ ms frame) */
+static int fits(const Entry* e) { return !spent || spent + (uint64_t)(ns_per_byte * (double)e->n) <= UPLOAD_BUDGET_NS; }
 
 /* may this lookup use the file? Ones that differ from the original only with hd_textures_font
    (font pages) or hd_textures_ui (anything else but the textures the port cuts its own menu
@@ -816,8 +822,10 @@ static void finish(Entry* e)
         bytes -= o->bytes;
         o->gl = 0; o->st = 0;
     }
-    read_ns += e->rns; check_ns += e->cns; upload_ns += SDL_GetTicksNS() - t0;
-    spent += SDL_GetTicksNS() - t0;
+    t0 = SDL_GetTicksNS() - t0;
+    read_ns += e->rns; check_ns += e->cns; upload_ns += t0;
+    spent += t0;
+    if (e->gl && e->n >= (256u << 10)) ns_per_byte += 0.25 * ((double)t0 / (double)e->n - ns_per_byte);
     nloading--;
     stats();
 }
@@ -835,20 +843,20 @@ static void start(Entry* e, uint32_t flags)
     SDL_UnlockMutex(qm);
 }
 
-/* st 1: finished if a loader thread has read it */
-static void poll(Entry* e)
+/* st 1: finished if a loader thread has read it (budgeted: and it fits this frame's upload budget) */
+static void poll(Entry* e, int budgeted)
 {
     int done;
     SDL_LockMutex(qm);
-    if ((done = e->job == J_DONE)) { ready -= e->n; e->job = J_NONE; SDL_BroadcastCondition(qc); }
+    if ((done = e->job == J_DONE && (!budgeted || fits(e)))) { ready -= e->n; e->job = J_NONE; SDL_BroadcastCondition(qc); }
     SDL_UnlockMutex(qm);
     if (done) finish(e);
 }
 
 /* st 1 under a fade (or back from a lost context): wait for the loader threads to read it, within FADE_WAIT_NS of this
-   frame, and not for a file the CPU decodes; then finished. The render thread does not read it itself: a
-   read, check or decode cannot be cut short (a 4096 x 4096 BC7 decode is 0.1 s on a desktop, more on a phone), and it
-   bypassed the loaders' memory reservation */
+   frame, and not for a file the CPU decodes; then finished (a lost one at once, else within the upload budget). The
+   render thread does not read it itself: a read, check or decode cannot be cut short (a 4096 x 4096 BC7 decode is 0.1 s
+   on a desktop, more on a phone), and it bypassed the loaders' memory reservation */
 static void fade_wait(Entry* e)
 {
     uint64_t t0 = SDL_GetTicksNS(), dt = 0;
@@ -859,17 +867,17 @@ static void fade_wait(Entry* e)
     }
     SDL_UnlockMutex(qm);
     waited += dt;
-    poll(e);
+    poll(e, !e->rewait);
 }
 
-/* a game frame is executed: what the loader threads have read is uploaded, a few ms of it */
+/* a game frame is executed: what the loader threads have read is uploaded, within the budget */
 void hdpack_frame(int faded)
 {
     fade = faded;
     spent = waited = 0;
     marks[nmark++ % IN_USE_FRAMES] = clock_;   /* (the oldest is next) */
     for (int i = 0; qm && nloading && i < nents && spent < UPLOAD_BUDGET_NS; i++)
-        if (ents[i].st == 1) poll(&ents[i]);
+        if (ents[i].st == 1) poll(&ents[i], 1);
 }
 
 unsigned int hdpack_bind(unsigned int t, float* ascale)
@@ -881,7 +889,9 @@ unsigned int hdpack_bind(unsigned int t, float* ascale)
     e = &ents[(map[t] & 0x0FFFFFFF) - 1];
     if (e->st == 3 && usable(e, map[t] >> 28)) e->st = 0;   /* not used so far, now asked for (font / UI setting) */
     if (e->st == 0) start(e, map[t] >> 28);
-    if (e->st == 1 && qm && (fade || e->rewait)) fade_wait(e);   /* (back from a lost context: as it was, not the original for a while) */
+    /* under a fade the frame's first upload may wait for its read; back from a lost context each does (as it was, not the
+       original for a while) */
+    if (e->st == 1 && qm && (e->rewait || (fade && !spent))) fade_wait(e);
     if (e->st != 2 || !usable(e, map[t] >> 28)) return t;
     e->last = ++clock_;
     /* GS alpha (0x80 = 1.0) as the original: the replacement's 0..255 scaled, or the original's constant */
