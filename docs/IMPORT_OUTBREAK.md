@@ -572,6 +572,10 @@ one page back, from the first to EXTRA.
 | LANGUAGES | the releases: Resident Evil Code: Veronica X (Europe); its page has Disc Image, START IMPORT (every language of the disc), DELETE IMPORTED LANGUAGES and "Needs a clean European disc image of Resident Evil Code: Veronica X: SLES-50306." with the installed languages |
 | the game | **Playable Characters** and **NPCs** On/Off (the groups of `IMPORT_OFFERED`; both on at first); **Disc Image** (the file's name; confirm opens the system's file dialog, ini `import_outbreak2_iso`); **START IMPORT**; **DELETE IMPORTED MODELS**; BACK. Below: "Needs a clean US disc image of Resident Evil Outbreak File 2: SLUS-20984." and what is imported ("30 playable characters and 238 NPCs can be played." from the manifest, with its date) |
 
+- **An older import** (made before the source's version in `import.c import_versions[]`: docs/ARCHITECTURE.md "Import
+  versions") is marked: "Older import" in the new menu's game list, the game's title in amber with "An older import: import
+  again." in the legacy menu's help line, and that note on its page. The title's question about older imports opens this
+  screen on the first one's game list (IMPORT NOW). Every import writes `version.txt` into its folder.
 - **The file dialog** has to be opened by the main thread: the screen sets `g_lobby_io.file_req` (lobby.h), and
   `lobby_io_frame` calls `SDL_ShowOpenFileDialog` with the game's window; the answer comes back in
   `g_lobby_io.file`. Test aid: `RECVX_FILE_DIALOG_TEST=<path>` answers it without a dialog.
