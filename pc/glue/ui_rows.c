@@ -173,6 +173,11 @@ static int setting_of(const MenuRow* m)   /* cached menu_setting(m->ref) */
     return i < 512 ? map[i] : menu_setting(m->ref);   /* (a table grown past the map: looked up) */
 }
 static const Setting* row_set(const Row* r) { return r->kind == R_ITEM && r->set >= 0 ? &g_settings[r->set] : NULL; }
+static int picks(const Row* r)   /* a look row with the host's 3D picker: Confirm opens it, left / right do nothing (a page's arrow) */
+{
+    const Setting* s = row_set(r);
+    return st.picker && s && r->m->kind == ML_SET && s->count;
+}
 static int top_cat(int c) { while (menu_cats[c].parent >= 0) c = menu_cats[c].parent; return c; }
 static int is_bind_cat(int c) { return c == MC_BIND_KB || c == MC_BIND_PAD; }
 static int heading(const Row* r) { return r->kind == R_GROUP || r->kind == R_INFO; }   /* (never selected) */
@@ -622,7 +627,7 @@ static void change(const Row* r, int dir)
         CallSystemSe(0, 2);
         return;
     case ML_SET:
-        if (!s || (s->flags & SET_ACTION)) return;
+        if (!s || (s->flags & SET_ACTION) || picks(r)) return;
         if (lock_of(r)) { CallSystemSe(0, 1); say(lock_of(r)); return; }
         if (r->m->flags & MLF_VIBRATION) {
             int v = vib_get() + dir * s->step;
@@ -724,7 +729,7 @@ static int activate(const Row* r)
             return UR_STAY;
         }
         if (r->m->flags & MLF_VIBRATION) { CallSystemSe(0, 1); return UR_STAY; }
-        if (s->count && st.picker) { st.pick = s; CallSystemSe(0, 3); return UR_PICK; }   /* a look row: the host's 3D picker */
+        if (picks(r)) { st.pick = s; CallSystemSe(0, 3); return UR_PICK; }   /* a look row: the host's 3D picker */
         if (settings_is_bool(s) || s->names || s->name) { step_set(r, 1); CallSystemSe(0, 2); }
         else CallSystemSe(0, 1);   /* numbers: left/right */
         return UR_STAY;
@@ -1266,6 +1271,8 @@ static void draw_row(int i, int sel)
     }
     v = value_text(r, val, sizeof(val));
     switch (r->m->kind) {
+    case ML_SET: if (!picks(r)) break;   /* (a look row: opens the 3D picker) */
+    /* fall through */
     case ML_PAGE: case ML_SHORTCUT: case ML_SCREEN: case ML_WINDOW: case ML_TEXT: case ML_IMPORT: case ML_GIVE: case ML_ENEMYMDL:   /* opens something: an arrow at the end */
         if (v) text_fit(X_VALUE, y, v, SC_ROW, VALUE_W, col);
         pc_ui_arrow(mx(ROWS_X1 - 6, 0), y + 9, rtl ? -1 : 1, col);
@@ -1763,7 +1770,7 @@ static int input(int port)
         if (hit >= 0) {
             const Row* r = &rows[hit];
             const Setting* rs = row_set(r);
-            int arrows = r->kind == R_ITEM && ((r->m->kind == ML_SET && rs && !(rs->flags & SET_ACTION) && !(rs->count && st.picker)) || r->m->kind == ML_OUTPUT || r->m->kind == ML_PRESET
+            int arrows = r->kind == R_ITEM && ((r->m->kind == ML_SET && rs && !(rs->flags & SET_ACTION) && !picks(r)) || r->m->kind == ML_OUTPUT || r->m->kind == ML_PRESET
                                                || virt(r->m)) && !seed_row(r);
             if (arrows && x >= X_VALUE - 16) change(r, x < X_VALUE + 4 ? -1 : 1);
             else return activate(r);

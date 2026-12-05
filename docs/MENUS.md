@@ -81,7 +81,7 @@ the same screen with Game Type BioRand, on its BIORAND category. Categories:
 | OVERVIEW | Game Type (Standard / BioRand), Difficulty (Normal / Easy / Very Easy, ini `newgame_difficulty`: Difficulty Select is not shown in the new menu), Start From (the co-op lobby's only: a new game or a save), Preset (Original / Remix / Chaos / Custom), Your Character ▸ (a shortcut to CHARACTERS), ACTIVE MODIFIERS (BioRand's seed, every rule that differs from the original game, a Looks line; BioRand's status or the seed below it), START GAME |
 | RULES | Save Without Ink Ribbons, Extra Item Boxes and Herbs, Headshots and Piercing, Break Free Pushes Enemies (Off / Auto / On; [ENEMIES.md](ENEMIES.md#breaking-free)) |
 | ENEMIES | Extra Enemies, Rearranged Enemies, Enemy Randomizer, Enemy Pool (Custom: Enemy Rates), Max Enemy Types per Room, Randomize Event Enemies (those three greyed while the randomizer is off), Enemy Randomizer Seed (Confirm: type it), RANDOM SEED |
-| CHARACTERS | YOU: You Look Like (Original / Chosen Model / Random), Claire and Chris (Same Look / Separate Looks), Your Look ▸ or Claire's Look ▸ and Chris's Look ▸ (the 3D picker), Random From (Story Characters / Any Model / Custom: Your Random Looks) with Random, In Cutscenes, Advanced ▸, Import Characters ▸ (IMPORT > CHARACTERS, shown in place), then a row per imported game with models: Umbrella Chronicles, Darkside Chronicles, Outbreak File 2, Code: Veronica (Dreamcast) (Off / On, Off at first: the game's models in the lists and random pools; [ACTORS.md](ACTORS.md) "Imported games"). STORY CHARACTERS IN CUTSCENES: Story Characters (Original / Swapped / Any Model / Custom: Story Character Looks), Keep Their Look. MONSTERS YOU FIGHT: Enemy Models ▸ (a model per enemy type, the zombies as one row; [ENEMIES.md](ENEMIES.md) "Enemy models"). MONSTERS IN CUTSCENES: Cutscene Monsters (Original / Any Monster / Like Story Characters (only with Story Characters on) / Custom: Monster Looks). VOICES: Voices Match Used Character, Extra Mouth Movement (greyed while voices are off) |
+| CHARACTERS | YOU: You Look Like (Original / Chosen Model / Random), Claire and Chris (Same Look / Separate Looks), Your Look ▸ or Claire's Look ▸ and Chris's Look ▸ (the 3D picker: Confirm, a click or a tap opens it; left / right do nothing, the row shows the chosen look and a page's arrow), Random From (Story Characters / Any Model / Custom: Your Random Looks) with Random, In Cutscenes, Advanced ▸, Import Characters ▸ (IMPORT > CHARACTERS, shown in place), then a row per imported game with models: Umbrella Chronicles, Darkside Chronicles, Outbreak File 2, Code: Veronica (Dreamcast) (Off / On, Off at first: the game's models in the lists and random pools; [ACTORS.md](ACTORS.md) "Imported games"). STORY CHARACTERS IN CUTSCENES: Story Characters (Original / Swapped / Any Model / Custom: Story Character Looks), Keep Their Look. MONSTERS YOU FIGHT: Enemy Models ▸ (a model per enemy type, the zombies as one row; [ENEMIES.md](ENEMIES.md) "Enemy models"). MONSTERS IN CUTSCENES: Cutscene Monsters (Original / Any Monster / Like Story Characters (only with Story Characters on) / Custom: Monster Looks). VOICES: Voices Match Used Character, Extra Mouth Movement (greyed while voices are off) |
 | BIORAND | only with Game Type BioRand. SEED (Seed: Confirm types it; RANDOM SEED, COPY / PASTE SEED STRING), DOORS (4), ITEMS (Randomize Items, Allow Alternative Routes, Hidden Key Items, Show Randomized Item Models, Item Pool and Weapons ▸ with the 22 detail rows), a note that BioRand changes no enemy here, Check for BioRand Updates |
 
 The value preview shows, for every CHARACTERS row, **IN CUTSCENES THIS GAME** (who looks like whom: Claire and Chris,
@@ -106,7 +106,10 @@ the right of their first row, the counter above, no BACK row: Cancel), the look'
 bar (Use This Look, Back, Page). Above the looks, a check box per imported game with models (Umbrella Chronicles, Darkside
 Chronicles, Outbreak File 2, Code: Veronica (Dreamcast), under "Imported Games"; unchecked at first): Confirm or a click checks it and its
 looks join the list (and the random pools); the same setting as the CHARACTERS rows, the *Custom* lists' boxes and
-IMPORT's "Show in Model Lists". Home goes to the first box; the cursor opens on your look. Shown in the pause menu, the look rows step through the list instead: the 3D page is
+IMPORT's "Show in Model Lists". Home goes to the first box; the cursor opens on your look. At the title and in the lobby
+the look rows only open the picker (left / right, the d-pad and the stick change nothing there: players kept stepping
+through the list instead of opening it). Shown in the pause menu (and in SETTINGS through its Your Character shortcut),
+the look rows step through the list instead, with ◂ ▸ arrows: the 3D page is
 drawn in title mode 30's scene (`pc_lobby_models`, `draw_previews`), which the game's OPTION task in a game does not
 have (the room's models and textures are its own then).
 
@@ -414,7 +417,8 @@ F-key-only (F1, F2, F3, F9 stay as shortcuts), and every row the new menu shows 
 
 Left out on purpose, or deviating from the mockups and the proposal:
 
-- The look rows in the pause menu step through the list (no 3D picker there: it needs title mode 30's scene).
+- The look rows in the pause menu (and SETTINGS' Your Character shortcut) step through the list (no 3D picker there: it
+  needs title mode 30's scene); where the picker is (`ui_rows_picker`), they only open it (`picks` in `ui_rows.c`).
 - The look picker keeps the game's list with its groups on the right of each group's first row (mockup 09 has gold
   heading rows, and "Original" first: the game's list starts with Current Character).
 - "Copy Setup Code" (D16) is not in: it needs a code for the whole GAME SETUP and its paste (later, if wanted).
