@@ -102,10 +102,21 @@ void dsc_voice_guess(UcVoiceLine* l, int n, int vo)
     }
 }
 
+/* the monsters and their banks: the sounds named in each model's motion data (Data/chara/<key>.arc's <key>_SOUND.seq, the
+   Tyrant's ETY1S1.arc; the zombies' EZ0S_SEQM.arc, the women's EZ0S_SEQW.arc: main.dol's enemy table gives each its own, EZD1,
+   EZU1, EZU2 and EZZ1 the women's moans) and the bank of each sound in the brsar (EM73.. and EM74.. are bank EM72's) */
+#define MEN "EM0111 EM0113 EM0141 EM0142 EM0161 EM0161A EM0161B"
+#define WOMEN "EM0112 EM0114 EM0145 EM0146 EM0162 EM0162A EM0162B"
+static const WiiMonster monsters[] = {
+    { "EZD1", "EM01", MEN }, { "EZU", "EM01", MEN }, { "EZZ1", "EM01", MEN }, { "EZ", "EM01", WOMEN }, { "EFZ", "EM01", WOMEN },
+    { "EMZ", "EM01", WOMEN }, { "EGZ", "EM01", WOMEN }, { "EHT", "EM05", NULL }, { "ELK", "EM08", NULL }, { "EIV", "EM09", NULL },
+    { "ETY1", "EM40", NULL }, { "EGF1", "EM63", NULL }, { "EGF2", "EM64", NULL }, { "EGF3", "EM64 EM65 EM66", NULL },
+    { "EAX1", "EM72", NULL }, { NULL, NULL, NULL } };
+
 int dsc_voice_extract(RvzDisc* disc, const char* outdir)
 {
     static const WiiVoices dsc = { "darkside", "Data/sound/bsrsound.brsar", "Data/message/mes_us.txtres", "Data/message/mes_jp.txtres",
         "# recvx Darkside Chronicles voice lines 1: n | source id | speaker guess | sure/pair/guess/weak/none | ms | line/grunt/radio/npc | scenario",
-        banks, 200, dsc_voice_guess };
+        banks, 200, dsc_voice_guess, monsters, "# recvx Darkside Chronicles monster sounds 1: n | sound | idle/attack/pain/threat | ms; model | key | files" };
     return wii_voice_extract(disc, outdir, &dsc);
 }

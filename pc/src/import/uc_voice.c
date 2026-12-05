@@ -394,19 +394,28 @@ static const char* sar_name(const Sar* s, uint32_t id)
     return (const char*)s->d + o;
 }
 
-/* the RWAR of the bank named nm (the brsar's bank table: its file; the first group holding that file: its waves), 0 none */
-static uint32_t bank_rwar(const Sar* s, const char* nm)
+/* file fid of the brsar: the first group holding it, its data (*at) and its waves (*waves: a bank's RWAR, a RWSD's wave data); 0 none */
+static int file_at(const Sar* s, uint32_t fid, uint32_t* at, uint32_t* waves)
 {
-    uint32_t tb = ref(s, s->ib + 8), gr = ref(s, s->ib + 32), fid = 0xFFFFFFFF, nb, ng;
-    nb = in(tb, 4, s->n) ? be32(s->d + tb) : 0;
-    for (uint32_t i = 0, e; i < nb && i < 65536; i++)
-        if (in(e = ref(s, tb + 4 + 8 * i), 8, s->n) && !strcmp(sar_name(s, be32(s->d + e)), nm)) { fid = be32(s->d + e + 4); break; }
-    ng = fid != 0xFFFFFFFF && in(gr, 4, s->n) ? be32(s->d + gr) : 0;
+    uint32_t gr = ref(s, s->ib + 32), ng = in(gr, 4, s->n) ? be32(s->d + gr) : 0;
     for (uint32_t i = 0, e, it; i < ng && i < 65536; i++) {
         if (!in(e = ref(s, gr + 4 + 8 * i), 0x28, s->n) || !in(it = ref(s, e + 0x20), 4, s->n)) continue;
         for (uint32_t k = 0, q; k < be32(s->d + it) && k < 65536; k++)
-            if (in(q = ref(s, it + 4 + 8 * k), 20, s->n) && be32(s->d + q) == fid) return be32(s->d + e + 0x18) + be32(s->d + q + 12);
+            if (in(q = ref(s, it + 4 + 8 * k), 20, s->n) && be32(s->d + q) == fid) {
+                *at = be32(s->d + e + 0x10) + be32(s->d + q + 4);
+                *waves = be32(s->d + e + 0x18) + be32(s->d + q + 12);
+                return 1;
+            }
     }
+    return 0;
+}
+
+/* the RWAR of the bank named nm (the brsar's bank table: its file; the first group holding that file: its waves), 0 none */
+static uint32_t bank_rwar(const Sar* s, const char* nm)
+{
+    uint32_t tb = ref(s, s->ib + 8), nb = in(tb, 4, s->n) ? be32(s->d + tb) : 0, at, w;
+    for (uint32_t i = 0, e; i < nb && i < 65536; i++)
+        if (in(e = ref(s, tb + 4 + 8 * i), 8, s->n) && !strcmp(sar_name(s, be32(s->d + e)), nm)) return file_at(s, be32(s->d + e + 4), &at, &w) ? w : 0;
     return 0;
 }
 
@@ -545,9 +554,219 @@ int wii_voice_extract(RvzDisc* disc, const char* outdir, const WiiVoices* g)
     }
     host_log("import: %s voices: %d files (%d of %d lines the game plays, %d grunts), speakers %d sure, %d by scenario, %d guessed, %d weak, %d unknown; %d failed\n",
              g->tag, nl, vo, nid, nl - vo, cnt[0], cnt[1], cnt[2], cnt[3], cnt[4], fails);
+    if (g->monsters && (nb = wii_monster_sounds(sar, sn, outdir, g)) > 0) fails += nb;   /* (the monsters' own sounds: the same archive) */
     for (int i = 0; i < nid; i++) SDL_free(ids[i]);
     free(ids); free(l); free(sar); free(mes); free(alt);
     return fails;
+}
+
+/* ---------------------------------------------------------------- the monsters' own sounds (wii_monster_sounds) */
+const char* wii_monster_class(char c)
+{
+    return c == '1' ? "idle" : c == '3' ? "attack" : c == '4' ? "pain" : c == '5' ? "threat" : NULL;
+}
+
+/* the wave of program prog, key of the RBNK at rb (its instruments: a wave, or a table by key range or by key), -1 none */
+static int inst_wave(const unsigned char* d, uint32_t n, uint32_t rb, int prog, int key)
+{
+    uint32_t D, r, o;
+    if (!in(rb, 0x20, n) || memcmp(d + rb, "RBNK", 4) || !in(D = rb + be32(d + rb + 0x10), 12, n) || prog < 0 || (uint32_t)prog >= be32(d + D + 8) ||
+        !in(r = D + 12 + 8 * (uint32_t)prog, 8, n)) return -1;
+    for (int depth = 0; depth < 4; depth++) {
+        if (!in(o = D + 8 + be32(d + r + 4), 4, n)) return -1;
+        if (d[r + 1] == 1) return (int)be32(d + o);   /* (the instrument's wave) */
+        if (d[r + 1] == 2) {   /* (the highest key of each range, then their references) */
+            int c = d[o], j;
+            for (j = 0; j < c && in(o + 1 + (uint32_t)j, 1, n) && key > d[o + 1 + j]; j++);
+            if (j == c || !in(r = o + ((1 + (uint32_t)c + 3) & ~3u) + 8 * (uint32_t)j, 8, n)) return -1;
+        } else if (d[r + 1] == 3) {   /* (the lowest key, the highest, the references) */
+            if (key < d[o] || key > d[o + 1] || !in(r = o + 4 + 8 * (uint32_t)(key - d[o]), 8, n)) return -1;
+        } else return -1;
+    }
+    return -1;
+}
+
+static int seq_walk(const unsigned char* d, uint32_t n, uint32_t base, uint32_t o, uint32_t rb, int* out, int k, int max, int depth)
+{
+    int plo = 0, phi = 0, tlo = 0, thi = 0;
+    for (int step = 0; step < 512 && in(o, 1, n); step++) {
+        int c = d[o++], rnd = c == 0xA0;
+        uint32_t v = 0;
+        if (rnd && in(o, 1, n)) c = d[o++];
+        if (c < 0x80 || c == 0x80 || c == 0x81) {   /* (a note: key, velocity, length; a wait: length; a program) */
+            if (c < 0x80) o++;
+            if (rnd) { if (!in(o, 4, n)) break; if (c == 0x81) { plo = (int16_t)be16(d + o); phi = (int16_t)be16(d + o + 2); } o += 4; }
+            else { int b; do { if (!in(o, 1, n)) return k; b = d[o++]; v = v << 7 | (b & 0x7F); } while (b & 0x80 && v < (1u << 24)); if (c == 0x81) plo = phi = (int)v; }
+            for (int p = plo; c < 0x80 && p <= phi && p - plo < 128; p++)
+                for (int t = tlo; t <= thi; t++) {
+                    int w = inst_wave(d, n, rb, p, c + t < 0 ? 0 : c + t > 127 ? 127 : c + t), j;
+                    for (j = 0; j < k && out[j] != w; j++);
+                    if (w >= 0 && j == k && k < max) out[k++] = w;
+                }
+        } else if (c == 0x88) o += 4;   /* (opens a track) */
+        else if (c == 0x89 || c == 0x8A) {   /* (a jump, a call) */
+            if (!in(o, 3, n)) break;
+            v = base + ((uint32_t)d[o] << 16 | be16(d + o + 1));
+            if (c == 0x89) { o = v; continue; }
+            if (depth < 3) k = seq_walk(d, n, base, v, rb, out, k, max, depth + 1);
+            o += 3;
+        } else if (c >= 0xB0 && c <= 0xBF) o += rnd ? 5 : 3;   /* (a variable's) */
+        else if (c == 0xC3) {   /* (the transposition) */
+            if (!in(o, rnd ? 4 : 1, n)) break;
+            if (rnd) { tlo = (int16_t)be16(d + o); thi = (int16_t)be16(d + o + 2); o += 4; }
+            else tlo = thi = (int8_t)d[o++];
+            if (thi - tlo > 127) thi = tlo + 127;
+        } else if (c >= 0xC0 && c <= 0xDF) o += rnd ? 4 : 1;
+        else if (c >= 0xE0 && c <= 0xE3) o += rnd ? 4 : 2;
+        else if (c == 0xFE) o += 2;
+        else break;   /* (the end, a return, a loop's end, what we do not read) */
+    }
+    return k;
+}
+
+int wii_seq_waves(const unsigned char* d, uint32_t n, uint32_t base, uint32_t o, uint32_t rb, int* out, int max)
+{
+    return seq_walk(d, n, base, o, rb, out, 0, max, 0);
+}
+
+float wii_flatness(const short* x, int n)
+{
+    enum { N = 128, B = 63 };
+    static float cs[N], sn[N], win[N];
+    float *f = n >= N ? malloc(sizeof *f * (size_t)(n / N)) : NULL, *e = n >= N ? malloc(sizeof *e * (size_t)(n / N)) : NULL, top = 0, r;
+    int nf = 0, k = 0;
+    if (!f || !e) { free(f); free(e); return 0; }
+    if (!win[N / 2]) for (int i = 0; i < N; i++) { cs[i] = (float)cos(2 * M_PI * i / N); sn[i] = (float)sin(2 * M_PI * i / N); win[i] = (float)(0.5 - 0.5 * cos(2 * M_PI * i / N)); }
+    for (int s = 0; s + N <= n; s += N, k++) { double a = 0; for (int i = 0; i < N; i++) a += (double)x[s + i] * x[s + i]; e[k] = (float)a; if (e[k] > top) top = e[k]; }
+    for (int s = 0, j = 0; s + N <= n; s += N, j++) {   /* (the frames within 20 dB of the loudest: geometric / arithmetic mean of the power of bins 1..63) */
+        double lg = 0, ar = 0;
+        if (e[j] < top * 0.01f || top <= 0) continue;
+        for (int b = 1; b <= B; b++) {
+            double re = 0, im = 0, p;
+            for (int i = 0; i < N; i++) { float v = x[s + i] * win[i]; re += v * cs[b * i % N]; im -= v * sn[b * i % N]; }
+            p = re * re + im * im + 1e-3;
+            lg += log(p); ar += p;
+        }
+        f[nf++] = (float)(exp(lg / B) / (ar / B));
+    }
+    r = nf ? median(f, nf) : 0;
+    free(f); free(e);
+    return r;
+}
+
+#define MB 16      /* banks */
+#define MW 256     /* waves of a bank */
+typedef struct { char name[8]; uint32_t at, waves; int seq; struct { unsigned char cls; char snd[12]; } w[MW]; } MonBank;
+typedef struct { const char* snd; int bank, wave, ms; const char* cls; } MonFile;
+typedef struct { const WiiVoices* g; const MonFile* f; int n; const MonBank* b; } MonList;
+
+static int word_in(const char* list, const char* w)   /* w a word of the space-separated list */
+{
+    size_t k = strlen(w);
+    for (const char* p = list; p && (p = strstr(p, w)); p++)
+        if ((p == list || p[-1] == ' ') && (!p[k] || p[k] == ' ')) return 1;
+    return 0;
+}
+
+static int put_monsters(FILE* f, void* ud)
+{
+    const MonList* L = ud;
+    fprintf(f, "%s\n", L->g->mhead);
+    for (int i = 0; i < L->n; i++) fprintf(f, "%d | %s | %s | %d\n", i, L->f[i].snd, L->f[i].cls, L->f[i].ms);
+    for (const WiiMonster* m = L->g->monsters; m->key; m++) {   /* (a model's files: its banks', but those it leaves out) */
+        fprintf(f, "model | %s |", m->key);
+        for (int i = 0; i < L->n; i++)
+            if (word_in(m->banks, L->b[L->f[i].bank].name) && !word_in(m->skip, L->f[i].snd)) fprintf(f, " %d", i);
+        fprintf(f, "\n");
+    }
+    return ferror(f) ? -1 : 0;
+}
+
+int wii_monster_sounds(const unsigned char* sar, uint32_t sn, const char* outdir, const WiiVoices* g)
+{
+    ImportProgress* pg = &g_import_progress;
+    Sar s = { sar, sn, be32(sar + 0x10), be32(sar + 0x18) + 8 };
+    uint32_t snd = ref(&s, s.ib), tb = ref(&s, s.ib + 8), ns = in(snd, 4, sn) ? be32(sar + snd) : 0, nbk = in(tb, 4, sn) ? be32(sar + tb) : 0;
+    MonBank* b = calloc(MB, sizeof *b);
+    MonFile* fl = calloc(MB * MW, sizeof *fl);
+    char dir[1200], path[1300];
+    int nb = 0, nf = 0, fails = 0, noise = 0;
+    if (!b || !fl) { free(b); free(fl); return -1; }
+    for (const WiiMonster* m = g->monsters; m->key; m++)   /* the banks wanted, in the table's order */
+        for (const char* p = m->banks; *p && nb < MB; p += strcspn(p, " "), p += strspn(p, " ")) {
+            int j;
+            for (j = 0; j < nb && strncmp(b[j].name, p, strcspn(p, " ")); j++);
+            if (j == nb) snprintf(b[nb++].name, sizeof b->name, "%.*s", (int)strcspn(p, " "), p);
+        }
+    for (uint32_t i = 0; i < ns && i < 65536; i++) {   /* each sound EMnnC...: the waves it plays, by its bank */
+        uint32_t e = ref(&s, snd + 4 + 8 * i), det, at, w, idx;
+        const char* nm;
+        int ws[MW], k = 0, j, seq;
+        char bk[8];
+        if (!in(e, 0x20, sn) || strncmp(nm = sar_name(&s, be32(sar + e)), "EM", 2) || strlen(nm) < 6 || strlen(nm) > 11 ||
+            !in(det = ref(&s, e + 0x18), 8, sn) || (sar[e + 0x16] != 1 && sar[e + 0x16] != 3)) continue;
+        seq = sar[e + 0x16] == 1;
+        if (seq) {   /* (Darkside: a sequenced sound of a bank) */
+            uint32_t be_, rb, rw, D;
+            if ((idx = be32(sar + det + 4)) >= nbk || !in(be_ = ref(&s, tb + 4 + 8 * idx), 8, sn)) continue;
+            snprintf(bk, sizeof bk, "%.7s", sar_name(&s, be32(sar + be_)));
+            for (j = 0; j < nb && strcmp(b[j].name, bk); j++);
+            if (j == nb || !file_at(&s, be32(sar + be_ + 4), &rb, &rw) || !file_at(&s, be32(sar + e + 4), &at, &w) || !in(at, 0x20, sn) ||
+                memcmp(sar + at, "RSEQ", 4) || !in(D = at + be32(sar + at + 0x10), 12, sn)) continue;
+            k = wii_seq_waves(sar, sn, D + be32(sar + D + 8), D + be32(sar + D + 8) + be32(sar + det), rb, ws, MW);
+            b[j].at = rb; b[j].waves = rw;
+        } else {   /* (Umbrella Chronicles: a wave sound, its RWSD's entry: the notes' waves) */
+            uint32_t D, en, nt;
+            snprintf(bk, sizeof bk, "%.4s", nm);
+            for (j = 0; j < nb && strcmp(b[j].name, bk); j++);
+            idx = be32(sar + det);
+            if (j == nb || !file_at(&s, be32(sar + e + 4), &at, &w) || !in(at, 0x20, sn) || memcmp(sar + at, "RWSD", 4) ||
+                !in(D = at + be32(sar + at + 0x10), 12, sn) || idx >= be32(sar + D + 8) || !in(D + 12 + 8 * idx, 8, sn) ||
+                !in(en = D + 8 + be32(sar + D + 16 + 8 * idx), 24, sn) || !in(nt = D + 8 + be32(sar + en + 20), 4, sn)) continue;
+            for (uint32_t q = 0, x; q < be32(sar + nt) && q < 16 && k < MW; q++)
+                if (in(nt + 8 + 8 * q, 4, sn) && in(x = D + 8 + be32(sar + nt + 8 + 8 * q), 4, sn)) ws[k++] = (int)be32(sar + x);
+            b[j].at = at; b[j].waves = w;
+        }
+        b[j].seq = seq;
+        for (int q = 0; q < k; q++)
+            if (ws[q] >= 0 && ws[q] < MW) {
+                if (!b[j].w[ws[q]].snd[0]) snprintf(b[j].w[ws[q]].snd, sizeof b->w->snd, "%s", nm);
+                if (!b[j].w[ws[q]].cls || nm[4] < b[j].w[ws[q]].cls) b[j].w[ws[q]].cls = (unsigned char)nm[4];   /* (several: the lowest) */
+            }
+    }
+    snprintf(dir, sizeof dir, "%s/monster", outdir);
+    SDL_CreateDirectory(dir);
+    for (int j = 0; j < nb; j++)
+        for (int k = 0; k < MW; k++) {   /* the voices' waves, each a file */
+            short* pcm;
+            int rate = 0, cnt = 0;
+            size_t size;
+            unsigned char* adx;
+            Buf bf;
+            const char* cls = b[j].w[k].cls ? wii_monster_class((char)b[j].w[k].cls) : NULL;
+            if (!cls) continue;
+            snprintf(pg->phase, sizeof pg->phase, "%s (%s)", tr("Voice Lines"), b[j].w[k].snd);
+            pcm = b[j].seq ? rwar_wave(sar, sn, b[j].waves, k, &rate, &cnt) : uc_rwsd_wave(sar, sn, b[j].at, b[j].waves, k, &rate, &cnt);
+            if (!pcm || !cnt) { host_log("import: %s monsters: %s wave %d cannot be decoded\n", g->tag, b[j].name, k); free(pcm); fails++; continue; }
+            if (cnt < rate / 10) { free(pcm); continue; }   /* (a placeholder of a sample or two: EM0144, EM2011) */
+            if (wii_flatness(pcm, cnt) > 0.3f) { free(pcm); noise++; continue; }   /* (noise, no voice: a swing, a hiss) */
+            normalize(pcm, cnt);
+            adx = uc_adx_encode(pcm, cnt, rate, &size);
+            free(pcm);
+            snprintf(path, sizeof path, "%s/%d.adx", dir, nf);
+            bf = (Buf){ adx, size };
+            if (!adx || pc_save_file(path, "wb", put, &bf)) { host_log("import: %s monsters: cannot write %s\n", g->tag, path); free(adx); fails++; continue; }
+            free(adx);
+            fl[nf++] = (MonFile){ b[j].w[k].snd, j, k, (int)((int64_t)cnt * 1000 / rate), cls };
+        }
+    {
+        MonList L = { g, fl, nf, b };
+        snprintf(path, sizeof path, "%s/monsters.txt", outdir);
+        if (nf && pc_save_file(path, "w", put_monsters, &L)) { host_log("import: cannot write %s\n", path); fails++; }
+    }
+    host_log("import: %s monsters: %d sounds of %d banks (%d noise left out); %d failed\n", g->tag, nf, nb, noise, fails);
+    free(b); free(fl);
+    return nf ? fails : -1;
 }
 
 /* Umbrella Chronicles: the lines' guesses (uc_voice_guess), the grunts' by their bank */
@@ -557,10 +776,17 @@ static void uc_guess_all(UcVoiceLine* l, int nl, int vo)
     for (int i = vo; i < nl; i++) { l[i].who = cv_who[l[i].bank]; l[i].conf = "sure"; l[i].kind = "grunt"; snprintf(l[i].scen, sizeof l[i].scen, "CV%d", l[i].bank); }
 }
 
+/* Umbrella Chronicles' monsters and their sound groups (EMnn_Gr: one RWSD each): the sounds their motions' data names
+   (Data/chara/<key>_seq.arc, the one main.dol's enemy table gives the model: ETY6 ETY5S's), the zombies' (EZ0S_r<room>_seq.arc) */
+static const WiiMonster uc_monsters[] = {
+    { "EZ", "EM01", NULL }, { "EHT", "EM05", NULL }, { "ELK", "EM08", NULL }, { "EIV", "EM09", NULL }, { "ELT", "EM20", NULL },
+    { "EEL", "EM22", NULL }, { "ETY0", "EM24", NULL }, { "ENS", "EM31", NULL }, { "ETY7", "EM34", NULL }, { "ETY5", "EM46", NULL },
+    { "ETY6", "EM46", NULL }, { NULL, NULL, NULL } };
+
 int uc_voice_extract(RvzDisc* disc, const char* outdir)
 {
     static const WiiVoices uc = { "umbrella", "Data/sound/biosound.brsar", "Data/message/mes_us.txtres", NULL,
         "# recvx Umbrella Chronicles voice lines 2: n | source id | speaker guess | sure/pair/weak/none | ms | line/grunt/radio/npc | scenario",
-        NULL, 80, uc_guess_all };
+        NULL, 80, uc_guess_all, uc_monsters, "# recvx Umbrella Chronicles monster sounds 1: n | sound | idle/attack/pain/threat | ms; model | key | files" };
     return wii_voice_extract(disc, outdir, &uc);
 }

@@ -193,13 +193,32 @@ short* uc_rwsd_wave(const unsigned char* d, uint32_t n, uint32_t rw, uint32_t wb
    (Data/sound/stream/<name>.brstm), then the grunts: the waves of the named banks (RBNK: their RWAR; Darkside), or (banks NULL)
    the RWSD of the groups CV1_Gr .. CV9_Gr (Umbrella Chronicles); written as in uc_voice_extract. guess: the speakers of the
    lines 0..vo-1 (sorted by id: id, text, alt, f0) and of the grunts vo..n-1 (bank 1.. in the list, wave) */
+/* a monster model's own sounds (wii_monster_sounds): the models whose key starts with key (the first row that matches), the
+   sound banks of the brsar they come from ("EM05", "EM64 EM65 EM66") and the sounds left out (names: another sex's moans) */
+typedef struct WiiMonster { const char *key, *banks, *skip; } WiiMonster;
 typedef struct WiiVoices {
     const char *tag, *brsar, *mes, *alt, *head;   /* the log's name, the sound archive, the subtitles (and another language's, NULL none), voices.txt's first line */
     const char* const* banks;                      /* NULL-ended */
     int grunts;                                    /* about how many (the progress) */
     void (*guess)(UcVoiceLine* l, int n, int vo);
+    const WiiMonster* monsters;                    /* {NULL}-ended: the monsters' sounds, after the lines (monsters.txt) */
+    const char* mhead;                             /* monsters.txt's first line */
 } WiiVoices;
 int wii_voice_extract(RvzDisc* d, const char* outdir, const WiiVoices* g);
+/* the monsters' own sounds of the sound archive sar (n bytes; uc_voice.c): the waves of each bank of g->monsters that a sound
+   named EMnnC... plays (Umbrella Chronicles' wave sounds: their RWSD's notes; Darkside's sequenced sounds: their notes through the
+   bank's instruments) whose class C is a voice (wii_monster_class) as <outdir>/monster/<n>.adx, and <outdir>/monsters.txt (n |
+   sound | class | ms; model | key | the files); how many failed, -1 none written */
+int wii_monster_sounds(const unsigned char* sar, uint32_t n, const char* outdir, const WiiVoices* g);
+/* a sound's class by the digit after its bank (EM05<C>n): "idle" 1, "attack" 3, "pain" 4 (hurt, dying), "threat" 5; NULL not a
+   voice (2: footsteps and moves; 6.. effects) */
+const char* wii_monster_class(char c);
+/* how much a sound is noise (a swing, a hiss) rather than a voice: the median spectral flatness of its 128-sample frames within
+   20 dB of the loudest (0 a tone .. 1 white noise); the import leaves out a monster's sounds over 0.3 */
+float wii_flatness(const short* x, int n);
+/* the waves (at most max) the notes of a sequence (RSEQ data, its commands from o, labels relative to base) play through the
+   bank (RBNK at rb): every program, key and transposition a random prefix allows; the count */
+int wii_seq_waves(const unsigned char* d, uint32_t n, uint32_t base, uint32_t o, uint32_t rb, int* out, int max);
 /* Darkside Chronicles' voice lines (dsc_voice.c; docs/IMPORT_DARKSIDE.md "Voice lines"), as uc_voice_extract; dsc_voice_guess: the
    speakers of n lines (id, text, alt, f0 set; sorted by id), the grunts after vo */
 int dsc_voice_extract(RvzDisc* d, const char* outdir);

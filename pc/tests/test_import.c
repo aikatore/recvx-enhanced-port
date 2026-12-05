@@ -25,6 +25,7 @@ void* comevt_message_tab[8];
 const char* tr(const char* en) { return en; }   /* (host/tr.c) */
 int tr_snprintf(char* out, size_t n, const char* fmt, ...) { va_list a; va_start(a, fmt); int r = vsnprintf(out, n, fmt, a); va_end(a); return r; }
 void voice_import_load(int disc, const char* text) { (void)disc; (void)text; }   /* (host/voices.c) */
+void voice_monster_load(int imp, const char* text) { (void)imp; (void)text; }
 static uint32_t rd(const unsigned char* p) { uint32_t v; memcpy(&v, p, 4); return v; }
 
 /* an 8-bit 16x16 TIM2 (16-byte header): pixel i has index i, palette entry k is (k, 0, 0, 0x80) */
@@ -484,6 +485,38 @@ int main(int argc, char** argv)
             for (int i = 0; ok && i < cnt; i++) ok = w[i] == i + 1;
             CHECK(ok);
             free(w);
+        }
+        {   /* a monster's sequenced sound (Darkside, wii_seq_waves): its notes through the bank's instruments (RBNK: a wave, a table by
+               key range, one by key), a random program and transposition (every value), a call; the classes by the sound's name */
+            static const unsigned char seq[] = { 0x81, 0, 0x3C, 0x7F, 0x10,                  /* program 0, key 60: wave 5 */
+                0x81, 1, 0xA0, 0xC3, 0xFF, 0xFE, 0, 2, 0x3C, 0x7F, 0x10,                     /* program 1, keys 58..62: waves 7 (to 59), 8 */
+                0xC3, 0, 0xA0, 0x81, 0, 2, 0, 2, 0x3C, 0x7F, 0x10, 0x3D, 0x7F, 0x10, 0x40, 0x7F, 0x10,   /* program 2: 60, 61: 9, 10; 64 none */
+                0x8A, 0, 0, 0x40, 0xFF };                                                   /* a call: program 0 again (wave 5) */
+            static unsigned char d[0x300];
+            static const unsigned short at[][2] = { { 0x210, 0x20 }, { 0x228, 3 }, { 0x230, 0x40 }, { 0x238, 0x50 }, { 0x240, 0x70 }, { 0x268, 5 },
+                { 0x280, 0x68 }, { 0x288, 0x6C }, { 0x290, 7 }, { 0x294, 8 }, { 0x2A0, 0x88 }, { 0x2A8, 0x8C }, { 0x2B0, 9 }, { 0x2B4, 10 } };
+            int w[8], k;
+            memcpy(d + 0x100, seq, sizeof seq);
+            memcpy(d + 0x140, (const unsigned char[]){ 0x81, 0, 0x30, 0x7F, 0x10, 0xFD }, 6);
+            memcpy(d + 0x200, "RBNK", 4); memcpy(d + 0x220, "DATA", 4);
+            for (size_t i = 0; i < sizeof at / sizeof at[0]; i++) { d[at[i][0] + 2] = (unsigned char)(at[i][1] >> 8); d[at[i][0] + 3] = (unsigned char)at[i][1]; }
+            d[0x22C] = d[0x234] = d[0x23C] = d[0x27C] = d[0x284] = d[0x29C] = d[0x2A4] = 1;   /* (references: an offset, of the type) */
+            d[0x22D] = 1; d[0x235] = 2; d[0x23D] = 3; d[0x27D] = d[0x285] = d[0x29D] = d[0x2A5] = 1;
+            d[0x278] = 2; d[0x279] = 59; d[0x27A] = 127;   /* (the ranges' highest keys) */
+            d[0x298] = 60; d[0x299] = 61;                  /* (the table's lowest and highest key) */
+            k = wii_seq_waves(d, sizeof d, 0x100, 0x100, 0x200, w, 8);
+            CHECK(k == 5 && w[0] == 5 && w[1] == 7 && w[2] == 8 && w[3] == 9 && w[4] == 10);
+            CHECK(wii_seq_waves(d, sizeof d, 0x100, 0x100, 0x200, w, 2) == 2 && wii_seq_waves(d, 0x2B0, 0x100, 0x100, 0x200, w, 8) == 3);   /* (at most max;
+                a bank cut short: the waves past its end none) */
+            CHECK(!strcmp(wii_monster_class('1'), "idle") && !strcmp(wii_monster_class('4'), "pain") && !wii_monster_class('2') && !wii_monster_class('6'));
+            {   /* noise (a swing) against a voice (a buzz of harmonics, a growl's): wii_flatness */
+                static short z[8000];
+                unsigned r = 1;
+                for (int i = 0; i < 8000; i++) { r = r * 1103515245u + 12345u; z[i] = (short)((int)(r >> 16 & 0x7FFF) - 16384); }
+                CHECK(wii_flatness(z, 8000) > 0.5f);
+                for (int i = 0; i < 8000; i++) { double s = 0; for (int h = 1; h < 12; h++) s += sin(2 * M_PI * 120 * h * i / 16000.0) / h; z[i] = (short)(6000 * s); }
+                CHECK(wii_flatness(z, 8000) < 0.1f && wii_flatness(z, 100) == 0);
+            }
         }
         static UcVoiceLine l[] = { { "VO_0010001", "Billy! Up there!", .f0 = 250 }, { "VO_0010002", "Right." }, { "VO_0010003", "What now?" },
             { "VO_0010004", "Are you alright, Rebecca?", .f0 = 120 }, { "VO_0010006", "Let's go." }, { "VO_0020001", "Watch your step, princess!" },
