@@ -95,6 +95,8 @@ def import_texts(src):
         out |= {m.group(3), m.group(4)}
     for m in re.finditer(r'rvz_open_id\([^;]*?' + LIT + r'\)', src):
         out.add(m.group(1))
+    for m in re.finditer(r'\[IMPORT_\w+\] = \{ \d+, ' + LIT + r' \}|#define MARK ' + LIT, src):   # (import_versions' reasons: the title's question)
+        out.add(m.group(1) or m.group(2))
     return out
 
 
@@ -164,8 +166,8 @@ def main():
     if returned_texts('const char* f(int k) { return k ? "Zzz" : "Yyy"; }') != {'Zzz', 'Yyy'}:
         print('menu_tr self-test: a returned literal was not read')
         return 1
-    if import_texts('{ "x", "T", "S", IMPORT_CAT_CHARACTERS,\n "Help.",\n "Needs: %s.", 0 }; rvz_open_id(p, "ID", "Use it.");') != \
-            {'Help.', 'Needs: %s.', 'Use it.'}:
+    if import_texts('{ "x", "T", "S", IMPORT_CAT_CHARACTERS,\n "Help.",\n "Needs: %s.", 0 }; rvz_open_id(p, "ID", "Use it.");'
+                    ' [IMPORT_X] = { 2, "why" }, #define MARK "mark"') != {'Help.', 'Needs: %s.', 'Use it.', 'why', 'mark'}:
         print("menu_tr self-test: an import source's texts were not read")
         return 1
     if unescape({'a \\xC3\\x87b'}) != {'a Çb'}:

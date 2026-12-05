@@ -34,6 +34,8 @@ typedef struct ImportSettings {
     char dir[1024];                     /* ini import_dir; empty: <mods>/import (RECVX_MODS, default ./mods) */
     char iso[IMPORT_SOURCES][1024];     /* ini import_<key>_iso */
     int dc_steve;                       /* ini import_dreamcast_steve, "Dreamcast Steve": DC_STEVE_* (docs/IMPORT_DREAMCAST.md) */
+    int noask;                          /* ini import_noask: the title's question about older imports answered DON'T ASK AGAIN at
+                                           this import_versions_sum (0 never) */
 } ImportSettings;
 /* "Dreamcast Steve": Off; Cutscenes (his records drawn as the Dreamcast models: cast_glue.c own_look); Cutscenes and
    Gameplay (also played as the Dreamcast Steve: actor_glue.c pc_part_file) */
@@ -87,9 +89,21 @@ int  import_present(int src);
 int import_results(int src, ImportItem* out, int max, char* when, int wn);
 /* 1: id may name an item's folder in the import dir (letters, digits, '_'; no path), as written and as read back */
 int import_id_ok(const char* id);
-/* 1: the game's models or voice lines come from an older importer whose output an import again improves (the manifest's or voices.txt's
-   version, import.c) */
+/* Import versions (docs/ARCHITECTURE.md "Import versions"): the one table of the version each source's import must have and what
+   an import again brings (the title's question lists it). Whoever changes an importer so that an older import lacks something or
+   has it wrong bumps that source's ver (and says why). import_run writes the version into the import's folder (version.txt:
+   "recvx import version <n>"); an import without one is older than any (the imports made before the table) */
+typedef struct ImportVersion { int ver; const char* why; } ImportVersion;
+extern const ImportVersion import_versions[IMPORT_SOURCES];
+/* the version of src's import (0: none written, or no import) */
+int import_version(int src);
+/* 1: src has an import (its manifest; a language source: a language's lang.txt) made with an older version than import_versions[] */
 int import_old(int src);
+/* the sum of the required versions: what DON'T ASK AGAIN keeps (ini import_noask; a bump to any source asks again) */
+int import_versions_sum(void);
+/* 1: the title asks to import again (import_menu.c pc_import_update): an import is older, and DON'T ASK AGAIN (g_import.noask) was
+   not answered at this import_versions_sum */
+int import_ask(void);
 
 /* runs the extraction of `src` (`what`: IMPORT_* bits) on a thread of its own; 0 if one is running */
 int import_start(int src, int what);
@@ -193,13 +207,32 @@ short* uc_rwsd_wave(const unsigned char* d, uint32_t n, uint32_t rw, uint32_t wb
    (Data/sound/stream/<name>.brstm), then the grunts: the waves of the named banks (RBNK: their RWAR; Darkside), or (banks NULL)
    the RWSD of the groups CV1_Gr .. CV9_Gr (Umbrella Chronicles); written as in uc_voice_extract. guess: the speakers of the
    lines 0..vo-1 (sorted by id: id, text, alt, f0) and of the grunts vo..n-1 (bank 1.. in the list, wave) */
+/* a monster model's own sounds (wii_monster_sounds): the models whose key starts with key (the first row that matches), the
+   sound banks of the brsar they come from ("EM05", "EM64 EM65 EM66") and the sounds left out (names: another sex's moans) */
+typedef struct WiiMonster { const char *key, *banks, *skip; } WiiMonster;
 typedef struct WiiVoices {
     const char *tag, *brsar, *mes, *alt, *head;   /* the log's name, the sound archive, the subtitles (and another language's, NULL none), voices.txt's first line */
     const char* const* banks;                      /* NULL-ended */
     int grunts;                                    /* about how many (the progress) */
     void (*guess)(UcVoiceLine* l, int n, int vo);
+    const WiiMonster* monsters;                    /* {NULL}-ended: the monsters' sounds, after the lines (monsters.txt) */
+    const char* mhead;                             /* monsters.txt's first line */
 } WiiVoices;
 int wii_voice_extract(RvzDisc* d, const char* outdir, const WiiVoices* g);
+/* the monsters' own sounds of the sound archive sar (n bytes; uc_voice.c): the waves of each bank of g->monsters that a sound
+   named EMnnC... plays (Umbrella Chronicles' wave sounds: their RWSD's notes; Darkside's sequenced sounds: their notes through the
+   bank's instruments) whose class C is a voice (wii_monster_class) as <outdir>/monster/<n>.adx, and <outdir>/monsters.txt (n |
+   sound | class | ms; model | key | the files); how many failed, -1 none written */
+int wii_monster_sounds(const unsigned char* sar, uint32_t n, const char* outdir, const WiiVoices* g);
+/* a sound's class by the digit after its bank (EM05<C>n): "idle" 1, "attack" 3, "pain" 4 (hurt, dying), "threat" 5; NULL not a
+   voice (2: footsteps and moves; 6.. effects) */
+const char* wii_monster_class(char c);
+/* how much a sound is noise (a swing, a hiss) rather than a voice: the median spectral flatness of its 128-sample frames within
+   20 dB of the loudest (0 a tone .. 1 white noise); the import leaves out a monster's sounds over 0.3 */
+float wii_flatness(const short* x, int n);
+/* the waves (at most max) the notes of a sequence (RSEQ data, its commands from o, labels relative to base) play through the
+   bank (RBNK at rb): every program, key and transposition a random prefix allows; the count */
+int wii_seq_waves(const unsigned char* d, uint32_t n, uint32_t base, uint32_t o, uint32_t rb, int* out, int max);
 /* Darkside Chronicles' voice lines (dsc_voice.c; docs/IMPORT_DARKSIDE.md "Voice lines"), as uc_voice_extract; dsc_voice_guess: the
    speakers of n lines (id, text, alt, f0 set; sorted by id), the grunts after vo */
 int dsc_voice_extract(RvzDisc* d, const char* outdir);

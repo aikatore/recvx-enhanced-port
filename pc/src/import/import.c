@@ -12,6 +12,7 @@
 
 void host_log(const char* fmt, ...);
 void voice_import_load(int disc, const char* text);   /* host/voices.c */
+void voice_monster_load(int imp, const char* text);
 
 ImportSettings g_import;
 ImportProgress g_import_progress;
@@ -93,10 +94,11 @@ int import_present(int src)
 /* <dir>/<source>/manifest.txt: a header, then one line per model:
    item|id|name|variant|ok|nodes|meshes|verts|tris|textures|player|female|note
    The header's version: 2 since the models' single triangles are joined into strips (impmodel.c join_tris; Umbrella
-   Chronicles' zombie EZ00 drew 5631 one-triangle strips, its Smoother Motion and draws cost 4 x a frame: import_old);
+   Chronicles' zombie EZ00 drew 5631 one-triangle strips, its Smoother Motion and draws cost 4 x a frame);
    3 since Umbrella Chronicles' see-through strips are joined per texture (impmodel.c see_pack; Carlos's hair and lashes:
    1014 strips, each drawn and depth-sorted on its own, -> 132); 4 since the Wii models' strips whose translucent material culls back
-   faces are drawn from the front only (ImpStrip.front: the hair's inner cards showed dark through the outer ones) */
+   faces are drawn from the front only (ImpStrip.front: the hair's inner cards showed dark through the outer ones). Whether an
+   import must be made again: its version.txt against import_versions (import_old), not this */
 #define MANIFEST_VERSION 4
 typedef struct Save { int src, n; const ImportItem* it; const char* iso; } Save;
 
@@ -116,28 +118,59 @@ static int write_manifest(FILE* f, void* ud)
     return ferror(f) ? -1 : 0;
 }
 
+/* Version 1 (the table's first): an import before it lacks, Umbrella Chronicles' and Darkside's, the hair drawn as on the Wii
+   (manifest 4: the strips whose translucent material culls back faces from the front only), the faster drawing of joined strips
+   (manifest 2, 3), the monsters' own sounds (monsters.txt), Umbrella Chronicles' clean grunts and speakers (voices.txt 2); the
+   others nothing but the version itself (asked once, so that every import is of a known version from now on) */
+#define MARK "the version mark only"
+const ImportVersion import_versions[IMPORT_SOURCES] = {
+    [IMPORT_OUTBREAK2] = { 1, MARK }, [IMPORT_SLES50306] = { 1, MARK }, [IMPORT_SLUS20184RU] = { 1, MARK }, [IMPORT_SLPM65022] = { 1, MARK },
+    [IMPORT_SLES50306TR] = { 1, MARK }, [IMPORT_SLUS20184PT] = { 1, MARK }, [IMPORT_SLES50306AR] = { 1, MARK }, [IMPORT_SLPM65022KO] = { 1, MARK },
+    [IMPORT_SLES50306IT] = { 1, MARK }, [IMPORT_UMBRELLA] = { 1, "hair, voice lines and monster sounds" }, [IMPORT_DREAMCAST] = { 1, MARK },
+    [IMPORT_DARKSIDE] = { 1, "hair and monster sounds" },
+};
+#undef MARK
+
+int import_versions_sum(void)
+{
+    int s = 0;
+    for (int i = 0; i < IMPORT_SOURCES; i++) s += import_versions[i].ver;
+    return s;
+}
+
+int import_ask(void)
+{
+    if (g_import.noask == import_versions_sum()) return 0;   /* (DON'T ASK AGAIN at these versions) */
+    for (int s = 0; s < IMPORT_SOURCES; s++)
+        if (import_old(s)) return 1;
+    return 0;
+}
+
+int import_version(int src)
+{
+    char p[1100], line[64];
+    int v = 0;
+    FILE* f;
+    source_dir(src, p, sizeof(p));
+    SDL_strlcat(p, "/version.txt", sizeof(p));
+    if (!(f = pc_fopen(p, "r"))) return 0;
+    if (!fgets(line, sizeof(line), f) || sscanf(line, "recvx import version %d", &v) != 1 || v < 0) v = 0;
+    fclose(f);
+    return v;
+}
+
+static int put_version(FILE* f, void* ud) { return fprintf(f, "recvx import version %d\n", *(const int*)ud) > 0 ? 0 : -1; }
+
 int import_old(int src)
 {
-    char p[1100], line[128];
-    int v = MANIFEST_VERSION;
-    FILE* f;
-    if (src != IMPORT_UMBRELLA && src != IMPORT_DARKSIDE) return 0;   /* (Outbreak's strips were joined already: no gain worth an
-                                                                        import; the Dreamcast's model is the game's own format) */
-    if (src == IMPORT_UMBRELLA) {
-        import_voices_path(src, p, sizeof(p));
-        if ((f = pc_fopen(p, "r"))) {   /* voices.txt 1: the grunt banks' waves static (uc_voice.c uc_rwsd_wave), "guess" lines used */
-            int old = fgets(line, sizeof(line), f) && sscanf(line, "# recvx Umbrella Chronicles voice lines %d", &v) == 1 && v < 2;
-            fclose(f);
-            if (old) return 1;
-            v = MANIFEST_VERSION;
-        }
-    }
-    source_dir(src, p, sizeof(p));
-    SDL_strlcat(p, "/manifest.txt", sizeof(p));
-    if (!(f = pc_fopen(p, "r"))) return 0;
-    if (!fgets(line, sizeof(line), f) || sscanf(line, "# recvx import manifest %d", &v) != 1) v = 1;
-    fclose(f);
-    return v < MANIFEST_VERSION;
+    char d[1100], p[1200];
+    int have = 0;
+    if (src < 0 || src >= IMPORT_SOURCES) return 0;
+    source_dir(src, d, sizeof(d));
+    if (import_sources[src].cat == IMPORT_CAT_LANGUAGES)   /* (its languages' folders, written last: lang.c) */
+        for (int l = 1; l < LANG_COUNT && !have; l++) { snprintf(p, sizeof(p), "%s/%s/lang.txt", d, lang_codes[l]); have = SDL_GetPathInfo(p, NULL); }
+    else { snprintf(p, sizeof(p), "%s/manifest.txt", d); have = SDL_GetPathInfo(p, NULL); }
+    return have && import_version(src) < import_versions[src].ver;
 }
 
 int import_id_ok(const char* id)
@@ -180,6 +213,15 @@ int import_results(int src, ImportItem* out, int max, char* when, int wn)
     return n;
 }
 
+/* <dir>/version.txt: the version this import is made with (import_versions) */
+static void write_version(int src, const char* dir)
+{
+    char p[1200];
+    int v = import_versions[src].ver;
+    snprintf(p, sizeof(p), "%s/version.txt", dir);
+    if (pc_save_file(p, "w", put_version, &v)) host_log("import: cannot write %s\n", p);
+}
+
 int import_run(int src, int what)
 {
     static ImportItem items[ITEMS_MAX];
@@ -193,6 +235,7 @@ int import_run(int src, int what)
     if (import_sources[src].cat == IMPORT_CAT_LANGUAGES) {
         r = lang_extract(src, g_import.iso[src], dir);
         host_log("import: %s: %s\n", import_sources[src].key, pg->phase);
+        if (r >= 0) write_version(src, dir);
         return r;
     }
     what &= import_sources[src].offered;
@@ -204,6 +247,7 @@ int import_run(int src, int what)
     Save s = { src, n, items, g_import.iso[src] };
     snprintf(p, sizeof(p), "%s/manifest.txt", dir);
     if (pc_save_file(p, "w", write_manifest, &s)) host_log("import: cannot write %s\n", p);
+    write_version(src, dir);
     int players = 0;
     for (int i = 0; i < n; i++) {
         players += items[i].player != 0;
@@ -250,7 +294,8 @@ void import_registry_load(void)
     for (int src = 0; src < IMPORT_SOURCES; src++) {
         char dir[1100];
         int n = import_results(src, items, ITEMS_MAX, NULL, 0);
-        if (n && import_old(src)) host_log("import: %s: an older import; import it again (EXTRA > IMPORT) for the hair drawn as on the Wii, faster drawing and clean voice lines (grunts, speakers)\n", import_sources[src].key);
+        if (import_old(src)) host_log("import: %s: an older import (version %d, %d needed); import it again (EXTRA > IMPORT): %s\n", import_sources[src].key,
+                                      import_version(src), import_versions[src].ver, import_versions[src].why);
         source_dir(src, dir, sizeof(dir));
         for (int g = 0; g < IMPORT_GROUPS; g++)   /* grouped (the manifest is in disc order): the lobby's list shows the groups */
         for (int i = 0; i < n; i++) {
@@ -278,20 +323,22 @@ void import_registry_load(void)
             k++;
         }
     }
-    for (int v = 0; v < 2; v++) {   /* the voice lines of Umbrella Chronicles and The Darkside Chronicles (host/voices.c, discs 3 and 4): the
-        lists, none without */
+    for (int v = 0; v < 4; v++) {   /* the voice lines of Umbrella Chronicles and The Darkside Chronicles (host/voices.c, discs 3 and 4), then
+        their monsters' sounds (monsters.txt): the lists, none without */
         char p[1200];
         FILE* f;
         long len = 0;
         char* t = NULL;
-        import_voices_path(v ? IMPORT_DARKSIDE : IMPORT_UMBRELLA, p, sizeof(p));
+        import_voices_path(v & 1 ? IMPORT_DARKSIDE : IMPORT_UMBRELLA, p, sizeof(p));
+        if (v >= 2 && strrchr(p, '/')) strcpy(strrchr(p, '/') + 1, "monsters.txt");
         if ((f = pc_fopen(p, "rb"))) {
             if (!fseek(f, 0, SEEK_END) && (len = ftell(f)) > 0 && len < (4 << 20) && !fseek(f, 0, SEEK_SET) && (t = malloc((size_t)len + 1)) &&
                 fread(t, 1, (size_t)len, f) == (size_t)len) t[len] = 0;
             else { free(t); t = NULL; }
             fclose(f);
         }
-        voice_import_load(3 + v, t);
+        if (v < 2) voice_import_load(3 + v, t);
+        else voice_monster_load(v - 2, t);
         free(t);
     }
     if (full) host_log("import: the list of imported models is full (%d): %d more not listed\n", ACTOR_IMPORT_MAX, full);

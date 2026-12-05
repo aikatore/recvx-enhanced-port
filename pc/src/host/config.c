@@ -311,6 +311,7 @@ void config_load(void)
         else if (sscanf(line, " hd_textures_dir = %1023[^\r\n]", ini_hd_dir) == 1) { SDL_strlcpy(g_config.hd_textures_dir, ini_hd_dir, sizeof(ini_hd_dir)); continue; }
         else if (sscanf(line, " import_dir = %1023[^\r\n]", g_import.dir) == 1) continue;
         else if (sscanf(line, " import_shown_version = %d", &import_shown_version) == 1) continue;   /* F9 imports (pc/src/import) */
+        else if (sscanf(line, " import_noask = %d", &g_import.noask) == 1) continue;   /* DON'T ASK AGAIN about older imports (import.h) */
         else if (!strncmp(line, "import_", 7) && import_iso_line(line)) continue;   /* import_<key>_iso */
         else if (sscanf(line, " language = %7s", k) == 1) { for (int l = 0; l < LANG_COUNT; l++) if (!strcmp(k, lang_codes[l])) g_lang = l; continue; }   /* (lang.h) */
         else if (sscanf(line, " biorand_cli_digest = %71s", g_biorand_cli_digest) == 1) continue;   /* the installed BioRand CLI (biorand_dl.h) */
@@ -421,6 +422,7 @@ static int write_ini(FILE* f, void* ud)
     for (int s = 0; s < IMPORT_SOURCES; s++)   /* (every game's, checked or not: absent means unchecked) */
         if (import_sources[s].cat == IMPORT_CAT_CHARACTERS) fprintf(f, "import_%s_shown = %d\n", import_sources[s].key, !((g_import_hidden >> s) & 1));
     fprintf(f, "import_shown_version = 1\n");   /* (absent: an older file, config_load) */
+    if (g_import.noask) fprintf(f, "import_noask = %d\n", g_import.noask);
     if (g_import.dc_steve) fprintf(f, "import_%s_steve = %d\n", import_sources[IMPORT_DREAMCAST].key, g_import.dc_steve);
     if (g_lang) fprintf(f, "language = %s\n", lang_codes[g_lang]);
     if (g_biorand_cli_digest[0]) fprintf(f, "biorand_cli_digest = %s\n", g_biorand_cli_digest);

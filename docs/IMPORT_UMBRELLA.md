@@ -184,7 +184,7 @@ model, in this order:
    triangles: in the game EZ00's zombies differ from the old file's in ~30 edge pixels an image by at most 32 levels
    (where two triangles meet: the corners come in another order), none further. **Import again** for it: the manifest
    says `# recvx import manifest 2`; an Umbrella Chronicles import of version 1 shows "An older import: import again."
-   on its IMPORT page and logs it (`import.c import_old`).
+   on its IMPORT page and logs it (now by its `version.txt`: docs/ARCHITECTURE.md "Import versions", `import.c import_old`).
    **See-through strips joined** (manifest 3, `ImpModel.join_see`, `impmodel.c see_pack`; Umbrella Chronicles only,
    Outbreak's files stay byte for byte): the game draws each see-through strip through its CPU path (`njCnkCsUvh` ->
    `vu1DrawTriangleStripTransDouble`: per vertex VU0 `CALC_COLOR`, per strip an ordering-table entry, a CLUT load and two
@@ -302,7 +302,7 @@ against the prototype's decode; HUNK, who has only grunts, said nothing else), n
 * `voice/<n>.adx`, n = 0.. in the order of voices.txt: the `VO_` lines by their id (byte order), then the grunts by bank
   and wave. The same disc gives the same numbers on every machine.
 * `voices.txt`: a first line `# recvx Umbrella Chronicles voice lines 2: ...` (lines starting with `#` are comments; 1: the
-  grunts static and `guess` lines in the game: `import_old` says to import again), then one line per file, fields
+  grunts static and `guess` lines in the game: an import before the import versions, which `import_old` asks to import again), then one line per file, fields
   separated by ` | `:
   `n | source id | speaker guess | confidence | ms | kind | scenario`, e.g. `190 | VO_1010013 | Jill | sure | 449 | line | 10`.
   * source id: `VO_...` as the brsar names it, or `CV<bank>_Gr_<wave>`.
@@ -366,6 +366,68 @@ the character the speaker's index in the voice characters up to `VOICE_NAMED` (t
 Leon .. Marvin), -1 none; an id the import does not have is skipped; a merged set's next part by its id, its later parts
 `VOICE_PART` (played as one, as the disc's groups). The Darkside Chronicles' import works the same way with disc 4
 ([IMPORT_DARKSIDE.md](IMPORT_DARKSIDE.md) "Voice lines"); the reading of the sound archive is shared (`wii_voice_extract`).
+
+## Monster sounds
+
+With the voice lines (`wii_monster_sounds`, both Wii games, the same brsar) the import writes the monsters' own cries, for a
+story character the cast shows as an imported monster (docs/ACTORS.md "Voice lines": in place of the game's monster like it,
+`voices.c imp_monster`, which an import without them still uses).
+
+**Which bank.** The monsters' sounds are named `EM<nn><class><n>` (`EM0541`), `nn` the sound group `EM<nn>_Gr` (Umbrella
+Chronicles: one RWSD of wave sounds each) or the bank `EM<nn>` (Darkside: sequenced sounds of a bank; `EM73..`, `EM74..` are
+bank `EM72`'s). A model's are the ones its motion data names: Umbrella Chronicles' `Data/chara/<seq>.arc` (main.dol's enemy
+table gives each model its sequence file: `ETY6` `ety5s_seq`; the zombies `EZ0S_r<room>_seq`), Darkside's `<key>_SOUND.seq` in
+the model's own arc (the Tyrant's `ETY1S1.arc`, the zombies' `EZ0S_SEQM.arc` and the women's `EZ0S_SEQW.arc`, which main.dol's
+enemy table gives `EZD1`, `EZU1`, `EZU2`, `EZZ1`). The tables in `uc_voice.c` / `dsc_voice.c` (key prefix -> banks):
+
+| Umbrella Chronicles | bank | evidence (sounds named) | Darkside | bank | evidence |
+|---|---|---|---|---|---|
+| `EZ..` zombies | EM01 | `EZ0S_r100_seq`: EM0111, 0121, 0135, 0143 | `EZ..`, `EFZ1`, `EMZ1` | EM01 | `EZ0S_SEQM`, main.dol: all rows `EM01_Gr` |
+| `EHT1` Hunter | EM05 | `EHT1_seq`: EM0522..0551 | `EZD1`, `EZU1/2`, `EZZ1` | EM01 (women) | `EZ0S_SEQW`: EM0112, 0114, 0145, 0146 |
+| `ELK1` Licker | EM08 | `ELK1_seq`: EM0822..0843 | `EHT1/2` | EM05 | `EHT1_SOUND.seq`: EM0511..0551A |
+| `EIV1` Ivy | EM09 | `eiv1_seq`: EM0922..0951 | `ELK1/2` | EM08 | `ELK1_SOUND.seq`; main.dol `EM08_Gr` |
+| `ELT1` Lisa Trevor | EM20 | `elt1_seq`: EM2021..2045 | `EIV3` | EM09 | `EIV3_SOUND.seq`: EM0921..0942A |
+| `EEL0` Eliminator | EM22 | `EEL0_seq`: EM2222..2251 | `ETY1` Tyrant | EM40 | `ETY1S1.arc`, `ETY1S2.arc`: EM4022..4053 |
+| `ETY0` Tyrant T-002 | EM24 | `ety0_seq`: EM2422..2444 | `EGF1` G 1 | EM63 | `EGF1_SOUND.seq` |
+| `ENS1` Nemesis | EM31 | `ens1_seq`: EM3122..3152 | `EGF2` G 2 | EM64 | `EGF2_SOUND.seq` |
+| `ETY7` T-103 3 | EM34 | `ety7_seq`: EM3422..3451 | `EGF3` G 3 | EM64, 65, 66 | `EGF3_SOUND.seq`: EM64.., EM6532.., EM6652 |
+| `ETY5`, `ETY6` T-103 | EM46 | `ety5s_seq`: EM4622..4671 | `EAX1` Alexia | EM72 | `EAX1_SOUND.seq`: EM72.., EM73.., EM74.. |
+
+`OSIT1` (an office worker) names no sounds and stays a person (his original line).
+
+**Which sounds.** The class digit by the motions that name it: 1 idle (the moans, played by the code: in no motion), 2 walking
+and running (footsteps), 3 the attacks, 4 hurt and dying (`dm_...`, `dead`), 5 threats (`threat`, `jump_announce`), 6.. other
+effects. Imported: 1, 3, 4, 5 (`wii_monster_class`), each wave once, with the lowest class of the sounds that play it (a
+zombie's idle moans are also its hurt sounds). A wave sound plays its RWSD entry's notes' waves; a sequenced sound the waves
+its notes reach through the bank (RBNK: a wave, a table by key range, one by key) with every program and transposition its
+random prefixes allow (`wii_seq_waves`: a zombie's `EM0111` is one note with a random transposition of -38..+36 over the 14
+moans). Placeholders under 0.1 s (`EM0144`, `EM2011`: a sample or two) are left out, and noise (`wii_flatness`: the median
+spectral flatness of its 128-sample frames within 20 dB of the loudest over 0.3; a voice, roared or growled, stays under about
+0.25, a swing, a hiss or a breath goes to 0.3..0.5: Darkside's attack sounds are mostly swings, `EM0532` 0.48, the Hunter's
+cry `EM0542` 0.006). Decoded and written as the voice lines (the first channel, -20 dBFS RMS, ADX at the wave's rate). The US
+discs: Umbrella Chronicles 84 sounds of 10 groups (2 noise left out), Darkside 149 of 10 banks (23 left out; 2.1 MB and 1.6
+MB, a second or two); 16.8..47 dB SNR against an independent decode (the lower ones noisy in the source too), none silent or
+clipped.
+
+An import before them has no `monsters.txt` (and no `version.txt`: the title asks to import again, docs/ARCHITECTURE.md
+"Import versions"; Umbrella Chronicles' and Darkside's `why` name the monster sounds); until then the stand-ins play.
+
+**Files** in `<import dir>/umbrella/` (and `darkside/`): `monster/<n>.adx`, and `monsters.txt`: a first line `# recvx
+Umbrella Chronicles monster sounds 1: ...`, then `n | sound | class | ms` per file (`22 | EM0832 | attack | 628`: the first
+sound that plays the wave), then `model | <key prefix> | <files>` per row of the table (the first row whose key starts the
+model's id: `EZD1` before `EZ`).
+
+**In the game** (`host/voices.c voice_monster`, `glue/cast_glue.c monster_line`): `import_registry_load` reads monsters.txt
+(`voice_monster_load`). A speaker shown as an imported monster with sounds makes a few of them, chosen as the stand-ins'
+(`voice_creature_plan`: one for a short line, filling it; up to three a short gap apart in half of a longer one; not the one
+before again), on the voice slot from partition 26 (Darkside 27; a folder partition of `monster/`): the first where the line
+would play, the next ones after the gap, faded out a little after the original's end where they go on longer (or by the next line's start, where it is known sooner); the script
+waits the original's time; the mouth moves with the original's lips while one sounds. An import without monsters.txt (or
+without the model's row): the game's monster like it, as before. The voice plan says "shown as an imported monster: its own
+sounds" for these lines (the picks and the plan's key are the same: the sounds are not in the plan). As an enemy model
+(Enemy Models, fighting) the imported model keeps the sounds of the type it replaces: those are the room's SE bank 3,
+played by the type's code with its program numbers; a monster's own sounds there would need its programs mapped to the
+imported files per type (each type requests its own numbers) and an ADX or SE path for positioned, overlapping sounds.
 
 ## Verification
 

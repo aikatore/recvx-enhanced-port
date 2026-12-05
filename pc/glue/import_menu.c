@@ -24,6 +24,7 @@
 #include "../src/host/bindings.h"
 #include "../src/host/actors.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 void host_log(const char* fmt, ...);
@@ -88,6 +89,7 @@ static struct {
     int picking;                        /* the file dialog is open (lobby_io.c) */
     int players, npcs, have;            /* what the game's manifest lists as playable (its offered groups); a manifest is there */
     int old;                            /* an older import (import_old) */
+    unsigned olds;                      /* ... of each game (bit: import_sources[]), as the page was set */
     char when[64];
     char msg[320], say[192];
     int err, say_t, say_err;
@@ -205,8 +207,11 @@ static void look(void)
         if (items[i].group == IMPORT_GROUP_NPCS && (OFFERED & IMPORT_NPCS)) im.npcs++;
     }
     im.have = n > 0;
-    im.old = im.have && import_old(im.src);
+    im.old = import_old(im.src);
 }
+
+static void olds(void) { im.olds = 0; for (int s = 0; s < IMPORT_SOURCES; s++) im.olds |= (unsigned)import_old(s) << s; }
+#define OLD(s) ((im.olds >> (s)) & 1)
 
 static const char* counts(char* t, int n)
 {
@@ -259,7 +264,21 @@ static void set_page(int p)
     im.page = p;
     im.row = 0;
     im.say_t = 0;
+    olds();
     if (p == P_OPTS) look();
+}
+
+/* IMPORT NOW of the title's question (pc_import_update): the IMPORT screen opens on this game's list, on its row; -1 none */
+static int im_goto = -1;
+static void goto_src(void)
+{
+    if (im_goto < 0) return;
+    im.cat = import_sources[im_goto].cat;
+    set_page(P_GAMES);
+    build_rows();
+    for (int i = 0; i < nrows; i++) if (rows[i].kind == K_GAME && rows[i].idx == im_goto) im.row = i;
+    host_log("import menu: on %s (an older import)\n", import_sources[im_goto].key);
+    im_goto = -1;
 }
 
 static void back(void)
@@ -293,6 +312,7 @@ static void delete_imports(void)
     if (!brdl_rm_tree(d)) { result("Some imported files could not be deleted. Check the folder's access rights.", 1); return; }
     host_log("import menu: deleted %s\n", d);
     look();
+    olds();
     if (langs() >= 0) {   /* (the main thread lists the languages again: host.c) */
         __atomic_store_n(&g_import_reload, 1, __ATOMIC_RELEASE);
         result("Imported languages deleted. The game's text is English from the next screen.", 0);
@@ -308,6 +328,7 @@ static void work_end(void)
     char t[160];
     if (running()) return;
     look();
+    olds();
     __atomic_store_n(&g_import_reload, 1, __ATOMIC_RELEASE);   /* the new models into Character Model (main thread, host.c) */
     host_log("import menu: ended %d: %s\n", g_import_progress.result, g_import_progress.phase);
     if (g_import_progress.result < 0) { result(g_import_progress.phase, 1); return; }
@@ -469,7 +490,10 @@ static void draw_row(int i)
     if (sel) pc_ui_rect(ROW_X - 8, y - 3, 600, y + ROW_H - 4, 0x50FFFFFF, Z_ROW);
     switch (r->kind) {
     case K_CAT: pc_ui_text(ROW_X, y, cats[r->idx].name, ROW_SC, col); return;
-    case K_GAME: pc_ui_text(ROW_X, y, title_of(r->idx), ROW_SC, col); return;
+    case K_GAME:
+        pc_ui_text(ROW_X, y, title_of(r->idx), ROW_SC, !OLD(r->idx) ? col : sel ? 0xFFFFC060 : 0xFFC09048);   /* (an older import: the title's
+            question's IMPORT NOW; the help line says so) */
+        return;
     case K_PLAYERS: v = (im.what & IMPORT_PLAYERS) ? "On" : "Off"; break;
     case K_NPCS: v = (im.what & IMPORT_NPCS) ? "On" : "Off"; break;
     case K_VOICES: v = (im.what & IMPORT_VOICES) ? "On" : "Off"; label = "Voice Lines"; break;
@@ -521,6 +545,7 @@ static void draw_page(void)
         int old = 0;
         if (langs() > 0) snprintf(t, sizeof(t), tr("Installed: %s."), lang_list(c, sizeof(c), &old));
         else snprintf(t, sizeof(t), "%s", tr("Nothing imported yet."));
+        old |= im.old;
         if (old) snprintf(t + strlen(t), sizeof(t) - strlen(t), " %s", tr("An older import: import again."));
         info_line(INFO_Y + 52, t, old ? 0xFFFFC060 : 0xFFFFFFFF);
     } else if (im.page == P_OPTS) {
@@ -540,6 +565,7 @@ static void draw_page(void)
     if (im.say_t > 0) { snprintf(t, sizeof(t), "%s", im.say); col = im.say_err ? 0xFFFFC060 : 0xFFFFE080; }
     else {
         const char* why = row_why(&rows[im.row]);
+        if (!why && rows[im.row].kind == K_GAME && OLD(rows[im.row].idx)) why = "An older import: import again.";
         snprintf(t, sizeof(t), "%s%s%s", why ? tr(why) : "", why ? " " : "", tr(row_help(&rows[im.row])));
         if (why) col = 0xFFFFC060;
     }
@@ -616,6 +642,7 @@ void import_menu_open(int mc, const char* root)
     im.what = IMPORT_ALL | IMPORT_VOICES;   /* (each game's offered groups, OFFERED) */
     snprintf(im.root, sizeof(im.root), "%s", root);
     nm_cat(mc - MC_IMPORT_CHARS);
+    goto_src();
     if (running()) { im.page = P_OPTS; im.state = IS_WORK; look(); }
     im.esc_was = 1;   /* (an Esc still down from the screen before) */
     menu_mouse_take(&im.mt);
@@ -720,7 +747,8 @@ static void nm_row(int i)
     switch (r->kind) {
     case K_GAME:
         nm_text(N_LABEL, y, title_of(r->idx), 0.55f, N_VALUE - N_LABEL - 16, col);
-        if (import_present(r->idx)) nm_text(N_VALUE, y, tr("Imported"), 0.55f, 104, col);
+        if (OLD(r->idx)) nm_text(N_VALUE, y, tr("Older import"), 0.55f, 104, sel ? 0xFFFFC060 : 0xFFC09048);   /* (the title's question: IMPORT NOW) */
+        else if (import_present(r->idx)) nm_text(N_VALUE, y, tr("Imported"), 0.55f, 104, col);
         nm_arrow(N_X1 - 6, y + 9, 1, col);
         return;
     case K_PLAYERS: case K_NPCS: case K_VOICES: case K_SHOW: case K_STEVE: {
@@ -772,9 +800,11 @@ static void nm_preview(float x, float y, float w)
     if (langs() >= 0) {
         if (langs() > 0) snprintf(t, sizeof(t), tr("Installed: %s."), lang_list(c, sizeof(c), &old));
         else snprintf(t, sizeof(t), "%s", tr("Nothing imported yet."));
+        old |= OLD(im.src);
         if (old) snprintf(t + strlen(t), sizeof(t) - strlen(t), " %s", tr("An older import: import again."));
     } else if (im.page == P_OPTS && im.have) snprintf(t, sizeof(t), "%s%s%s", counts(c, sizeof(c)), im.when[0] ? tr(" On ") : "", im.when);
     else snprintf(t, sizeof(t), "%s", tr(import_present(im.src) ? "Imported. Open it for what can be played." : "Nothing imported yet."));
+    if (langs() < 0 && (old = OLD(im.src))) snprintf(t + strlen(t), sizeof(t) - strlen(t), " %s", tr("An older import: import again."));
     nm_wrap(x, y + 16, w, t, 0.4f, old ? 0xFFFFC060 : C_HELP, 3);
     im.src = src;
 }
@@ -907,6 +937,8 @@ int pc_import_menu(void)
         memset(&im, 0, sizeof(im));
         im.open = 1;
         im.what = IMPORT_ALL | IMPORT_VOICES;   /* (each game's offered groups, OFFERED) */
+        olds();
+        goto_src();
         if (running()) { im.page = P_OPTS; im.state = IS_WORK; look(); }
         host_log("import menu: open\n");
     }
@@ -945,3 +977,132 @@ int pc_import_menu(void)
     if (r) pc_import_menu_close();
     return r;
 }
+
+/* ---------------------------------------------------------------- the title's question about older imports
+   (docs/ARCHITECTURE.md "Import versions"): once per run at the title menu (lobby_glue.c pc_title_mouse, after the update
+   dialog's turn), when an import is older than import_versions (import_old) and DON'T ASK AGAIN was not answered at this
+   import_versions_sum: which imports and what an import again brings (import_versions[].why; the ones that only gain the version
+   mark on one line), drawn as the update dialog (options_glue.c pc_ui_dialog_btns). IMPORT NOW: the IMPORT screen on the first
+   one's game list, the older ones marked (im_goto); LATER (preselected: a Start pressed through the title does not leave):
+   asked again at the next start; DON'T ASK AGAIN: ini import_noask, until a source's version is raised. Test aid:
+   RECVX_IMPORT_ASK=0 never, 1 also in a scripted run (RECVX_INPUT, which otherwise skips it: its presses are the title's) */
+void pc_ui_dialog_btns(float y0, float y1, float z, const char* l1, const char* l2, float sc2, unsigned int col2, int lines,
+                       const char* const* b, int n, int sel);
+int pc_ui_dialog_btns_hit(float y1, const char* const* b, int n, float x, float y);
+#define IU_HEAD "OLDER IMPORTS"
+#define IU_TEXT "These imports were made by an older version of the game. Import them again for:"
+#define IU_SC 0.45f
+#define DLG_W 376.0f   /* (the dialog's text width: options_glue.c DLG_X1 - DLG_X0 - 40) */
+static struct { int asked, open, sel, esc, n; char list[4][720]; MouseTake mt; } iu;
+
+int pc_import_update_offer(void)
+{
+    const char* e = getenv("RECVX_IMPORT_ASK");
+    if (iu.asked) return 0;
+    iu.asked = 1;   /* (once per run) */
+    if ((e && *e == '0') || (!e && getenv("RECVX_INPUT"))) return 0;
+    return import_ask();
+}
+
+/* a game's short name: its title without "Resident Evil: The ", "Resident Evil ", "Biohazard " */
+static const char* short_title(int src)
+{
+    static const char* const pre[] = { "Resident Evil: The ", "Resident Evil ", "Biohazard " };
+    const char* t = import_sources[src].title;
+    for (int i = 0; i < 3; i++) if (!strncmp(t, pre[i], strlen(pre[i]))) return t + strlen(pre[i]);
+    return t;
+}
+
+/* the lines: each older import with its own reason, then the ones whose reason is only the version mark together (the languages
+   counted) */
+static void iu_lines(void)
+{
+    const char* mark = import_versions[IMPORT_OUTBREAK2].why;   /* (the version mark's words) */
+    const char* piece[IMPORT_SOURCES + 1];
+    char names[600] = "", langs_n[64];
+    int rl = lang_rtl_text(), np = 0, nl = 0;   /* (Arabic: pieces joined in code the other way round) */
+    iu.n = 0;
+    for (int s = 0; s < IMPORT_SOURCES; s++) {
+        if (!import_old(s)) continue;
+        if (strcmp(import_versions[s].why, mark) && iu.n < 3) {
+            if (rl) snprintf(iu.list[iu.n++], sizeof(iu.list[0]), "%s :%s", tr(import_versions[s].why), short_title(s));
+            else snprintf(iu.list[iu.n++], sizeof(iu.list[0]), "%s: %s", short_title(s), tr(import_versions[s].why));
+        } else if (import_sources[s].cat == IMPORT_CAT_LANGUAGES) nl++;
+        else piece[np++] = short_title(s);
+    }
+    if (nl) { snprintf(langs_n, sizeof(langs_n), tr("Languages (%d)"), nl); piece[np++] = langs_n; }
+    for (int i = 0; i < np; i++)
+        snprintf(names + strlen(names), sizeof(names) - strlen(names), "%s%s", i ? ", " : "", piece[rl ? np - 1 - i : i]);
+    if (np && rl) snprintf(iu.list[iu.n++], sizeof(iu.list[0]), "%s :%s", tr(mark), names);
+    else if (np) snprintf(iu.list[iu.n++], sizeof(iu.list[0]), "%s: %s", names, tr(mark));
+}
+
+static float iu_list_h(void)
+{
+    float h = 0;
+    for (int i = 0; i < iu.n; i++) h += pc_ui_text_lines(DLG_W, iu.list[i], IU_SC, 3) * 28 * IU_SC * 1.05f + 4;
+    return h;
+}
+
+static const char* const* iu_btns(int* n)
+{
+    static const char* b[3];
+    b[0] = tr("IMPORT NOW"); b[1] = tr("LATER"); b[2] = tr("DON'T ASK AGAIN");
+    *n = 3;
+    return b;
+}
+
+/* answer i (-1: cancel, a right click): 1 back to the title menu, 2 to the IMPORT screen */
+static int iu_choose(int i)
+{
+    CallSystemSe(0, i == 0 ? 3 : 0);
+    host_log("import update: %s\n", i == 0 ? "IMPORT NOW" : i == 2 ? "DON'T ASK AGAIN" : "LATER");
+    if (i == 2) { g_import.noask = import_versions_sum(); settings_save_later(); }
+    if (i != 0) return 1;
+    for (int pass = 0; pass < 2 && im_goto < 0; pass++)   /* (the first listed: one with its own reason, else the first) */
+        for (int s = 0; s < IMPORT_SOURCES && im_goto < 0; s++)
+            if (import_old(s) && (pass || strcmp(import_versions[s].why, import_versions[IMPORT_OUTBREAK2].why))) im_goto = s;
+    return 2;
+}
+
+/* Adv_BioCvTitle mode 30 while the question is up (lobby_glue.c pc_lobby): 1 back to the title menu, 2 open the IMPORT screen */
+int pc_import_update(void)
+{
+    ADV_WORK* ap = &AdvWork;
+    unsigned int press = Pad[ap->PortId].press, rept = Pad[ap->PortId].Rept;
+    unsigned int ok = AdvGetOkButton() | BTN_START, cancel = AdvGetCancelButton();
+    const bool* k = bind_keys();
+    int n, hit, r = 0, esc;
+    const char* const* b = iu_btns(&n);
+    float y0, y1, y;
+    if (!iu.open) {
+        iu.open = 1; iu.sel = 1; iu.esc = 1;   /* (LATER first; an Esc still down from the title) */
+        iu_lines();
+        for (int i = 0; i < iu.n; i++) host_log("import update: open: %s\n", iu.list[i]);
+    }
+    esc = k && k[41] && !iu.esc && pad_game_input_enabled();   /* (41: SDL's Escape) */
+    iu.esc = k && k[41];
+    menu_mouse_take(&iu.mt);
+    if (press || rept || iu.mt.left || iu.mt.right || iu.mt.moved) StopAdvScreenSaver(0);
+    pc_ui_dialog_place(IU_HEAD, IU_TEXT, 0.55f, 5, iu_list_h() + 6, &y0, &y1);
+    hit = pc_ui_dialog_btns_hit(y1, b, n, iu.mt.x, iu.mt.y);
+    if (hit >= 0 && (iu.mt.moved || iu.mt.left) && hit != iu.sel) { iu.sel = hit; CallSystemSe(0, 2); }
+    if (rept & (BTN_LEFT | BTN_UP)) { iu.sel = (iu.sel + n - 1) % n; CallSystemSe(0, 2); }
+    else if (rept & (BTN_RIGHT | BTN_DOWN)) { iu.sel = (iu.sel + 1) % n; CallSystemSe(0, 2); }
+    else if ((iu.mt.left && hit >= 0) || (press & ok)) r = iu_choose(iu.sel);
+    else if (iu.mt.right || (press & cancel) || esc) r = iu_choose(-1);
+    AdvEasySetTextureList(0);
+    AdvDwawOnePictureEx(0, 0xFFFFFFFF);   /* the title picture, darkened, as the lobby */
+    pc_ui_rect(0, 0, 640, 480, 0xB0000000, Z_DIM);
+    pc_ui_dialog_btns(y0, y1, Z_BOX, IU_HEAD, IU_TEXT, 0.55f, 0xFFFFFFFF, 5, b, n, iu.sel);
+    y = y0 + 54 + pc_ui_text_lines(DLG_W, IU_TEXT, 0.55f, 5) * 28 * 0.55f * 1.05f + 6;
+    for (int i = 0; i < iu.n; i++) {   /* (from the box's left; Arabic from its right) */
+        int l = (lang_rtl_text() ? pc_ui_text_wrap_r : pc_ui_text_wrap)(320 - DLG_W / 2, y, DLG_W, iu.list[i], IU_SC, 0xFFFFC060, 3);
+        y += l * 28 * IU_SC * 1.05f + 4;
+    }
+    AdvEasySetTextureList(0);   /* the title's texture list again (the font set its own) */
+    if (r) iu.open = 0;
+    return r;
+}
+
+void pc_import_update_close(void) { iu.open = 0; }

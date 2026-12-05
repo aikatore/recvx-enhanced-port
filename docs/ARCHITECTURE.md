@@ -1295,6 +1295,7 @@ options: [ENEMIES.md](ENEMIES.md#enemy-options); bindings: [Binding ini format](
 | Weapon Shortcuts; (no row) their slots | `weapon_shortcuts`; `weapon_slots_claire`, `_chris`, `_steve`, `_wesker` (eight item ids, 0 none; assigned in the inventory) |
 | Music And Voice, Sound Effects | `music_volume`, `sfx_volume` |
 | APPEARANCE | `coop_char`, `appear_gender_anim`, `appear_in_cutscenes`, `appear_cutscene_face` |
+| (no row) the title's question about older imports | `import_noask` (DON'T ASK AGAIN at that sum of the import versions; [Import versions](#import-versions)) |
 
 ### Option details
 
@@ -1511,6 +1512,35 @@ there are, by slot), never from a count. The co-op lobby's START list, the joine
 ITEMS choice, `RECVX_TEST_SAVE`, the host's partner records (`coop-partners-nn.bin` /
 `saves/NNN.coop-partners.bin`, written after each save by `coop_save_written`) use it. Game over
 "continue" and the retry points live in memory and never touch a save.
+
+## Import versions
+
+Imports from other discs (EXTRA > IMPORT, F9; [IMPORT_OUTBREAK.md](IMPORT_OUTBREAK.md), [IMPORT_UMBRELLA.md](IMPORT_UMBRELLA.md),
+[IMPORT_DARKSIDE.md](IMPORT_DARKSIDE.md), [IMPORT_DREAMCAST.md](IMPORT_DREAMCAST.md), [LANGUAGES.md](LANGUAGES.md)) are made once
+and kept; an update that changes an importer can leave them without what it now writes. One table says what each source's
+import must be: `import_versions[]` in `pc/src/import/import.c` (`{ ver, why }` per source, by `IMPORT_*`).
+
+**The rule:** whoever changes an importer so that an import made before lacks something or has it wrong (a new file, a fixed
+decode, a format the game now reads differently) raises that source's `ver` by one and writes in `why` what an import again
+brings, in a few lowercase words for the question below ("hair, voice lines and monster sounds"; a new text needs its row in
+`tr_table.inc`). A change that needs no import again (the game reads the old files as they are) leaves it.
+
+* Every import writes the version it was made with into its folder: `<import dir>/<source>/version.txt`, one line `recvx import
+  version <n>` (`import_run`, also for the language sources; DELETE removes it with the folder).
+* `import_old(src)`: an import is there (a character source's `manifest.txt`; a language source's `<code>/lang.txt`) and its
+  `version.txt` says less than the table, or there is none: every import made before the table (version 1) counts as older,
+  so every existing import is asked about once with the update that brought it. The older per-file checks (the manifest's
+  version 4, Umbrella Chronicles' `voices.txt` 2) are folded into it; `lang.txt`'s version still steers how a language is
+  read (`lang_glue.c lang_old_import`).
+* At the title menu, once per run (as the update dialog, `lobby_glue.c pc_title_mouse`; not in co-op or EXTRA), when
+  `import_ask()`: one question (`import_menu.c pc_import_update`, OLDER IMPORTS) lists the older imports with their `why`
+  (the ones whose `why` is only the version mark on one line, the languages counted); IMPORT NOW opens the IMPORT screen on the
+  first one's game list (its row chosen, every older game marked: "Older import" in the new menu's list, the title in amber
+  and "An older import: import again." in the legacy one's help line and on each game's page); LATER (preselected) asks again
+  at the next start; DON'T ASK AGAIN stores `import_noask = <the sum of all ver>` in `recvx.ini`, so the next raise of any
+  source asks again. Pad, keyboard (Esc: LATER), mouse and touch as the update dialog; both menu styles; Arabic right to left.
+* A scripted run (`RECVX_INPUT`) is not asked (its presses are the title's), unless `RECVX_IMPORT_ASK=1`; `RECVX_IMPORT_ASK=0`
+  never asks.
 
 ## Fidelity notes
 
@@ -1826,6 +1856,7 @@ and game frames for game-state aids, as noted. Co-op test aids (`RECVX_COOP_*`,
 | `RECVX_VPAD="f:input+input,..."`, `RECVX_VPAD_TYPE=xbox\|ps5\|switch\|generic`, `RECVX_VPAD_RUMBLE=0` | a virtual SDL gamepad holding inputs (ini spelling) from frame f; `axis=value` holds an axis at -1..1 (`leftx=0.5+lefty=-0.5`: the left stick half up-right); `unplug` / `plug` disconnect and reconnect it (hotplug); `RECVX_VPAD_RUMBLE=0`: a gamepad without motors |
 | `RECVX_MENU_MOUSE="f:x:y[:act],..."` | scripted mouse in menus (window pixels; act `l`/`r` click, `L`/`U` left down/up, `w`/`s` wheel) |
 | `RECVX_TPS_MOUSE="frame:dx:dy,..."` | scripted third-person mouse motion |
+| `RECVX_IMPORT_ASK=0\|1` | the title's question about older imports ([Import versions](#import-versions)): 0 never, 1 also in a scripted run (`RECVX_INPUT` skips it otherwise) |
 | `RECVX_UNFOCUS="f:1,f:0"` | hide the window at frame f (focus loss), `0` shows it again |
 | `RECVX_TOUCH_SIM=1`, `RECVX_TOUCH_SCRIPT="f:down:id:x:y,f:move:id:x:y,f:up:id,..."` | the Android touch controls on the desktop (and their settings rows); the script sends finger events at presented frames (x, y 0..1 of the window), with SDL's mouse twin for the first finger; `touch:` log lines say what the pad did (controls, stick, twins, taps, vibration) |
 

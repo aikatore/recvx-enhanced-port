@@ -126,6 +126,8 @@ lines in chapter 204 and Alexia's there come out as Alfred: check them in the vo
 **Files** in `<import dir>/darkside/`: `voice/<n>.adx` (the lines by id, then the banks' waves: `CV01_0` ..), `voices.txt` and
 `voices_text.txt` as Umbrella Chronicles' (`# recvx Darkside Chronicles voice lines 1: ...`; the scenario field the chapter,
 `101` .. `306`, or the bank, `CV01`).
+`monster/<n>.adx` and `monsters.txt`: the monsters' own sounds, as Umbrella Chronicles' ([IMPORT_UMBRELLA.md](IMPORT_UMBRELLA.md)
+"Monster sounds": the banks of the zombies, the Hunters, the Lickers, Ivy, the Tyrant, G 1..3 and Alexia).
 
 **In the game** (`host/voices.c`, `glue/cast_glue.c`): `import_registry_load` reads both imports' voices.txt
 (`voice_import_load(VOICE_DISC_UC / VOICE_DISC_DSC, text)`); The Darkside Chronicles' lines are disc 4 (`VOICE_DISC_DSC`), played
