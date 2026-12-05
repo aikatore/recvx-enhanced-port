@@ -236,6 +236,13 @@ void cast_show(void)
     while (hidden_n) hidden[--hidden_n]->evalflags &= ~0x8u;
 }
 
+/* The objects of this room: sys->obwp[0..obj_n) (bhSetRoom sets them up, the game reads no other). A slot past them keeps
+   what an earlier room left there (nothing clears them: bhInitObjItm runs once), linked to the same enemy slot and hand
+   node as a piece of this room's record may be, its model gone with that room: 64-bit, a freed block (disc64.c
+   conv_take) that the next allocation reuses (a motion's key table: a crash in bhSetMotion, a malloc abort); i686,
+   this room's file bytes. Hiding it (evalflags |= 8) and showing it again wrote into them. */
+static int room_objects(void) { return !rom ? 0 : rom->obj_n < 4 ? 4 : rom->obj_n < 32 ? (int)rom->obj_n : 32; }   /* (0..3: the player's, always) */
+
 extern int cast_hands;                  /* actor_glue.c: 0 (test aid RECVX_CAST_HANDS=0): the record's pieces kept */
 static void hands_hide(BH_PWORK* ep, int who, int chr)
 {
@@ -244,7 +251,7 @@ static void hands_hide(BH_PWORK* ep, int who, int chr)
     for (side = 0; side < 2; side++) {
         if (!(own = actor_own_hand(who, side, &node)) && (h < 0 || h == chr)) continue;   /* (no hand of its own, none of ours or the
             record's character's: the record's piece is the model's hand) */
-        for (o = 4; o < 32; o++) {   /* (0..3: the player's weapons and head part) */
+        for (o = 4; o < room_objects(); o++) {   /* (0..3: the player's weapons and head part) */
             O_WRK* op = &sys->obwp[o];
             NJS_CNK_OBJECT* m = op->mlwP && op->mlwP->objP ? &op->mlwP->objP[0] : NULL;
             if (!(op->flg & 0x1) || !(op->flg & 0x80) || op->lkwkp != (unsigned char*)ep || op->lkono != node || !m) continue;
@@ -283,7 +290,7 @@ static void parts_hide(BH_PWORK* ep, int who, int chr, int o)
 {
     int i, m = actor_shown_model(who);
     if (!cast_parts || (m >= ACTOR_PART && ((m - ACTOR_PART) & 3) == chr)) return;
-    for (; o < 32; o++) {   /* (0, 1: the player's weapons) */
+    for (; o < room_objects(); o++) {   /* (0, 1: the player's weapons) */
         O_WRK* op = &sys->obwp[o];
         if (!(op->flg & 0x1) || !(op->flg & 0x80) || op->lkwkp != (unsigned char*)ep || !actor_src_head(who, op->lkono) || !op->mlwP || !op->mlwP->objP) continue;
         for (i = 0; i < (int)op->mlwP->obj_num && hidden_n < HIDDEN_MAX; i++) {

@@ -2639,17 +2639,17 @@ static int piece_drawn(const O_WRK* w)
 static void cast_hands_draw(int who, const BH_PWORK* ep)
 {
     Disguise* d = &dg[who];
-    int side, o;
+    int side, o, n = !rom ? 0 : rom->obj_n < 4 ? 4 : rom->obj_n < 32 ? (int)rom->obj_n : 32;
     if (!ch[who].on || !d->mapped) return;
     for (side = 0; side < 2; side++) {
         O_WRK* op = &ch[who].obj[side];
         int src = d->src_hand[side];
         if (op->lkono < 0 || node_has_mesh(&d->w, op->lkono)) continue;
-        for (o = 0; o < 32 && src >= 0; o++) {
+        for (o = 0; o < n && src >= 0; o++) {   /* (this room's objects: cast_glue.c room_objects) */
             const O_WRK* w = &sys->obwp[o];
             if ((w->flg & 0x81) == 0x81 && w->lkwkp == (const unsigned char*)ep && w->lkono == src && piece_drawn(w)) break;
         }
-        if (src >= 0 && o < 32) continue;   /* (the script's piece drawn: it is the hand, a prop in it too; cast_glue.c. One it
+        if (src >= 0 && o < n) continue;   /* (the script's piece drawn: it is the hand, a prop in it too; cast_glue.c. One it
             keeps linked but does not draw left the hand bare) */
         bhCalcModel((BH_PWORK*)op);
         bhPutModel((BH_PWORK*)op);
