@@ -14,6 +14,14 @@
 - **Darkside Chronicles import**: like Umbrella Chronicles, import the characters (they blink and talk), monsters
   and voice lines from your own *Resident Evil: The Darkside Chronicles* disc image (Wii, US) under EXTRA > IMPORT.
 
+- **Imported monsters' own sounds**: the Umbrella and Darkside Chronicles imports now bring the monsters' own sounds
+  (zombies, Hunters, Lickers, Tyrants, G, Alexia and more); a monster standing in for a story character in a cutscene
+  makes its own sounds.
+- **Re-import notice**: when an update changes what an import contains, the title screen lists the imports to make
+  again, with IMPORT NOW, LATER and DON'T ASK AGAIN.
+- **Character looks**: in GAME SETUP > CHARACTERS, Your Look, Claire's Look and Chris's Look open the look picker
+  instead of stepping through the models with left and right.
+
 ### Fixes
 
 - **64-bit**: BioRand's randomized item models no longer revert to the original ones, and spawned enemies no longer
@@ -32,7 +40,7 @@
   light changes (noticeable on Leon). Import again under EXTRA > IMPORT to get it.
 - **Randomize Voice Lines**: Alexia's and Alfred's lines in their scenes (e.g. after the gas valve, at the golden
   key door) are spoken by the character shown in their place again, and imported monsters standing in for a story
-  character make monster sounds instead of the original line.
+  character make monster sounds instead of the original line (people without voice lines keep the original voice).
 - Imported voice lines play right after an import, not only from the next room on.
 - **Japanese and Korean**: the save and load screens are now in the language too (import the language again).
 - Extra and spawned enemies no longer grab or bite the player during cutscenes, and a player killed right as a
