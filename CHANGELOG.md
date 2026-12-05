@@ -13,7 +13,6 @@
   builds. It plays the same game, shares saves and plays co-op with all other builds.
 - **Darkside Chronicles import**: like Umbrella Chronicles, import the characters (they blink and talk), monsters
   and voice lines from your own *Resident Evil: The Darkside Chronicles* disc image (Wii, US) under EXTRA > IMPORT.
-
 - **Imported monsters' own sounds**: the Umbrella and Darkside Chronicles imports now bring the monsters' own sounds
   (zombies, Hunters, Lickers, Tyrants, G, Alexia and more); a monster standing in for a story character in a cutscene
   makes its own sounds.
