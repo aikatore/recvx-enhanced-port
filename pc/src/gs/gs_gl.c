@@ -1811,8 +1811,7 @@ void gs_flush(void)
         if (!batch_full_cover) { rt_load_from_mem(cur_rt); stat_reloads++; reload_record(cur_rt, st->epoch); rt_touch(cur_rt); }
     }
     if (!gs_replaying && first[cur_rt - rts].how == FIRST_NONE) rt_first_draw(cur_rt, st, fbw, fpsm);
-    /* OpenGL ES: not bound again when it is (a tiled GPU's driver may end its render pass at a bind); gl_loader tracks it */
-    if (!g_gles || gl_fb_draw != cur_rt->fbo || gl_fb_read != cur_rt->fbo) glBindFramebuffer(GL_FRAMEBUFFER, cur_rt->fbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, cur_rt->fbo);   /* (not passed on when bound: gl_loader; a tiled GPU's driver may end its render pass at a bind) */
     depth_for(st->ctx.zbuf & 0x1FF, cur_rt->fbo, cur_rt->pw, cur_rt->ph);
     glViewport(0, 0, cur_rt->pw, cur_rt->ph);
     {

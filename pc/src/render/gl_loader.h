@@ -287,7 +287,7 @@ extern PFN_glGetIntegerv gl_GetIntegerv;
 #define glGetIntegerv gl_GetIntegerv
 int gl_load(void* (*getproc)(const char*));
 /* the bound draw / read framebuffers, as glBindFramebuffer / glDeleteFramebuffers through these pointers left them (0 after
-   gl_load: a new context): gs_gl.c skips a bind of what is bound on ES without asking the driver, the census counts such binds */
+   gl_load: a new context); a bind of what is bound is not passed to the driver, the census counts such binds */
 extern GLuint gl_fb_draw, gl_fb_read;
 
 /* The GL call census (the perf log, host/render.c): the calls that can wait for the GPU, copy much or compile, counted

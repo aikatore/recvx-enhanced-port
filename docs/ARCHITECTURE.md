@@ -275,6 +275,12 @@ point: the partial frame is executed and the game waits for the pixels.
   directly, and `gs_gl.c`, `stream.c`, `gs_mem.c`, `textures.c` build at `-O3` (IEEE kept:
   `-ffp-contract=off`, no fast-math). `ctest gsmem` checks each fast path against
   `gs_read_pixel`. Render thread -16 to -18 % CPU, its worst room-entry frame about -50 %.
+  Each batch sets its whole render state, so most state calls set what is already set (third person
+  in the spider room, RM_6090: ~4,900 a frame, ~430 of them a change); `render/gl_loader.c` keeps the
+  state its wrappers set (program, vertex array and buffer, texture bindings and filters/wraps per
+  texture, enables, blend, depth, colour mask, scissor, viewport, framebuffer) and passes only changes
+  to the driver. NVIDIA's driver spent ~1.5 ms of the render thread on them per executed frame and
+  per in-between image.
 
 ### Widescreen (hor+)
 

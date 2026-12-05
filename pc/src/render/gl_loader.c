@@ -1,6 +1,7 @@
 #include "gl_loader.h"
 #include <SDL3/SDL.h>
 #include <stdlib.h>
+#include <string.h>
 
 PFN_glGenTextures gl_GenTextures;
 PFN_glDeleteTextures gl_DeleteTextures;
@@ -69,12 +70,14 @@ GlCensus gl_census[GLC_N];
 static int census_on;
 static void census_install(void);
 
-/* the framebuffer bindings (gl_loader.h), by a wrapper always put over glBindFramebuffer / glDeleteFramebuffers */
+/* the framebuffer bindings (gl_loader.h), by a wrapper always put over glBindFramebuffer / glDeleteFramebuffers; a bind of
+   what is bound is not passed on (as the other render state below) */
 GLuint gl_fb_draw, gl_fb_read;
 static PFN_glBindFramebuffer trk_BindFramebuffer;
 static PFN_glDeleteFramebuffers trk_DeleteFramebuffers;
 static void GLAPIENTRY t_BindFramebuffer(GLenum a, GLuint fb)
 {
+    if ((a == GL_READ_FRAMEBUFFER || gl_fb_draw == fb) && (a == GL_DRAW_FRAMEBUFFER || gl_fb_read == fb)) return;
     trk_BindFramebuffer(a, fb);
     if (a != GL_READ_FRAMEBUFFER) gl_fb_draw = fb;
     if (a != GL_DRAW_FRAMEBUFFER) gl_fb_read = fb;
@@ -84,6 +87,98 @@ static void GLAPIENTRY t_DeleteFramebuffers(GLsizei n, const GLuint* fb)
     for (GLsizei i = 0; i < n; i++) { if (fb[i] == gl_fb_draw) gl_fb_draw = 0; if (fb[i] == gl_fb_read) gl_fb_read = 0; }   /* (deleting the bound one binds 0) */
     trk_DeleteFramebuffers(n, fb);
 }
+
+/* Render state set to what it already is: not passed to the driver. The renderer sets its whole state for every batch (a
+   frame of the third-person spider room: ~270 batches, ~4900 state calls, ~430 of them changing something; on NVIDIA
+   ~1.5 ms of the render thread). Wrappers always put over these pointers keep the state they set (gl_load: unknown, a new
+   context); everything that sets it goes through them, except ImGui's own loader, which restores what it changes. */
+static struct {
+    GLuint prog, vao, abuf, unit, tex[8];
+    uint8_t cap[6];                 /* blend, depth test, scissor test, cull face, clip distance 0, 1: 0 unknown, 1 off, 2 on */
+    GLenum bf[4], be[2], df;
+    GLfloat bc[4];
+    GLint dm, cm, sc[4], vp[4];
+} gs_st;
+#define TP_N 4096
+static struct { GLuint name; GLint v[4]; } tparm[TP_N];   /* min/mag filter, wrap s/t + 1 of texture `name` (0: unknown) */
+static PFN_glUseProgram f_UseProgram_; static PFN_glBindVertexArray f_BindVertexArray_; static PFN_glBindBuffer f_BindBuffer_;
+static PFN_glActiveTexture f_ActiveTexture_; static PFN_glBindTexture f_BindTexture_; static PFN_glTexParameteri f_TexParameteri_;
+static PFN_glGenTextures f_GenTextures_; static PFN_glDeleteTextures f_DeleteTextures_; static PFN_glEnable f_Enable_;
+static PFN_glDisable f_Disable_; static PFN_glBlendFuncSeparate f_BlendFuncSeparate_; static PFN_glBlendEquationSeparate f_BlendEquationSeparate_;
+static PFN_glBlendColor f_BlendColor_; static PFN_glDepthFunc f_DepthFunc_; static PFN_glDepthMask f_DepthMask_;
+static PFN_glColorMask f_ColorMask_; static PFN_glScissor f_Scissor_; static PFN_glViewport f_Viewport_;
+static void state_unknown(void) { memset(&gs_st, 0xFF, sizeof(gs_st)); memset(gs_st.cap, 0, sizeof(gs_st.cap)); memset(tparm, 0, sizeof(tparm)); }
+static void GLAPIENTRY f_UseProgram(GLuint p) { if (gs_st.prog != p) { gs_st.prog = p; f_UseProgram_(p); } }
+static void GLAPIENTRY f_BindVertexArray(GLuint a) { if (gs_st.vao != a) { gs_st.vao = a; f_BindVertexArray_(a); } }
+static void GLAPIENTRY f_BindBuffer(GLenum t, GLuint b)
+{
+    if (t != GL_ARRAY_BUFFER) { f_BindBuffer_(t, b); return; }   /* (the element buffer is the vertex array's) */
+    if (gs_st.abuf != b) { gs_st.abuf = b; f_BindBuffer_(t, b); }
+}
+static void GLAPIENTRY f_ActiveTexture(GLenum u) { if (gs_st.unit != u - GL_TEXTURE0) { gs_st.unit = u - GL_TEXTURE0; f_ActiveTexture_(u); } }
+static void GLAPIENTRY f_BindTexture(GLenum t, GLuint x)
+{
+    if (t != GL_TEXTURE_2D || gs_st.unit >= 8) { f_BindTexture_(t, x); return; }
+    if (gs_st.tex[gs_st.unit] != x) { gs_st.tex[gs_st.unit] = x; f_BindTexture_(t, x); }
+}
+static void GLAPIENTRY f_TexParameteri(GLenum t, GLenum n, GLint v)
+{
+    int k = n == GL_TEXTURE_MIN_FILTER ? 0 : n == GL_TEXTURE_MAG_FILTER ? 1 : n == GL_TEXTURE_WRAP_S ? 2 : n == GL_TEXTURE_WRAP_T ? 3 : -1;
+    GLuint name = t == GL_TEXTURE_2D && gs_st.unit < 8 ? gs_st.tex[gs_st.unit] : 0;
+    if (k >= 0 && name && name != ~0u) {
+        if (tparm[name % TP_N].name != name) { tparm[name % TP_N].name = name; memset(tparm[name % TP_N].v, 0, sizeof(tparm[0].v)); }
+        if (tparm[name % TP_N].v[k] == v + 1) return;
+        tparm[name % TP_N].v[k] = v + 1;
+    }
+    f_TexParameteri_(t, n, v);
+}
+static void tex_forget(GLsizei n, const GLuint* x)   /* new or deleted names: their parameters are the defaults again / gone */
+{
+    for (GLsizei i = 0; i < n; i++) {
+        if (tparm[x[i] % TP_N].name == x[i]) tparm[x[i] % TP_N].name = 0;
+        for (int u = 0; u < 8; u++) if (gs_st.tex[u] == x[i]) gs_st.tex[u] = 0;   /* (deleting a bound texture binds 0; a new name is not bound) */
+    }
+}
+static void GLAPIENTRY f_GenTextures(GLsizei n, GLuint* x) { f_GenTextures_(n, x); tex_forget(n, x); }
+static void GLAPIENTRY f_DeleteTextures(GLsizei n, const GLuint* x) { tex_forget(n, x); f_DeleteTextures_(n, x); }
+static int cap_slot(GLenum c)
+{
+    return c == GL_BLEND ? 0 : c == GL_DEPTH_TEST ? 1 : c == GL_SCISSOR_TEST ? 2 : c == GL_CULL_FACE ? 3 : c == GL_CLIP_DISTANCE0 ? 4 : c == GL_CLIP_DISTANCE1 ? 5 : -1;
+}
+static void GLAPIENTRY f_Enable(GLenum c) { int s = cap_slot(c); if (s < 0 || gs_st.cap[s] != 2) { if (s >= 0) gs_st.cap[s] = 2; f_Enable_(c); } }
+static void GLAPIENTRY f_Disable(GLenum c) { int s = cap_slot(c); if (s < 0 || gs_st.cap[s] != 1) { if (s >= 0) gs_st.cap[s] = 1; f_Disable_(c); } }
+static void GLAPIENTRY f_BlendFuncSeparate(GLenum a, GLenum b, GLenum c, GLenum d)
+{
+    GLenum v[4] = { a, b, c, d };
+    if (memcmp(v, gs_st.bf, sizeof(v))) { memcpy(gs_st.bf, v, sizeof(v)); f_BlendFuncSeparate_(a, b, c, d); }
+}
+static void GLAPIENTRY f_BlendEquationSeparate(GLenum a, GLenum b)
+{
+    if (gs_st.be[0] != a || gs_st.be[1] != b) { gs_st.be[0] = a; gs_st.be[1] = b; f_BlendEquationSeparate_(a, b); }
+}
+static void GLAPIENTRY f_BlendColor(GLfloat r, GLfloat g, GLfloat b, GLfloat a)
+{
+    GLfloat v[4] = { r, g, b, a };
+    if (memcmp(v, gs_st.bc, sizeof(v))) { memcpy(gs_st.bc, v, sizeof(v)); f_BlendColor_(r, g, b, a); }
+}
+static void GLAPIENTRY f_DepthFunc(GLenum f) { if (gs_st.df != f) { gs_st.df = f; f_DepthFunc_(f); } }
+static void GLAPIENTRY f_DepthMask(GLboolean m) { if (gs_st.dm != m) { gs_st.dm = m; f_DepthMask_(m); } }
+static void GLAPIENTRY f_ColorMask(GLboolean r, GLboolean g, GLboolean b, GLboolean a)
+{
+    GLint m = (r != 0) | (g != 0) << 1 | (b != 0) << 2 | (a != 0) << 3;
+    if (gs_st.cm != m) { gs_st.cm = m; f_ColorMask_(r, g, b, a); }
+}
+static void GLAPIENTRY f_Scissor(GLint x, GLint y, GLsizei w, GLsizei h)
+{
+    GLint v[4] = { x, y, w, h };
+    if (memcmp(v, gs_st.sc, sizeof(v))) { memcpy(gs_st.sc, v, sizeof(v)); f_Scissor_(x, y, w, h); }
+}
+static void GLAPIENTRY f_Viewport(GLint x, GLint y, GLsizei w, GLsizei h)
+{
+    GLint v[4] = { x, y, w, h };
+    if (memcmp(v, gs_st.vp, sizeof(v))) { memcpy(gs_st.vp, v, sizeof(v)); f_Viewport_(x, y, w, h); }
+}
+#define FILTER(name) do { f_##name##_ = gl_##name; gl_##name = f_##name; } while (0)
 
 int gl_load(void* (*getproc)(const char*))
 {
@@ -151,10 +246,15 @@ int gl_load(void* (*getproc)(const char*))
     if (!(gl_ClientWaitSync = (PFN_glClientWaitSync)getproc("glClientWaitSync"))) ok = 0;
     if (!(gl_DeleteSync = (PFN_glDeleteSync)getproc("glDeleteSync"))) ok = 0;
     gl_GetIntegerv = (PFN_glGetIntegerv)getproc("glGetIntegerv");
-    if (ok) {   /* (a new context: the default framebuffer) */
+    if (ok) {   /* (a new context: the default framebuffer, the default state) */
         trk_BindFramebuffer = gl_BindFramebuffer; gl_BindFramebuffer = t_BindFramebuffer;
         trk_DeleteFramebuffers = gl_DeleteFramebuffers; gl_DeleteFramebuffers = t_DeleteFramebuffers;
         gl_fb_draw = gl_fb_read = 0;
+        FILTER(UseProgram); FILTER(BindVertexArray); FILTER(BindBuffer); FILTER(ActiveTexture); FILTER(BindTexture);
+        FILTER(TexParameteri); FILTER(GenTextures); FILTER(DeleteTextures); FILTER(Enable); FILTER(Disable);
+        FILTER(BlendFuncSeparate); FILTER(BlendEquationSeparate); FILTER(BlendColor); FILTER(DepthFunc); FILTER(DepthMask);
+        FILTER(ColorMask); FILTER(Scissor); FILTER(Viewport);
+        state_unknown();
     }
     if (census_on) census_install();
     return ok;
