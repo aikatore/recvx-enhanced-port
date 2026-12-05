@@ -1132,7 +1132,7 @@ static void draw_batch(int afail_pass, int v0, int v1)
     int at = v0;
     uni1i(pcur->afail_pass, afail_pass);
     gt_cnt[0] += 1 + 2 * (uint32_t)nsruns;
-    if (!nsruns) { glDrawArrays(batch_mode, vbo_first + v0, v1 - v0); return; }
+    if (!nsruns) { glBindVertexArray(vao); glDrawArrays(batch_mode, vbo_first + v0, v1 - v0); return; }
     for (int r = 0; r <= nsruns && at < v1; r++) {
         int end = r < nsruns && sruns[r].start < v1 ? sruns[r].start : v1, s0, s1;
         if (end > at) { glBindVertexArray(vao); glDrawArrays(batch_mode, vbo_first + at, end - at); }
@@ -1142,7 +1142,6 @@ static void draw_batch(int afail_pass, int v0, int v1)
         if (s1 > s0) { glBindVertexArray(svao); glDrawArrays(batch_mode, sruns[r].first + (s0 - sruns[r].start), s1 - s0); }
         if (s1 > at) at = s1;
     }
-    glBindVertexArray(vao);
 }
 
 /* gs.c: a draw-state register written with the value it has. The batch goes on (the game rewrites
@@ -1792,7 +1791,7 @@ void gs_flush(void)
     const DrawState* st = &batch_state;
     TexMemo *replay_memo = NULL, *record_memo = NULL;
     uint32_t fbp, fbw, fpsm, fbmsk;
-    int premul = 0, tme, afail, from_rt = 0, pv, draw_y1;
+    int premul = 0, tme, afail, from_rt = 0, pv, draw_y1, had_runs;
     GLboolean dmask, cmask[4];
     if (gs_flush_blocked) return;
     uint64_t test;
@@ -1961,8 +1960,19 @@ void gs_flush(void)
     if (draw_y1 > cur_rt->zrow) cur_rt->zrow = draw_y1;   /* rows the draw may write are no longer known to be 0 */
     if ((!((st->ctx.zbuf >> 32) & 1) || (two_pass(test) && ((test >> 12) & 3) == 2)) && draw_y1 > dz[dz_cur].zrow)
         dz[dz_cur].zrow = draw_y1;   /* (with ZMSK only an alpha-fail pass ZB_ONLY writes depth) */
-    glBindVertexArray(vao);
-    glBindBuffer(GL_ARRAY_BUFFER, vbo);
+    had_runs = nsruns != 0;
+    if (nsruns) {   /* a replay's batch of static and uploaded parts: the static vertices copied in, so it is one draw instead
+                       of a draw and two vertex array switches per part; a batch of static parts only stays drawn from svbo
+                       (third person in the spider room, an in-between image: vertex array switches ~380 -> ~6, GL draws
+                       while the camera moves ~647 -> ~598) */
+        int n = 0;
+        for (int r = 0; r < nsruns; r++) n += sruns[r].count;
+        if (n < vcount) {
+            for (int r = 0; r < nsruns; r++) memcpy(&vbuf[sruns[r].start], &ncache[sruns[r].first], (size_t)sruns[r].count * sizeof(GlVertex));
+            nsruns = 0;
+        }
+    }
+    glBindBuffer(GL_ARRAY_BUFFER, vbo);   /* (the vertex array: draw_batch, per part; consecutive static batches keep svao) */
     {
         static int vbo_next;
         if (g_gles) {   /* OpenGL ES: the batch in a fresh store (glBufferData with the data: the driver renames the buffer
@@ -1986,10 +1996,10 @@ void gs_flush(void)
         }
     }
     afail = (test >> 12) & 3;
-    gp_mark(vbuf[0].w != 1.0f || nsruns ? (((st->prim >> 6) & 1) ? GP_3D_BLEND : GP_3D_OPAQUE) :
+    gp_mark(vbuf[0].w != 1.0f || had_runs ? (((st->prim >> 6) & 1) ? GP_3D_BLEND : GP_3D_OPAQUE) :
             from_rt ? GP_GS_RTREAD : tme ? GP_GS_TEX : GP_GS_FLAT);
     int one = 0;
-    if (two_pass(test) && afail == 1 && !nsruns && !ab_off(64)) {
+    if (two_pass(test) && afail == 1 && !had_runs && !ab_off(64)) {
         /* FB_ONLY: a failing pixel writes the colour a passing one does, only not its depth. Where the depth test cannot
            depend on the batch's own depth writes (none: ZMSK; or one depth for all its vertices under GEQUAL or ALWAYS:
            each pixel passes as against the depth before the batch), the colour is one pass without the alpha test
