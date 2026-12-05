@@ -421,7 +421,7 @@ model's id: `EZD1` before `EZ`).
 (`voice_monster_load`). A speaker shown as an imported monster with sounds makes a few of them, chosen as the stand-ins'
 (`voice_creature_plan`: one for a short line, filling it; up to three a short gap apart in half of a longer one; not the one
 before again), on the voice slot from partition 26 (Darkside 27; a folder partition of `monster/`): the first where the line
-would play, the next ones after the gap, faded out a little after the original's end where they go on longer; the script
+would play, the next ones after the gap, faded out a little after the original's end where they go on longer (or by the next line's start, where it is known sooner); the script
 waits the original's time; the mouth moves with the original's lips while one sounds. An import without monsters.txt (or
 without the model's row): the game's monster like it, as before. The voice plan says "shown as an imported monster: its own
 sounds" for these lines (the picks and the plan's key are the same: the sounds are not in the plan). As an enemy model

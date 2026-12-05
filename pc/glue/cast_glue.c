@@ -579,12 +579,13 @@ static int creature_line(unsigned seed, int m, int disc, int vid, int sp, int ow
    (voice_creature_plan from the seed and the line: one for a short line, filling it; up to three a short gap apart in half of a
    longer one), played as an inserted line on the voice slot (bhVoiceOn plays the first where the original would, pc_voice_tick
    the next ones after the gap, unpositioned), the script waiting the original's time; the mouth moves with the original's lips
-   while one sounds; faded out VOICE_GRACE_MS after the original's end where they go on longer (vl.cap). 1: done, *ret what
-   pc_voice_on returns (the first file, *ptid its partition; -1 quiet) */
-static int monster_line(unsigned seed, int m, int disc, int vid, int sp, int own, int* ret, int* ptid)
+   while one sounds; faded out VOICE_GRACE_MS after the original's end where they go on longer (vl.cap), or before the next
+   line where it starts sooner (gap: voice_played_ms, as an inserted line's VOICE_CUT_FADE; its PlayVoiceEx2 would cut them
+   hard). 1: done, *ret what pc_voice_on returns (the first file, *ptid its partition; -1 quiet) */
+static int monster_line(unsigned seed, int m, int disc, int vid, int sp, int own, int gap, int* ret, int* ptid)
 {
     int files[256], len[256], seq[3], imp = 0, n = voice_monster(m, &imp, files, len, 256), ms, k, i, c, tot = 0, at = 0;
-    char dir[1200], list[96];
+    char dir[1200], list[96], cut[40] = "";
     if (n <= 0) return 0;
     import_voices_path(imp ? IMPORT_DARKSIDE : IMPORT_UMBRELLA, dir, (int)sizeof dir - 8);
     if (strrchr(dir, '/')) strcpy(strrchr(dir, '/') + 1, "monster");
@@ -609,8 +610,11 @@ static int monster_line(unsigned seed, int m, int disc, int vid, int sp, int own
     mq.n = c; mq.k = 1; mq.pt = MONSTER_PT + imp; mq.last = mq.vid[c - 1]; mq.last_m = m;
     vl.iend = vl.t0 + (uint64_t)tot;
     vl.cap = ms > 0 && tot > ms + VOICE_GRACE_MS ? vl.t0 + (uint64_t)(ms + VOICE_GRACE_MS) : 0;
+    if (gap > 0 && tot > gap && (!vl.cap || vl.t0 + (uint64_t)gap < vl.cap + VOICE_FADE_MS))   /* (faded out by the next line's start) */
+        vl.cap = vl.t0 + (uint64_t)(gap > VOICE_FADE_MS ? gap - VOICE_FADE_MS : 0);
+    if (vl.cap) snprintf(cut, sizeof cut, ", faded out at %d ms", (int)(vl.cap - vl.t0));
     host_log("voices: room %04d record %d: %s's line %d/%d (%d ms), shown as %s -> %d of its own sounds (%s monster/): %s%s\n", room_file_now(), sp,
-             cast_name(own), disc, vid, ms, actor_model(m)->name, c, imp ? "darkside" : "umbrella", list, vl.cap ? ", none shorter: cut" : "");
+             cast_name(own), disc, vid, ms, actor_model(m)->name, c, imp ? "darkside" : "umbrella", list, cut);
     *ptid = mq.pt;
     *ret = mq.vid[0];
     return 1;
@@ -756,7 +760,7 @@ int pc_voice_on(int vid, int kind, int rec, const unsigned char* next, int* ptid
     own = sure ? cv->chr : cast_character(ene[sp].id, ene[sp].mdlver);   /* (checked by hand: that character's line, also from the twin's record) */
     m = shown_model(sp);
     chr = voice_model_chr(m);
-    if (own >= 0 && chr < 0 && monster_line((unsigned)o->seed, m, disc, vid, sp, own, &lms, ptid)) return lms;   /* (its own sounds) */
+    if (own >= 0 && chr < 0 && monster_line((unsigned)o->seed, m, disc, vid, sp, own, gap, &lms, ptid)) return lms;   /* (its own sounds) */
     if (own >= 0 && chr < 0 && creature_line((unsigned)o->seed, m, disc, vid, sp, own)) return -1;   /* (bhVoiceOn plays nothing) */
     if (own >= 0 && chr >= 0 && voice_base(chr) == own) KEEP("shown as its own character");   /* (an imported Chris too: his own lines) */
     if (own < 0 || chr < 0) KEEP(own < 0 ? "not a story character" : "shown as a model without lines");
