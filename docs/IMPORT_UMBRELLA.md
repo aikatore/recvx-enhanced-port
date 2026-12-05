@@ -184,7 +184,7 @@ model, in this order:
    triangles: in the game EZ00's zombies differ from the old file's in ~30 edge pixels an image by at most 32 levels
    (where two triangles meet: the corners come in another order), none further. **Import again** for it: the manifest
    says `# recvx import manifest 2`; an Umbrella Chronicles import of version 1 shows "An older import: import again."
-   on its IMPORT page and logs it (`import.c import_old`).
+   on its IMPORT page and logs it (now by its `version.txt`: docs/ARCHITECTURE.md "Import versions", `import.c import_old`).
    **See-through strips joined** (manifest 3, `ImpModel.join_see`, `impmodel.c see_pack`; Umbrella Chronicles only,
    Outbreak's files stay byte for byte): the game draws each see-through strip through its CPU path (`njCnkCsUvh` ->
    `vu1DrawTriangleStripTransDouble`: per vertex VU0 `CALC_COLOR`, per strip an ordering-table entry, a CLUT load and two
@@ -302,7 +302,7 @@ against the prototype's decode; HUNK, who has only grunts, said nothing else), n
 * `voice/<n>.adx`, n = 0.. in the order of voices.txt: the `VO_` lines by their id (byte order), then the grunts by bank
   and wave. The same disc gives the same numbers on every machine.
 * `voices.txt`: a first line `# recvx Umbrella Chronicles voice lines 2: ...` (lines starting with `#` are comments; 1: the
-  grunts static and `guess` lines in the game: `import_old` says to import again), then one line per file, fields
+  grunts static and `guess` lines in the game: an import before the import versions, which `import_old` asks to import again), then one line per file, fields
   separated by ` | `:
   `n | source id | speaker guess | confidence | ms | kind | scenario`, e.g. `190 | VO_1010013 | Jill | sure | 449 | line | 10`.
   * source id: `VO_...` as the brsar names it, or `CV<bank>_Gr_<wave>`.
@@ -408,6 +408,9 @@ cry `EM0542` 0.006). Decoded and written as the voice lines (the first channel, 
 discs: Umbrella Chronicles 84 sounds of 10 groups (2 noise left out), Darkside 149 of 10 banks (23 left out; 2.1 MB and 1.6
 MB, a second or two); 16.8..47 dB SNR against an independent decode (the lower ones noisy in the source too), none silent or
 clipped.
+
+An import before them has no `monsters.txt` (and no `version.txt`: the title asks to import again, docs/ARCHITECTURE.md
+"Import versions"; Umbrella Chronicles' and Darkside's `why` name the monster sounds); until then the stand-ins play.
 
 **Files** in `<import dir>/umbrella/` (and `darkside/`): `monster/<n>.adx`, and `monsters.txt`: a first line `# recvx
 Umbrella Chronicles monster sounds 1: ...`, then `n | sound | class | ms` per file (`22 | EM0832 | attack | 628`: the first

@@ -434,15 +434,42 @@ int main(int argc, char** argv)
         }
         CHECK(actor_import_n == 3 && actor_import_file[0] == kevin && actor_imports[1].name == nurse && strstr(actor_import_file[2], "/P01_00/"));
         remove(p);
-        for (int v = 1; v <= 2; v++) {   /* an Umbrella Chronicles import with voices.txt 1 (static grunts): older, import again */
+        {   /* import versions (import_versions, import_old): no import none older; an import without version.txt (made before the
+               table) older; a stored version under the source's older, equal or above not; a language source by its languages' lang.txt;
+               DON'T ASK AGAIN's sum rises with any source's version */
+            char m[1200], v[1200], l[1200];
+            int need = import_versions[IMPORT_UMBRELLA].ver, sum = 0;
+            CHECK(!import_old(IMPORT_UMBRELLA) && !import_version(IMPORT_UMBRELLA) && need >= 1);
             import_source_dir(IMPORT_UMBRELLA, p, sizeof(p));
             SDL_CreateDirectory(p);
-            strcat(p, "/voices.txt");
-            f = fopen(p, "w");
-            CHECK(f && fprintf(f, "# recvx Umbrella Chronicles voice lines %d: n | ...\n", v) > 0);
-            fclose(f);
-            CHECK(import_old(IMPORT_UMBRELLA) == (v == 1));
-            remove(p);
+            snprintf(m, sizeof(m), "%s/manifest.txt", p); snprintf(v, sizeof(v), "%s/version.txt", p);
+            f = fopen(m, "w"); CHECK(f && fputs("# recvx import manifest 4: x\n", f) >= 0); fclose(f);
+            CHECK(import_old(IMPORT_UMBRELLA) && !import_old(IMPORT_DARKSIDE));   /* (no version.txt: every import before the table) */
+            g_import.noask = 0;
+            CHECK(import_ask());   /* (the title asks; DON'T ASK AGAIN at these versions not, at older ones again) */
+            g_import.noask = import_versions_sum(); CHECK(!import_ask());
+            g_import.noask = import_versions_sum() - 1; CHECK(import_ask());
+            g_import.noask = 0;
+            for (int k = need - 1; k <= need + 1; k++) {
+                f = fopen(v, "w"); CHECK(f && fprintf(f, "recvx import version %d\n", k) > 0); fclose(f);
+                CHECK(import_version(IMPORT_UMBRELLA) == k && import_old(IMPORT_UMBRELLA) == (k < need));
+            }
+            f = fopen(v, "w"); CHECK(f && fputs("garbage\n", f) >= 0); fclose(f);
+            CHECK(!import_version(IMPORT_UMBRELLA) && import_old(IMPORT_UMBRELLA));
+            remove(v); remove(m);
+            CHECK(!import_ask());   /* (no import: nothing to ask) */
+            import_source_dir(IMPORT_SLES50306, p, sizeof(p));
+            snprintf(l, sizeof(l), "%s/fr", p);
+            SDL_CreateDirectory(l);
+            strcat(l, "/lang.txt");
+            f = fopen(l, "w"); CHECK(f && fputs("# recvx language 4\n", f) >= 0); fclose(f);
+            CHECK(import_old(IMPORT_SLES50306));
+            snprintf(v, sizeof(v), "%s/version.txt", p);
+            f = fopen(v, "w"); CHECK(f && fprintf(f, "recvx import version %d\n", import_versions[IMPORT_SLES50306].ver) > 0); fclose(f);
+            CHECK(!import_old(IMPORT_SLES50306));
+            remove(v); remove(l);
+            for (int s = 0; s < IMPORT_SOURCES; s++) { CHECK(import_versions[s].ver >= 1 && import_versions[s].why && import_versions[s].why[0]); sum += import_versions[s].ver; }
+            CHECK(import_versions_sum() == sum);
         }
     }
     {   /* Umbrella Chronicles' voice lines (uc_voice.c): the ADX encoder against audio.c's decoder (a sine sweep back within

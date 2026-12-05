@@ -34,6 +34,8 @@ typedef struct ImportSettings {
     char dir[1024];                     /* ini import_dir; empty: <mods>/import (RECVX_MODS, default ./mods) */
     char iso[IMPORT_SOURCES][1024];     /* ini import_<key>_iso */
     int dc_steve;                       /* ini import_dreamcast_steve, "Dreamcast Steve": DC_STEVE_* (docs/IMPORT_DREAMCAST.md) */
+    int noask;                          /* ini import_noask: the title's question about older imports answered DON'T ASK AGAIN at
+                                           this import_versions_sum (0 never) */
 } ImportSettings;
 /* "Dreamcast Steve": Off; Cutscenes (his records drawn as the Dreamcast models: cast_glue.c own_look); Cutscenes and
    Gameplay (also played as the Dreamcast Steve: actor_glue.c pc_part_file) */
@@ -87,9 +89,21 @@ int  import_present(int src);
 int import_results(int src, ImportItem* out, int max, char* when, int wn);
 /* 1: id may name an item's folder in the import dir (letters, digits, '_'; no path), as written and as read back */
 int import_id_ok(const char* id);
-/* 1: the game's models or voice lines come from an older importer whose output an import again improves (the manifest's or voices.txt's
-   version, import.c) */
+/* Import versions (docs/ARCHITECTURE.md "Import versions"): the one table of the version each source's import must have and what
+   an import again brings (the title's question lists it). Whoever changes an importer so that an older import lacks something or
+   has it wrong bumps that source's ver (and says why). import_run writes the version into the import's folder (version.txt:
+   "recvx import version <n>"); an import without one is older than any (the imports made before the table) */
+typedef struct ImportVersion { int ver; const char* why; } ImportVersion;
+extern const ImportVersion import_versions[IMPORT_SOURCES];
+/* the version of src's import (0: none written, or no import) */
+int import_version(int src);
+/* 1: src has an import (its manifest; a language source: a language's lang.txt) made with an older version than import_versions[] */
 int import_old(int src);
+/* the sum of the required versions: what DON'T ASK AGAIN keeps (ini import_noask; a bump to any source asks again) */
+int import_versions_sum(void);
+/* 1: the title asks to import again (import_menu.c pc_import_update): an import is older, and DON'T ASK AGAIN (g_import.noask) was
+   not answered at this import_versions_sum */
+int import_ask(void);
 
 /* runs the extraction of `src` (`what`: IMPORT_* bits) on a thread of its own; 0 if one is running */
 int import_start(int src, int what);
