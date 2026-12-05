@@ -537,9 +537,8 @@ frames (a GPU below 30 executed frames a second otherwise showed nothing for sec
 GPU behind and presenting by time (VSync off, a refresh that is not a multiple of 30, the 144
 limit), on the last refresh before the next frame is due (by time, t reaches 1 only when the
 next frame is late, so a third of the frames were never shown). Stepped by refreshes the last
-one is t = 1 anyway. Windows: the game and render threads run at `THREAD_PRIORITY_HIGHEST`
-(their wake-ups at the vblank and present deadlines on a busy core; SDL's audio thread is above
-them). Not on Linux, where only nice -10 may be allowed and SDL's audio thread would stay below. The frame
+one is t = 1 anyway. The game and render threads run at normal priority on every platform (0.7.7 to 0.8.3 raised
+them to `THREAD_PRIORITY_HIGHEST` on Windows, which can starve the graphics driver's own worker threads). The frame
 rate limit (`fps_limit`: 30/60/90/120/144) caps presents per second below the display refresh
 (`render.c present_hz`); the game itself stays at 30.
 
@@ -1925,7 +1924,6 @@ and game frames for game-state aids, as noted. Co-op test aids (`RECVX_COOP_*`,
 | `RECVX_TRACE_PRESENT=file` | one line per present: frame, t, start time, swap duration, executed frames so far; every 300 presents a `#` line: images, refreshes skipped (next frame queued, GPU behind), the frame's own image instead, time in the GPU check |
 | `RECVX_TEST_GPU=exec:replay` | a slow-GPU model for the pacing: `gs_gpu_ready` asks a virtual GPU that takes exec ms per executed frame and replay ms per in-between image |
 | `RECVX_PACE_FALLBACK=0`, `RECVX_PACE_GAP=n` | no own image of a frame for a GPU behind (by time); game-frame periods without an image before a frame whose successor is already waiting shows its own (default 1.5, 0 always) |
-| `RECVX_THREAD_PRIO=0` | Windows: game and render threads at normal priority |
 | `RECVX_FAST_CLEAR=0` | clears drawn as sprites (as before) |
 | `RECVX_GLES=1` / `=0` | an OpenGL ES 3.0 context instead of OpenGL 3.3 core / the other way round (default: the build's CMake `RECVX_GLES`, on for Android; [OpenGL ES](#opengl-es)) |
 | `RECVX_GLES_NOEXT=GL_EXT_...,...` | OpenGL ES: these extensions count as missing, to run the fallbacks on a GPU that has them (clip distances, S3TC/BPTC, timer queries) |
