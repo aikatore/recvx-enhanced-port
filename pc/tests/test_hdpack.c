@@ -16,7 +16,7 @@ PFN_glTexParameteri gl_TexParameteri;
 int gs_gl_has_ext(const char* name) { (void)name; return 0; }
 void host_log(const char* fmt, ...) { (void)fmt; }
 void crash_thread_init(void) {}
-FILE* pc_fopen(const char* p, const char* m) { (void)p; (void)m; return NULL; }
+FILE* pc_fopen(const char* p, const char* m) { return *p ? fopen(p, m) : NULL; }
 void gs_tex_delete(unsigned int t) { (void)t; }
 uint32_t gs_pixel_addr(int psm, uint32_t bp, uint32_t bw, uint32_t x, uint32_t y) { (void)psm; (void)bp; (void)bw; (void)x; (void)y; return 0; }
 uint32_t gs_read_pixel(int psm, uint32_t bp, uint32_t bw, uint32_t x, uint32_t y) { (void)psm; (void)bp; (void)bw; (void)x; (void)y; return 0; }
@@ -98,7 +98,7 @@ static int fade_check(void)
 
     /* a DXT1 file decoded on the CPU (OpenGL ES without S3TC): queued, waited for at most FADE_WAIT_NS, not read */
     SDL_SetAtomicInt(&cpu_bc13, 1);
-    hdpack_frame(1);
+    hdpack_frame(1, 0);
     t0 = SDL_GetTicksNS();
     CHECK(hdpack_bind(1, &(float){ 0 }) == 1);
     t0 = SDL_GetTicksNS() - t0;
@@ -109,7 +109,7 @@ static int fade_check(void)
     CHECK(SDL_GetTicksNS() - t0 < 5000000);
     /* begun by a loader as a CPU decode: not waited for */
     ents[0].job = J_RUNNING; ents[0].cpu = 1;
-    hdpack_frame(1);
+    hdpack_frame(1, 0);
     t0 = SDL_GetTicksNS();
     CHECK(hdpack_bind(1, &(float){ 0 }) == 1);
     CHECK(SDL_GetTicksNS() - t0 < 5000000 && ents[0].st == 1);
@@ -117,11 +117,70 @@ static int fade_check(void)
 
     /* a file the GPU samples (S3TC): a loader thread reads it, the draw waits and finishes it */
     SDL_SetAtomicInt(&cpu_bc13, 0);
-    hdpack_frame(1);
+    hdpack_frame(1, 0);
     SDL_DetachThread(SDL_CreateThread(loader, "hdpack", NULL));
     CHECK(hdpack_bind(2, &(float){ 0 }) == 2);
     CHECK(ents[1].st == 4);   /* (read, finished; no GL context to upload to) */
     remove(path[0]); remove(path[1]); remove(dir);
+    return 0;
+}
+
+/* Loading ahead: the checked files a visit of ROOM_LEARN frames draws become the room's list in
+   <save>/hd_textures_rooms.txt; read back, a change to that room starts its files that are not loaded (only checked ones) */
+static int rooms_check(void)
+{
+    char dir[] = "/tmp/test_hdpack_rooms.XXXXXX", line[256];
+    FILE* f;
+    int n = 0;
+    CHECK(mkdtemp(dir));
+    SDL_strlcpy(g_config.save_dir, dir, sizeof(g_config.save_dir));
+    nents = cents = 4;
+    ents = calloc(4, sizeof(Entry)); names = malloc(4 * 32); map = calloc(cmap = 8, sizeof(*map));
+    root_len = 5;
+    for (int i = 0; i < 4; i++) {
+        SDL_snprintf(names + i * 32, 32, "pack/%d.dds", i);
+        ents[i].name = (uint32_t)i * 32; ents[i].verdict = i == 3 ? V_UNKNOWN : V_OK; ents[i].st = 2; ents[i].gl = 10u + (unsigned)i;
+        map[1 + i] = (uint32_t)i + 1;
+    }
+    state = 1; qm = NULL;
+    SDL_snprintf(rooms_path, sizeof(rooms_path), "%s/hd_textures_rooms.txt", dir);
+    /* room 1/2: entries 2 and 0 looked up and drawn (3 too but not checked; 1 drawn but looked up in the room before, as the
+       last room's textures in its fade-out); left after ROOM_LEARN frames */
+    for (int i = 0; i <= ROOM_LEARN; i++) {
+        hdpack_frame(0, 0x102);
+        if (!i) ents[0].noted = ents[2].noted = ents[3].noted = room_seq;
+        CHECK(hdpack_bind(3, &(float){ 0 }) == 12 && hdpack_bind(1, &(float){ 0 }) == 10 && hdpack_bind(4, &(float){ 0 }) == 4 &&
+              hdpack_bind(2, &(float){ 0 }) == 11);
+    }
+    CHECK((f = fopen(rooms_path, "r")) && !fclose(f));   /* (kept after ROOM_LEARN frames, before the room is left) */
+    hdpack_frame(0, 0x103);   /* room 1/3: entry 1 drawn, looked up elsewhere: no list */
+    hdpack_bind(2, &(float){ 0 });
+    hdpack_frame(0, 0x104);
+    CHECK((f = fopen(rooms_path, "r")));
+    while (fgets(line, sizeof(line), f)) { CHECK(!strcmp(line, n ? "102 2.dds\n" : "102 0.dds\n")); n++; }
+    fclose(f);
+    CHECK(n == 2 && nrlist == 1);
+    /* back in 1/2 for a moment: entry 1 looked up and drawn joins the list, 0 and 2 (cached, not drawn) stay */
+    hdpack_frame(0, 0x102);
+    ents[1].noted = room_seq;
+    hdpack_bind(2, &(float){ 0 });
+    hdpack_frame(0, 0x104);
+    CHECK(nrlist == 1 && rlist[0].n == 3);
+    /* a new session: the list read back; entering 1/2 starts 0 and 1 (not loaded), not 2 (loaded) or 3 (not checked) */
+    free(rlist); rlist = NULL; nrlist = 0;
+    byname = malloc(4 * sizeof(int));
+    for (int i = 0; i < 4; i++) { byname[i] = i; ents[i].st = 0; ents[i].gl = 0; }
+    qsort(byname, 4, sizeof(int), name_cmp);
+    rooms_load();
+    free(byname); byname = NULL;
+    CHECK(nrlist == 1 && rlist[0].room == 0x102 && rlist[0].n == 3);
+    ents[2].st = 2;   /* (still loaded) */
+    prefetched = 0;
+    hdpack_frame(0, 0x102);
+    CHECK(prefetched == 2 && ents[0].st == 4 && ents[1].st == 4 && ents[2].st == 2 && ents[3].st == 0);   /* (no file, no GL: st 4) */
+    remove(rooms_path); remove(dir);
+    free(rlist); rlist = NULL; nrlist = 0; room_age = 0;
+    free(ents); free(names); free(map); cmap = 0;
     return 0;
 }
 
@@ -146,12 +205,12 @@ static int budget_check(void)
     spent = UPLOAD_BUDGET_NS / 2;
     CHECK(!fits(&ents[0]));
     ns_per_byte = (double)UPLOAD_BUDGET_NS * 2 / (16u << 20);   /* twice the budget each: one a frame */
-    hdpack_frame(1);
+    hdpack_frame(1, 0);
     CHECK(ents[0].st == 4 && ents[1].st == 1 && ents[1].job == J_DONE && ents[2].st == 1);   /* (no file, no GL: st 4) */
     t0 = SDL_GetTicksNS();
     CHECK(hdpack_bind(2, &(float){ 0 }) == 2 && hdpack_bind(4, &(float){ 0 }) == 4);   /* a file finished this frame: no more, no wait */
     CHECK(SDL_GetTicksNS() - t0 < 5000000 && ents[1].st == 1 && ents[3].st == 1 && ents[3].job == J_QUEUED);
-    hdpack_frame(1);
+    hdpack_frame(1, 0);
     CHECK(ents[1].st == 4 && ents[2].st == 1);
     free(ents); free(names); free(map); cmap = 0;
     return 0;
@@ -213,6 +272,7 @@ int main(void)
     CHECK((o = decode(d, n, 2052, 2048, 1, &hx)));
     free(o); free(d);
 
+    CHECK(!rooms_check());
     CHECK(!budget_check());
     CHECK(!fade_check());
     printf("hdpack: ok\n");

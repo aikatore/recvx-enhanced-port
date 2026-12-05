@@ -60,6 +60,7 @@ typedef struct {
     int8_t r;               /* read_check: the check's result, -1 none */
     void* data; size_t n;   /* the file read (DDS bytes, or a PNG as an RGBA surface), until uploaded */
     uint64_t rns, cns;      /* time it took to read and check */
+    unsigned seen, noted;   /* room_seq when last drawn, looked up (loading ahead: the room's list) */
 } Entry;
 static Entry* ents; static int nents, cents;
 static char* names; static size_t nnames, cnames;
@@ -77,6 +78,7 @@ static unsigned hits, misses, loads, rejected, fonts;
 static uint64_t read_ns, upload_ns, key_ns, check_ns;
 static int trace;
 static char cache_path[1100];
+static unsigned room_seq = 1;        /* room changes so far (Entry.seen, .noted; 0 never) */
 
 static int key_cmp(const Key* a, const Key* b)
 {
@@ -141,41 +143,43 @@ static SDL_EnumerationResult SDLCALL scan_cb(void* ud, const char* dir, const ch
     return SDL_ENUM_CONTINUE;
 }
 
-/* <save>/hd_textures.txt: "<ok|rejected> <alpha mode> <constant alpha> <file size> <file in the pack>" */
+/* entries by their path in the pack (byname: setup's index for the files in the save folder) */
+static int* byname;
 static int name_cmp(const void* a, const void* b) { return strcmp(rel(&ents[*(const int*)a]), rel(&ents[*(const int*)b])); }
+static Entry* by_rel(const char* path)
+{
+    int lo = 0, hi = nents - 1;
+    while (byname && lo <= hi) {
+        int mid = (lo + hi) / 2, c = strcmp(path, rel(&ents[byname[mid]]));
+        if (!c) return &ents[byname[mid]];
+        if (c < 0) hi = mid - 1; else lo = mid + 1;
+    }
+    return NULL;
+}
+
+/* <save>/hd_textures.txt: "<ok|rejected> <alpha mode> <constant alpha> <file size> <file in the pack>" */
 static void cache_load(void)
 {
     FILE* f = pc_fopen(cache_path, "r");
     char line[1200], v[16], path[1100];
     unsigned am, ac;
     unsigned long long sz;
-    int* byname, n = 0;
+    int n = 0;
     if (!f) return;
-    byname = malloc((size_t)nents * sizeof(int));
-    for (int i = 0; i < nents; i++) byname[i] = i;
-    qsort(byname, (size_t)nents, sizeof(int), name_cmp);
-    while (fgets(line, sizeof(line), f))
-        if (SDL_sscanf(line, "%15s %u %u %llu %1099[^\r\n]", v, &am, &ac, &sz, path) == 5) {
-            int lo = 0, hi = nents - 1;
-            while (lo <= hi) {
-                int mid = (lo + hi) / 2, c = strcmp(path, rel(&ents[byname[mid]]));
-                if (!c) {
-                    Entry* e = &ents[byname[mid]];
-                    SDL_PathInfo info;
-                    if (SDL_GetPathInfo(names + e->name, &info) && info.size == sz && am <= A_CONST) {
-                        e->verdict = !strcmp(v, "ok") ? V_OK : !strcmp(v, "broken") ? V_BROKEN : V_REJECTED; e->amode = (uint8_t)am; e->aconst = (uint8_t)ac;
-                        if (e->verdict != V_OK) { e->st = 3; rejected++; }
-                        n++;
-                    }
-                    break;
-                }
-                if (c < 0) hi = mid - 1; else lo = mid + 1;
-            }
+    while (fgets(line, sizeof(line), f)) {
+        Entry* e;
+        SDL_PathInfo info;
+        if (SDL_sscanf(line, "%15s %u %u %llu %1099[^\r\n]", v, &am, &ac, &sz, path) == 5 && (e = by_rel(path)) &&
+            SDL_GetPathInfo(names + e->name, &info) && info.size == sz && am <= A_CONST) {
+            e->verdict = !strcmp(v, "ok") ? V_OK : !strcmp(v, "broken") ? V_BROKEN : V_REJECTED; e->amode = (uint8_t)am; e->aconst = (uint8_t)ac;
+            if (e->verdict != V_OK) { e->st = 3; rejected++; }
+            n++;
         }
+    }
     fclose(f);
-    free(byname);
     host_log("hd textures: %d checked replacements from %s\n", n, cache_path);
 }
+static void rooms_load(void);
 
 static void loader_start(void);
 static void cpu_formats(void)   /* (the render thread: the context's extensions) */
@@ -211,7 +215,13 @@ static void setup(void)
         if (dup) host_log("hd textures: %d names in several folders, the first folder in name order wins\n", dup);
     }
     SDL_snprintf(cache_path, sizeof(cache_path), "%s/hd_textures.txt", g_config.save_dir);
+    if ((byname = malloc((size_t)nents * sizeof(int)))) {
+        for (int i = 0; i < nents; i++) byname[i] = i;
+        qsort(byname, (size_t)nents, sizeof(int), name_cmp);
+    }
     cache_load();
+    rooms_load();
+    free(byname); byname = NULL;
     cpu_formats();
     loader_start();
 }
@@ -287,13 +297,14 @@ static int make_key(uint64_t tex0, uint64_t texa, Key* k)
 static uint64_t last_activity;
 static int stats_due;
 static void stats(void) { stats_due = 1; last_activity = SDL_GetTicks(); }
+static unsigned prefetched;
 static void stats_flush(void)
 {
     if (!stats_due || SDL_GetTicks() - last_activity < 2000) return;
     stats_due = 0;
-    host_log("hd textures: %u hits (%u rejected, %u font kept), %u misses; %u loaded, %u MB kept "
+    host_log("hd textures: %u hits (%u rejected, %u font kept), %u misses; %u loaded (%u ahead), %u MB kept "
              "(read %u ms, checks %u ms, upload %u ms, keys %u ms)\n",
-             hits, rejected, fonts, misses, loads, (unsigned)(bytes >> 20), (unsigned)(read_ns / 1000000),
+             hits, rejected, fonts, misses, loads, prefetched, (unsigned)(bytes >> 20), (unsigned)(read_ns / 1000000),
              (unsigned)(check_ns / 1000000), (unsigned)(upload_ns / 1000000), (unsigned)(key_ns / 1000000));
 }
 
@@ -313,7 +324,7 @@ void hdpack_note(unsigned int t, uint64_t tex0, uint64_t texa, int flags)
         memset(map + cmap, 0, (c - cmap) * sizeof(*map));
         cmap = c;
     }
-    if (e) hits++; else misses++;
+    if (e) { hits++; e->noted = room_seq; } else misses++;
     if (trace) host_log("hd textures: %s %llx-%llx-%x (tex0 %016llx%s)\n", e ? "hit " : "miss", (unsigned long long)k.tex,
                         (unsigned long long)k.clut, k.bits, (unsigned long long)tex0, flags & NTEX_FONT ? ", font" : flags & NTEX_KEEP ? ", port menu letters" : "");
     if (e && (flags & NTEX_FONT) && !g_config.hd_textures_font) { fonts++; e = NULL; }   /* the game's own font */
@@ -639,7 +650,7 @@ static int content_check(Entry* e, const void* data, size_t n)
    the frame's first upload waits for its file (fade_wait); under a black screen the files are
    read in the meantime. That wait is capped per frame, and never for a file the CPU must decode
    (OpenGL ES without S3TC / BPTC: seconds for a room's files on a phone): the picture goes on
-   with the originals instead.
+   with the originals instead. Rooms visited before load ahead (below).
    Textures first drawn later (another camera cut, an enemy, an effect) show the original until
    their file is in. */
 #define UPLOAD_BUDGET_NS 3000000   /* render-thread time for finishing loads per executed frame */
@@ -870,12 +881,113 @@ static void fade_wait(Entry* e)
     poll(e, !e->rewait);
 }
 
-/* a game frame is executed: what the loader threads have read is uploaded, within the budget */
-void hdpack_frame(int faded)
+/* ---------------- loading ahead ----------------
+   A room's replacements are known only once it is drawn (the key needs the draw's TEX0 and GS memory), but the next visit
+   draws the same ones. The checked files looked up and drawn in a room (not the last room's, drawn in its fade-out after
+   the room number changed) join its list (<save>/hd_textures_rooms.txt: "<stage << 8 | room, hex> <file in the pack>"),
+   after ROOM_LEARN frames in it and as it is left; when the game changes to that room again (the room number is set as
+   the door or the fade to black starts) its files that are not loaded go to the loader threads at once, and are uploaded
+   within the budget during the door and the black screen, not in the room's first visible frames. */
+#define ROOM_LEARN 90    /* executed frames: 3 s at 30 fps (a session may end in the room) */
+#define ROOM_MAX 512     /* files in a room's list */
+typedef struct { int room, n; int* e; } RoomList;
+static RoomList* rlist; static int nrlist;
+static int room_now = -1;
+static unsigned room_age;                 /* executed frames since the room changed */
+static int learn[ROOM_MAX], nlearn;       /* this visit's files */
+static char rooms_path[1100];
+static int int_cmp(const void* a, const void* b) { return *(const int*)a - *(const int*)b; }
+static RoomList* room_find(int room)
+{
+    for (int i = 0; i < nrlist; i++) if (rlist[i].room == room) return &rlist[i];
+    return NULL;
+}
+static RoomList* room_add(int room)
+{
+    RoomList* r = room_find(room);
+    if (r) return r;
+    if (!(nrlist & 63)) {
+        RoomList* n = realloc(rlist, (size_t)(nrlist + 64) * sizeof(*rlist));
+        if (!n) return NULL;
+        rlist = n;
+    }
+    r = &rlist[nrlist++];
+    *r = (RoomList){ .room = room };
+    return r;
+}
+static void rooms_load(void)
+{
+    FILE* f;
+    char line[1200], path[1100];
+    unsigned room;
+    int n = 0;
+    SDL_snprintf(rooms_path, sizeof(rooms_path), "%s/hd_textures_rooms.txt", g_config.save_dir);
+    if (!(f = pc_fopen(rooms_path, "r"))) return;
+    while (fgets(line, sizeof(line), f)) {
+        Entry* e;
+        RoomList* r;
+        int* x;
+        if (SDL_sscanf(line, "%x %1099[^\r\n]", &room, path) != 2 || !(e = by_rel(path)) || !(r = room_add((int)room)) || r->n >= ROOM_MAX ||
+            !(x = realloc(r->e, (size_t)(r->n + 1) * sizeof(int)))) continue;
+        r->e = x; r->e[r->n++] = (int)(e - ents); n++;
+    }
+    fclose(f);
+    for (int i = 0; i < nrlist; i++) qsort(rlist[i].e, (size_t)rlist[i].n, sizeof(int), int_cmp);
+    host_log("hd textures: %d files of %d rooms to load ahead from %s\n", n, nrlist, rooms_path);
+}
+static void rooms_save(void)
+{
+    FILE* f = pc_fopen(rooms_path, "w");
+    if (!f) return;
+    for (int i = 0; i < nrlist; i++)
+        for (int k = 0; k < rlist[i].n; k++) fprintf(f, "%x %s\n", (unsigned)rlist[i].room, rel(&ents[rlist[i].e[k]]));
+    fclose(f);
+}
+/* the visit's files join the room's list (sorted: poll and the loaders take them in any order). Added to, never replaced:
+   a later visit looks up only what the texture cache no longer holds (in one session a revisit drew 2 of 55) */
+static void room_keep(void)
+{
+    RoomList* r;
+    int* x, n = 0, i = 0, k = 0;
+    if (!nlearn || !(r = room_add(room_now)) || !(x = malloc((size_t)(r->n + nlearn) * sizeof(int)))) return;
+    qsort(learn, (size_t)nlearn, sizeof(int), int_cmp);
+    while (i < r->n || k < nlearn) {   /* (both sorted, each without repeats) */
+        int a = i < r->n ? r->e[i] : INT32_MAX, b = k < nlearn ? learn[k] : INT32_MAX;
+        x[n++] = SDL_min(a, b);
+        i += a <= b; k += b <= a;
+    }
+    /* ponytail: a list over ROOM_MAX keeps its first files by index; a room has 20-150 */
+    n = SDL_min(n, ROOM_MAX);
+    if (n == r->n) { free(x); return; }   /* (nothing new) */
+    free(r->e);
+    r->e = x; r->n = n;
+    rooms_save();
+}
+static void room_frame(int room)
+{
+    RoomList* r;
+    if (state <= 0) return;
+    if (room == room_now) {
+        if (room_age <= ROOM_LEARN && ++room_age == ROOM_LEARN) room_keep();
+        return;
+    }
+    room_keep();
+    room_now = room; room_age = 0; room_seq++; nlearn = 0;
+    if ((r = room_find(room)))
+        for (int i = 0; i < r->n; i++) {
+            Entry* e = &ents[r->e[i]];
+            if (e->st == 0 && e->verdict == V_OK) { start(e, e->flags); prefetched++; }
+        }
+}
+
+/* a game frame is executed (room: the game's stage << 8 | room): what the loader threads have read is uploaded, within
+   the budget */
+void hdpack_frame(int faded, int room)
 {
     fade = faded;
     spent = waited = 0;
     marks[nmark++ % IN_USE_FRAMES] = clock_;   /* (the oldest is next) */
+    room_frame(room);
     for (int i = 0; qm && nloading && i < nents && spent < UPLOAD_BUDGET_NS; i++)
         if (ents[i].st == 1) poll(&ents[i], 1);
 }
@@ -894,6 +1006,8 @@ unsigned int hdpack_bind(unsigned int t, float* ascale)
     if (e->st == 1 && qm && (e->rewait || (fade && !spent))) fade_wait(e);
     if (e->st != 2 || !usable(e, map[t] >> 28)) return t;
     e->last = ++clock_;
+    /* (looked up in this room: not the last room's textures drawn in its fade-out after the room number changed) */
+    if (e->seen != room_seq && e->noted == room_seq && e->verdict == V_OK && nlearn < ROOM_MAX) { e->seen = room_seq; learn[nlearn++] = (int)(e - ents); }
     /* GS alpha (0x80 = 1.0) as the original: the replacement's 0..255 scaled, or the original's constant */
     *ascale = e->amode == A_RAW ? 255.0f : e->amode == A_SCALED ? 128.0f : (float)e->aconst;
     return e->gl;

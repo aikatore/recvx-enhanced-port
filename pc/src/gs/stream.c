@@ -642,7 +642,7 @@ void stream_exec(Frame* f)
     gs_tex_epoch = 0;
     f->nep = 0;
     te.dirty = te.hard = 0; te_key();
-    hdpack_frame(f->fade);
+    hdpack_frame(f->fade, (int)(f->scene >> 32));   /* (pc_frame_view: stage << 8 | room) */
     aa_split(f);
     gs_scene_begin(f->aa_ev != NOEV);
     for (size_t i = 0; i < f->nev; i++) {

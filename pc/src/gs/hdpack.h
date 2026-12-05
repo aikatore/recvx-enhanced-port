@@ -10,8 +10,9 @@ void hdpack_note(unsigned int t, uint64_t tex0, uint64_t texa, int flags);
    the frame is under a fade that lets the picture through; *ascale becomes the alpha scale that
    gives GS alpha) or t itself */
 unsigned int hdpack_bind(unsigned int t, float* ascale);
-/* a game frame is executed; faded: the screen fade covers it partly (stream.c Frame.fade) */
-void hdpack_frame(int faded);
+/* a game frame is executed; faded: the screen fade covers it partly (stream.c Frame.fade); room: the game's stage << 8 |
+   room (Frame.scene), whose replacements drawn on its last visit are loaded ahead when it changes */
+void hdpack_frame(int faded, int room);
 /* GL texture `t` is being deleted (its name may be reused) */
 void hdpack_forget(unsigned int t);
 /* a pack is loaded (the GS memory pages of a texture must be current before hdpack_note) */

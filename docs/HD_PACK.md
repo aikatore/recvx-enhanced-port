@@ -106,6 +106,16 @@ uncompressed RGBA/BGRA; PNG through SDL):
   desktop CPU); on a first visit, with the waits, frames of 59-100 ms. Now the tour's longest frame
   on its first visit is 11 ms (NVIDIA) and 14 ms (that AMD iGPU), 7 and 8 ms without a pack; a
   replacement can come in a few frames into the fade-in instead.
+- **Rooms visited before load ahead.** The checked files looked up and drawn in a room join its
+  list in `<save>/hd_textures_rooms.txt` (not the textures of the room left, still drawn in its
+  fade-out; lists are only added to, as a later visit in the same session looks up only what the
+  texture cache no longer holds). When the game changes to that room again, as the door or the fade
+  to black starts, its files that are not loaded go to the loader threads at once and are uploaded
+  (within the budget) during the door and the black screen, so the room's first visible frames
+  have (nearly) nothing left to upload and show the replacements from the start. In the tour on its
+  second run, 361 of 415 files were loaded ahead; in the 4 s after each room change the uploads
+  went from 99 to 16 MB (the rest: the game's own textures), the longest frame from 22-26 to 7 ms
+  (NVIDIA) and from 24 to 10 ms (AMD iGPU), the longest gap between images from 33-41 to 20-26 ms.
 - **Textures first drawn later** (another camera cut, an enemy, an effect, a menu without a
   fade) show the original until their file is in, usually one to a few frames later. Loading them
   where they were drawn (up to 0.6.3) paused the render thread at the cut: measured in nine
@@ -123,8 +133,8 @@ uncompressed RGBA/BGRA; PNG through SDL):
 
 Which replacements a room needs is known only when it is drawn: native texture definitions are
 recorded at a TIM2's first upload, which the ordering-table walker makes when it first draws
-that texture, and the key needs the draw's TEX0 (size, format, CLUT bank) and palette. So
-nothing is loaded ahead of the first draw.
+that texture, and the key needs the draw's TEX0 (size, format, CLUT bank) and palette. So a
+room's first visit loads at the first draw; later visits load ahead (above).
 
 Loaded replacements stay in a budget of 1024 MB, 512 MB with OpenGL ES (Android: the GPU's memory is
 the device's; `RECVX_HD_CACHE_MB`); the least recently used are dropped and read again when needed,
@@ -136,10 +146,10 @@ not fit the file is skipped (`cannot load ...` in the log); of a mipmap chain on
 header before the file is: a loader thread starts a file only when its memory fits, with the files
 read but not uploaded yet and those the other threads are reading, in 128 MB (a larger file is
 read alone). One log line sums it up 2 s after lookups and loads stop
-(read and check times on either thread, upload on the render thread):
+(ahead: the loaded files that came from the rooms' lists; read and check times on either thread, upload on the render thread):
 
 ```
-hd textures: 95 hits (4 rejected, 1 font kept), 0 misses; 80 loaded, 295 MB kept (read 40 ms, checks 136 ms, upload 29 ms, keys 4 ms)
+hd textures: 95 hits (4 rejected, 1 font kept), 0 misses; 80 loaded (62 ahead), 295 MB kept (read 40 ms, checks 136 ms, upload 29 ms, keys 4 ms)
 ```
 
 Test aids: `RECVX_TRACE_HD=1` logs every lookup (`hit`/`miss` with its PCSX2 name and tags) and
