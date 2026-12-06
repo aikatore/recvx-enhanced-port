@@ -108,9 +108,10 @@ uncompressed RGBA/BGRA; PNG through SDL):
   opaque black fade (`bhDrawScreenFade` at alpha 255, `pc_frame_covered`), then fades in over four
   frames (alpha 204, 153, 102, 0); the frames of the load screen before it draw nothing. So the
   room's replacements are found in a frame nobody sees, and its black image is still up while the
-  next frame is executed. In the black frame what the loader threads have read is uploaded at once
-  (no budget); before the next frame draws, the render thread waits for every file still being read
-  (or decoded on the CPU) and uploads it, its draws wait for files first drawn there, and `glFinish` lets the GPU take the
+  next frame is executed. In the black frame what the loader threads have read of the files held for
+  (those drawn, and those of the room's list and its room model loaded ahead, below) is uploaded at once
+  (no budget), the rest within the budget; before the next frame draws, the render thread waits for every
+  held file still being read (or decoded on the CPU) and uploads it, its draws wait for files first drawn there, and `glFinish` lets the GPU take the
   uploads too (else it held up the next image by a refresh). All of that while the black image
   stays up, at most 0.4 s per span of black (`HOLD_NS`): a slow disk lengthens the black screen by at
   most that, and what is still missing then comes in within the budget. The signal is the fade the
@@ -149,11 +150,10 @@ uncompressed RGBA/BGRA; PNG through SDL):
   (the files decoded on the CPU) it stood still 4.0 s in all, up to 0.85 s at once; now 0.8 s and
   79 ms.
 
-Which replacements a room needs is known only when it is drawn: native texture definitions are
+The game knows which replacements a room needs only when it draws them: native texture definitions are
 recorded at a TIM2's first upload, which the ordering-table walker makes when it first draws
-that texture, and the key needs the draw's TEX0 (size, format, CLUT bank) and palette. So a
-room's first visit loads at the first draw, under the black frame before the fade-in; later visits
-load ahead (above).
+that texture, and the key needs the draw's TEX0 (size, format, CLUT bank) and palette. The census
+below works the keys out from the files instead, so first visits load ahead too.
 
 Loaded replacements stay in a budget of 1024 MB, 512 MB with OpenGL ES (Android: the GPU's memory is
 the device's; `RECVX_HD_CACHE_MB`); the least recently used are dropped and read again when needed,
@@ -165,14 +165,87 @@ not fit the file is skipped (`cannot load ...` in the log); of a mipmap chain on
 header before the file is: a loader thread starts a file only when its memory fits, with the files
 read but not uploaded yet and those the other threads are reading, in 128 MB (a larger file is
 read alone). One log line sums it up 2 s after lookups and loads stop
-(ahead: the loaded files that came from the rooms' lists; read and check times on either thread, upload on the render thread):
+(ahead: the loaded files that came from the rooms' lists and the census, the census's whose originals it was asked for; read and check times on either thread, upload on the render thread):
 
 ```
-hd textures: 95 hits (4 rejected, 1 font kept), 0 misses; 80 loaded (62 ahead), 295 MB kept (read 40 ms, checks 136 ms, upload 29 ms, keys 4 ms)
+hd textures: 456 hits (8 rejected, 1 font kept), 0 misses; 844 loaded (792 ahead, 792 of them from the census, its originals asked for 786), 1021 MB kept (read 1197 ms, checks 911 ms, upload 310 ms, keys 6 ms)
 ```
 
 Test aids: `RECVX_TRACE_HD=1` logs every lookup (`hit`/`miss` with its PCSX2 name and tags) and
 every check; `RECVX_HD_DUMP=dir` writes each looked-up original as PNG under its PCSX2 name.
+
+## Census
+
+The game's own textures are TIM2 pictures in the room files' texture tables (the room model, the
+enemies, objects, items and effects of the room), uploaded the same way every time
+(`bhSetMemPvpTexture`: `Ps2CheckTextureAlpha` on the palette, `Set_GsTex`, `Clut_Load_Func`). So the
+key of each picture follows from the file (`pc/src/gs/hdcensus.c`): its texels in GS memory blocks
+(how texels lie in a block depends only on their place in it, not on TBP or TBW) and its palette as
+the CLUT buffer gets it (the 16-wide CT32 image read back in CSM1 order, the alpha conversions). A
+test checks it against `make_key` after the game's upload into the GS memory model, for every size
+and palette case (`ctest hdcensus`). On the disc, 6004 of the 6070 room keys are files of a large
+pack; in play 82-95 % of the replacements a room looked up were in its census, 2-7 % in the global
+part, 2-8 % in another room's (enemies brought in, shared models); the rest (2-12 %) are mostly
+pictures of the shared palette banks, which take their palette from the effects as they run, and
+menu pages.
+
+- **When**: only with a pack, on a thread of its own at low priority, once the disc is open: every
+  room file of the set the game loads (the disc's, the mods folder's over them, BioRand's pack over
+  those while BioRand is chosen; `teleport.c`) is read and expanded once, and the global files
+  `SYSTEM.AFS` (player models, weapons; its entries as the mods folder or BioRand's pack serve them)
+  and `SYSEFF.ALD` (effects). On a desktop (9800X3D) that took 2.7 s and 2.5 s of CPU (16169
+  pictures of 205 room files, 415 global ones; 575 MB read), and it keeps 1.6 MB; the title and the
+  game do not wait for it (the longest gap between images meanwhile: 17 ms). The result goes to
+  `<save>/hd_census.bin` (`hd_census_br.bin` with BioRand's pack), keyed by the room files (the
+  disc's places and lengths, the mods and BioRand files' names, sizes and times), the global files
+  and the census version: the next start reads it instead (4 ms), a room file added to the mods
+  folder makes a new one. Another BioRand pack or choice makes a new one in the background. The
+  census does not depend on the pack: its keys are matched with the pack's index as they are used,
+  so another pack needs no new census.
+- **Loading ahead**: when the game changes rooms (as the door or the fade to black starts) the room's
+  list goes to the loader threads first, then the room model's files of its census, both held for
+  under the black frames (above), then its enemies', objects', items' and effects' files, loaded in
+  the background within the upload budget. An enemy or a cast model the game brings in from another
+  room file (the randomizer, extra enemies, the F2 spawner: `spawn_glue.c spawn_at`; cast swaps and
+  "You appear as": `actor_glue.c`) has its files loaded as it is decided. The global files'
+  replacements are loaded once, when the census is there (at the title, with the room the game is
+  in: the title's room 0/0 is a new game's first room), and a player model's or weapon's again
+  whenever the game reads its `SYSTEM.AFS` entry (`adx.c`: one dropped from the budget meanwhile
+  comes back). With OpenGL ES (512 MB budget) only the room model's are loaded ahead. All of it
+  stays within the memory budget (above): the least recently used go first.
+- **Checks**: a file never checked (`hd_textures.txt`) needs the original's texels for the content
+  check. For a file loaded ahead the census thread reads them from the room or global file and the
+  file starts as they come; one checked before starts at once.
+- **Not covered**: pictures of the shared palette banks, textures the game builds (render targets,
+  movies), menu pages not in those files, a language's own font and menu pages (its files are not
+  read by the census): these load when drawn and join the rooms' lists as before. An enemy spawned
+  in view (F2) shows its originals for the one or two frames its files take, as before.
+
+First visits with a fresh save (no checks, no rooms' lists; the pack's files not in the page cache;
+x86_64, 60 Hz; the same on the 4090 and the 2-CU AMD iGPU), textures shown as their original in a
+visible frame (counted once per room visit) and visible frames showing any, without and with the
+census:
+
+| | without | with |
+|---|---|---|
+| 14-room tour, 4090 / AMD iGPU | 62 / 62 textures, 27 / 28 frames | 3 / 3, 3 / 3 |
+| ... with randomized and extra enemies (15 from other room files) | 78, 33 | 4, 4 |
+| ... i686 | 62, 31 | 3, 3 |
+| ... OpenGL ES (room models only) | 62, 29 | 29, 18 |
+| scene sweep (61 cutscenes and events, played to their end), 4090 | 993, 295 | 99, 86 |
+| scene sweep (46 scenes), AMD iGPU | 624, 241 | 56, 50 |
+| scripted play in 7 rooms (walk, status screen, map, files, 2 enemies spawned, shooting) | 533, 163 | 112, 57 |
+
+What is left is mostly the shared palette banks' pictures (in the sweeps 68-77 % of it; all of it
+in the tour), in the scripted play the enemies spawned in view (the frame they appear in), and some
+menu pages. In the tour the black screen before a
+room got shorter (mean 458 to 435 ms, the longest 534 to 459 ms: little is left to wait for under
+it) and the start room (no black frame before it) no longer stalls (the longest gap between images
+107-118 ms to 28-38 ms). The cost: more files read and checked by the loader threads (the tour: 844
+instead of 415, as a room's census holds more than one visit draws), uploads within the budget (the
+most in a visible frame 4.3 ms; the tour's uploads 310-359 instead of 178-194 ms in all), the census
+thread's 2.5 s of CPU once. Pictures once loaded are the same (a second run of the tour: 192 of 192
+frames identical).
 
 ## Limitations
 

@@ -30,6 +30,7 @@
 #include "../src/host/enemies.h"
 #include "../src/host/variants.h"
 #include "../src/host/lang.h"
+#include "../src/gs/hdcensus.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -422,6 +423,7 @@ const char* spawn_at(const ActorModel* am, const SpawnNote* n, int want, int mod
         NJS_TEXLIST* l = ep->mdl[j].texP;
         if (!textured[j]) continue;
         if ((ep->mdl[j].flg & 0x200) && t < a.ntex && a.tex[t] && l) {
+            hdcensus_spawn(am->room, (uint32_t)actor_tex_ofs(a.tex[t]));   /* (HD textures: its replacements loaded ahead) */
             bhSetMemPvpTexture(l, (unsigned char*)a.tex[t], 0);
             if (!loading) spawn_keep_texlist(l);
         }

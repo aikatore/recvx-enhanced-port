@@ -23,6 +23,20 @@ uint32_t gs_pixel_addr(int psm, uint32_t bp, uint32_t bw, uint32_t x, uint32_t y
 uint32_t gs_read_pixel(int psm, uint32_t bp, uint32_t bw, uint32_t x, uint32_t y) { (void)psm; (void)bp; (void)bw; (void)x; (void)y; return 0; }
 void gs_decode_texture(uint64_t tex0, uint64_t texa, uint32_t w, uint32_t h, uint32_t* out) { (void)tex0; (void)texa; (void)w; (void)h; (void)out; }
 void gs_get_palette(uint64_t tex0, uint64_t texa, uint32_t* out, int n) { (void)tex0; (void)texa; (void)out; (void)n; }
+/* the census (hdcensus.c): a room 0x123 with keys cen_k[0..cen_n), cen_nh of them its model's; originals asked for kept in asked */
+static HdcKey cen_k[8], asked[8];
+static int cen_n, cen_nh, nasked;
+static void (*asked_done)(const HdcKey*, uint32_t*, uint32_t, uint32_t);
+void hdcensus_start(void) {}
+const HdcKey* hdcensus_room(int room, int* n, int* nh) { if (room != 0x123 || !cen_n) return NULL; *n = cen_n; *nh = cen_nh; return cen_k; }
+const HdcKey* hdcensus_global(int* n) { (void)n; return NULL; }
+const HdcKey* hdcensus_spawned(int* n) { (void)n; return NULL; }
+int hdcensus_originals(const HdcKey* want, int n, void (*done)(const HdcKey*, uint32_t*, uint32_t, uint32_t))
+{
+    for (int i = 0; i < n && nasked < 8; i++) asked[nasked++] = want[i];
+    asked_done = done;
+    return 1;
+}
 
 /* a DXT1 DDS of w x h with `mips` levels; block (bx, by) of level k: colour 0 and 1 (RGB565), indices `ix` per row */
 typedef uint32_t (*BlockFn)(uint32_t k, uint32_t bx, uint32_t by, uint8_t* ix);
@@ -94,7 +108,7 @@ static int fade_check(void)
     ents = calloc(2, sizeof(Entry)); names = malloc(128); map = calloc(cmap = 8, sizeof(*map));
     for (int i = 0; i < 2; i++) { SDL_strlcpy(names + i * 64, path[i], 64); ents[i].name = (uint32_t)i * 64; ents[i].verdict = V_OK; map[1 + i] = (uint32_t)i + 1; }
     state = 1;
-    queue_ = malloc(2 * sizeof(int)); qm = SDL_CreateMutex(); qc = SDL_CreateCondition();   /* no loader thread yet */
+    queue_ = malloc(4 * sizeof(int)); qm = SDL_CreateMutex(); qc = SDL_CreateCondition();   /* no loader thread yet */
     gl_GenTextures = no_gen; gl_BindTexture = no_bind; gl_PixelStorei = no_store; gl_TexImage2D = no_image; gl_TexParameteri = no_param;
 
     /* a DXT1 file decoded on the CPU (OpenGL ES without S3TC): queued, waited for at most FADE_WAIT_NS, not read */
@@ -200,7 +214,7 @@ static int budget_check(void)
     ents[3].job = J_QUEUED;
     nloading = 4; ready = 3ull * (16u << 20);
     state = 1;
-    queue_ = malloc(4 * sizeof(int)); qm = SDL_CreateMutex(); qc = SDL_CreateCondition();   /* no loader thread */
+    queue_ = malloc(8 * sizeof(int)); qm = SDL_CreateMutex(); qc = SDL_CreateCondition();   /* no loader thread */
     ns_per_byte = (double)UPLOAD_BUDGET_NS * 0.6 / (16u << 20);   /* 60 % of the budget each (the finishes themselves are fast) */
     CHECK(fits(&ents[0]));
     spent = UPLOAD_BUDGET_NS / 2;
@@ -241,10 +255,10 @@ static int hold_check(void)
         ents[i].name = (uint32_t)i * 32; ents[i].verdict = V_OK; ents[i].n = 16u << 20; ents[i].r = -1;
         map[1 + i] = (uint32_t)i + 1;
     }
-    for (int i = 0; i < 4; i++) { ents[i].st = 1; ents[i].job = i < 2 ? J_DONE : J_QUEUED; }   /* 0, 1 read; 2, 3 not yet */
-    nloading = 4; ready = 2ull * (16u << 20); held = 0; covered = holding = 0;
+    for (int i = 0; i < 4; i++) { ents[i].st = 1; ents[i].hold = 1; ents[i].job = i < 2 ? J_DONE : J_QUEUED; }   /* 0, 1 read; 2, 3 not yet (drawn: held for) */
+    nloading = nhold = 4; ready = 2ull * (16u << 20); held = 0; covered = holding = 0;
     state = 1;
-    queue_ = malloc(6 * sizeof(int)); qh = qn = 0; qm = SDL_CreateMutex(); qc = SDL_CreateCondition();   /* no loader thread */
+    queue_ = malloc(12 * sizeof(int)); qh = qn = 0; qm = SDL_CreateMutex(); qc = SDL_CreateCondition();   /* no loader thread */
     gl_Finish = no_finish;
     ns_per_byte = (double)UPLOAD_BUDGET_NS * 2 / (16u << 20);   /* each twice the budget: one a frame when budgeted */
 
@@ -265,7 +279,7 @@ static int hold_check(void)
     CHECK(held == 0 && ents[3].st + ents[4].st == 5);
 
     /* the next span: a draw in the frame after the black one waits for its file */
-    ents[3].st = ents[4].st = 4; nloading = 0;
+    ents[3].st = ents[4].st = 4; nloading = nhold = 0;
     hdpack_frame(0, 1, 0);
     hdpack_frame(0, 0, 0);
     CHECK(holding && held == 0);
@@ -273,7 +287,7 @@ static int hold_check(void)
     t0 = SDL_GetTicksNS();
     {
         int k = 6;   /* (the bind starts entry 5: queued, then the finisher reads it) */
-        ents[5].st = 1; ents[5].job = J_QUEUED; nloading++;
+        ents[5].st = 1; ents[5].hold = 1; ents[5].job = J_QUEUED; nloading++; nhold++;
         SDL_DetachThread(SDL_CreateThread(finisher, "finisher", &ents[5]));
         CHECK(hdpack_bind((unsigned)k, &(float){ 0 }) == (unsigned)k);
     }
@@ -281,6 +295,60 @@ static int hold_check(void)
     CHECK(ents[5].st == 4 && dt >= 15000000 && dt < 200000000);
     hdpack_frame(0, 0, 0);
     CHECK(!holding && held == 0);
+    free(ents); free(names); free(map); cmap = 0;
+    return 0;
+}
+
+/* Loading ahead from the census: entering room 0x123 starts its checked files, the room model's at the queue's head and held
+   for, the rest at its end and not held for; files not checked ask the census for their originals and start when they come
+   (the check gets them). The frame after the black one waits only for held files. A file loaded ahead that is drawn moves to
+   the queue's head and is held for. With OpenGL ES only the room model's. */
+static int census_check(void)
+{
+    uint64_t t0;
+    uint32_t* px[2];
+    nents = cents = 4;
+    ents = calloc(4, sizeof(Entry)); names = calloc(4, 32); map = calloc(cmap = 8, sizeof(*map));
+    for (int i = 0; i < 4; i++) {   /* 0, 1 the room model's, 2, 3 an enemy's; 1 and 3 never checked */
+        SDL_snprintf(names + i * 32, 32, "/nonexistent/%d.dds", i);
+        ents[i].name = (uint32_t)i * 32; ents[i].k = (Key){ 100u + (unsigned)i, 7, 0x2653 }; ents[i].verdict = i & 1 ? V_UNKNOWN : V_OK; ents[i].r = -1;
+        cen_k[i] = ents[i].k;
+        map[1 + i] = (uint32_t)i + 1;
+    }
+    cen_n = 4; cen_nh = 2; nasked = 0;
+    nloading = nhold = 0; held = 0; covered = holding = 0; room_now = -1; rlist = NULL; nrlist = 0;
+    state = 1; g_gles = 0;
+    queue_ = malloc(8 * sizeof(int)); qh = qn = 0; qm = SDL_CreateMutex(); qc = SDL_CreateCondition();   /* no loader thread */
+    hdpack_frame(0, 0, 0x123);
+    CHECK(ents[0].st == 1 && ents[0].hold && ents[2].st == 1 && !ents[2].hold && nhold == 1);
+    CHECK(qn == 2 && queue_[qh] == 0 && queue_[(qh + 1) % 8] == 2);
+    CHECK(ents[1].st == 0 && ents[3].st == 0 && nasked == 2 && !key_cmp(&asked[0], &cen_k[1]) && !key_cmp(&asked[1], &cen_k[3]));
+    for (int i = 0; i < 2; i++) { px[i] = calloc(4, 4); asked_done(&asked[i], px[i], 2, 2); }   /* (the census thread) */
+    hdpack_frame(0, 0, 0x123);
+    CHECK(ents[1].st == 1 && ents[1].hold && ents[1].orig == px[0] && ents[1].ow == 2 && ents[3].st == 1 && !ents[3].hold && ents[3].orig == px[1]);
+    CHECK(nhold == 2 && queue_[qh] == 1 && queue_[(qh + 3) % 8] == 3);
+    /* the black frame, then the next: the held files read are finished, the others (never read) not waited for */
+    ents[0].job = ents[1].job = J_DONE; ents[0].n = ents[1].n = 1024; ready = 2048;
+    hdpack_frame(0, 1, 0x123);
+    CHECK(ents[0].st == 4 && ents[1].st == 4 && nhold == 0);
+    t0 = SDL_GetTicksNS();
+    hdpack_frame(0, 0, 0x123);
+    CHECK(SDL_GetTicksNS() - t0 < 20000000 && ents[2].st == 1 && ents[3].st == 1);
+    /* 2 drawn: held for, to the queue's head (its old place -1) */
+    CHECK(hdpack_bind(3, &(float){ 0 }) == 3 && ents[2].hold && nhold == 1 && queue_[qh] == 2);
+    {
+        int stale = 0;
+        for (int k = 1; k < qn; k++) stale += queue_[(qh + k) % 8] == -1;
+        CHECK(stale == 1);
+    }
+    /* OpenGL ES: entering the room again (after another) asks only for the room model's */
+    for (int i = 0; i < 4; i++) { free(ents[i].orig); ents[i].st = 0; ents[i].hold = 0; ents[i].cen = 0; ents[i].orig = NULL; ents[i].job = J_NONE; ents[i].inq = 0; }
+    (void)px;   /* (1 freed by its check, 3 above) */
+    nloading = nhold = 0; qh = qn = 0; nasked = 0; g_gles = 1;
+    hdpack_frame(0, 0, 0x124);
+    hdpack_frame(0, 0, 0x123);
+    CHECK(ents[0].st == 1 && ents[2].st == 0 && nasked == 1 && !key_cmp(&asked[0], &cen_k[1]));
+    cen_n = 0;
     free(ents); free(names); free(map); cmap = 0;
     return 0;
 }
@@ -345,6 +413,7 @@ int main(void)
     CHECK(!budget_check());
     CHECK(!hold_check());
     CHECK(!fade_check());
+    CHECK(!census_check());
     printf("hdpack: ok\n");
     return 0;
 }

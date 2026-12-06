@@ -27,6 +27,7 @@
  */
 #include "gs.h"
 #include "hdpack.h"
+#include "hdcensus.h"
 #include "textures.h"
 #include "../render/gl_loader.h"
 #include "../ps2_platform.h"
@@ -43,7 +44,7 @@
 
 enum { V_UNKNOWN, V_OK, V_REJECTED, V_BROKEN };   /* shows the original / does not / is (nearly) all transparent there */
 enum { A_RAW, A_SCALED, A_CONST };   /* replacement alpha: GS units, 0..255, the original's constant */
-typedef struct { uint64_t tex, clut; uint32_t bits; } Key;
+typedef HdcKey Key;   /* tex, clut, bits */
 enum { J_NONE, J_QUEUED, J_RUNNING, J_DONE };   /* Entry.job (under qm) */
 typedef struct {
     Key k; uint32_t name;
@@ -57,6 +58,8 @@ typedef struct {
     uint8_t dec;            /* data is the DDS decoded to RGBA8 (dds_decode_all), not the file */
     uint8_t rewait;         /* lost with the GL context: a draw waits for it (hdpack_gl_restored) */
     uint8_t cpu;            /* the loader thread decodes it on the CPU (need_bytes; set as the job starts): no fade_wait */
+    uint8_t hold;           /* st 1: drawn, or loaded ahead as the room's list or room model: waited for while the picture is black */
+    uint8_t cen;            /* its original's texels asked from the census (1; 2: hold), for the check of a file loaded ahead */
     int8_t r;               /* read_check: the check's result, -1 none */
     void* data; size_t n;   /* the file read (DDS bytes, or a PNG as an RGBA surface), until uploaded */
     uint64_t rns, cns;      /* time it took to read and check */
@@ -224,6 +227,7 @@ static void setup(void)
     free(byname); byname = NULL;
     cpu_formats();
     loader_start();
+    hdcensus_start();
 }
 
 int hdpack_active(void)
@@ -297,14 +301,14 @@ static int make_key(uint64_t tex0, uint64_t texa, Key* k)
 static uint64_t last_activity;
 static int stats_due;
 static void stats(void) { stats_due = 1; last_activity = SDL_GetTicks(); }
-static unsigned prefetched;
+static unsigned prefetched, census_ahead, census_asked;
 static void stats_flush(void)
 {
     if (!stats_due || SDL_GetTicks() - last_activity < 2000) return;
     stats_due = 0;
-    host_log("hd textures: %u hits (%u rejected, %u font kept), %u misses; %u loaded (%u ahead), %u MB kept "
-             "(read %u ms, checks %u ms, upload %u ms, keys %u ms)\n",
-             hits, rejected, fonts, misses, loads, prefetched, (unsigned)(bytes >> 20), (unsigned)(read_ns / 1000000),
+    host_log("hd textures: %u hits (%u rejected, %u font kept), %u misses; %u loaded (%u ahead, %u of them from the census, its originals "
+             "asked for %u), %u MB kept (read %u ms, checks %u ms, upload %u ms, keys %u ms)\n",
+             hits, rejected, fonts, misses, loads, prefetched, census_ahead, census_asked, (unsigned)(bytes >> 20), (unsigned)(read_ns / 1000000),
              (unsigned)(check_ns / 1000000), (unsigned)(upload_ns / 1000000), (unsigned)(key_ns / 1000000));
 }
 
@@ -367,7 +371,7 @@ void hdpack_gl_lost(void)
     for (int i = 0; i < nents; i++)
         if (ents[i].st == 2) { bytes -= ents[i].bytes; ents[i].gl = 0; ents[i].st = 0; }
 }
-static void start(Entry* e, uint32_t flags);
+static void start(Entry* e, uint32_t flags, int hold);
 void hdpack_gl_restored(void)
 {
     uint64_t since = marks[(nmark - RESTORE_FRAMES) % IN_USE_FRAMES];   /* (st 0 and drawn since: lost; the budget drops only older ones) */
@@ -375,7 +379,7 @@ void hdpack_gl_restored(void)
     for (int i = 0; i < nents; i++)
         if (ents[i].st == 0 && ents[i].last > since) {
             ents[i].rewait = !SDL_GetAtomicInt(&cpu_bc13) && !SDL_GetAtomicInt(&cpu_bc7);
-            start(&ents[i], ents[i].flags);
+            start(&ents[i], ents[i].flags, 1);
         }
 }
 
@@ -665,7 +669,8 @@ static int content_check(Entry* e, const void* data, size_t n)
 #define LOADERS 3                  /* loader threads: reads overlap, checks run in parallel */
 static SDL_Mutex* qm;
 static SDL_Condition* qc;          /* a job done, queued, or ready bytes freed */
-static int* queue_; static int qh, qn;
+static int* queue_; static int qh, qn;   /* entries for the loader threads (QCAP: enqueue) */
+#define QCAP (2 * nents)
 static uint64_t ready;             /* bytes read, not uploaded */
 static uint64_t running;           /* bytes the loader threads reserved for the files they read (need_bytes) */
 static int fade;                   /* hdpack_frame: 1 the picture shows through a fade */
@@ -676,6 +681,7 @@ static unsigned jobs_done;         /* (under qm) loader jobs finished so far: dr
 static uint64_t spent;             /* this frame's time in finish */
 static uint64_t waited;            /* this frame's time in fade_wait */
 static int nloading;               /* entries in st 1 */
+static int nhold;                  /* ... of them hold */
 static double ns_per_byte = 0.15;  /* finish's time per byte of a file read, measured (for UPLOAD_BUDGET_NS) */
 
 /* may the file read be finished in this frame's UPLOAD_BUDGET_NS: the frame's first one always, others when their estimated
@@ -764,7 +770,8 @@ static int SDLCALL loader(void* unused)
         uint64_t need;
         int cpu;
         while (!qn) SDL_WaitCondition(qc, qm);
-        e = &ents[queue_[qh]]; qh = (qh + 1) % nents; qn--;
+        if (queue_[qh] < 0) { qh = (qh + 1) % QCAP; qn--; continue; }   /* (moved to the head) */
+        e = &ents[queue_[qh]]; qh = (qh + 1) % QCAP; qn--;
         e->inq = 0;
         if (e->job != J_QUEUED) continue;
         SDL_UnlockMutex(qm);
@@ -791,7 +798,7 @@ static int SDLCALL loader(void* unused)
 static void loader_start(void)
 {
     int n = 0;
-    if ((queue_ = malloc((size_t)nents * sizeof(int))) && (qm = SDL_CreateMutex()) && (qc = SDL_CreateCondition()))
+    if ((queue_ = malloc((size_t)QCAP * sizeof(int))) && (qm = SDL_CreateMutex()) && (qc = SDL_CreateCondition()))
         for (int i = 0; i < LOADERS; i++) {
             SDL_Thread* th = SDL_CreateThread(loader, "hdpack", NULL);
             if (th) { SDL_DetachThread(th); n++; }
@@ -849,19 +856,48 @@ static void finish(Entry* e)
     spent += t0;
     if (e->gl && e->n >= (256u << 10)) ns_per_byte += 0.25 * ((double)t0 / (double)e->n - ns_per_byte);
     nloading--;
+    nhold -= e->hold;
+    e->hold = 0;
     stats();
 }
 
-/* st 0 -> 1: to the loader threads (without them, at once) */
-static void start(Entry* e, uint32_t flags)
+/* (under qm) e to the loader threads' queue: at its head when it is held for (drawn, the room's list and model: before the
+   rest of a room loaded ahead), else at its end; moved to the head when it turns hold while queued (its old place left as
+   -1: once per start, so the queue holds at most 2 * nents) */
+static void enqueue(Entry* e, int hold)
+{
+    int i = (int)(e - ents);
+    if (e->inq) {
+        if (!hold) return;
+        for (int k = 0; k < qn; k++) if (queue_[(qh + k) % QCAP] == i) queue_[(qh + k) % QCAP] = -1;
+    }
+    e->inq = 1;
+    if (hold) { qh = (qh + QCAP - 1) % QCAP; queue_[qh] = i; qn++; }
+    else queue_[(qh + qn++) % QCAP] = i;
+}
+
+/* st 0 -> 1: to the loader threads (without them, at once); hold: waited for while the picture is black */
+static void start(Entry* e, uint32_t flags, int hold)
 {
     e->st = 1; e->flags = (uint8_t)flags;
     nloading++;
+    e->hold = (uint8_t)(hold != 0);
+    nhold += e->hold;
     if (!qm) { int cpu; read_check(e, need_bytes(e, &cpu)); finish(e); return; }
     SDL_LockMutex(qm);
     e->job = J_QUEUED;
-    if (!e->inq) { e->inq = 1; queue_[(qh + qn++) % nents] = (int)(e - ents); }
+    enqueue(e, e->hold);
     SDL_BroadcastCondition(qc);
+    SDL_UnlockMutex(qm);
+}
+/* st 1, not hold: it is drawn now */
+static void make_hold(Entry* e)
+{
+    e->hold = 1;
+    nhold++;
+    if (!qm) return;
+    SDL_LockMutex(qm);
+    if (e->job == J_QUEUED) enqueue(e, 1);
     SDL_UnlockMutex(qm);
 }
 
@@ -974,6 +1010,84 @@ static void room_keep(void)
     r->e = x; r->n = n;
     rooms_save();
 }
+/* ---------------- loading ahead from the census (hdcensus.c) ----------------
+   The census knows the keys of the textures in each room file, so a room's replacements are loaded as it is entered also on
+   the first visit: after its list, the room model's (held for under the black frames, as the list), then those of its
+   enemies, objects, items and effects (loaded in the background within the budget); an enemy or cast model brought in from
+   another room file (randomizer, extra enemies, the F2 spawner, cast swaps) and a player model or weapon the game reads
+   (SYSTEM.AFS) as that happens; the global textures (player models, weapons, effects) once, when the census is there (at
+   the title). With OpenGL ES (512 MB) only the room model's. A file not checked yet needs the original's
+   texels for its check: the census thread reads them from the room file (hdcensus_originals) and the file starts as they
+   come; one checked before starts at once. */
+static Entry* find(const Key* k)
+{
+    Entry* e = bsearch(&(Entry){ .k = *k }, ents, (size_t)nents, sizeof(Entry), key_only_cmp);
+    while (e && e > ents && !key_cmp(&e[-1].k, k)) e--;   /* the first of equal keys */
+    return e;
+}
+typedef struct { Key k; uint32_t* px; uint32_t w, h; } Orig;
+static SDL_Mutex* om;                /* the originals the census thread made, for the render thread */
+static Orig* origs; static int norig, corig;
+static void orig_done(const HdcKey* k, uint32_t* px, uint32_t w, uint32_t h)   /* (the census thread) */
+{
+    SDL_LockMutex(om);
+    if (norig == corig) { Orig* o = realloc(origs, (size_t)(corig * 2 + 64) * sizeof(Orig)); if (o) { origs = o; corig = corig * 2 + 64; } }
+    if (norig < corig) origs[norig++] = (Orig){ *k, px, w, h }; else free(px);
+    SDL_UnlockMutex(om);
+}
+static void ahead(const Key* k, int n, int hold)
+{
+    Key want[256];
+    int nw = 0;
+    for (int i = 0; i < n; i++) {
+        Entry* e = find(&k[i]);
+        if (!e || e->st != 0) continue;
+        if (e->verdict == V_OK) { start(e, e->flags, hold); prefetched++; census_ahead++; }
+        else if (e->verdict == V_UNKNOWN && !e->orig && !e->cen) {
+            e->cen = (uint8_t)(1 + (hold != 0));
+            want[nw++] = k[i];
+            if (nw == (int)SDL_arraysize(want)) { census_asked += nw; hdcensus_originals(want, nw, orig_done); nw = 0; }
+        }
+    }
+    if (nw) { census_asked += nw; hdcensus_originals(want, nw, orig_done); }
+}
+static void census_room(int room, int hold)
+{
+    int n, nh;
+    const Key* k;
+    if ((!om && !(om = SDL_CreateMutex())) || !(k = hdcensus_room(room, &n, &nh))) return;
+    if (hold) ahead(k, nh, 1);
+    else if (!g_gles) ahead(k + nh, n - nh, 0);
+}
+/* each executed frame: the originals that came in, what the game brought in; a census that came: the room entered before it and
+   the global textures */
+static void census_frame(void)
+{
+    static const Key* global;
+    const Key* k;
+    int n;
+    if (!om && !(om = SDL_CreateMutex())) return;
+    SDL_LockMutex(om);
+    for (int i = 0; i < norig; i++) {
+        Entry* e = find(&origs[i].k);
+        if (e && e->st == 0 && e->verdict == V_UNKNOWN && !e->orig) {   /* (not drawn meanwhile) */
+            e->orig = origs[i].px; e->ow = (int)origs[i].w; e->oh = (int)origs[i].h;
+            start(e, e->flags, e->cen == 2);
+            prefetched++; census_ahead++;
+        } else free(origs[i].px);
+        if (e) e->cen = 0;
+    }
+    norig = 0;
+    SDL_UnlockMutex(om);
+    while ((k = hdcensus_spawned(&n))) if (!g_gles) ahead(k, n, 0);
+    if ((k = hdcensus_global(&n)) && k != global) {   /* a census came: the room entered before it (the title's 0/0 is the first room's) */
+        global = k;
+        census_room(room_now, 1);
+        census_room(room_now, 0);
+        if (!g_gles) ahead(k, n, 0);
+    }
+}
+
 static void room_frame(int room)
 {
     RoomList* r;
@@ -984,25 +1098,27 @@ static void room_frame(int room)
     }
     room_keep();
     room_now = room; room_age = 0; room_seq++; nlearn = 0;
+    census_room(room, 1);   /* (the room model; then the list ahead of it: each to the queue's head) */
     if ((r = room_find(room)))
         for (int i = 0; i < r->n; i++) {
             Entry* e = &ents[r->e[i]];
-            if (e->st == 0 && e->verdict == V_OK) { start(e, e->flags); prefetched++; }
+            if (e->st == 0 && e->verdict == V_OK) { start(e, e->flags, 1); prefetched++; }
         }
+    census_room(room, 0);
 }
 
-/* holding (the last image shown is black): wait for e (NULL: every file being loaded), finishing everything read meanwhile
-   (unbudgeted; the loaders stop at READY_MAX until read files are finished), within HOLD_NS */
+/* holding (the last image shown is black): wait for e (NULL: every held file being loaded), finishing the held files read meanwhile
+   (unbudgeted, the rest within the budget; the loaders stop at READY_MAX until read files are finished), within HOLD_NS */
 static void drain(Entry* e)
 {
     uint64_t t0 = SDL_GetTicksNS(), dt = 0;
-    while ((e ? e->st == 1 : nloading > 0) && held + dt < HOLD_NS) {
+    while ((e ? e->st == 1 : nhold > 0) && held + dt < HOLD_NS) {
         unsigned done;
         SDL_LockMutex(qm);
         done = jobs_done;
         SDL_UnlockMutex(qm);
-        for (int i = 0; nloading && i < nents; i++) if (ents[i].st == 1) poll(&ents[i], 0);
-        if (e ? e->st != 1 : !nloading) break;
+        for (int i = 0; nloading && i < nents; i++) if (ents[i].st == 1) poll(&ents[i], !ents[i].hold);   /* (the rest within the budget) */
+        if (e ? e->st != 1 : !nhold) break;
         SDL_LockMutex(qm);   /* until a loader finishes another */
         while (jobs_done == done && held + dt < HOLD_NS) {
             SDL_WaitConditionTimeout(qc, qm, (Sint32)((HOLD_NS - held - dt) / 1000000) + 1);
@@ -1022,9 +1138,10 @@ void hdpack_frame(int faded, int cover, int room)
     spent = waited = 0;
     marks[nmark++ % IN_USE_FRAMES] = clock_;   /* (the oldest is next) */
     room_frame(room);
+    if (state > 0) census_frame();
     holding = covered && !cover;
     if (!(covered = cover) && !holding) held = 0;
-    if (qm && nloading && holding && held < HOLD_NS) {
+    if (qm && nhold && holding && held < HOLD_NS) {
         drain(NULL);
         if (spent) {
             uint64_t t0 = SDL_GetTicksNS();
@@ -1035,7 +1152,7 @@ void hdpack_frame(int faded, int cover, int room)
         int all = covered && held < HOLD_NS;
         uint64_t t0 = SDL_GetTicksNS();
         for (int i = 0; nloading && i < nents && (all || spent < UPLOAD_BUDGET_NS); i++)
-            if (ents[i].st == 1) poll(&ents[i], !all);
+            if (ents[i].st == 1) poll(&ents[i], !all || !ents[i].hold);
         if (all) held += SDL_GetTicksNS() - t0;
     }
 }
@@ -1048,7 +1165,8 @@ unsigned int hdpack_bind(unsigned int t, float* ascale)
     if (t >= cmap || !map[t]) return t;
     e = &ents[(map[t] & 0x0FFFFFFF) - 1];
     if (e->st == 3 && usable(e, map[t] >> 28)) e->st = 0;   /* not used so far, now asked for (font / UI setting) */
-    if (e->st == 0) start(e, map[t] >> 28);
+    if (e->st == 0) start(e, map[t] >> 28, 1);
+    else if (e->st == 1 && !e->hold) make_hold(e);   /* (loaded ahead, drawn now) */
     /* under a fade the frame's first upload may wait for its read; back from a lost context each does (as it was, not the
        original for a while) */
     if (e->st == 1 && qm && holding && held < HOLD_NS) drain(e);   /* (the picture is black meanwhile) */

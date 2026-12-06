@@ -210,6 +210,9 @@ void voices_frame(void);
    (head: only up to its scripts' end, as far as the voice scans read); the count, -1 the disc image cannot be read. voices_cat_key: the key of the catalogue published (the room files, the
    tables), 0 none or a new one being read */
 int room_each(void (*fn)(int room, const unsigned char* d, int n, void* ud), void* ud, int head);
+/* ... of the set with (br 1) or without BioRand's pack, only RM_<only> (-1 all); room_set_key: those files as a hash from h */
+int room_each_of(int br, int only, void (*fn)(int room, const unsigned char* d, int n, void* ud), void* ud, int head);
+unsigned room_set_key(int br, unsigned h);
 unsigned voices_cat_key(void);
 void voices_cache_path(char* p, size_t n, const char* name);   /* <save_dir>/name: voices.cache, voices.plan (cast_glue.c) */
 /* cast_glue.c, recvx --voice-plan SEED --out PATH (host.c, headless, the disc open): the Randomize Voice Lines choices of every

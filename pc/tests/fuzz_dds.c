@@ -24,6 +24,11 @@ uint32_t gs_pixel_addr(int psm, uint32_t bp, uint32_t bw, uint32_t x, uint32_t y
 uint32_t gs_read_pixel(int psm, uint32_t bp, uint32_t bw, uint32_t x, uint32_t y) { return 0; }
 void gs_decode_texture(uint64_t tex0, uint64_t texa, uint32_t w, uint32_t h, uint32_t* out) {}
 void gs_get_palette(uint64_t tex0, uint64_t texa, uint32_t* out, int n) {}
+void hdcensus_start(void) {}
+const HdcKey* hdcensus_room(int room, int* n, int* nhold) { return NULL; }
+const HdcKey* hdcensus_global(int* n) { return NULL; }
+const HdcKey* hdcensus_spawned(int* n) { return NULL; }
+int hdcensus_originals(const HdcKey* want, int n, void (*done)(const HdcKey*, uint32_t*, uint32_t, uint32_t)) { return 0; }
 
 static int rowlen; static volatile uint8_t sink;
 static void GLAPIENTRY gen(GLsizei n, GLuint* t) { *t = 1; }

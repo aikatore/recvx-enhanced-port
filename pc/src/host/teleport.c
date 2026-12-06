@@ -351,12 +351,15 @@ static int vbusy;             /* a build runs */
 static unsigned vkey;         /* the key of the catalogue published or being built, 0 none */
 static int vbr;               /* ... with BioRand's pack */
 
-static unsigned voices_key(int br)
+/* the room files of the set (br: with BioRand's pack) as a hash, from h: the disc image's size, each disc file's place
+   and length, each mods and BioRand file's name, size and time (also the HD census, hdcensus.c); 0 none */
+unsigned room_set_key(int br, unsigned h)
 {
     File* f = calloc(MAX_FILES, sizeof(File));
     SDL_PathInfo pi;
-    unsigned h = voice_cat_hash() ^ (unsigned)br, v[4];
+    unsigned v[4];
     int nf, nmod, i;
+    h ^= (unsigned)br;
     if (!f) return 0;
     if (SDL_GetPathInfo(g_config.iso_path, &pi)) h = (h ^ (unsigned)pi.size ^ (unsigned)(pi.size >> 32)) * 16777619u;
     nf = room_files(f, br, &nmod);
@@ -372,6 +375,7 @@ static unsigned voices_key(int br)
     free(f);
     return h ? h : 1;
 }
+static unsigned voices_key(int br) { return room_set_key(br, voice_cat_hash()); }
 
 void voices_cache_path(char* p, size_t n, const char* name) { snprintf(p, n, "%s/%s", g_config.save_dir, name); }
 static void cache_path(char* p, size_t n) { voices_cache_path(p, n, "voices.cache"); }
@@ -396,7 +400,9 @@ static void voices_log(const char* how, Uint64 t0)
     }
 }
 
-int room_each(void (*fn)(int room, const unsigned char* d, int n, void* ud), void* ud, int head)
+/* fn for each room file of the set (br) read and expanded (only: just RM_<only>, -1 all; head: room_read's); how many were
+   read, -1 none could be */
+int room_each_of(int br, int only, void (*fn)(int room, const unsigned char* d, int n, void* ud), void* ud, int head)
 {
     File* f = calloc(MAX_FILES, sizeof(File));
     FILE* iso = pc_fopen(g_config.iso_path, "rb");
@@ -404,12 +410,16 @@ int room_each(void (*fn)(int room, const unsigned char* d, int n, void* ud), voi
     unsigned char *out = malloc(cap), *in = malloc(pcap);
     int nf, nmod, i, n = -1;
     if (f && out && in && iso)
-        for (nf = room_files(f, biorand_next(), &nmod), n = i = 0; i < nf; i++)
-            if ((m = room_read(&f[i], iso, &in, &pcap, &out, &cap, head)) >= 0) { fn(atoi(f[i].name + 3), out, (int)m, ud); n++; }
+        for (nf = room_files(f, br, &nmod), n = i = 0; i < nf; i++)
+            if ((only < 0 || atoi(f[i].name + 3) == only) && (m = room_read(&f[i], iso, &in, &pcap, &out, &cap, head)) >= 0) {
+                fn(atoi(f[i].name + 3), out, (int)m, ud);
+                n++;
+            }
     if (iso) fclose(iso);
     free(f); free(out); free(in);
     return n;
 }
+int room_each(void (*fn)(int room, const unsigned char* d, int n, void* ud), void* ud, int head) { return room_each_of(biorand_next(), -1, fn, ud, head); }
 
 static int SDLCALL vscan(void* ud)
 {

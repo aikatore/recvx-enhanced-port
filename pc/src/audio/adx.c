@@ -10,6 +10,7 @@
 #include "audio.h"
 #include "../host/biorand.h"
 #include "../host/lang.h"
+#include "../gs/hdcensus.h"
 #include "../../include/pc_parse.h"
 #include <SDL3/SDL.h>
 #include <string.h>
@@ -300,6 +301,7 @@ void* ADXF_OpenAfs(int ptid, int flid)
         fclose(hf);
     }
     if (ptid >= 0 && ptid < MAX_PT && pt[ptid].name[0]) {
+        hdcensus_afs(pt[ptid].name, flid);   /* (HD textures: a player model's or weapon's replacements loaded ahead) */
         snprintf(name, sizeof(name), "%s/%d", pt[ptid].name, flid);
         if ((hf = mod_open_path(name, &size, path, sizeof path, &src))) {
             f = open_host(hf, size);

@@ -6,6 +6,7 @@
 #include "../gs/gs.h"
 #include "../host/biorand.h"
 #include "../gs/stream.h"
+#include "../gs/hdcensus.h"
 #include "../host/prof.h"
 #include "../host/cheat.h"
 #include "../host/cast.h"
@@ -95,6 +96,7 @@ int sceGsSwapDBuffDc(sceGsDBuffDc* db, int id)
     lobby_frame();
     biorand_frame();
     voices_frame();   /* "Randomize Voice Lines"' catalogue, read before the first cutscene (cast.h) */
+    hdcensus_frame(); /* HD textures: the census of the room files (hdcensus.c) */
     tps_frame();
     hud_frame();
     stream_submit();

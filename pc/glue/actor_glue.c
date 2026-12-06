@@ -45,6 +45,7 @@ void njRotateXYZ(NJS_MATRIX* m, Angle angx, Angle angy, Angle angz);
 #include "../src/import/import.h"
 #include "../include/pc_parse.h"
 #include "../include/pc_disc32.h"
+#include "../src/gs/hdcensus.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -1122,6 +1123,7 @@ static int find_in(const ActorModel* am, const char* path, ActorData* out)
     return 1;
 }
 int actor_find(const ActorModel* am, ActorData* out) { return find_in(am, NULL, out); }
+int actor_tex_ofs(const unsigned char* tex) { return loaded >= 0 && !loaded_path && tex >= room && tex < end ? (int)(tex - room) : -1; }
 
 /* The texture data room file `rm` has for room effect `fx` (ids 30..99 and 400+; NULL: none).
    room.c bhSetRoom uploads one texture table entry per such id, in effect record order, after the
@@ -1171,6 +1173,7 @@ static int load_room_model(Disguise* d, const ActorModel* am, const char* path)
     for (i = 0; i < d->w.mdl_n; i++) {
         if (!own[i]) continue;
         if (++t >= a.ntex || !a.tex[t]) { host_log("actor: %s: no texture entry for sub-model %d\n", am->name, i); continue; }
+        if (!path) hdcensus_spawn(am->room, (uint32_t)actor_tex_ofs(a.tex[t]));   /* (HD textures: its replacements loaded ahead) */
         bhSetMemPvpTexture(d->w.mdl[i].texP, (unsigned char*)a.tex[t], 0);
         d->w.mdl[i].flg |= 0x200;
         d->tex[d->tex_n++] = d->w.mdl[i].texP;

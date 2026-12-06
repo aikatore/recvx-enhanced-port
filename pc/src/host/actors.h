@@ -178,6 +178,7 @@ typedef struct ActorData {
 } ActorData;
 int actor_find(const ActorModel* am, ActorData* out);
 const unsigned char* actor_fx_tex(int room, int fx);   /* room file `room`'s texture data for room effect fx, NULL: none */
+int actor_tex_ofs(const unsigned char* tex);           /* a tex[] of actor_find's: its offset in the disc's room file, -1 none */
 /* game thread: player part files, for co-op (the partner, our own mesh), the lobby's previews and here.
    afs_read: file `file` of AFS partition `part` into buf (cap bytes); 1 = read (more than 4096 bytes:
    unused costumes are 11-byte placeholders). player_model_read: bhReadPlayerData for `who` from part

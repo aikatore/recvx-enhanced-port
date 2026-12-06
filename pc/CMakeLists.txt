@@ -371,6 +371,12 @@ target_compile_options(test_hdpack PRIVATE -std=gnu11)
 target_include_directories(test_hdpack PRIVATE ${xxhash_SOURCE_DIR} ${bcdec_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/include/sdk)
 target_link_libraries(test_hdpack PRIVATE SDL3::SDL3)
 add_test(NAME hdpack COMMAND test_hdpack)
+# HD texture census (pc/src/gs/hdcensus.c): keys of synthetic TIM2 pictures against make_key after the game's upload
+add_executable(test_hdcensus tests/test_hdcensus.c src/host/parse.c)
+target_compile_options(test_hdcensus PRIVATE -std=gnu11 -fno-strict-aliasing -fwrapv)
+target_include_directories(test_hdcensus PRIVATE ${xxhash_SOURCE_DIR} ${bcdec_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/include/sdk ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_link_libraries(test_hdcensus PRIVATE SDL3::SDL3)
+add_test(NAME hdcensus COMMAND test_hdcensus)
 
 # GS memory (pc/src/gs/gs_mem.c): texture decodes and CLUT loads against per-pixel reads
 # (it #includes gs_mem.c: built with the game's flags for it, -O3 as above)
