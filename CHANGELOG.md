@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Fixes
+
+- **HD texture packs**: entering a room no longer freezes the picture for a moment: the textures are uploaded a few
+  at a time, and rooms you have visited before load theirs during the door or loading screen.
+- **Windows**: the game no longer raises its threads' priority, which could cause short stutters after entering
+  rooms with some graphics drivers.
+
 ## 0.8.3 (2026-12-05)
 
 ### Changes
