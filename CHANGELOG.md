@@ -10,7 +10,8 @@
 ### Fixes
 
 - **HD texture packs**: entering a room no longer freezes the picture for a moment: the textures are uploaded a few
-  at a time, and rooms you have visited before load theirs during the door or loading screen.
+  at a time, rooms you have visited before load theirs during the door or loading screen, and on a first visit the
+  room's textures load behind the black frame before it fades in (no originals popping in at room entry).
 - **Windows**: the game no longer raises its threads' priority, which could cause short stutters after entering
   rooms with some graphics drivers.
 
