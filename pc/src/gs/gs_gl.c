@@ -83,7 +83,7 @@ typedef struct {
     uint32_t clut_hash;
     uint32_t page0, page1;
     uint64_t content;   /* hash of the GS pages the texture spans */
-    int w, h;
+    int w, h, amax;     /* amax: the largest alpha byte */
     GLuint tex;
     uint64_t last_use;
 } TexEntry;
@@ -977,13 +977,15 @@ static uint32_t clut_hash(uint64_t tex0)
 static uint32_t mv_tbp = UINT32_MAX;   /* gs_movie_bind */
 static GLuint mv_rgb;
 
-static GLuint tex_get(uint64_t tex0, uint64_t texa, int* out_w, int* out_h, float* ascale)
+/* the GL texture for TEX0 (its size, alpha scale and largest alpha byte; 255: not known) */
+static GLuint tex_get(uint64_t tex0, uint64_t texa, int* out_w, int* out_h, float* ascale, int* amax)
 {
     *ascale = 255.0f;
+    *amax = 255;
     if ((tex0 & 0x3FFF) == mv_tbp && mv_rgb) { *out_w = *out_h = 512; return mv_rgb; }   /* the movie frame */
     {   /* native texture bound to this slot (textures.c) */
         unsigned int nt;
-        int r = ntex_lookup(tex0, texa, &nt, out_w, out_h);
+        int r = ntex_lookup(tex0, texa, &nt, out_w, out_h, amax);
         if (r == 2) *ascale = 128.0f;   /* a capture: render-target alpha (A/128) */
         if (r) return nt;
     }
@@ -1004,7 +1006,7 @@ static GLuint tex_get(uint64_t tex0, uint64_t texa, int* out_w, int* out_h, floa
     for (int i = 0; i < MAX_TEX; i++) {
         TexEntry* t = &texcache[i];
         if (t->used && t->tex0_key == key && t->content == content && t->clut_hash == ch && (psm != PSMCT16 && psm != PSMCT24 ? 1 : t->texa == texa)) {
-            t->last_use = frame_no; *out_w = t->w; *out_h = t->h; return t->tex;
+            t->last_use = frame_no; *out_w = t->w; *out_h = t->h; *amax = t->amax; return t->tex;
         }
     }
     {
@@ -1035,12 +1037,14 @@ static GLuint tex_get(uint64_t tex0, uint64_t texa, int* out_w, int* out_h, floa
         glBindTexture(GL_TEXTURE_2D, e->tex);
         glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, (GLsizei)w, (GLsizei)h, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
+        e->amax = 0;
+        for (size_t i = 0; i < (size_t)w * h; i++) if ((int)(px[i] >> 24) > e->amax) e->amax = (int)(px[i] >> 24);
         free(px);
         hdpack_note(e->tex, tex0, texa, 0);   /* (only native textures carry tags) */
     }
     e->used = 1; e->tex0_key = key; e->texa = texa; e->clut_hash = ch; e->page0 = page0; e->page1 = page1;
     e->content = content; e->w = (int)w; e->h = (int)h; e->last_use = frame_no;
-    *out_w = e->w; *out_h = e->h;
+    *out_w = e->w; *out_h = e->h; *amax = e->amax;
     return e->tex;
 }
 
@@ -1440,7 +1444,7 @@ int gs_flush_blocked;
    - render-target reloads from GS memory: the reloaded image is kept and put back when the
      replay reaches the same draw; replays never reload from GS memory nor write it. */
 #define MEMO_SIZE 16384
-typedef struct { uint64_t tex0, texa; uint32_t epoch, gen; int rt; uint32_t fbp, fbw; GLuint tex; int w, h; float ox, oy, ascale; int is16; } TexMemo;
+typedef struct { uint64_t tex0, texa; uint32_t epoch, gen; int rt; uint32_t fbp, fbw; GLuint tex; int w, h, amax; float ox, oy, ascale; int is16; } TexMemo;
 static TexMemo memo[MEMO_SIZE];
 static uint32_t memo_gen = 1;
 #define MAX_RELOADS 8
@@ -1766,14 +1770,19 @@ static int fast_clear(const DrawState* st, int tme)
 static GlVertex* ncache;
 typedef struct { float x0, y0, x1, y1; } GroupBox;
 #define GROUP_MERGE 32   /* ponytail: groups checked pairwise, at most this many share draws */
+/* the batch's vertex at position k (a static run's from the executed frame's vertices); r: the run index, from 0 for
+   increasing k */
+static const GlVertex* batch_vertex(int k, int* r)
+{
+    while (*r < nsruns && sruns[*r].start + sruns[*r].count <= k) ++*r;
+    return *r < nsruns && sruns[*r].start <= k ? &ncache[sruns[*r].first + (k - sruns[*r].start)] : &vbuf[k];
+}
 static int group_box(int v0, int v1, GroupBox* b)
 {
     int r = 0;
     b->x0 = b->y0 = INFINITY; b->x1 = b->y1 = -INFINITY;
     for (int k = v0; k < v1; k++) {
-        const GlVertex* v = &vbuf[k];
-        while (r < nsruns && sruns[r].start + sruns[r].count <= k) r++;
-        if (r < nsruns && sruns[r].start <= k) v = &ncache[sruns[r].first + (k - sruns[r].start)];
+        const GlVertex* v = batch_vertex(k, &r);
         float x = v->x / v->w, y = v->y / v->w;
         if (!(v->w > 0) || !isfinite(x) || !isfinite(y)) return 0;
         b->x0 = fminf(b->x0, x); b->x1 = fmaxf(b->x1, x); b->y0 = fminf(b->y0, y); b->y1 = fmaxf(b->y1, y);
@@ -1786,12 +1795,28 @@ static int boxes_apart(const GroupBox* a, const GroupBox* b)
     return a->x1 + 1 < b->x0 || b->x1 + 1 < a->x0 || a->y1 + 1 < b->y0 || b->y1 + 1 < a->y0;
 }
 
+/* No fragment of the batch can pass its alpha test (GEQUAL, GREATER, NEVER): the largest alpha the shader can compute,
+   from the vertices' and the texture's largest (amax, 255 if not known), is a whole level below the reference */
+static int all_fail(const DrawState* st, int tme, int amax)
+{
+    uint64_t test = st->ctx.test;
+    int atst = (test >> 1) & 7, aref = (test >> 4) & 0xFF, tfx = (st->ctx.tex0 >> 35) & 3, tcc = (st->ctx.tex0 >> 34) & 1, va = 0, hi128;
+    float m = 0.0f;
+    if (atst == 0) return 1;
+    if (atst != 5 && atst != 6) return 0;
+    for (int k = 0, r = 0; k < vcount; k++) m = fmaxf(m, batch_vertex(k, &r)->a);
+    va = (int)(m * 255.0f + 0.5f);
+    /* (the shader's alpha times 128: modulate t*v/128, decal t, highlight t+v, highlight2 t; without TCC or a texture v) */
+    hi128 = !tme || !tcc ? va * 128 : tfx == 0 ? amax * va : tfx == 2 ? (amax + va) * 128 : amax * 128;
+    return atst == 5 ? hi128 <= (aref - 1) * 128 : hi128 <= aref * 128;
+}
+
 void gs_flush(void)
 {
     const DrawState* st = &batch_state;
     TexMemo *replay_memo = NULL, *record_memo = NULL;
     uint32_t fbp, fbw, fpsm, fbmsk;
-    int premul = 0, tme, afail, from_rt = 0, pv, draw_y1, had_runs;
+    int premul = 0, tme, afail, from_rt = 0, pv, draw_y1, had_runs, tex_amax = 255;
     GLboolean dmask, cmask[4];
     if (gs_flush_blocked) return;
     uint64_t test;
@@ -1924,12 +1949,16 @@ void gs_flush(void)
             float ascale;
             if (srt == cur_rt) host_log("gs: feedback texture (RT samples itself) at TBP=%u\n", tbp);
             GLuint t;
-            if (replay_memo && replay_memo->rt < 0 && replay_memo->tex) { t = replay_capture_for(replay_memo->tex); w = replay_memo->w; h = replay_memo->h; ascale = replay_memo->ascale; }
+            if (replay_memo && replay_memo->rt < 0 && replay_memo->tex) { t = replay_capture_for(replay_memo->tex); w = replay_memo->w; h = replay_memo->h; ascale = replay_memo->ascale; tex_amax = replay_memo->amax; }
             else {
-                t = tex_get(tex0, st->texa, &w, &h, &ascale);
-                if (record_memo && record_memo->rt < 0) { record_memo->tex = t; record_memo->w = w; record_memo->h = h; record_memo->ascale = ascale; }
+                t = tex_get(tex0, st->texa, &w, &h, &ascale, &tex_amax);
+                if (record_memo && record_memo->rt < 0) { record_memo->tex = t; record_memo->w = w; record_memo->h = h; record_memo->ascale = ascale; record_memo->amax = tex_amax; }
             }
-            glBindTexture(GL_TEXTURE_2D, hdpack_bind(t, &ascale));   /* a replacement keeps the texture's UV space */
+            {
+                GLuint b = hdpack_bind(t, &ascale);   /* a replacement keeps the texture's UV space */
+                if (b != t || ascale != 255.0f) tex_amax = (int)ceilf(ascale);   /* (the shader's texel alpha is at most ascale) */
+                glBindTexture(GL_TEXTURE_2D, b);
+            }
             uni4f(pcur->texofs, 1.0f / (float)w, 1.0f / (float)h, 0.0f, 0.0f);
             uni1f(pcur->tex_alpha_scale, ascale);
             uni4f(pcur->rt16, 0, 0, 0, 0);
@@ -2019,6 +2048,14 @@ void gs_flush(void)
             glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
             draw_batch(0, 0, vcount);
         }
+    } else if (two_pass(test) && all_fail(st, tme, from_rt ? 255 : tex_amax)) {
+        /* no fragment passes the alpha test: the first pass draws nothing, so the groups' second passes are one draw (the same
+           primitives in the same order; third person in the spider room, its translucent strips: ~70 -> ~27 GL draws an image) */
+        glDepthMask(GL_FALSE);
+        if (afail == 2) glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+        if (afail == 3) glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE);
+        if (afail == 2) glDepthMask(GL_TRUE);
+        draw_batch(1, 0, vcount);
     } else if (two_pass(test)) {
         /* alpha-test fail still writes some buffers: second pass for failing pixels, group by group. Consecutive groups
            whose pixels cannot meet (screen boxes apart) share their two draws: each pixel still sees its one group's

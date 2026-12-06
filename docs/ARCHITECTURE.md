@@ -275,6 +275,11 @@ point: the partial frame is executed and the game waits for the pixels.
   directly, and `gs_gl.c`, `stream.c`, `gs_mem.c`, `textures.c` build at `-O3` (IEEE kept:
   `-ffp-contract=off`, no fast-math). `ctest gsmem` checks each fast path against
   `gs_read_pixel`. Render thread -16 to -18 % CPU, its worst room-entry frame about -50 %.
+  An alpha test whose failing pixels still write (AFAIL not KEEP) takes two draws per group of the
+  batch (the passing pixels, then the failing ones). Where no pixel can pass (GEQUAL/GREATER, the
+  largest alpha the shader can compute from the vertices' and the texture's largest, kept per decoded
+  texture, a whole level below the reference: the translucent strips drawn with AREF 0x80), the first
+  draws would write nothing and the batch is one draw of the second pass.
   Each batch sets its whole render state, so most state calls set what is already set (third person
   in the spider room, RM_6090: ~4,900 a frame, ~430 of them a change); `render/gl_loader.c` keeps the
   state its wrappers set (program, vertex array and buffer, texture bindings and filters/wraps per
@@ -521,7 +526,8 @@ shows in-between images at the display rate:
   ripple grid is the executed frame's. Also redrawn: the command room's monitor (7/3, effect 111).
 - **Static strips**: a matched native strip whose blended fields are bitwise identical in both
   frames is drawn unblended from a per-frame vertex buffer instead of being clipped, converted and
-  uploaded again.
+  uploaded again. A batch of only such strips draws from that buffer; one that also holds blended
+  strips gets the static vertices copied in and stays one draw.
 - Replays load no CLUT, skip unchanged batch state, set uniforms only when they change, and
   same-value register writes do not end a batch (except inside a two-pass alpha-test batch).
 
