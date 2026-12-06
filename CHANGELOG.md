@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Changes
+
+- **Performance**: the renderer sends far fewer calls to the graphics driver (about a third), so it needs much less
+  CPU time per frame, most of all in the 32-bit builds and in rooms with fire and rain.
+
 ### Fixes
 
 - **HD texture packs**: entering a room no longer freezes the picture for a moment: the textures are uploaded a few
