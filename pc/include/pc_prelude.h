@@ -216,6 +216,7 @@ int   pc_skip_intro_press_start(void);   /* ... and past "press start", once */ 
 enum { PC_OVL_CINEMA, PC_OVL_FADE, PC_OVL_EFFECT };
 int   pc_overlay_begin(int kind);
 void  pc_overlay_end(void);
+void  pc_screen_fade(unsigned int argb);   /* screen.c bhDrawScreenFade: its colour (view_glue.c pc_frame_covered) */
 float pc_overlay_x(float x);
 int   pc_overlay_wide(void);   /* inside a stretched overlay */
 /* hor+ widescreen: while on, 2D (Ps2AddPrim with clip_3d_on 0) is clipped to the 4:3 screen,

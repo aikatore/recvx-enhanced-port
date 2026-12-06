@@ -97,15 +97,31 @@ uncompressed RGBA/BGRA; PNG through SDL):
 - **Under a screen fade that lets the picture through** (`pc_frame_fade`: the game's fade alpha
   between 0 and 255, as in a room's fade-in) a draw whose file is not uploaded yet waits for the
   loader threads to read it, if nothing was uploaded in that frame yet, up to 50 ms of waiting per
-  executed frame; the other files of the frame come in within the budget, in the next frames. The
-  room is first drawn one frame earlier under the black screen; that frame already hands its files
-  to the loader threads. Files the CPU must decode (PNG, and on OpenGL ES without S3TC / BPTC the
-  DDS files in those formats) are not waited for: decoding a room's files took seconds on the
-  render thread. Up to 0.8.3 every file of the fade's first frame was uploaded in that frame: 180 MB
-  in one frame in a 14-room tour's room, 22 ms of uploads in a 24 ms frame (AMD iGPU, Mesa, fast
-  desktop CPU); on a first visit, with the waits, frames of 59-100 ms. Now the tour's longest frame
-  on its first visit is 11 ms (NVIDIA) and 14 ms (that AMD iGPU), 7 and 8 ms without a pack; a
-  replacement can come in a few frames into the fade-in instead.
+  executed frame; the other files of the frame come in within the budget, in the next frames. Files
+  the CPU must decode (PNG, and on OpenGL ES without S3TC / BPTC the DDS files in those formats) are
+  not waited for: decoding a room's files took seconds on the render thread. Up to 0.8.3 every file
+  of the fade's first frame was uploaded in that frame: 180 MB in one frame in a 14-room tour's room,
+  22 ms of uploads in a 24 ms frame (AMD iGPU, Mesa, fast desktop CPU); on a first visit, with the
+  waits, frames of 59-100 ms. Now the tour's longest frame on its first visit is 11 ms (NVIDIA) and
+  14 ms (that AMD iGPU), 7 and 8 ms without a pack.
+- **Under the black screen before a room shows.** The game draws a room's first frame under an
+  opaque black fade (`bhDrawScreenFade` at alpha 255, `pc_frame_covered`), then fades in over four
+  frames (alpha 204, 153, 102, 0); the frames of the load screen before it draw nothing. So the
+  room's replacements are found in a frame nobody sees, and its black image is still up while the
+  next frame is executed. In the black frame what the loader threads have read is uploaded at once
+  (no budget); before the next frame draws, the render thread waits for every file still being read
+  (or decoded on the CPU) and uploads it, its draws wait for files first drawn there, and `glFinish` lets the GPU take the
+  uploads too (else it held up the next image by a refresh). All of that while the black image
+  stays up, at most 0.4 s per span of black (`HOLD_NS`): a slow disk lengthens the black screen by at
+  most that, and what is still missing then comes in within the budget. The signal is the fade the
+  game draws, not its value: during a door animation the value stays at 255 while the door shows.
+  In the 14-room tour on its first visit (a fresh save, the files not in the page cache, 11 room
+  changes) the visible frames that showed an original where a replacement belongs, in the first 8
+  after a room change, went from 32-33 to 1 (the 4090 and the 2-CU AMD iGPU); the black screen got
+  15-20 ms longer on average (the wait was 7-90 ms a room, the first room the longest; through a door
+  37-48 ms), the longest gap between images while a picture shows stayed at 17-20 ms. With the files
+  decoded on the CPU (OpenGL ES without S3TC / BPTC, a fast desktop CPU) the wait was up to 336 ms.
+  On revisits the rooms' lists leave little to wait for (6 ms on average, at most 30).
 - **Rooms visited before load ahead.** The checked files looked up and drawn in a room join its
   list in `<save>/hd_textures_rooms.txt` (not the textures of the room left, still drawn in its
   fade-out; lists are only added to, as a later visit in the same session looks up only what the
@@ -116,6 +132,8 @@ uncompressed RGBA/BGRA; PNG through SDL):
   second run, 361 of 415 files were loaded ahead; in the 4 s after each room change the uploads
   went from 99 to 16 MB (the rest: the game's own textures), the longest frame from 22-26 to 7 ms
   (NVIDIA) and from 24 to 10 ms (AMD iGPU), the longest gap between images from 33-41 to 20-26 ms.
+  Files the HD budget dropped are loaded ahead again the same way: in a session with a 400 MB
+  budget that revisited four rooms after eight, no original showed on the revisits.
 - **Textures first drawn later** (another camera cut, an enemy, an effect, a menu without a
   fade) show the original until their file is in, usually one to a few frames later. Loading them
   where they were drawn (up to 0.6.3) paused the render thread at the cut: measured in nine
@@ -134,7 +152,8 @@ uncompressed RGBA/BGRA; PNG through SDL):
 Which replacements a room needs is known only when it is drawn: native texture definitions are
 recorded at a TIM2's first upload, which the ordering-table walker makes when it first draws
 that texture, and the key needs the draw's TEX0 (size, format, CLUT bank) and palette. So a
-room's first visit loads at the first draw; later visits load ahead (above).
+room's first visit loads at the first draw, under the black frame before the fade-in; later visits
+load ahead (above).
 
 Loaded replacements stay in a budget of 1024 MB, 512 MB with OpenGL ES (Android: the GPU's memory is
 the device's; `RECVX_HD_CACHE_MB`); the least recently used are dropped and read again when needed,

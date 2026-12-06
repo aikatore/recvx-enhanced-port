@@ -14,6 +14,7 @@ PFN_glBindTexture gl_BindTexture;
 PFN_glPixelStorei gl_PixelStorei;
 PFN_glTexImage2D gl_TexImage2D;
 PFN_glTexParameteri gl_TexParameteri;
+PFN_glFinish gl_Finish;
 int gs_gl_has_ext(const char* name) { (void)name; return 0; }
 void host_log(const char* fmt, ...) { (void)fmt; }
 void crash_thread_init(void) {}

@@ -651,10 +651,16 @@ static int content_check(Entry* e, const void* data, size_t n)
    read in the meantime. That wait is capped per frame, and never for a file the CPU must decode
    (OpenGL ES without S3TC / BPTC: seconds for a room's files on a phone): the picture goes on
    with the originals instead. Rooms visited before load ahead (below).
+   A frame under an opaque black fade (a room's first frame, drawn before its fade-in) shows nothing of what it draws, and
+   its black image is still up while the next frame is executed: in both, what is read is finished at once, unbudgeted,
+   and in the next one a draw waits for its file (drain), so the room's replacements are there from its first visible
+   frame without a longer visible frame. Capped at HOLD_NS per span of such frames: a slow disk (or a phone decoding on the
+   CPU) lengthens the black screen by at most that, the rest comes in within the budget.
    Textures first drawn later (another camera cut, an enemy, an effect) show the original until
    their file is in. */
 #define UPLOAD_BUDGET_NS 3000000   /* render-thread time for finishing loads per executed frame */
 #define FADE_WAIT_NS 50000000      /* render-thread time waiting for files under a fade per executed frame */
+#define HOLD_NS 400000000          /* render-thread time finishing and waiting for files while the picture is black, per span */
 #define READY_MAX (128u << 20)     /* files read but not uploaded yet and being read (a 32-bit process; one larger file is read alone) */
 #define LOADERS 3                  /* loader threads: reads overlap, checks run in parallel */
 static SDL_Mutex* qm;
@@ -663,6 +669,10 @@ static int* queue_; static int qh, qn;
 static uint64_t ready;             /* bytes read, not uploaded */
 static uint64_t running;           /* bytes the loader threads reserved for the files they read (need_bytes) */
 static int fade;                   /* hdpack_frame: 1 the picture shows through a fade */
+static int covered;                /* ... it is under an opaque black fade */
+static int holding;                /* ... the one before was: its black image is up while this one is executed */
+static uint64_t held;              /* time spent finishing and waiting under covered and holding, since a frame that was neither */
+static unsigned jobs_done;         /* (under qm) loader jobs finished so far: drain waits for the next */
 static uint64_t spent;             /* this frame's time in finish */
 static uint64_t waited;            /* this frame's time in fade_wait */
 static int nloading;               /* entries in st 1 */
@@ -771,6 +781,7 @@ static int SDLCALL loader(void* unused)
         SDL_LockMutex(qm);
         running -= need;
         e->job = J_DONE;
+        jobs_done++;
         ready += e->n;
         SDL_BroadcastCondition(qc);
     }
@@ -980,16 +991,53 @@ static void room_frame(int room)
         }
 }
 
+/* holding (the last image shown is black): wait for e (NULL: every file being loaded), finishing everything read meanwhile
+   (unbudgeted; the loaders stop at READY_MAX until read files are finished), within HOLD_NS */
+static void drain(Entry* e)
+{
+    uint64_t t0 = SDL_GetTicksNS(), dt = 0;
+    while ((e ? e->st == 1 : nloading > 0) && held + dt < HOLD_NS) {
+        unsigned done;
+        SDL_LockMutex(qm);
+        done = jobs_done;
+        SDL_UnlockMutex(qm);
+        for (int i = 0; nloading && i < nents; i++) if (ents[i].st == 1) poll(&ents[i], 0);
+        if (e ? e->st != 1 : !nloading) break;
+        SDL_LockMutex(qm);   /* until a loader finishes another */
+        while (jobs_done == done && held + dt < HOLD_NS) {
+            SDL_WaitConditionTimeout(qc, qm, (Sint32)((HOLD_NS - held - dt) / 1000000) + 1);
+            dt = SDL_GetTicksNS() - t0;
+        }
+        SDL_UnlockMutex(qm);
+    }
+    held += SDL_GetTicksNS() - t0;
+}
+
 /* a game frame is executed (room: the game's stage << 8 | room): what the loader threads have read is uploaded, within
-   the budget */
-void hdpack_frame(int faded, int room)
+   the budget; all of it while the picture is black (covered), and after black frames the rest is waited for first, the
+   GPU's part too (the uploads held up the next images by a refresh) */
+void hdpack_frame(int faded, int cover, int room)
 {
     fade = faded;
     spent = waited = 0;
     marks[nmark++ % IN_USE_FRAMES] = clock_;   /* (the oldest is next) */
     room_frame(room);
-    for (int i = 0; qm && nloading && i < nents && spent < UPLOAD_BUDGET_NS; i++)
-        if (ents[i].st == 1) poll(&ents[i], 1);
+    holding = covered && !cover;
+    if (!(covered = cover) && !holding) held = 0;
+    if (qm && nloading && holding && held < HOLD_NS) {
+        drain(NULL);
+        if (spent) {
+            uint64_t t0 = SDL_GetTicksNS();
+            glFinish();
+            held += SDL_GetTicksNS() - t0;
+        }
+    } else if (qm && nloading) {
+        int all = covered && held < HOLD_NS;
+        uint64_t t0 = SDL_GetTicksNS();
+        for (int i = 0; nloading && i < nents && (all || spent < UPLOAD_BUDGET_NS); i++)
+            if (ents[i].st == 1) poll(&ents[i], !all);
+        if (all) held += SDL_GetTicksNS() - t0;
+    }
 }
 
 unsigned int hdpack_bind(unsigned int t, float* ascale)
@@ -1003,7 +1051,8 @@ unsigned int hdpack_bind(unsigned int t, float* ascale)
     if (e->st == 0) start(e, map[t] >> 28);
     /* under a fade the frame's first upload may wait for its read; back from a lost context each does (as it was, not the
        original for a while) */
-    if (e->st == 1 && qm && (e->rewait || (fade && !spent))) fade_wait(e);
+    if (e->st == 1 && qm && holding && held < HOLD_NS) drain(e);   /* (the picture is black meanwhile) */
+    else if (e->st == 1 && qm && (e->rewait || (fade && !spent))) fade_wait(e);
     if (e->st != 2 || !usable(e, map[t] >> 28)) return t;
     e->last = ++clock_;
     /* (looked up in this room: not the last room's textures drawn in its fade-out after the room number changed) */

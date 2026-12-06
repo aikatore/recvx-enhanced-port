@@ -312,6 +312,13 @@ static void take_view(void)
    texture packs wait for replacements first drawn then, else they are loaded in the background
    (hdpack.c) */
 int pc_frame_fade(void) { return sys->fade_an > 0.0f && sys->fade_an < 255.0f; }
+/* screen.c bhDrawScreenFade: an opaque black fade (alpha 250 of 255 or more: under 2 % of the frame shows) */
+static int fade_black;
+void pc_screen_fade(unsigned int argb) { if (argb >> 24 >= 250 && !(argb & 0xFFFFFF)) fade_black = 1; }
+/* stream submit: 1 if the frame drew an opaque black fade, so nothing of it shows (a room's first frame before its
+   fade-in, the end of a fade-out): HD texture packs load what it drew before a frame that shows (hdpack.c drain). Not
+   sys->fade_an alone: it stays at 255 through a door animation, which draws no screen fade */
+int pc_frame_covered(void) { int c = fade_black; fade_black = 0; return c; }
 
 /* stream_submit: the scene and view (eye, direction) of the frame being submitted */
 uint64_t pc_frame_view(float view[6], float camera[STREAM_CAM])

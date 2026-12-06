@@ -54,6 +54,7 @@ struct Frame {
     float pt[3]; int pt_flags;               /* stream_point */
     TpsHud hud;                              /* the HUD as of this frame (stream_hud) */
     int fade;                                /* pc_frame_fade: the picture shows through a screen fade */
+    int covered;                             /* pc_frame_covered: an opaque black fade hides the frame (not hashed) */
     /* filled by the render thread when executed */
     Group* g; size_t ng, cg;
     Inst* in; size_t nin, cin;
@@ -402,11 +403,12 @@ static void hash_frame(const Frame* f)
 static uint64_t blocked_ns, downloads;   /* (stream_take_blocked) */
 static void submit(int partial)
 {
-    extern int pc_frame_fade(void);
+    extern int pc_frame_fade(void), pc_frame_covered(void);
     static int hash_on = -1;
     Frame* f = recording();
     f->partial = partial;
     f->fade = pc_frame_fade();
+    f->covered = !partial && pc_frame_covered();   /* (the fade is drawn last in the frame) */
     if (hash_on < 0) {
         const char* p = SDL_getenv("RECVX_STREAM_HASH");
         hash_on = p && *p && (hash_out = fopen(p, "w")) != NULL;
@@ -642,7 +644,7 @@ void stream_exec(Frame* f)
     gs_tex_epoch = 0;
     f->nep = 0;
     te.dirty = te.hard = 0; te_key();
-    hdpack_frame(f->fade, (int)(f->scene >> 32));   /* (pc_frame_view: stage << 8 | room) */
+    hdpack_frame(f->fade, f->covered, (int)(f->scene >> 32));   /* (pc_frame_view: stage << 8 | room) */
     aa_split(f);
     gs_scene_begin(f->aa_ev != NOEV);
     for (size_t i = 0; i < f->nev; i++) {
