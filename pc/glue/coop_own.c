@@ -634,16 +634,26 @@ void larva_laid(unsigned int bits, int partner)
 /* neither side has the grab's state any more (the client left, timed out, rejected it), or the
    grab was refused here (eneset.c's one-holder rule) or froze (the watchdog): the enemy goes back
    to standing (en01 MV00: idle motion, then the chase), released, as at the end of a grab. Its
-   linked lower body runs the same modes (en01 copies them at every change): it goes along. */
+   linked lower body runs the same modes (en01 copies them at every change): it goes along.
+   One in the common event mode (mode0 5, bhEne_Event: a step of subpl_mv01_tbl[15] by ct2, which
+   the room script set) stays in it: the script's pose, on the script's motions, that only the script
+   ends. RM_3050's enemy record 0 is a zombie its room entry event paused for good (MotionPauseSet,
+   on the room's motion set); handed over without its state and put back to standing, it ran the
+   zombie AI on the room's set, whose walk motions (en01_walk_mtn 40, 41) are empty, and the next
+   bhEne01_MV00 divided by their frame count (issue 5: both games of a session crashed). A puppet
+   shown in the partner's event mode keeps our ct2: the AI's walk timer (120..239) is no step, that
+   one is freed as before; a small one picks a step, which only plays or holds its motion. */
 static void unhold(BH_PWORK* ep, int dead)
 {
-    if (!dead && ep->id != 1 && own_type(ep) && !own_boss(ep) && ep->mode0) {   /* (Shared Enemy Control: another type the partner's game ran, back from a puppet's
+    int pose = ep->mode0 == 5 && (unsigned int)ep->ct2 < 15;
+    if (!dead && !pose && ep->id != 1 && own_type(ep) && !own_boss(ep) && ep->mode0) {   /* (Shared Enemy Control: another type the partner's game ran, back from a puppet's
                                                                state - its own work is as it last ran here: its Move from the start) */
         *(int*)&ep->mode0 = 1;
         return;
     }
     if (!ep->exp0 || ep->id != 1) return;
     *(int*)(ep->exp0 + 0x40) &= ~0xA4080;
+    if (pose) return;   /* (its upper half stays in it too) */
     if (!dead) {
         *(int*)&ep->mode0 = 1;
         ep->flg2 &= ~1;

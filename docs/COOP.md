@@ -2452,6 +2452,14 @@ the zombie back, had it taken it first) and both list the same enemies afterward
 frame anyway and both games ran it to the end of the room load. Hits kept for a hand-over that does not happen (this one,
 or one refused as stale) go on to the runner.
 
+`pc/tools/coop_pose_check.sh OUT [PORT] [SCENE]` (the same needs, about a minute): an enemy the room script holds in its
+event pose changes hands. In 3/5 (RM_3050) enemy record 0 is a zombie the room's entry event pauses for good
+(`MotionPauseSet`: mode0 5, on the room's motion set); at SCENE (900) the host's game stops its enemies (`RECVX_COOP_SCENE`)
+and hands them to the joiner, that one without its state. It fails unless the joiner keeps it in mode 5. Main before: the
+joiner put it back to standing and ran the zombie AI on the room's motion set, whose walk motions (40, 41) are empty: with a
+walk type of 2 or 4 the next `bhEne01_MV00` divided by their frame count (integer division by zero), in that game and, once
+it was gone, in the partner's (issue 5, 0.8.3).
+
 `pc/tools/coop_passage_check.sh OUT [PORT] [host|guest]` (the same needs, about two minutes): in the palace's passage
 to the residence (1/10) the watcher (default the host) examines the trigger at the foot of the stairs, whose scene
 (Alfred's laugh) takes it to 2/0, while the other stands halfway up the passage; then the other walks to the foot of
