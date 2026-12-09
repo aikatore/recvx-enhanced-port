@@ -688,6 +688,7 @@ is sent, nothing is stored apart from a skipped version (`update_skip` in `recvx
 | No file selector (Linux) | install the desktop portal or `zenity`, or pass the image on the command line |
 | Linux: "GLIBC_2.xx not found" | glibc 2.34 or newer needed, or build it yourself (BUILDING.md) |
 | Linux: no window or sound, "cannot open shared object" | install the 32-bit OpenGL, X11/Wayland and audio libraries |
+| Linux: the mouse camera stops at the screen's edge | the log's `mouse: look by` line says how the mouse turns the camera. "No relative mode" on X11 means libXi is missing: install it (32-bit build: the 32-bit one, e.g. `lib32-libxi`, `libxi6:i386`) or use the 64-bit build |
 | Low frame rate | lower Internal Resolution, set a Frame Rate Limit or turn off Smoother Motion; F1 -> Performance |
 | Too dark | Brightness, Gamma or Fog Intensity |
 | No vibration | turn on OPTION -> VIBRATION with the gamepad connected |

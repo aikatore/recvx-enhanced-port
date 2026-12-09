@@ -9,10 +9,15 @@
 #include <stdlib.h>
 
 int pad_game_input_enabled(void);
+void host_log(const char* fmt, ...);
+uint64_t gs_frame_count(void);
 
 static int mouse_x, mouse_y;   /* 1/64 pixel, atomic */
 static int buttons;            /* SDL button mask, atomic */
 static int relative;
+static int centring;           /* SDL has no relative mode here (X11 without XInput2): the pointer is put back to the middle */
+static float mid_x, mid_y;     /* (where it is put, window coordinates) */
+static int warped;             /* the motion of that warp is still to come */
 static int fixed_play;         /* fixed cameras: the player has control, no menu or overlay, focused */
 static Uint64 focus_ns;        /* when the window got focus: the click that focused it is no game press */
 
@@ -25,6 +30,7 @@ void tps_input_event(const void* e)
         break;
     case SDL_EVENT_MOUSE_MOTION:
         if (!relative) break;
+        if (warped && SDL_fabsf(ev->motion.x - mid_x) < 1.0f && SDL_fabsf(ev->motion.y - mid_y) < 1.0f) { warped = 0; break; }   /* (its xrel undoes the look) */
         __atomic_add_fetch(&mouse_x, (int)(ev->motion.xrel * 64.0f), __ATOMIC_RELAXED);
         __atomic_add_fetch(&mouse_y, (int)(ev->motion.yrel * 64.0f), __ATOMIC_RELAXED);
         break;
@@ -49,17 +55,42 @@ void tps_update_mouse_mode(void* window, int overlay_open)
     int menu = g_menu_mouse.active && !g_menu_mouse.play;   /* also with "Mouse in menus" off */
     fixed_play = free && !menu && g_menu_mouse.play;
     if (!want && (!free || menu)) __atomic_store_n(&buttons, 0, __ATOMIC_RELAXED);
-    if (want == relative) return;
-    relative = want;
-    SDL_SetWindowRelativeMouseMode((SDL_Window*)window, want);
-    if (!want) __atomic_store_n(&buttons, 0, __ATOMIC_RELAXED);
+    if (want != relative) {
+        static int logged;
+        const char* driver = SDL_GetCurrentVideoDriver();
+        /* relative mode: the motion goes on past the screen's edges (Wayland: zwp_relative_pointer_manager_v1 and
+           zwp_pointer_constraints_v1, X11: XInput2). Without it the motion stops at the window's edge; X11 (without
+           libXi) can still hold the pointer in the window and put it back to the middle as it moves away (Wayland
+           cannot move the pointer without those protocols) */
+        int ok = SDL_SetWindowRelativeMouseMode((SDL_Window*)window, want);
+        relative = want;
+        warped = 0;
+        centring = want && !ok && driver && !SDL_strcmp(driver, "x11");
+        SDL_SetWindowMouseGrab((SDL_Window*)window, centring);
+        if (want && logged != 1 + !ok) {   /* which mode the look has: the first time, and when that changes */
+            logged = 1 + !ok;
+            host_log("mouse: look by %s (%s%s%s)\n", ok ? "relative mode" : centring ? "centring the pointer, no relative mode" :
+                     "the pointer, no relative mode: it stops at the window's edges", driver, ok ? "" : ": ", ok ? "" : SDL_GetError());
+        }
+        if (!want) __atomic_store_n(&buttons, 0, __ATOMIC_RELAXED);
+    }
+    if (centring) {
+        float x, y;
+        int w, h;
+        SDL_GetWindowSize((SDL_Window*)window, &w, &h);
+        SDL_GetMouseState(&x, &y);
+        mid_x = (float)(w / 2); mid_y = (float)(h / 2);
+        if (SDL_fabsf(x - mid_x) > w / 4 || SDL_fabsf(y - mid_y) > h / 4) {   /* (not each frame: the first motion after a warp has no xrel) */
+            SDL_WarpMouseInWindow((SDL_Window*)window, mid_x, mid_y);
+            warped = 1;
+        }
+    }
 }
 
 int tps_mouse_captured(void) { return relative; }
 
 /* Test automation: RECVX_TPS_MOUSE="<frame>:<dx>:<dy>,..." moves the mouse by dx/dy pixels
    per game frame from that presented frame until the next entry. */
-uint64_t gs_frame_count(void);
 static void scripted_mouse(float* dx, float* dy)
 {
     static const char* script; static int checked;
@@ -81,6 +112,11 @@ void tps_take_mouse(float* dx, float* dy)
     { float tx, ty; if (touch_take_look(&tx, &ty)) { *dx += tx; *dy += ty; } }   /* the on-screen pad's look area (touch.c) */
     if (!pad_game_input_enabled()) *dx = *dy = 0;
     scripted_mouse(dx, dy);
+    {   /* RECVX_MOUSE_TRACE=1: the look motion each game frame takes */
+        static int trace = -1;
+        if (trace < 0) trace = SDL_getenv("RECVX_MOUSE_TRACE") != NULL;
+        if (trace && (*dx || *dy)) host_log("mouse: frame %llu look %.1f %.1f\n", (unsigned long long)gs_frame_count(), *dx, *dy);
+    }
 }
 
 /* the bindings' third-person rows (bindings.c; by default W/S forward/back, A/D turn, Shift run,

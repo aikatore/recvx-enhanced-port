@@ -511,8 +511,15 @@ camera (`tps_glue.c view`) also tests the room model:
   as a screen only while the message shows (`st_flg` 0x200): puzzles that end their choice with
   `bhMesDispEndSet` on cancel (the Gold Luger room's switch panel, the office dial, the bio-lab
   keypad) leave `st_flg` 0x8000 and `mes_seln` set until the next message. Deltas are consumed
-  once per game frame. `RECVX_MOUSE_TRACE=1` logs each change (captured, cursor, menu, play,
-  overlay, focus).
+  once per game frame. Relative mode keeps the motion going past the screen's edges (Wayland:
+  `zwp_relative_pointer_manager_v1` and `zwp_pointer_constraints_v1`, X11: XInput2). Where SDL
+  has none (X11 without libXi, e.g. the 32-bit build without the 32-bit libXi) the motion would
+  stop at the window's edge: on X11 the pointer is then held in the window and put back to its
+  middle once it is a quarter of the window away (the warp's own motion is not counted). The log
+  says once which it is: `mouse: look by relative mode (wayland)`, `... by centring the pointer,
+  no relative mode (x11: ...)`, or `... by the pointer, no relative mode: it stops at the
+  window's edges` (Wayland without those protocols). `RECVX_MOUSE_TRACE=1` logs each change
+  (captured, cursor, menu, play, overlay, focus) and the look motion each game frame takes.
 
 ## Light and fog
 
