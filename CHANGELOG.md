@@ -14,6 +14,8 @@
   room's textures load behind the black frame before it fades in. At startup the game works out from your disc which
   HD textures each room, cutscene and enemy uses (a few seconds in the background, once), so even rooms you have never
   visited load theirs ahead.
+- **Linux**: mouse look in third and first person no longer stops when the pointer reaches the window's edge on
+  systems where the desktop doesn't offer a relative mouse mode (e.g. the 32-bit build without the 32-bit libXi).
 - **Windows**: the game no longer raises its threads' priority, which could cause short stutters after entering
   rooms with some graphics drivers.
 
