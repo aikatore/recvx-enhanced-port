@@ -108,7 +108,8 @@ static int fade_check(void)
     ents = calloc(2, sizeof(Entry)); names = malloc(128); map = calloc(cmap = 8, sizeof(*map));
     for (int i = 0; i < 2; i++) { SDL_strlcpy(names + i * 64, path[i], 64); ents[i].name = (uint32_t)i * 64; ents[i].verdict = V_OK; map[1 + i] = (uint32_t)i + 1; }
     state = 1;
-    queue_ = malloc(4 * sizeof(int)); qm = SDL_CreateMutex(); qc = SDL_CreateCondition();   /* no loader thread yet */
+    queue_ = malloc(4 * sizeof(int)); qh = qn = 0; qm = SDL_CreateMutex(); qc = SDL_CreateCondition();   /* no loader thread yet (hold_check left
+                                                                                                         entries in its queue) */
     gl_GenTextures = no_gen; gl_BindTexture = no_bind; gl_PixelStorei = no_store; gl_TexImage2D = no_image; gl_TexParameteri = no_param;
 
     /* a DXT1 file decoded on the CPU (OpenGL ES without S3TC): queued, waited for at most FADE_WAIT_NS, not read */
@@ -136,6 +137,11 @@ static int fade_check(void)
     SDL_DetachThread(SDL_CreateThread(loader, "hdpack", NULL));
     CHECK(hdpack_bind(2, &(float){ 0 }) == 2);
     CHECK(ents[1].st == 4);   /* (read, finished; no GL context to upload to) */
+    /* the loader thread never ends, and it may still be reading entry 0 (queued after 1): parked before the next check
+       replaces ents, the queue, qm and qc (else it takes that check's entries, or crashes in its queue). Its jobs all
+       done, it waits on qc; qm stays locked, so it never returns from that wait */
+    SDL_LockMutex(qm);
+    while (qn || ents[0].job == J_QUEUED || ents[0].job == J_RUNNING) SDL_WaitCondition(qc, qm);
     remove(path[0]); remove(path[1]); remove(dir);
     return 0;
 }
