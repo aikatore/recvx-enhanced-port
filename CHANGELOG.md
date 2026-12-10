@@ -16,6 +16,8 @@
   visited load theirs ahead.
 - **Android**: the game no longer closes when entering the room with Steve's gold Lugers, the submarine dock and the
   Military Training Facility's command room.
+- **Co-op**: both games no longer crash in rooms where a scene holds an enemy in a pose (e.g. the zombie in the
+  zombie in room 3/5) when the enemies change hands between the players.
 - **Linux**: mouse look in third and first person no longer stops when the pointer reaches the window's edge on
   systems where the desktop doesn't offer a relative mouse mode (e.g. the 32-bit build without the 32-bit libXi).
 - **Windows**: the game no longer raises its threads' priority, which could cause short stutters after entering
