@@ -27,6 +27,7 @@
 #include "../../decomp/include/ps2/veronica/prog/ps2_NaTextureFunction.h"
 #include "../src/host/actors.h"
 #include "../src/host/cheat.h"
+#include "../src/host/hub.h"
 #include "../src/host/enemies.h"
 #include "../src/host/variants.h"
 #include "../src/host/lang.h"
@@ -549,6 +550,7 @@ static const char* spawn(int i, float dist, int* slot_out)
     const EnemyVariant* v = i >= list_n ? variant_at(i - list_n) : NULL;
     SpawnNote n = { 0 };
     const char* r;
+    if (pc_hub_on()) return "Not in the hub.";   /* (the co-op hub: no enemies, the F2 window's and RECVX_SPAWN's alike, HUB.md 5.2b) */
     if (i < 0 || (i >= list_n && !v)) return "Enemy unavailable.";
     if (v && !(am = variant_base(v))) return "This enemy variant is unavailable.";
     if (!v) am = entry(i);

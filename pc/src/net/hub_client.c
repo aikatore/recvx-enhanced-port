@@ -1211,9 +1211,12 @@ int hub_fake_start(const char* host, int port, int n)
         snprintf(name, sizeof(name), "Fake %02d", (i + 1) % 100);
         hubc_self(name, o->plat, 0, o->build[0] ? o->build : "0");
         if (hubc_connect(host, port)) continue;
-        memset(&m, 0, sizeof(m));
-        m.kind = i % 7 ? 1 : 0;   /* (Claire, and the player looks 1..6 in turn) */
-        m.num = (uint16_t)(m.kind ? 1 + i % 6 : 0);
+        {   /* a spread of looks in turn: Claire, the player looks 2..6 (6 the Dreamcast Steve: an import, Claire without it),
+               a catalogue entry, and an import no game has (the viewer's fallback: Claire) */
+            static const HubModel looks[8] = { { 0, 0, "" }, { 1, 2, "" }, { 1, 3, "" }, { 1, 4, "" }, { 1, 5, "" }, { 1, 6, "" },
+                                               { 2, 8, "Alfred Ashford" }, { 3, 0, "import:none/missing" } };
+            m = looks[i % 8];
+        }
         hubc_enter(HUB_HALL_AUTO, &m);
         made++;
     }

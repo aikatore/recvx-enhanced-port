@@ -11,6 +11,7 @@ extern "C" {
 }
 #include "prof.h"
 #include "cheat.h"
+#include "hub.h"
 #include "coop.h"
 #include "actors.h"
 #include "cast.h"
@@ -1560,6 +1561,8 @@ static void overlay_frame(void)
         else if (w == 4) import_visible = g_dev_mode != 0;
         ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
     }
+    if (pc_hub_on()) cheats_visible = coop_visible = import_visible = devcine_visible = false;   /* the co-op hub: no tools, no co-op
+        window, however asked for (the keys, PAUSE; HUB.md 5.2b); F1's settings stay (their Cheats page is locked, settings.c) */
     if (pad_hold) {   /* (released: the game reads the controller again) */
         SDL_Gamepad* g = SDL_GetGamepadFromID(pad_hold_id);
         if (!g || !SDL_GetGamepadButton(g, (SDL_GamepadButton)(pad_hold - 1))) pad_hold = 0;

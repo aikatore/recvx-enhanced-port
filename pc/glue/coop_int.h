@@ -46,6 +46,7 @@ int ikou3(BH_PWORK* epw, NJS_POINT3* pos, int add_dir);   /* zonzon.c (its heade
 #include "../src/net/rendezvous.h"
 #include "../src/net/rdv_proto.h"
 #include "../src/gs/stream.h"
+#include "../src/host/hub.h"
 #include <time.h>
 extern char* rdx_files[205];            /* ps2_dvd_image.c: the room files */
 extern int rdx_image_data_max;

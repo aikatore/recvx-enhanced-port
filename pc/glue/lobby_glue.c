@@ -39,6 +39,7 @@
 #include "../src/host/biorand.h"
 #include "../src/host/tps.h"
 #include "../src/net/net.h"
+#include "../src/host/hub.h"
 #include "../src/net/rdv_proto.h"
 #include "../src/net/coop_proto.h"   /* REC_*: what the host keeps for us */
 #include "../src/net/update.h"
@@ -407,6 +408,7 @@ static int iu_screen;                   /* ... the question about older imports 
 static int cv_screen;                   /* ... the question about a CHD disc image and its conversion (chd_menu.c) */
 static int qt_screen;                   /* ... EXIT's question (quit_menu) */
 static int wn_screen;                   /* ... WHAT'S NEW (whatsnew_menu.c), from the corner button */
+static int hb_screen;                   /* ... the co-op hub's game starting (hub_glue.c hub_title_go): a new game at once */
 static struct { int sel, going; } qt;   /* EXIT's question: the answer chosen (0 YES, 1 NO); YES given */
 
 void pc_title_menu_init(void)
@@ -438,6 +440,7 @@ void pc_title_menu_init(void)
         ap->Cursor[0] = ex.main_row;
         for (i = 0; i < ex.n; i++) if (ex.row[i] == XR_BATTLE) ex.cur = i;
     }
+    hub_title();   /* the co-op hub: left (we are back at the title), or to be entered (hub_glue.c) */
 }
 
 void pc_tex_keep_original(int texno);
@@ -577,6 +580,10 @@ void pc_title_mouse(int level, int flag)
         checked = 1;
     }
     menu_mouse_take(&mt);
+    if (level == 0 && !ex.on && (hb_screen = hub_title_go())) {   /* the co-op hub's game (or a game from the hub): started at once */
+        to_screen(&hb_screen);
+        return;
+    }
     if (level == 0 && coop_biorand_offer(NULL)) {   /* a co-op guest (F3, --coop-join): the host's BioRand seed, offered on the
                                                        BIORAND screen as from its row (the lobby opens it itself: pc_lobby);
                                                        the new menu: the lobby, which offers it (GENERATE) */
@@ -2919,6 +2926,11 @@ int pc_lobby(void)
     char note[64];
     if (lb.open && !br_screen && !g_new_menu && coop_biorand_offer(NULL)) br_screen = 1;   /* a guest: the host's BioRand seed, offered there
                                                                                               (the new lobby offers it itself) */
+    if (hb_screen) {   /* the co-op hub's game (hub_glue.c): a new game, Normal (hub_new_game makes it the hub's) */
+        hb_screen = 0;
+        sys->gm_mode = 0;
+        return 2;
+    }
     if (wn_screen) {   /* WHAT'S NEW (whatsnew_menu.c): 1 back to the menu */
         title_font();
         if ((r = pc_whatsnew())) wn_screen = 0;

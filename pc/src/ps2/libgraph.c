@@ -12,6 +12,7 @@
 #include "../host/cast.h"
 #include "../host/coop.h"
 #include "../host/tps.h"
+#include "../host/hub.h"
 #include "../host/lobby.h"
 #include "../host/lang.h"
 #include <string.h>
@@ -93,6 +94,7 @@ int sceGsSwapDBuffDc(sceGsDBuffDc* db, int id)
     cheat_frame();
     lang_frame();
     coop_frame();
+    hub_frame();      /* the co-op hub: its network, our pose, its rules (hub_glue.c) */
     lobby_frame();
     biorand_frame();
     voices_frame();   /* "Randomize Voice Lines"' catalogue, read before the first cutscene (cast.h) */

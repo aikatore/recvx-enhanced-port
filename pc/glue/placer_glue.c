@@ -27,6 +27,7 @@
 #include "../../decomp/include/ps2/veronica/prog/ps2_NaMatrix.h"
 #include "../../decomp/include/ps2/veronica/prog/ps2_NinjaCnk.h"
 #include "../src/host/placer.h"
+#include "../src/host/hub.h"
 #include "../src/host/bindings.h"
 #include "../include/pc_parse.h"
 #include "../include/pc_disc32.h"
@@ -473,7 +474,7 @@ void placer_frame(void)
 {
     int i, sel;
     if (sys && plp && room_ready()) extras_load();   /* (not only --dev) */
-    if (!g_dev_tools || !sys || !plp) return;
+    if (!g_dev_tools || !sys || !plp || pc_hub_on()) return;   /* (the co-op hub: no placer, HUB.md 5.2b; its props are extras_load's) */
     g_placer.in_room = room_ready();
     if (!g_placer.in_room) return;
     g_placer.stg = sys->stg_no; g_placer.rom = sys->rom_no; g_placer.rcase = sys->rcase; g_placer.ply = sys->ply_id;
@@ -605,6 +606,7 @@ void placer_draw(void)
 {
     int i, sel, ex;
     if (!rom || !sys || !plp || !cam.mtx) return;
+    if (pc_hub_on()) hub_ghost_draw();   /* the co-op hub's ghosts (hub_ghost.c: lit as players; the light set up again below) */
     ex = extras_here();
     if (!g_dev_tools && !ex) return;
     sel = g_placer.sel;

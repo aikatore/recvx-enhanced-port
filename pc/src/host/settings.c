@@ -9,6 +9,7 @@
 #include "actors.h"
 #include "tps.h"
 #include "cheat.h"
+#include "hub.h"
 #include "menu_mouse.h"
 #include "bindings.h"
 #include "modern.h"
@@ -735,6 +736,7 @@ const char* settings_locked(const Setting* s)
 {
     const char* r = s->locked ? s->locked() : NULL;
     if (!r && (s->flags & SET_GAME_ONLY) && !pc_in_game()) r = "Start or load a game first.";
+    if (!r && s->page == SP_EXTRAS && pc_hub_on()) r = "Not in the hub.";   /* the cheats and tools (HUB.md 5.2b) */
     return r ? tr(r) : r;
 }
 

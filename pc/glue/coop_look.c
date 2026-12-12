@@ -881,3 +881,60 @@ void eopts_send(void)
     eopts_sent = g_enemy_opts;
     eopts_sid = peer_sid;
 }
+
+/* ---------------------------------------------------------------- the co-op hub's ghosts (hub_ghost.c, docs/HUB.md 5.4)
+   Co-op is off in the hub, so the partner's work and buffers serve as the ghosts' one shared skeleton: Claire's model and
+   motion set, loaded once as a partner playing Claire is (load_player), then posed and drawn for each ghost in turn. */
+BH_PWORK* coop_ghost_source(void)
+{
+    if (coop_on) return NULL;
+    if (p2_chr != 0 || p2_costume != 0 || p2_mfile != 0 || !ply2.mlwP) {   /* (also after a texture release: forget()) */
+        if (p2_fail == 0) return NULL;
+        if (!load_player(0, 0, 0)) { p2_fail = 0; return NULL; }
+        p2_fail = -1;
+    }
+    return &ply2;
+}
+
+void coop_ghost_release(void)
+{
+    if (coop_on) return;
+    if (p2_chr >= 0) release_textures();
+    forget();
+    p2_fail = -1;
+}
+
+/* the frames of Claire's motion m (0: none such; motions 100+ are a weapon file's, not loaded for ghosts) */
+int coop_ghost_motion_len(int m)
+{
+    if (coop_on || !ply2.mlwP || !ply2.mnwPb || m < 0 || m >= MAX_MTN) return 0;
+    return ply2.mnwPb[m].datP && ply2.mnwPb[m].md2P ? (int)ply2.mnwPb[m].frm_num : 0;
+}
+
+/* the skeleton in one ghost's pose: at x y z (the game's), turned ay, Claire's motion mtn at frame (no blend from the ghost
+   posed before: hokan_count 0); then bhCalcModel's node matrices are the ghost's */
+void coop_ghost_pose(float x, float y, float z, int ay, int mtn, float frame)
+{
+    ply2.px = x; ply2.py = y; ply2.pz = z;
+    ply2.ax = 0; ply2.ay = ay & 0xFFFF; ply2.az = 0;
+    ply2.mnwP = ply2.mnwPb;
+    ply2.mtn_no = (unsigned)mtn;
+    ply2.frm_no = (int)(frame * 65536.0f);
+    ply2.mtn_md = 0;
+    ply2.hokan_count = 0;
+    ply2.draw_tp = plp ? plp->draw_tp : ply2.draw_tp;
+    bhSetMotion(&ply2, 0, 0, ply2.mtn_tp);
+    bhCalcModel(&ply2);
+}
+
+/* Claire herself, with her ponytail held as the head leaves it (not swung: its swing is the state of one head) */
+void coop_ghost_put(void)
+{
+    O_WRK* op = &p2obj[2];
+    bhPutModel(&ply2);
+    if ((op->flg & 0x1) && op->mlwP && op->mlwP->objP && !(op->mdflg & 0x1)) {
+        njCalcPoint(&ply2.mlwP->owP[op->lkono].mtx, (NJS_POINT3*)&op->lox, (NJS_POINT3*)&op->px);
+        bhCalcModel((BH_PWORK*)op);
+        bhPutModel((BH_PWORK*)op);
+    }
+}
