@@ -451,7 +451,8 @@ add_test(NAME cast COMMAND test_cast)
 # pc/tools/voice_curation.py (the voice tool's JSON -> voice_curation.inc) on a made-up file: flags, groups (lines said as one)
 if(Python3_FOUND)
     add_test(NAME voice_curation COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_voice_curation.py)
-    # recvx --voice-plan (cast_glue.c voice_plan_export): refused without a disc; with RECVX_ISO the JSON's shape (skipped otherwise)
+    # recvx --voice-plan (cast_glue.c voice_plan_export): refused without a disc; with RECVX_ISO the JSON's shape and the joined sets said
+    # as one line (seeds, casts; RECVX_TEST_MODS: with imports) (skipped otherwise)
     add_test(NAME voice_plan COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_voice_plan.py ${CMAKE_CROSSCOMPILING_EMULATOR} $<TARGET_FILE:recvx>)
     set_tests_properties(voice_plan PROPERTIES SKIP_RETURN_CODE 77)
     # ... against the game itself: a few scenes run headless with the cast and the voice lines on, each line as the plan has it
