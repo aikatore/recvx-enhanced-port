@@ -10,6 +10,8 @@
 
 ### Fixes
 
+- **Co-op**: a partner whose game or connection stalled for more than 15 seconds no longer comes back with an empty
+  inventory (the host kept, and saved, an empty copy of its items). Only the host needs this update.
 - **Android**: the computer terminals (e.g. the 1971 and VERONICA passwords), the temperature dial, the monitor
   camera, the crane, the tanks, the Battle Game's character select and the game over question can be controlled
   with the touch controls: the stick works as a d-pad on these screens.
