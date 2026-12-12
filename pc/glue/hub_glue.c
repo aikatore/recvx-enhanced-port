@@ -301,9 +301,9 @@ static void state_line(int f)
     int items = 0, enemies = 0, i;
     for (i = 0; i < 384; i++) items += sys->itm[i] != 0;
     for (i = 0; i < (int)sys->ewk_n && i < PC_ENE_SLOTS; i++) enemies += (ene[i].flg & 1) && !(ene[i].stflg & 0x1000000);
-    printf("test: hub state frame %d room %d/%d pos %.1f %.1f %.1f hp %d mode0 %d stflg %08x items %d equipped %u weapon %d "
+    printf("test: hub state frame %d room %d/%d pos %.1f %.1f %.1f hp %d mode0 %d mode1 %d stflg %08x items %d equipped %u weapon %d "
            "st %08x cb %08x enemies %d noclip %u windows %d hub %d ghosts %d\n", f, sys->stg_no, sys->rom_no, plp->px, plp->py, plp->pz,
-           plp->hp, plp->mode0, plp->stflg, items, inv[0], plp->wpnr_no, sys->st_flg, sys->cb_flg, enemies, pc_noclip(), overlay_windows_open(),
+           plp->hp, plp->mode0, plp->mode1, plp->stflg, items, inv[0], plp->wpnr_no, sys->st_flg, sys->cb_flg, enemies, pc_noclip(), overlay_windows_open(),
            hubc_state(), hub_ghost_drawn());
     fflush(stdout);
 }
@@ -351,7 +351,7 @@ void hub_frame(void)
     }
     own_pose();
     hub_ghost_frame();   /* the ghosts of the next frame (hub_ghost.c) */
-    if (hub_test() && (f % 30 == 0 || hub_tried)) state_line(f);
+    if ((hub_test() || getenv("RECVX_HUB_STATE")) && (f % 30 == 0 || hub_tried)) state_line(f);   /* (RECVX_HUB_STATE: the lines alone, no test aids) */
     hub_tried = 0;
 }
 
