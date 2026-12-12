@@ -50,13 +50,14 @@ folders.
 
 If the directory you start from has a `save/` folder, that directory is used instead (for `mods/`
 and the logs too); `--save-dir` picks another save folder. Two copies of
-the game with different save folders keep separate settings and saves.
+the game with different save folders keep separate settings and saves. Started from
+[RecompLauncher](#recomplauncher), all of it lives in the launcher's data folder instead.
 
 ### Command-line options
 
 | Option | Effect |
 |---|---|
-| `recvx PATH.iso` | use this disc image |
+| `recvx PATH.iso`, `--game PATH.iso` | use this disc image |
 | `--save-dir DIR` | where saves and `recvx.ini` go |
 | `--windowed`, `--borderless`, `--exclusive`, `--fullscreen` | start in that display mode |
 | `--size WxH` | window size (default 1280x960) |
@@ -678,6 +679,33 @@ address, as for any download from GitHub). Only if GitHub does not answer after 
 plain request to the project's own update server for the newest version number (that answer only
 updates the title line; the game installs only what GitHub lists). Nothing about you or your game
 is sent, nothing is stored apart from a skipped version (`update_skip` in `recvx.ini`).
+
+Started from [RecompLauncher](#recomplauncher), the game never checks for updates or installs one: the
+launcher does. The title and **Check For Updates** say "RecompLauncher keeps this up to date".
+
+## RecompLauncher
+
+[RecompLauncher](https://recomplauncher.com) installs and updates the game from the project's GitHub
+releases and starts it with your disc image. Each release carries `recomplauncher.json`, which tells the
+launcher what the game needs: your `.iso` of the US release (it checks the serial, SLUS-20184), the
+program to start (`recvx.exe` on Windows, `recvx` on Linux; on 64-bit Windows and Linux the launcher
+installs the 64-bit build, on arm64 Linux the arm64 one), where the saves are, a few display and camera
+settings for the game's page, and a button that opens the mods folder.
+
+Started from the launcher (it sets `RECOMPLAUNCHER=1`), the game:
+
+- keeps everything it writes in the launcher's data folder for the game (`RECOMPLAUNCHER_DATA`, the
+  `recompdata` folder inside the game's folder): `save/` (settings, saves, the HD texture and voice caches),
+  `mods/` (room mods, HD texture packs in `mods/textures/`, BioRand's pack, imports), the logs
+  (`recvx.log`, `recvx-crash.log`) and the BioRand program it downloads. Nothing is written next to the
+  program, which the launcher replaces with each update. The `mods/` folder that comes with the download
+  (next to the program) is not read there: put mods into the data folder's `mods/` (the launcher's
+  **Open Mods Folder** button). `--save-dir` still picks another save folder;
+- never checks for updates and never updates itself;
+- writes `recvx.log` (the launcher passes `--log`), which goes with the launcher's crash report.
+
+The launcher backs up `save/` after each session. Without the launcher nothing changes. The Android app,
+opened from RecompLauncher on Android, only leaves out its update notice.
 
 ## Troubleshooting
 

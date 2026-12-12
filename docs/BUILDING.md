@@ -365,7 +365,7 @@ top-level `CMakeLists.txt` (`project(recvx_pc VERSION ...)`):
 
 | Archive | Contents |
 |---|---|
-| `recvx-enhanced-port-VER-linux-i686.tar.gz` | `recvx` (stripped), README, LICENSE, THIRD_PARTY_NOTICES, CHANGELOG, `docs/USER_GUIDE.md`, `licenses/`, empty `mods/` and `mods/textures/` (each with a short README.txt) |
+| `recvx-enhanced-port-VER-linux-i686.tar.gz` | `recvx` (stripped), README, LICENSE, THIRD_PARTY_NOTICES, CHANGELOG, `docs/USER_GUIDE.md`, `recomplauncher.json`, `licenses/`, empty `mods/` and `mods/textures/` (each with a short README.txt) |
 | `recvx-enhanced-port-VER-windows-x86.zip` | `recvx.exe` (stripped), the same docs and folders |
 | `recvx-enhanced-port-VER-linux-x86_64.tar.gz`, `...-windows-x64.zip` | the experimental [64-bit builds](#64-bit-configuration), as above (`x86_64-w64-mingw32-strip`: `WIN64_STRIP` or `$MINGW_PREFIX/bin`) |
 | `recvx-enhanced-port-VER-linux-arm64.tar.gz`, `...-windows-arm64.zip` | the experimental [arm64 builds](#arm64), as above (`aarch64-linux-gnu-strip`: `ARM64_STRIP`, `strip` on an arm64 machine; `aarch64-w64-mingw32-strip`: `WINARM64_STRIP` or `$LLVM_MINGW/bin`) |
@@ -385,6 +385,17 @@ and `package.sh` refuses a build without them. A new dependency needs its text i
 fails until it is there and in `THIRD_PARTY_NOTICES.md`.
 `recvx --version` and `recvx-server --version` print the version plus `git describe` as of the
 last CMake configure.
+
+`recomplauncher.json` (repository root) describes the game to [RecompLauncher](https://recomplauncher.com)
+(docs/USER_GUIDE.md "RecompLauncher"; the format: RecompLauncher's `docs/DEVELOPERS.md`). `package.sh` puts it at the
+top of every game archive, next to the program; the launcher reads it only from there. Keep it in step with the
+program: ctest `launcher_manifest` checks it against the sources (the options it passes, the `recvx.ini` keys and
+ranges of its settings rows, every path under `{data}`) and runs `package.sh` on made-up builds to find it in each
+archive. The schema check needs the network:
+`uvx check-jsonschema --schemafile https://recomplauncher.com/schema/recomplauncher.json recomplauncher.json`.
+The launcher picks the archive for a PC by the words in its name (system, then `x64`/`x86_64` or `arm64`), so the
+names in [Archive names and the updater](#archive-names-and-the-updater) suit it as they are: 64-bit Windows and Linux
+get the 64-bit archives, arm64 Linux the arm64 one; `-debug` and `server` archives and the APK are never taken for a PC.
 
 ## Continuous integration
 
@@ -533,6 +544,7 @@ more):
 | `settings` | every `recvx.ini` key has a row in the settings table or is listed |
 | `menu_layout`, `menu_layout_selftest` | the new menu's tree: every settings row placed exactly once; and that the check catches a broken one |
 | `menu_help`, `menu_tr` | every row of the new menu has a help line; every text it shows is translated into every language |
+| `launcher_manifest` | (not Windows) `recomplauncher.json` against the sources, and at the top of every archive `package.sh` makes ([Release packages](#release-packages)) |
 | `textgrid` | the new menu's character grid for text fields |
 | `lang` | our translations against their languages' game fonts (no missing letter), as `tr()` reads them from the executable |
 | `changelog` | WHAT'S NEW's lines: a made-up changelog and the real one, nothing the game's font cannot draw; the CMake version's section (`## VER`) has text, as a release needs |

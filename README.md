@@ -49,6 +49,15 @@ On PC, later versions can be installed from inside the game: the title screen of
 out (**Check For Updates**; your saves and mods are never touched). On Android the title screen tells
 you about a new version; install the new APK from the Releases page over the old one.
 
+### With RecompLauncher
+
+<a href="https://recomplauncher.com/game/recvx-enhanced-port"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+
+[RecompLauncher](https://recomplauncher.com) installs the game from these releases, checks your `.iso`
+(SLUS-20184), starts it and keeps it up to date; the game's own update check stays off there. Saves, settings,
+mods and logs then live in the launcher's data folder for the game (its **Open Mods Folder** button), not next
+to the program. See "RecompLauncher" in [docs/USER_GUIDE.md](docs/USER_GUIDE.md#recomplauncher).
+
 ## First start
 
 1. Run the game. A file selector asks for your disc image; pick the `.iso`. The game remembers it.
