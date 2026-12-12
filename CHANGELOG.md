@@ -8,6 +8,9 @@
   carries its `recomplauncher.json`); started from it, the game keeps its data in the launcher's data folder and leaves
   updates to the launcher.
 
+- **CHD disc images**: the game plays from a `.chd` of the disc as well as from an `.iso` (on every platform); the
+  language and Outbreak imports read CHDs too. BioRand still needs the `.iso`.
+
 ### Fixes
 
 - **Co-op**: a partner whose game or connection stalled for more than 15 seconds no longer comes back with an empty

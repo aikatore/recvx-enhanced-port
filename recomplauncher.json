@@ -6,9 +6,9 @@
   "inputs": [
     {
       "id": "game",
-      "label": "Your disc image (.iso) of Resident Evil Code: Veronica X, the USA PlayStation 2 release, serial SLUS-20184.",
+      "label": "Your disc image (.iso or .chd) of Resident Evil Code: Veronica X, the USA PlayStation 2 release, serial SLUS-20184.",
       "help": "The game plays straight from it, so keep it where it is.",
-      "formats": [{ "type": "file", "extensions": ["iso"] }],
+      "formats": [{ "type": "file", "extensions": ["iso", "chd"] }],
       "check": { "ids": ["SLUS-20184"] }
     }
   ],
