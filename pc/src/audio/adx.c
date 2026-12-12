@@ -10,6 +10,7 @@
 #include "audio.h"
 #include "../host/biorand.h"
 #include "../host/lang.h"
+#include "../host/hub_room.h"
 #include "../gs/hdcensus.h"
 #include "../../include/pc_parse.h"
 #include <SDL3/SDL.h>
@@ -122,7 +123,9 @@ FILE* pc_mod_fopen(const char* name, uint32_t* size) { return mod_open(name, siz
 int pc_mod_file_size(const char* name)
 {
     uint32_t size;
-    FILE* f = mod_open(name, &size);
+    FILE* f;
+    if (hub_room_file(name, &size)) return (int)size;   /* the hub's room, while it is served (hub_room.h) */
+    f = mod_open(name, &size);
     if (!f) return -1;
     fclose(f);
     return (int)size;
@@ -136,6 +139,7 @@ int pc_mod_room_sound_key(int key)
     char path[512], text[32], *end;
     long donor;
     FILE* f;
+    if (key != (donor = hub_room_sound_key(key))) return (int)donor;   /* the hub's room: the save room's bank */
     if (key < 0 || key > 9999) return key;
     if (snprintf(path, sizeof(path), "%s/RM_%04d.SPQ.key",
                  dir ? dir : "mods", key) >= (int)sizeof(path)) return key;
@@ -217,7 +221,7 @@ int adx_disc_read(uint32_t lsn, uint32_t off, void* dst, uint32_t n)
 }
 
 /* ---------------- ADXF ---------------- */
-typedef struct { int used; uint32_t lsn, size, pos_sct; int stat; FILE* host; PcPart* parts; int nparts; } AdxfFile;   /* (parts: lang.h pc_lang_disc_parts) */
+typedef struct { int used; uint32_t lsn, size, pos_sct; int stat; FILE* host; PcPart* parts; int nparts; const unsigned char* mem; } AdxfFile;   /* (parts: lang.h pc_lang_disc_parts; mem: a file in memory, the hub's room) */
 static AdxfFile files[32];
 static int pt_stat[MAX_PT];
 
@@ -282,7 +286,14 @@ static AdxfFile* open_host(FILE* hf, uint32_t size)
 void* pc_mod_open(const char* name)
 {
     uint32_t size;
-    FILE* hf = mod_open(name, &size);
+    const unsigned char* m = hub_room_file(name, &size);
+    FILE* hf;
+    AdxfFile* f;
+    if (m) {   /* the hub's room (hub_room.h), from memory */
+        if ((f = new_file())) { f->mem = m; f->size = size; }
+        return f;
+    }
+    hf = mod_open(name, &size);
     return hf ? open_host(hf, size) : NULL;
 }
 
@@ -354,7 +365,13 @@ int ADXF_ReadNw32(void* h, int nsct, void* buf)
 {
     AdxfFile* f = h;
     if (!f) return 0;
-    if (f->host) {   /* whole sectors, as from the disc: the tail of the last one is zero */
+    if (f->mem) {   /* whole sectors, as from the disc: the tail of the last one is zero */
+        uint64_t at = (uint64_t)f->pos_sct * SECTOR, want = (uint64_t)nsct * SECTOR, got = at < f->size ? f->size - at : 0;
+        if (got > want) got = want;
+        if (got) memcpy(buf, f->mem + at, (size_t)got);
+        memset((char*)buf + got, 0, (size_t)(want - got));
+        f->stat = ADXF_STAT_READEND;
+    } else if (f->host) {   /* whole sectors, as from the disc: the tail of the last one is zero */
         size_t want = (size_t)nsct * SECTOR, got;
         fseek(f->host, (long)f->pos_sct * SECTOR, SEEK_SET);
         got = fread(buf, 1, want, f->host);

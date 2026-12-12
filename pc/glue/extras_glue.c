@@ -34,6 +34,7 @@
 #include "../src/host/placer.h"
 #include "../src/host/savestore.h"
 #include "../src/host/cheat.h"
+#include "../src/host/hub_room.h"
 #include "../include/pc_parse.h"
 #include "../include/pc_disc32.h"
 #include <math.h>
@@ -318,11 +319,24 @@ static void test_aid(void)
     fflush(stdout);
 }
 
+/* the hub room's PC and lockers (hub_room.h, docs/HUB.md 5.6): used, they are logged and taken (the hub's screens
+   open here from docs/HUB.md M3 on); never anywhere else than in the served hub room */
+static void hub_triggers(void)
+{
+    static const char* const what[] = { "the PC", "the lockers" };
+    if (!hub_room_active() || sys->stg_no != HUB_ROOM_STAGE || sys->rom_no != HUB_ROOM_NO || !(sys->cb_flg & 0x100) ||
+        sys->etc_idx > HUB_TRIG_LOCKER)
+        return;
+    sys->cb_flg &= ~0x100;
+    host_log("hub: %s used (player %.1f %.1f %.1f ay %d)\n", what[sys->etc_idx], plp->px, plp->py, plp->pz, plp->ay & 0xFFFF);
+}
+
 /* ---------------------------------------------------------------- every game frame (event.c bhControlEvent, before scd1) */
 void pc_extras_scd1(void)
 {
     int on, i, j;
     if (!sys || !rom || !plp) return;
+    hub_triggers();
     on = pc_extra_objects();
     if (here_gen != enemy_room_gen) { here_n = made = 0; here_gen = enemy_room_gen; }
     if (on && !made) make();   /* (the rule came on in this room) */
