@@ -511,7 +511,7 @@ static void test_poses(void)
     for (i = 0; i < 5; i++) pose(&c[i], hub_hall_spawns[i].x, 0, hub_hall_spawns[i].z);
     CHECK(hub_stats()->drop_pose_bounds == 0);
     step(200);
-    /* interest: c0 at spawn 0 (300,0): the 2 nearest are spawns 1 and 4? distances: s1 (212,212), s4 (-300,0), s2 (0,300), s3 (-212,212) */
+    /* interest: c0 at spawn 0: the 2 nearest of spawns 1..4 (a row, 12 units apart: hub_hall.h) are 1 and 2 */
     {
         HubMsg* p = last(&c[0], HUB_POSES);
         int slots[2];
@@ -519,29 +519,30 @@ static void test_poses(void)
         if (p && p->n == 2) {
             int j;
             for (j = 0; j < 2; j++) slots[j] = p->e.poses[j].slot;
-            /* the two nearest of spawns 1..4 to spawn 0 are 1 and 2 (230 and 424 units) */
+            /* the two nearest of spawns 1..4 to spawn 0 are 1 and 2 (12 and 24 units) */
             CHECK(slots[0] == 1 && slots[1] == 2);
         }
     }
-    /* bounds: outside the boxes dropped; motion out of range */
+    /* bounds: outside the boxes dropped; motion out of range (moves along +x from spawn 0, inside the hall) */
     {
         unsigned long long b0 = hub_stats()->drop_pose_bounds, s0 = hub_stats()->drop_pose_speed;
+        int bx = hub_hall_spawns[0].x, bz = hub_hall_spawns[0].z;
         pose(&c[0], 1500, 0, 0);
         CHECK(hub_stats()->drop_pose_bounds == b0 + 1);
         step(100);
-        pose(&c[0], 305, 0, 0);   /* 5 units in 100 ms: fine */
+        pose(&c[0], bx + 5, 0, bz);    /* 5 units in 100 ms: fine */
         CHECK(hub_stats()->drop_pose_speed == s0 && hub_stats()->drop_pose_bounds == b0 + 1);
         step(100);
-        pose(&c[0], 380, 0, 0);   /* 75 units at once: beyond the allowance */
+        pose(&c[0], bx + 80, 0, bz);   /* 75 units at once: beyond the allowance */
         CHECK(hub_stats()->drop_pose_speed == s0 + 1);
-        pose(&c[0], 355, 0, 0);   /* 50: the allowance (once per 5 s) */
+        pose(&c[0], bx + 55, 0, bz);   /* 50: the allowance (once per 5 s) */
         CHECK(hub_stats()->drop_pose_speed == s0 + 1);
         step(100);
-        pose(&c[0], 405, 0, 0);   /* 50 again within 5 s: refused */
+        pose(&c[0], bx + 105, 0, bz);  /* 50 again within 5 s: refused */
         CHECK(hub_stats()->drop_pose_speed == s0 + 2);
         /* bunched poses after a hiccup: a second of saved budget */
         step(1000);
-        pose(&c[0], 385, 0, 0); pose(&c[0], 395, 0, 0);
+        pose(&c[0], bx + 85, 0, bz); pose(&c[0], bx + 95, 0, bz);
         CHECK(hub_stats()->drop_pose_speed == s0 + 2);
     }
     /* the first pose after an entry far from any spawn: refused */

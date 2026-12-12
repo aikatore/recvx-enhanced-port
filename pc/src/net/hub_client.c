@@ -1222,7 +1222,7 @@ int hub_fake_start(const char* host, int port, int n)
     return made;
 }
 
-/* each fake walks a circle of 40 units through its spawn point (where the hub's spawn check wants the first pose),
+/* each fake walks a circle of 12 units through its spawn point (inside the hall's bounds, hub_hall.h) (where the hub's spawn check wants the first pose),
    at 15 units a second (walking: below the hub's speed limit), the walk motion's frames running on */
 void hub_fake_tick(uint64_t now)
 {
@@ -1230,8 +1230,8 @@ void hub_fake_tick(uint64_t now)
     if (!n_fakes) return;
     if (!t_fakes) t_fakes = now;
     for (int i = 0; i < n_fakes; i++) {
-        const HubSpawn* sp = &hub_hall_spawns[i % 8];
-        float r = 40, th = now - t_fakes < 100u * (unsigned)(i + 1) ? 0   /* (its first poses at its spawn point) */
+        const HubSpawn* sp = &hub_hall_spawns[i % HUB_HALL_NSPAWN];
+        float r = 12, th = now - t_fakes < 100u * (unsigned)(i + 1) ? 0   /* (its first poses at its spawn point) */
                                 : (float)(now - t_fakes - 100u * (unsigned)(i + 1)) / 1000.0f * 15 / r;   /* radians: speed / radius */
         HubPose p;
         hubc_select(fakes[i]);

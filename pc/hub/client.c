@@ -229,7 +229,7 @@ static void fake_input(Fake* f, const uint8_t* b, int n, uint64_t now)
         by_slot[m.hall][m.slot] = (int)(f - fk) + 1;
         f->state = F_WALK;
         f->enter_rseq = 0;
-        f->ang = 2 * M_PI * f->spawn / 8;
+        f->ang = 0;
         break;
     case HUB_FAIL:
         errors++;
@@ -259,16 +259,17 @@ static void fake_tick(Fake* f, uint64_t now, int pose_hz)
     if (f->state == F_ENTER && now - f->enter_ms >= 300) fake_enter(f, now);
     if (f->state >= F_ENTER && f->last_rx && now - f->last_rx >= 9000) { f->state = F_LOST; lost++; return; }
     if (f->state == F_WALK && now - f->sent_ms >= (uint64_t)(1000 / pose_hz)) {
-        /* walking the spawn ring (radius 300 units) at 20 units/s: inside the bounds, under the speed check */
+        /* walking a ring of radius 12 through its spawn point (where the first pose must be) at 20 units/s: inside the
+           hall's bounds (hub_hall.h), under the speed check */
         HubMsg m;
         double dt = (now - f->sent_ms) / 1000.0;
         if (dt > 0.5) dt = 0.5;
-        f->ang += 20.0 / 300.0 * dt;
+        f->ang += 20.0 / 12.0 * dt;
         memset(&m, 0, sizeof(m));
         m.type = HUB_POSE;
         m.time = (uint32_t)now;
-        m.pose.x = (int16_t)lrint(300 * 16 * cos(f->ang));
-        m.pose.z = (int16_t)lrint(300 * 16 * sin(f->ang));
+        m.pose.x = (int16_t)lrint((hub_hall_spawns[f->spawn].x + 12 - 12 * cos(f->ang)) * 16);
+        m.pose.z = (int16_t)lrint((hub_hall_spawns[f->spawn].z + 12 * sin(f->ang)) * 16);
         m.pose.ay = (uint16_t)(f->ang * 65536 / (2 * M_PI));
         m.pose.flags = HUB_PF_MOVING;
         m.pose.seq = ++f->seq;
@@ -295,7 +296,7 @@ static int load(int n, int secs)
         hub_identity(seed, f->isk, f->ipk);
         crypto_x25519_public_key(f->epk, f->esk);
         crypto_x25519_public_key(f->hpk, f->hsk);
-        f->spawn = i % 8;
+        f->spawn = i % HUB_HALL_NSPAWN;
         f->nonce |= 1;
         p[i].fd = f->fd;
         p[i].events = POLLIN;

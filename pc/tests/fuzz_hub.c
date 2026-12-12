@@ -96,9 +96,9 @@ static void random_msg(HubMsg* m, int t)
         m->hall = (uint16_t)(rnd() % 5 ? rnd() % 4 : 0xFFFF);
         m->eflags = 0; m->lflags = 0; m->pub.flags = 0;
         m->model.kind = (uint8_t)(rnd() % 2); m->model.num = m->model.kind; m->model.key[0] = 0;
-        m->pose.x = (int16_t)(hub_hall_spawns[rnd() % 8].x * 16 + (int)(rnd() % 64) - 32);
+        m->pose.x = (int16_t)(hub_hall_spawns[rnd() % HUB_HALL_NSPAWN].x * 16 + (int)(rnd() % 64) - 32);
         m->pose.y = 0;
-        m->pose.z = (int16_t)(hub_hall_spawns[rnd() % 8].z * 16 + (int)(rnd() % 64) - 32);
+        m->pose.z = (int16_t)(hub_hall_spawns[rnd() % HUB_HALL_NSPAWN].z * 16 + (int)(rnd() % 64) - 32);
         m->pose.motion = (uint16_t)(rnd() % 600);
         m->pub.max = 2; m->pub.used = 1; m->pub.state = 0; strcpy(m->pub.build, "x"); memset(&m->pub.setup, 0, sizeof(m->pub.setup));
         m->kind = (uint8_t)(1 + rnd() % 2);

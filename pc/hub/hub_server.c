@@ -787,7 +787,7 @@ static void on_pose(Sess* s, HubMsg* q, uint64_t now)
     if (!in_bounds(&p) || p.motion >= HUB_MOTION_MAX) { pose_fail(s, 0, now); return; }
     if (!s->has_pose) {   /* the first pose after an entry: at a spawn point */
         int i, ok = 0;
-        for (i = 0; i < 8; i++)
+        for (i = 0; i < HUB_HALL_NSPAWN; i++)
             if (dist2(p.x, p.y, p.z, hub_hall_spawns[i].x * 16, hub_hall_spawns[i].y * 16, hub_hall_spawns[i].z * 16) <= (int64_t)SPAWN_R * SPAWN_R) ok = 1;
         if (!ok) { pose_fail(s, 0, now); return; }
         s->t_dist = SPEED;

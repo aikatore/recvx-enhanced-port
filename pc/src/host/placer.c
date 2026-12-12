@@ -28,6 +28,10 @@ const PlacerDef placer_defs[] = {
     { "handgun_ammo", "Handgun Bullets",  1080, PLK_ITEM, { 5 }, -1, 12 },
     { "first_aid",    "First Aid Spray",  3040, PLK_ITEM, { 1 }, -1, 20 },
     { "ink_ribbon",   "Ink Ribbon",       1080, PLK_ITEM, { 3 }, -1, 31 },
+    /* the co-op hub's props (docs/HUB.md 6.5): RM_3190's free-standing bank of six monitors (screens to -x, 8 x 25 x 16),
+       RM_9140's locker door beside a control panel (front +x, no back: against a wall, 6 x 20 x 20) */
+    { "monitor_bank", "Monitor Bank",     3190, PLK_PIECE, { 48, -1 }, -1, 0 },
+    { "control_locker", "Control Locker", 9140, PLK_PIECE, { 12, -1 }, -1, 0 },
 };
 #define NDEFS ((int)(sizeof(placer_defs) / sizeof(placer_defs[0])))
 
