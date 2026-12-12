@@ -56,8 +56,12 @@ static int no_cam_walls;          /* test aid (RECVX_TPS_ORBIT): the eye goes th
 static unsigned move_keys;        /* camera A (g_tps.free_cam): the WASD keys held, walked relative to the camera */
 static int pad_steer;             /* the game rows (arrows, gamepad) press a direction: tank controls, the camera follows */
 /* gamepad, modern scheme (docs/THIRDPERSON.md "Gamepad") */
-static int pad_cam;               /* the gamepad was used last: free camera on the right stick, the left stick walks */
-static float stick_yaw, stick_pitch;   /* this frame's right stick as camera turn, game units (consumed like the mouse) */
+static int pad_cam;               /* the gamepad was used last: its camera style (g_tps.pad_free_cam) plays */
+static float stick_yaw, stick_pitch;   /* this frame's right stick as camera turn, game units (consumed like the mouse; "Gamepad
+                                          Camera Style" Behind Character: the character's turn, tps_player) */
+static float pad_turn_k;          /* Behind Character: the left stick's side as the game's turn (0x4 / 0x8), the share of the
+                                     game's turn speed kept (|x|; 0: none this frame), tps_player */
+static int ay_pre;                /* plp->ay before the mode handler (tps_player_mode): the game's turn is scaled from it */
 static int stick_moved;           /* the right stick moved this frame (pc_input_active) */
 static int pad_move;              /* the left stick walks this frame: tps_player turns towards pad_target */
 static float pad_target;
@@ -95,6 +99,7 @@ static void view_put(const View* v)
 #define STICK_YAW DEG(6.0f)         /* right stick fully pushed at 100%: 180 degrees a second */
 #define STICK_PITCH DEG(4.0f)       /* 120 degrees a second */
 #define RUN_PUSH 0.7f               /* the left stick pushed this far runs (as modern_glue.c) */
+#define TANK_TURN DEG(7.2f)         /* the game's turn on the spot (player.c bhCPM2 mode2 1 / 2), per game frame */
 
 /* First person ("Camera Mode", docs/THIRDPERSON.md "First person"): our camera at the eyes. fp: the setting, latched at
    the frame hand-off; fp_w: how far the view is at the eyes (0: over the shoulder, as in a grab), eased */
@@ -127,6 +132,12 @@ int pc_scoped(int wpn);
    person always aims freely (the crosshair is the view) */
 static int lock_aim(void) { return g_tps.auto_aim && !pad_cam && !fp; }
 
+/* the camera turns freely and the character follows it (camera A): the style of the device played last ("Mouse Camera
+   Style", "Gamepad Camera Style"), and always first person (whose view is the character's: Behind Character there turns
+   the view by the left stick's sides, pad_sticks). Otherwise the camera stays behind the character, which the mouse or
+   the right stick turns (camera B, tps_player's last lines) */
+static int free_look(void) { return fp || (pad_cam ? g_tps.pad_free_cam : g_tps.free_cam); }
+
 /* the sniper rifle's or linear launcher's scope is up (bhCPM2_act_scp sets st_flg 0x800000 until the cut is
    set up again after it; also its reload, mode2 70, in between): our camera is off, the gamepad keeps its
    third-person rows (pad_play) */
@@ -158,6 +169,7 @@ void tps_player_mode(void)
 {
     if (aim_h && plp && (plp->at_flg & 0xE) == aim_h) plp->at_flg = (plp->at_flg & ~0xE) | 2;
     aim_h = 0;
+    if (plp) ay_pre = plp->ay;
 }
 
 static int dual_e;   /* (dual weapons, below) */
@@ -610,7 +622,7 @@ void tps_camera(void)
         yaw = wrap(yaw + wrap(plp->ay - yaw) * 0.35f);
         pitch += ((fp ? 0 : DEG(-8.0f)) - pitch) * 0.35f;
     }
-    if ((g_tps.free_cam || pad_cam || fp) && !aiming()) {   /* camera A, the gamepad, first person: mouse / right stick turn the camera (aiming: tps_player) */
+    if (free_look() && !aiming()) {   /* camera A, the gamepad's Free Camera, first person: mouse / right stick turn the camera (aiming: tps_player) */
         yaw = wrap(yaw - mouse_dx * TURN_PER_PIXEL * g_tps.sens_x / 100.0f + stick_yaw);
         mouse_dx = stick_yaw = 0;
         if (pad_steer) yaw = wrap(yaw + wrap(plp->ay - yaw) * 0.4f);
@@ -1011,7 +1023,7 @@ static int pad_sticks(unsigned int* pad)
     if (tps_pad_touched()) pad_cam = g_tps.pad_modern;
     else if ((mouse_moved && !touch_looking()) || tps_kbm_touched()) pad_cam = 0;   /* (the on-screen pad's look area is no mouse) */
     if (!g_tps.pad_modern) pad_cam = 0;
-    stick_yaw = stick_pitch = 0;
+    stick_yaw = stick_pitch = pad_turn_k = 0;
     stick_moved = pad_move = 0;
     aw_f = aw_r = 0;
     {   /* the right stick turns the camera (Modern) and aims. Classic keeps the game's buttons, whose turn while aiming
@@ -1042,7 +1054,26 @@ static int pad_sticks(unsigned int* pad)
     if (!stick || !pad_cam) { run_was = qt_hold = back_wait = hold.held = 0; return 0; }
     m = modern_stick(&lx, &ly, g_tps.pad_dead_move / 100.0f, 1.0f);
     run = bind_held(B_TPS_RUN, BIND_PAD, bind_keys(), 0);
-    if (m > 0 && plp->mode0 == 1) {   /* (hits, grabs: the game's own stick directions) */
+    if (!g_tps.pad_free_cam && fp && plp->mode1 == 0 && lx != 0) {   /* Behind Character, first person: the stick's sides
+                                                                       turn the view (and the body facing it, tps_player);
+                                                                       forward / back walk as Free Camera's straight ahead /
+                                                                       back (the back walk, the quick-turn gesture) */
+        stick_yaw -= lx * TANK_TURN;
+        stick_moved = 1;
+        if (fabsf(ly) < 0.5f * fabsf(lx)) ly = 0;   /* (pushed mostly sideways: no walk, as below) */
+        lx = 0;
+        m = fabsf(ly);
+    }
+    if (m > 0 && plp->mode0 == 1 && !g_tps.pad_free_cam && !fp) {   /* Behind Character: the game's own directions, as W/S/A/D */
+        *pad &= ~0x6F;
+        hold.held = back_wait = 0;
+        if (tps_cam_active && plp->mode1 == 0 && !bind_held(B_TPS_QUICKTURN, BIND_PAD, bind_keys(), 0)) {
+            /* forward / back (pushed 70%: run; back + run: the game's quick turn) unless pushed mostly sideways; the
+               sides the game's turn, at |x| of its speed (tps_player) */
+            if (fabsf(ly) >= 0.5f * fabsf(lx)) *pad |= ly < 0 ? 0x2 : m >= RUN_PUSH ? 0x401 : 0x1;
+            if (lx != 0) *pad |= lx < 0 ? 0x4 : 0x8, pad_turn_k = fabsf(lx);
+        }
+    } else if (m > 0 && plp->mode0 == 1) {   /* (hits, grabs: the game's own stick directions) */
         float cx = cosf(RAD(yaw)), cz = -sinf(RAD(yaw)), d;   /* the camera's right axis on the ground */
         int free_turn, back;
         modern_hold(&hold, atan2f(lx, ly) * (32768.0f / 3.14159265f), swings, &cx, &cz);
@@ -2295,6 +2326,15 @@ void tps_player(void)
         lp[0] = plp->px; lp[1] = plp->pz;
     }
     aim_walk(aim_walk_ok(), wrap(yaw - atan2f(aw_r, aw_f) * (32768.0f / 3.14159265f)), sqrtf(aw_f * aw_f + aw_r * aw_r));
+    {   /* Behind Character: the left stick's side gave the game's turn (pad_sticks); it keeps |x| of it (not the quick
+           turn's or a lock-on's) */
+        float k = pad_turn_k;
+        pad_turn_k = 0;
+        if (k > 0 && k < 1 && plp->mode0 == 1 && plp->mode1 == 0 && plp->mode2 <= 13 && !(plp->flg & 0x4100000)) {
+            int d = (short)(plp->ay - ay_pre);
+            plp->ay -= d - (int)(d * k);
+        }
+    }
     if (!tps_cam_active || plp->mode0 != 1 || (plp->mode1 == 0 && plp->mode2 > 13) || reload_at_rest()) { frac = 0; return; }
     if (trace && plp->mode1 == 1)
         printf("tps: weapon mode %d/%d motion %d frame %d/%d at (%.1f %.1f) ay %.1f hand y %.1f\n", plp->mode2, plp->mode3, plp->mtn_no, plp->frm_no >> 16,
@@ -2334,14 +2374,14 @@ void tps_player(void)
         }
         return;
     }
-    if (pad_cam && plp->mode1 == 0) {   /* gamepad: towards the left stick's direction from the camera */
+    if (pad_cam && free_look() && plp->mode1 == 0) {   /* gamepad: towards the left stick's direction from the camera */
         if (pad_move && plp->mode2 != 12 && !(plp->flg & 0x100000))   /* (first person: at once, as the keys) */
             plp->ay += fp ? (short)(int)wrap(pad_target - (short)plp->ay) : (int)modern_turn((short)plp->ay, pad_target);
         else if (fp && !pad_move && !(plp->flg & 0x100000)) plp->ay += (short)(int)wrap(yaw - (short)plp->ay);   /* first person: facing the view */
         pad_move = 0;
         return;
     }
-    if (g_tps.free_cam || fp) {
+    if (free_look()) {
         static int was_aiming;
         int aim = plp->mode1 == 1;
         /* game auto-aim: raised towards the camera unless locked on, then as B */
@@ -2362,8 +2402,9 @@ void tps_player(void)
             return;
         }
     }
-    d = -mouse_dx * TURN_PER_PIXEL * g_tps.sens_x / 100.0f + frac;
-    mouse_dx = 0;
+    /* camera B: the mouse (and the gamepad's right stick, Behind Character) turns the character, the camera with it */
+    d = -mouse_dx * TURN_PER_PIXEL * g_tps.sens_x / 100.0f + stick_yaw + frac;
+    mouse_dx = stick_yaw = 0;
     n = (int)d;
     frac = d - n;
     plp->ay += n;

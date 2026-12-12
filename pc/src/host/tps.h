@@ -32,6 +32,9 @@ typedef struct TpsConfig {
     /* gamepad: 0 classic (tank controls through the DS2 rows, camera behind), 1 modern (twin-stick:
        left stick camera-relative, right stick camera / aim, its own bindings) */
     int pad_modern;
+    int pad_free_cam;         /* Modern gamepad camera: 0 behind the character (the right stick turns it, the left stick walks
+                                 forward / back and turns), 1 free (the right stick orbits the camera, the left stick walks
+                                 relative to it) */
     int pad_sens_x, pad_sens_y;   /* right stick camera speed, percent (100: 180 / 120 degrees a second) */
     int pad_aim_sens;             /* right stick while aiming, percent of the above */
     int pad_invert_y;

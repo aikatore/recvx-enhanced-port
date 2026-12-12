@@ -224,8 +224,8 @@ THIRDPERSON.md ("First person").
 
 | Action | Keyboard and mouse | Gamepad, Modern (default) |
 |---|---|---|
-| Move | W / S / A / D | left stick (pushed far: run) |
-| Camera | mouse | right stick |
+| Move | W / S / A / D | left stick (pushed far: run); Behind Character: up / down walk, left / right turn |
+| Camera | mouse | right stick; Behind Character: left / right turns you |
 | Run (hold) | Shift | X / Square |
 | Aim (Hold) | right mouse | LT / L2 |
 | Fire | left mouse | RT / R2 |
@@ -245,7 +245,10 @@ THIRDPERSON.md ("First person").
 **Gamepad Controls** (THIRD PERSON page):
 
 - **Modern** (default): the table above, as in the Resident Evil 2 and 4 remakes. With
-  **Aim Assist** on you get a gentle aim assist instead of the lock-on.
+  **Aim Assist** on you get a gentle aim assist instead of the lock-on. **Gamepad Camera Style** picks
+  how the sticks move you: **Behind Character** (default; the right stick turns you, the camera stays behind
+  you, the left stick walks forward / back and turns you, as far as it is pushed) or **Free Camera** (the right
+  stick turns the camera on its own, the left stick walks where it points on screen).
 - **Classic**: tank controls with the game's buttons, the camera behind you. Aim with RB / R1; the
   sticks and d-pad then move the crosshair.
 
@@ -474,6 +477,7 @@ Weapon Shortcuts (on, [Weapon shortcuts](#weapon-shortcuts)), then the bindings.
 | First Person HUD | On | the HUD in first person: On (in the HUD Style), Off, or Minimal (the health bar with the counts) |
 | First Person Body | On | your body, arms and legs in first person, without the head (look down to see them). Off: only the weapon while it is up |
 | Mouse Camera Style | Behind Character | Behind Character: the mouse turns you. Free Camera: the mouse orbits the camera, W/A/S/D walk relative to it |
+| Gamepad Camera Style | Behind Character | Modern gamepad controls. Behind Character: the right stick turns you and the camera stays behind you; the left stick walks forward and back and turns you. Free Camera: the right stick orbits the camera, the left stick walks relative to it |
 | Lighting and Fog | Smooth | fades when the room's camera cut changes. Original: changes with each camera cut, as the original |
 | HUD | Auto | a small display in a bottom corner: the equipped weapon's picture with the rounds loaded, the spare ammo for it in your inventory beside it, and a health gauge around it in the condition's colour (Fine green, Caution yellow, then orange, Danger red, Poison purple). Auto: with the over-the-shoulder camera only. On: also with the fixed cameras. Hidden in cutscenes, doors, menus and messages |
 | HUD Position | Follow Shoulder | the side of the camera's shoulder (Left Shoulder: left; fixed cameras: right), or always Left or Right |

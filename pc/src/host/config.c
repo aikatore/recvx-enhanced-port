@@ -176,6 +176,7 @@ static const struct { const char* key; int* val; int lo, hi; } keys[] = {
     { "fp_hud", &g_tps.fp_hud, 0, 2 },                    /* "First Person HUD": 0 On, 1 Off, 2 Minimal */
     { "tps_key", &g_tps.key, 1, 511 },
     { "tps_pad_controls", &g_tps.pad_modern, 0, 1 },     /* third-person gamepad: 0 classic (tank), 1 modern (twin-stick) */
+    { "tps_pad_free_camera", &g_tps.pad_free_cam, 0, 1 }, /* Modern gamepad camera: 0 behind the character, 1 free */
     { "tps_pad_sens_x", &g_tps.pad_sens_x, 1, 1000 },
     { "tps_pad_sens_y", &g_tps.pad_sens_y, 1, 1000 },
     { "tps_pad_aim_sens", &g_tps.pad_aim_sens, 1, 300 },
