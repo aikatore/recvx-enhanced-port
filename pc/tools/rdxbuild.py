@@ -278,7 +278,9 @@ def read_obj(path):
     return [g for g in groups if g]
 
 
-def mesh_mlb(groups, texture_count, budget='retail'):
+def mesh_mlb(groups, texture_count, budget='retail', strip_flags=None):
+    """strip_flags: texture index -> the strip chunk's flag byte (Ninja NJD_FST_*: 0x08 use alpha, 0x10 both
+    sides, as retail cutouts have them); 0 otherwise."""
     limit = budget_of(budget)
     if not groups or len(groups) > limit['groups']:
         raise ValueError('model requires 1..%d mesh groups' % limit['groups'])
@@ -300,8 +302,12 @@ def mesh_mlb(groups, texture_count, budget='retail'):
             if not 0 <= tid < texture_count:
                 raise ValueError('material texture index out of range')
             # CM_DA: diffuse and ambient BGRA, opaque, no proprietary material bytes.
-            poly += struct.pack('<BBHBBHII', 8, 0, tid, 19, 0, 4, 0xffffffff, 0xffffffff)
-            poly += struct.pack('<BBHH', 66, 0, 1 + 10*len(run), len(run))
+            # Head bits 0x25: blending source alpha / inverse source alpha (Ninja SA/ISA, the game's own default
+            # 8/6). 0 selects modes 11/11, which the drawing keeps as the current blending; a later effect setting only
+            # its source mode then asks for 8/11, which the PS2 blending table refuses: "ALPHA ERROR", a hang.
+            sf = (strip_flags or {}).get(tid, 0)
+            poly += struct.pack('<BBHBBHII', 8, 0, tid, 19, 0x25, 4, 0xffffffff, 0xffffffff)
+            poly += struct.pack('<BBHH', 66, sf, 1 + 10*len(run), len(run))
             for face in run:
                 a, c, d = [v[0] for v in face]
                 e, f = [c[k] - a[k] for k in range(3)], [d[k] - a[k] for k in range(3)]
