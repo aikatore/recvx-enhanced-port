@@ -31,8 +31,6 @@ CMake downloads SDL 3, Dear ImGui, miniupnpc, libnatpmp and Monocypher at config
 ### Dependencies
 
 - CMake 3.20 or newer, Ninja (or Make), Git
-- Python 3 (standard library only): every build (all platforms) generates the co-op hub's room from its source
-  (`pc/tools/hub/build_hub.py`, [HUB.md](HUB.md#65-packaging-no-game-data-in-the-repository))
 - GCC and G++ with 32-bit multilib support (`gcc -m32` must work)
 - 32-bit development libraries for the SDL backends you want: X11 and/or Wayland, OpenGL (Mesa),
   PulseAudio/PipeWire/ALSA. SDL is built from source and linked statically, but it loads these
@@ -576,8 +574,8 @@ more):
 | `asm2c_ptr` | asm2c's operand registers as C pointers |
 | `licenses` | every dependency CMake fetches has its licence text in the build's `licenses/` (which `package.sh` ships), every text is listed in `THIRD_PARTY_NOTICES.md` |
 | `sdl_java` | `android/`'s copy of SDL's Java matches the fetched SDL's version and keeps our `recvx:` lines (the Android build stops on a mismatch, see [Android](#android)) |
-| `hub_room` | the co-op hub's room as the executable carries it: no texture or palette chunk (no disc bytes), only the donor table; completed with synthetic donors it is a room file the loader takes (one texture list, Gindex replaced, the PRS wrap round trip) |
-| `tools_py`, `tools_re4` | the map tools' own Python tests (`pc/tools`, `pc/tools/re4`, no disc; `test_hub_room.py`: the hub room's budgets, entries, triggers and camera coverage, and with `RECVX_ISO` its donors and that none of their bytes is in the shipped file); `tools_re4` needs numpy and Pillow and is left out without them |
+| `hub_room` | the co-op hub's room RM_1900 made from a room file (a synthetic one): the entry script BgmOn2 3 and the enemies and items hidden, the frame script ended, only stairs left as triggers, the effects its scripts switch listed, nothing else changed; files it cannot change refused; the PRS wrap round trip; nothing served while the hub is off |
+| `tools_py`, `tools_re4` | the map tools' own Python tests (`pc/tools`, `pc/tools/re4`, no disc; `test_hub_room.py`: `hub_hall.h`'s boxes and 32 spawn points, with `RECVX_ISO` every spawn point clear of the hub room's walls; and the parked RPD hall recreation's budgets, entries, triggers and camera coverage); `tools_re4` needs numpy and Pillow and is left out without them |
 
 `ctest -E 'rdv_paths|rdv_nat|rdv_handover'` leaves out the timing-sensitive server tests (CI runs them in its
 `server` job only). Determinism and rendering comparisons that need the disc image and a GPU are described in
