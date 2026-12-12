@@ -565,6 +565,7 @@ more):
 | `coop_fuzz` | (Linux, ASan + UBSan) the co-op receive side, 3 M mutated datagrams |
 | `net` | co-op UDP socket and port mapping start/stop |
 | `rdv`, `rdv_client` | co-op server protocol, server core and client state machine |
+| `hub_client`, `hub_handoff` | the co-op hub client (docs/HUB.md) against an in-test hub on a fake network and clock: handshake, loss, reorder, duplicates, hub restart, NAT rebinding, stale session, version mismatch, hostile values, ghost interpolation, the fake players; two clients through join request and invite, a hub that tampers with the handoff |
 | `rdv_fuzz` | (Linux) parser and state machines under AddressSanitizer/UBSan |
 | `rdv_paths` | (Linux) a local server and two test clients: punched, relayed, passwords, loss (~45 s) |
 | `rdv_nat` | (Linux) NAT types, delay and loss in rootless network namespaces (~45 s); skipped where user namespaces are not allowed, a failure then with `RDV_NAT_REQUIRED=1` (CI's server job) |

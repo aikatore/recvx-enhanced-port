@@ -153,9 +153,11 @@ every hub session (also hosts of Public games outside the hub); halls cap only t
 
 The hub keeps only soft state: sessions, halls, poses, the game list and open proposals live in memory and are
 rebuilt by the clients. On a restart every client sees its next sealed datagram answered with `ERROR E_SESSION` (or
-nothing) and reconnects by itself within 2 s (new handshake; ENTER again with its hall number, the
+nothing) and reconnects by itself within 2 s (the ERROR is not authenticated, so a client takes it only when no sealed
+datagram follows for 1.5 s, and silence only after 10 s; new handshake; ENTER again with its hall number, the
 automatic choice if that is full; PUBLISH again;
-pending proposals end with `CLOSED` reason `R_SERVER` on the client side). Running co-op games are not affected at
+pending proposals end with `CLOSED` reason `R_SERVER` on the client side). A reconnect whose handshake gets no answer
+for 10 s ends as "No reply from the hub server" (the game decides whether to try again). Running co-op games are not affected at
 all. No `--take-over` in v1: a restart costs a reconnect blip of a few seconds (later possible as in `recvx-server`).
 On disk only the `key_file` and `ban_file`.
 
@@ -591,7 +593,8 @@ sender's interest set, and muted senders' are dropped by the receiver.
 * **Local** (the game, `recvx.ini`): `hub_mute = <ID hex>` and `hub_hide = <ID hex>` lines (up to 512 each).
   **Mute**: no prompts from that ID (its proposals are declined silently), its games not listed, later its emotes not
   shown. **Hide**: mute and the ghost not drawn, its name not shown anywhere. The UI: PLAYERS list on the PC, and the
-  action button facing a ghost (section 5.6).
+  action button facing a ghost (section 5.6). The hub settings beside them: `hub_players_drawn` ("Players Drawn", 5.3)
+  and `hub_name_tags` ("Name Tags" 0 On, 1 Nearby, 2 Off, 5.5).
 * **Global** (the server, `ban_file`, lines `ban|hide ID-hex expiry-unix [ip-hash]`): **ban** refuses AUTH (`E_BANNED`,
   `detail` = seconds left) and ends a live session (BYE `B_BANNED`); optional `ip`: a keyed hash of the address (key in
   `key_file`'s secret, never the address itself) is banned with it. **hide** (`WF_RESTRICTED`): the player may walk the
@@ -640,7 +643,10 @@ messages: refused (`invalid`).
 
 **Client** (everything from the hub, which it does not trust beyond availability): sizes; WELCOME's ID equals its own;
 `slot` < `players_per_hall` <= 32; HALLS `n` <= 256 and sorted, counts <= `capacity`; ROSTER: ID nonzero, name rules (else shown as "Player"), `HubModel` rules (else the
-default Claire), a slot's ID may change only after a remove; POSES: only slots in the roster, positions inside the local
+default Claire); reliable messages arrive in any order (3.5), so ROSTER ops are applied in the order of their reliable
+sequence (per slot an op older than the one applied is ignored, ops older than the hall's INSTANCE are the old hall's:
+a switch) and a slot whose ID changes starts with no poses (as built: this replaces "a slot's ID may change only after
+a remove", which a set delivered before its slot's older remove would break); POSES: only slots in the roster, positions inside the local
 hall bounds (else the ghost is hidden for that pose), `motion` < the loaded Claire motion set's count and the motion
 exists, `frame` within the motion's length (else frame 0), a pose older (`seq`) than the last shown is ignored; LIST:
 `n` <= 12, `game_id` nonzero, names, builds and `HubSetup` enumerations (an unknown value is shown as "?"),
@@ -929,7 +935,15 @@ the hall's perimeter and standing at the PC:
 | room file + `hub_room.c` | M1c | M2 | `hub_room_build()`, trigger numbers of PC, locker, stairs; cuts |
 | `pc/glue/hub_glue.c` (`pc_hub_on`, enter/leave, sandbox hooks), `hub_ghost.c` | M2 | M3, M4 | `hub_ghost_draw()`, `hub_enter()`, `hub_leave_for(action)` |
 
-`hub_client.h` (game thread; no blocking calls; DNS on the existing background resolver):
+`hub_client.h` (game thread; no blocking calls; DNS on the existing background resolver). As built (M1b) it adds to the
+list below: `hubc_self(name, plat, caps, build)` before connecting; `hubc_input(from, b, n)` for every datagram of
+net.c's one socket (1 = the hub's) and `hubc_own_socket(on)` (hubc_tick reads the socket itself unless co-op's receive
+loop does and passes hub datagrams on); `hubc_error(&detail)` (`HUB_E_*` or `HUBC_E_*`), `hubc_hub_version()`,
+`hubc_restricted()`, `hubc_halls_req()`, `hubc_hall()`; `extern int (*hubc_motion_len)(int)` (the game's motion
+check for ghosts); events `HUBE_*` (`HubEvent`: proposals, results, closed, handoff / bad handoff, instance, fail,
+notice, published, list, halls, reconnected); several clients in one process (`hubc_new`, `hubc_select`, `hubc_free`,
+`hubc_test_seed`: the fake players and the tests); the identity and local lists (`g_hub`, `hub_marks`,
+`hub_set_mark`, `hub_my_id`, `hub_ini_line` / `hub_ini_write` for config.c).
 
 ```c
 int  hubc_connect(const char* host, int port);          /* 0 started; state via hubc_state() */
@@ -950,7 +964,10 @@ int  hubc_event(HubEvent* ev);                           /* proposals in, result
 ```
 
 A headless test aid (`RECVX_HUB_FAKE=N`, and `recvx-hub-client load N`) drives N fake players walking scripted paths,
-so M2 and M3 work without real players.
+so M2 and M3 work without real players. As built: `hub_fake_start(host, port, n)` / `hub_fake_tick` / `hub_fake_stop`
+in hub_client.c (at most 32, throwaway identities never saved, names "Fake 01".., each a circle of 40 units at
+15 units/s through a spawn point of `hub_hall.h`, looks Claire and 1..6 in turn), started by the game's `hubc_connect`
+when `RECVX_HUB_FAKE` is set. They share the game's socket and address, so a hub needs `sessions_per_ip` above N.
 
 ### 7.2 Deliverables and proofs
 
