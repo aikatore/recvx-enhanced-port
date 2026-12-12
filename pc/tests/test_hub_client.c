@@ -436,6 +436,7 @@ static void run(int ms)   /* time passes, frame by frame (16 ms) */
     for (uint64_t end = clk + ms; clk < end;) {
         clk += 16;
         for (int c = 0; c < NCLI; c++) if (cli[c]) { HubCli* o = hubc_select(cli[c]); hubc_tick(clk); hubc_select(o); }
+        hub_fake_tick(clk);
         srv_tick();
         deliver();
         deliver();
@@ -836,6 +837,31 @@ static void t_interp(void)
     hubc_select(NULL);
 }
 
+/* the fake players (RECVX_HUB_FAKE): in the hall, walking from their spawn points, drawn by a real client */
+static void t_fakes(void)
+{
+    HubGhostView g[8], g2[8];
+    HubRosterView r[8];
+    setup();
+    run(300);
+    use(0); hubc_enter(HUB_HALL_AUTO, NULL);
+    CHECK(hub_fake_start("10.0.0.1:48400", 0, 3) == 3);
+    run(1000);
+    use(0);
+    CHECK(hubc_roster(r, 8) == 4);
+    for (int i = 0; i < 4; i++) if (r[i].slot != H.s[0].slot) CHECK(!strncmp(r[i].name, "Fake 0", 6));
+    CHECK(hubc_ghosts(g, 8, clk) == 3);
+    for (int i = 0; i < 8; i++)   /* each first pose at a spawn point (the hub's check: within 16 units) */
+        if (H.s[i].used && !strncmp(H.s[i].name, "Fake", 4)) CHECK(H.s[i].posed);
+    run(1000);
+    use(0);
+    CHECK(hubc_ghosts(g2, 8, clk) == 3);
+    for (int i = 0; i < 3; i++) for (int k = 0; k < 3; k++)
+        if (g[i].slot == g2[k].slot) CHECK(g[i].x != g2[k].x || g[i].z != g2[k].z);   /* walking */
+    hub_fake_stop();
+    hubc_select(NULL);
+}
+
 /* identity: drawn on the first contact and saved; mute/hide lists in recvx.ini */
 static void t_identity(void)
 {
@@ -1015,7 +1041,7 @@ int main(int argc, char** argv)
     int handoff = argc > 1 && !strcmp(argv[1], "handoff");
     if (argc > 2 || getenv("HUB_TEST_VERBOSE")) quiet = 0;
     if (handoff) { t_join(); t_invite(); t_tamper(); }
-    else { t_identity(); t_basic(); t_impaired(); t_restart(); t_rebind(); t_stale(); t_version(); t_hostile(); t_interp(); }
+    else { t_identity(); t_basic(); t_impaired(); t_restart(); t_rebind(); t_stale(); t_version(); t_hostile(); t_interp(); t_fakes(); }
     for (int c = 0; c < NCLI; c++) hubc_free(cli[c]);
     printf("%s: %s\n", handoff ? "hub_handoff" : "hub_client", fails ? "FAILED" : "ok");
     return fails != 0;

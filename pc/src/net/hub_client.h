@@ -133,6 +133,13 @@ HubCli* hubc_select(HubCli* c);
 void hubc_free(HubCli* c);
 /* test aid: the seed this client uses in place of g_hub.seed (NULL: g_hub's) */
 void hubc_test_seed(const uint8_t seed[32]);
+/* the fake players (HUB.md 7.1 test aid): n clients (at most 32) with throwaway identities, "Fake 01".., each in a hall
+   walking a circle through a spawn point, on the same hub and socket. The game starts them with RECVX_HUB_FAKE=n on
+   its hubc_connect and ticks and stops them with its client; a CLI or test calls hub_fake_tick itself. A real hub
+   needs sessions_per_ip above n for them (they share one address). */
+int  hub_fake_start(const char* host, int port, int n);
+void hub_fake_tick(uint64_t now_ms);
+void hub_fake_stop(void);
 
 /* ---------------------------------------------------------------- identity and local lists (recvx.ini) */
 #define HUB_MARKS_MAX 512

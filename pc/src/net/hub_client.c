@@ -321,7 +321,8 @@ static void on_welcome(HubCli* c, const HubMsg* m)
     c->t_rx = c->now;
     crypto_wipe(c->esk, 32);
     host_log("hub: connected (session of %s)\n", c->reconnect ? "a reconnect" : "a connect");
-    if (c->reconnect) { resend_presence(c); ev_simple(c, HUBE_RECONNECTED, 0, 0); }
+    resend_presence(c);   /* (an ENTER asked for during the handshake; after a reconnect: ENTER and PUBLISH again) */
+    if (c->reconnect) ev_simple(c, HUBE_RECONNECTED, 0, 0);
     c->reconnect = 0;
 }
 
@@ -847,6 +848,7 @@ int hubc_connect(const char* host, int port)
     c->st = HUBC_CONNECTING;
     if (net_numeric_host(h) && net_resolve(h, port, &c->srv)) begin(c);   /* (digits: no DNS) */
     else if (!(c->dns = net_resolve_start(h, port))) { fail(c, HUBC_E_RESOLVE, 0); return -1; }
+    if (c == &game_cli && getenv("RECVX_HUB_FAKE")) hub_fake_start(h, port, atoi(getenv("RECVX_HUB_FAKE")));   /* (test aid) */
     return 0;
 }
 
@@ -861,11 +863,13 @@ void hubc_tick(uint64_t now_ms)
         for (int i = 0; i < 256 && (n = net_recv(&from, b, sizeof(b))) >= 0; i++) hubc_input(&from, b, n);
     }
     tick(cur, now_ms);
+    if (cur == &game_cli) hub_fake_tick(now_ms);
 }
 
 void hubc_close(int reason)
 {
     HubCli* c = cur;
+    if (c == &game_cli) hub_fake_stop();
     if ((c->st == HUBC_READY || c->st == HUBC_IN_HALL) && c->sid) {
         HubMsg m;
         msg(&m, HUB_BYE);
@@ -1173,6 +1177,76 @@ int hubc_event(HubEvent* ev)
     cur->ev_r = (cur->ev_r + 1) & 31;
     cur->ev_n--;
     return 1;
+}
+
+/* ---------------------------------------------------------------- fake players (test aid, HUB.md 7.1) */
+#define FAKES_MAX 32
+static HubCli* fakes[FAKES_MAX];
+static int n_fakes;
+static uint64_t t_fakes;
+
+int hub_fake_start(const char* host, int port, int n)
+{
+    HubCli* o = cur;
+    int made = 0;
+    hub_fake_stop();
+    if (n > FAKES_MAX) n = FAKES_MAX;
+    for (int i = 0; i < n; i++) {
+        HubCli* c = hubc_new();
+        uint8_t seed[32];
+        char name[HUB_NAME_LEN];
+        HubModel m;
+        if (!c) break;
+        fakes[n_fakes++] = c;
+        hubc_select(c);
+        if (!rdv_random(seed, 32)) break;
+        hubc_test_seed(seed);   /* (a throwaway identity: never written to recvx.ini) */
+        crypto_wipe(seed, 32);
+        snprintf(name, sizeof(name), "Fake %02d", (i + 1) % 100);
+        hubc_self(name, o->plat, 0, o->build[0] ? o->build : "0");
+        if (hubc_connect(host, port)) continue;
+        memset(&m, 0, sizeof(m));
+        m.kind = i % 7 ? 1 : 0;   /* (Claire, and the player looks 1..6 in turn) */
+        m.num = (uint16_t)(m.kind ? 1 + i % 6 : 0);
+        hubc_enter(HUB_HALL_AUTO, &m);
+        made++;
+    }
+    hubc_select(o == &game_cli ? NULL : o);
+    host_log("hub: %d fake players\n", made);
+    return made;
+}
+
+/* each fake walks a circle of 40 units through its spawn point (where the hub's spawn check wants the first pose),
+   at 15 units a second (walking: below the hub's speed limit), the walk motion's frames running on */
+void hub_fake_tick(uint64_t now)
+{
+    HubCli* o = cur;
+    if (!n_fakes) return;
+    if (!t_fakes) t_fakes = now;
+    for (int i = 0; i < n_fakes; i++) {
+        const HubSpawn* sp = &hub_hall_spawns[i % 8];
+        float r = 40, th = now - t_fakes < 100u * (unsigned)(i + 1) ? 0   /* (its first poses at its spawn point) */
+                                : (float)(now - t_fakes - 100u * (unsigned)(i + 1)) / 1000.0f * 15 / r;   /* radians: speed / radius */
+        HubPose p;
+        hubc_select(fakes[i]);
+        memset(&p, 0, sizeof(p));
+        p.x = (int16_t)((sp->x + r - r * cosf(th)) * 16);
+        p.y = (int16_t)(sp->y * 16);
+        p.z = (int16_t)((sp->z + r * sinf(th)) * 16);
+        p.ay = (uint16_t)((int)(th * 65536 / 6.2831853f) & 0xFFFF);
+        p.flags = th > 0 ? HUB_PF_MOVING : 0;
+        p.frame = (uint16_t)((now / 33) % 32 * 16);
+        hubc_pose(&p);
+        tick(fakes[i], now);
+    }
+    hubc_select(o == &game_cli ? NULL : o);
+}
+
+void hub_fake_stop(void)
+{
+    for (int i = 0; i < n_fakes; i++) hubc_free(fakes[i]);
+    n_fakes = 0;
+    t_fakes = 0;
 }
 
 /* ---------------------------------------------------------------- identity and local lists */
