@@ -87,8 +87,14 @@ def read_hall(path=HALL_H):
         start = text.index('= {', text.index(name)) + 3
         return [int(v) for v in re.findall(r'-?\d+', text[start:text.index('};', start)])]
     rev = int(re.search(r'#define HUB_HALL_REV (\d+)', text).group(1))
-    b, s = table('hub_hall_boxes['), table('hub_spawns[')
-    return rev, [tuple(b[i:i + 6]) for i in range(0, len(b), 6)], [tuple(s[i:i + 3]) for i in range(0, len(s), 3)]
+    b = table('hub_hall_boxes[')
+    if 'hub_hall_spawns[' in text:   # (pc/src/net/hub_hall.h: x, y, z, ay)
+        s = table('hub_hall_spawns[')
+        spawns = [(s[i], s[i + 2], s[i + 3]) for i in range(0, len(s), 4)]
+    else:                            # (the parked recreation's: x, z, ay)
+        s = table('hub_spawns[')
+        spawns = [tuple(s[i:i + 3]) for i in range(0, len(s), 3)]
+    return rev, [tuple(b[i:i + 6]) for i in range(0, len(b), 6)], spawns
 
 
 # ---------------------------------------------------------------- geometry

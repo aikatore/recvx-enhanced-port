@@ -12,26 +12,26 @@
 #define RECVX_HUB_HALL_H
 
 #define HUB_HALL_REV 2
+#define HUB_HALL_MARGIN 8               /* units a pose may lie outside the boxes (3.11): interpolation, a step past an edge */
 
-/* a walkable box: x0 <= x <= x1, z0 <= z <= z1, y0 <= y <= y1 (y: the feet; a staircase spans its two floors) */
-typedef struct HubHallBox { short x0, z0, x1, z1, y0, y1; } HubHallBox;
-typedef struct HubSpawn { short x, z, ay; } HubSpawn;   /* ay: 65536 = 360 degrees, 0 faces -z (as the game) */
+typedef struct HubBox { short x0, z0, x1, z1, y0, y1; } HubBox;   /* x0 <= x <= x1, z0 <= z <= z1, y0 <= y <= y1 (the feet) */
+typedef struct HubSpawn { short x, y, z; unsigned short ay; } HubSpawn;   /* ay: 65536 = 360 degrees, 0 faces -z (as the game) */
 
-#define HUB_HALL_BOXES 3
-#define HUB_HALL_MARGIN 8   /* the server's slack around the boxes (3.11): interpolation, a step past an edge */
-static const HubHallBox hub_hall_boxes[HUB_HALL_BOXES] = {
+/* up to 16 boxes (their union is the walkable area) */
+static const HubBox hub_hall_boxes[] = {
     {   0,  66, 140, 120,  0,  0 },   /* the open hall in front of the stairs */
     {   0,   0,  58,  66,  0,  0 },   /* west of the stairs */
-    {  82,   0, 140,  66,  0,  0 },   /* east of the stairs (the debris of the fight) */
+    {  82,   0, 140,  66,  0,  0 },   /* east of the stairs */
 };
+#define HUB_HALL_NBOX (int)(sizeof(hub_hall_boxes) / sizeof(hub_hall_boxes[0]))
 
 /* 32 spawn points on the open floor in front of the stairs (8 x 4, 12 and 10 units apart), facing the stairs */
-#define HUB_SPAWNS 32
-static const HubSpawn hub_spawns[HUB_SPAWNS] = {
-    {  24,  76, 0 }, {  36,  76, 0 }, {  48,  76, 0 }, {  60,  76, 0 }, {  72,  76, 0 }, {  84,  76, 0 }, {  96,  76, 0 }, { 108,  76, 0 },
-    {  24,  86, 0 }, {  36,  86, 0 }, {  48,  86, 0 }, {  60,  86, 0 }, {  72,  86, 0 }, {  84,  86, 0 }, {  96,  86, 0 }, { 108,  86, 0 },
-    {  24,  96, 0 }, {  36,  96, 0 }, {  48,  96, 0 }, {  60,  96, 0 }, {  72,  96, 0 }, {  84,  96, 0 }, {  96,  96, 0 }, { 108,  96, 0 },
-    {  24, 106, 0 }, {  36, 106, 0 }, {  48, 106, 0 }, {  60, 106, 0 }, {  72, 106, 0 }, {  84, 106, 0 }, {  96, 106, 0 }, { 108, 106, 0 },
+#define HUB_HALL_NSPAWN 32
+static const HubSpawn hub_hall_spawns[HUB_HALL_NSPAWN] = {
+    {  24, 0,  76, 0 }, {  36, 0,  76, 0 }, {  48, 0,  76, 0 }, {  60, 0,  76, 0 }, {  72, 0,  76, 0 }, {  84, 0,  76, 0 }, {  96, 0,  76, 0 }, { 108, 0,  76, 0 },
+    {  24, 0,  86, 0 }, {  36, 0,  86, 0 }, {  48, 0,  86, 0 }, {  60, 0,  86, 0 }, {  72, 0,  86, 0 }, {  84, 0,  86, 0 }, {  96, 0,  86, 0 }, { 108, 0,  86, 0 },
+    {  24, 0,  96, 0 }, {  36, 0,  96, 0 }, {  48, 0,  96, 0 }, {  60, 0,  96, 0 }, {  72, 0,  96, 0 }, {  84, 0,  96, 0 }, {  96, 0,  96, 0 }, { 108, 0,  96, 0 },
+    {  24, 0, 106, 0 }, {  36, 0, 106, 0 }, {  48, 0, 106, 0 }, {  60, 0, 106, 0 }, {  72, 0, 106, 0 }, {  84, 0, 106, 0 }, {  96, 0, 106, 0 }, { 108, 0, 106, 0 },
 };
 
 #endif
