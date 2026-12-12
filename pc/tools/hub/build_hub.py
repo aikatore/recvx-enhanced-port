@@ -76,7 +76,7 @@ EP = (100.0, 30.0, 130.0, 60.0)       # east side passage
 STATUE = (0.0, 100.0)
 COUNTER = (-36.0, 160.0, 36.0, 180.0, 11.0)   # reception counter x0 z0 x1 z1 height
 LOCKERS = (-100.0, 40.0, -94.0, 72.0, 22.0)   # west wall lockers x0 z0 x1 z1 height
-COLUMNS = [(-70.0, BAL_N), (-35.0, BAL_N), (0.0, BAL_N), (35.0, BAL_N), (BAL_E, BAL_N), (BAL_E, 170.0)]
+COLUMNS = [(-66.0, BAL_N), (-14.0, BAL_N), (BAL_E, BAL_N), (BAL_E, 172.0)]
 BENCHES = [(-56.0, 88.0, -50.0, 112.0), (50.0, 88.0, 56.0, 112.0)]
 
 
@@ -326,13 +326,13 @@ def clear(x, z, flr, W, r=PLAYER_R):
 # ---------------------------------------------------------------- cameras
 # (floor, areas (x0 z0 x1 z1), camera position, look-at point, pers): fixed cuts in the shell, pitched down.
 CUTS = [
-    (0, [(X0, Z0, X1, 64)], (60, 66, 160), (8, 6, 31), 14000),             # 0 entrance, seen from the stairs' side
-    (0, [(X0, 64, 0, 156), WP], (68, 56, 30), (-64, 4, 118), 12000),        # 1 west half, statue
-    (0, [(0, 64, X1, STAIR_Z0), (0, STAIR_Z0, BAL_E, 156)], (-80, 56, 40), (44, 4, 118), 12500),   # 2 east half, statue, stairs' foot
-    (0, [(X0, 156, -14, Z1)], (60, 30, 150), (-55, 4, 205), 12000),         # 3 reception west, under the balcony
-    (0, [(-14, 156, BAL_E, Z1), (BAL_E, STAIR_TOP, X1, Z1)], (-60, 30, 150), (30, 4, 205), 12000),      # 4 reception east and the PC
+    (0, [(X0, Z0, X1, 64)], (86, 66, 112), (28, 6, 38), 14500),                 # 0 entrance, from over the stairs
+    (0, [(X0, 64, 0, 160), WP], (-80, 60, 12), (-50, 4, 120), 13000),         # 1 west half, statue, west passage
+    (0, [(0, 64, X1, STAIR_FOOT + 1), (0, STAIR_FOOT + 1, BAL_E, 160)], (80, 60, 10), (40, 4, 115), 12000),   # 2 east half, the PC, the stairs' foot
+    (0, [(X0, 160, -14, Z1)], (-69, 45, 55), (-32, 8, 206), 10012),         # 3 reception west, under the balcony
+    (0, [(-14, 160, BAL_E, Z1), (BAL_E, STAIR_TOP, X1, Z1)], (-9, 48, 142), (70, -12, 247), 14500),   # 4 reception east, behind the counter
     (0, [EP], (64, 40, 70), (124, 4, 42), 10012),                            # 5 east passage
-    (0, [(BAL_E, STAIR_Z0, X1, STAIR_TOP)], (24, 56, 96), (86, 16, 132), 11000),   # 6 the stairs (climbing), from the hall
+    (0, [(BAL_E, STAIR_FOOT + 1, X1, STAIR_TOP)], (24, 56, 96), (86, 16, 132), 11000),   # 6 the stairs (climbing), from the hall
     (1, [(BAL_E, 150, X1, BAL_N)], (30, 70, 120), (88, UP + 6, 176), 11000),  # 7 the landing, from over the hall
     (1, [(X0, BAL_N, 0, Z1)], (60, 74, 160), (-50, UP + 4, 222), 12000),     # 8 balcony west
     (1, [(0, BAL_N, X1, Z1)], (-60, 74, 160), (50, UP + 4, 222), 12000),     # 9 balcony east
@@ -344,6 +344,34 @@ def cam_angles(pos, at):
     theta = math.atan2(dx, dz)              # 0 = +z, 90 degrees = +x
     pitch = math.atan2(-dy, math.hypot(dx, dz))
     return (round(pitch * 32768 / math.pi) & 0xFFFF, round(32768 - theta * 32768 / math.pi) & 0xFFFF)
+
+
+def occluders():
+    """boxes (x0 y0 z0 x1 y1 z1) that hide the player from a camera: columns, counter, statue, stairs, lockers, the
+    balconies' slabs"""
+    o = [(cx - 3, 0, cz - 3, cx + 3, UP, cz + 3) for cx, cz in COLUMNS]
+    o += [(COUNTER[0], 0, COUNTER[1], COUNTER[2], COUNTER[4] + 1, COUNTER[3]),
+          (STATUE[0] - 5, 0, STATUE[1] - 5, STATUE[0] + 5, 41, STATUE[1] + 5),
+          (STAIR_X0 - 2, 0, STAIR_Z0, STAIR_X1, UP, STAIR_TOP), (LOCKERS[0], 0, LOCKERS[1], LOCKERS[2], LOCKERS[4], LOCKERS[3]),
+          (X0, UP - SLAB, BAL_N, X1, UP, Z1), (BAL_E, UP - SLAB, STAIR_TOP, X1, UP, BAL_N)]
+    return o
+
+
+def hidden(pos, p, boxes):
+    """the segment pos..p crosses one of the boxes (slab test; the ends themselves excluded)"""
+    for b in boxes:
+        t0, t1 = 0.02, 0.98
+        for k in range(3):
+            d = p[k] - pos[k]
+            if abs(d) < 1e-9:
+                if not b[k] <= pos[k] <= b[k + 3]: break
+                continue
+            a, c = (b[k] - pos[k]) / d, (b[k + 3] - pos[k]) / d
+            t0, t1 = max(t0, min(a, c)), min(t1, max(a, c))
+            if t0 > t1: break
+        else:
+            return True
+    return False
 
 
 def view_ok(pos, at, pers, p, aspect=4 / 3):
@@ -410,7 +438,7 @@ def cut_records(spheres):
             if sum((c[k] - pos[k]) * fwd[k] / n for k in range(3)) < -rad:
                 hid[i >> 5] |= 0x80000000 >> (i & 31)
         hidlgt, _ = lights_for(areas, flr)
-        cam = zero(rdx.CAM, flg=257, px=float(pos[0]), py=float(pos[1]), pz=float(pos[2]), ax=ax, ay=ay, pers=pers,
+        cam = zero(rdx.CAM, flg=0x109, px=float(pos[0]), py=float(pos[1]), pz=float(pos[2]), ax=ax, ay=ay, pers=pers,
                    h=12., am_spd=.3, aa_spd=30, hidobj=hid, hidlgt=hidlgt, fog_col=FOG[0], fog_nr=FOG[1], fog_fr=FOG[2])
         xs = [a[0] for a in areas] + [a[2] for a in areas]
         zs = [a[1] for a in areas] + [a[3] for a in areas]
@@ -542,7 +570,8 @@ def check(data, info, verbose=False):
         if not ok:
             err.append('trigger %d cannot be reached' % i)
     # every clear point of the walkable boxes: inside a cut area of its floor whose camera sees feet and head
-    missing, seen, total = [], 0, 0
+    missing, seen, total, occl = [], 0, 0, {}
+    occ = occluders()
     for b in boxes:
         flr = 1 if b[4] == UP and b[5] == UP else 0
         if b[4] != b[5]:
@@ -553,13 +582,24 @@ def check(data, info, verbose=False):
                     continue
                 total += 1
                 y = UP if flr else 0.
-                cut = next((c for c in CUTS if c[0] == flr and any(a[0] <= x < a[2] and a[1] <= z < a[3] for a in c[1])), None)
-                if cut and view_ok(cut[2], cut[3], cut[4], (x, y, z)) and view_ok(cut[2], cut[3], cut[4], (x, y + 16.5, z)):
+                # its cut, or near an area's edge the neighbour's (a switch waits until 1 unit past the edge: cut.c)
+                near = [c for c in CUTS if c[0] == flr and any(a[0] - 2 <= x < a[2] + 2 and a[1] - 2 <= z < a[3] + 2 for a in c[1])]
+                see = [c for c in near if view_ok(c[2], c[3], c[4], (x, y, z)) and view_ok(c[2], c[3], c[4], (x, y + 16.5, z))]
+                cut = (see or near or [None])[0]
+                if see:
                     seen += 1
+                    k = CUTS.index(cut)
+                    occl.setdefault(k, [0, 0])[1] += 1
+                    if hidden(cut[2], (x, y + 15, z), occ):   # the head hidden behind a column, the counter, the statue
+                        occl[k][0] += 1
                 else:
                     missing.append((x, z, flr, 'no cut' if not cut else 'cut %d' % CUTS.index(cut)))
     rep['walk_points'] = total
     rep['walk_points_seen'] = seen
+    rep['walk_points_occluded'] = sum(h for h, _ in occl.values())
+    for k, (h, n) in sorted(occl.items()):
+        if h > 0.10 * n:   # a fixed shot may lose the player's head behind a column for a few steps (retail does), not more
+            err.append('cut %d: the player is hidden at %d of its %d points' % (k, h, n))
     if missing:
         err.append('%d of %d walkable points not seen by their cut, e.g. %s' % (len(missing), total, missing[:6]))
     # walkable boxes are reachable floor: their middles (ground and balcony) clear or the stairs
