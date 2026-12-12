@@ -98,6 +98,7 @@ struct HubCli {
     Rq rq[RQ_MAX];
     /* presence */
     int hall, slot, entering, want_hall, in_hall_wanted;
+    int reentering;                     /* the ENTER after a reconnect (its old hall's number): refused, the automatic choice */
     uint32_t inst_rseq;                 /* INSTANCE's reliable sequence: ROSTER ops older than it are the old hall's */
     uint64_t t_full;                    /* ENTER again at this time (every hall full), 0 none */
     HubModel model;
@@ -365,7 +366,11 @@ static void send_publish(HubCli* c)
 
 static void resend_presence(HubCli* c)
 {
-    if (c->in_hall_wanted) send_enter(c, c->want_hall);   /* (its hall again; the hub places us when that is full) */
+    if (c->in_hall_wanted) {   /* its hall again (a hub restart: the players of a hall regroup); that one full or not
+                                  there any more: the automatic choice (on_fail, HUB.md 2.5) */
+        send_enter(c, c->want_hall);
+        c->reentering = c->want_hall != HUB_HALL_AUTO && c->want_hall != HUB_HALL_NEW;
+    }
     c->in_hall_wanted = 0;
     if (c->published) send_publish(c);
 }
@@ -423,7 +428,7 @@ static void on_roster(HubCli* c, const HubMsg* m, uint32_t rseq)
     for (int i = 0; i < m->n && i < HUB_ROSTER_MAX; i++) {
         HubRosterEnt e = m->e.roster[i];
         Member* p;
-        if (e.slot >= c->pph || e.slot >= 32) continue;
+        if (e.slot >= 32) continue;   /* (not players_per_hall: a reload of the hub may raise it after our WELCOME) */
         p = &c->mem[e.slot];
         if (p->rseq && (int32_t)(rseq - p->rseq) < 0) continue;   /* (delivered in any order: an older op than the one applied) */
         if (e.op == HUB_RO_REMOVED) { p->on = 0; p->nh = 0; p->rseq = rseq; continue; }
@@ -464,7 +469,7 @@ static void on_poses(HubCli* c, const HubMsg* m)
 
 static void on_instance(HubCli* c, const HubMsg* m, uint32_t rseq)
 {
-    if (m->slot >= c->pph || !m->hall || m->hall == HUB_HALL_NEW) return;
+    if (m->slot >= 32 || !m->hall || m->hall == HUB_HALL_NEW) return;   /* (slot: as on_roster) */
     if (m->hall_rev != HUB_HALL_REV) { fail(c, HUB_E_HALL, m->hall_rev); return; }
     for (int s = 0; s < 32; s++)   /* a switch: the old hall's members go; ROSTER ops newer than this INSTANCE (delivered
                                       before it: any order) are the new hall's and stay */
@@ -474,6 +479,7 @@ static void on_instance(HubCli* c, const HubMsg* m, uint32_t rseq)
     c->want_hall = m->hall;
     c->slot = m->slot;
     c->entering = 0;
+    c->reentering = 0;
     c->t_full = 0;
     c->st = HUBC_IN_HALL;
     c->have_off = 0;
@@ -648,7 +654,11 @@ static void on_sealed(HubCli* c, const HubMsg* m)
         break;
     case HUB_BYE: fail(c, HUBC_E_BYE, (uint32_t)m->reason << 16 | (m->detail > 65535 ? 65535 : m->detail)); break;
     case HUB_FAIL:
-        if (m->code == HUB_E_HALLS_FULL && c->entering && !c->hall) {   /* every hall full: ENTER again in 30 s (+ up to 5 s) */
+        if (m->code == HUB_E_HALL_FULL && c->entering && c->reentering && !c->hall) {   /* the old hall after a reconnect: placed */
+            c->reentering = 0;
+            c->want_hall = HUB_HALL_AUTO;
+            send_enter(c, HUB_HALL_AUTO);
+        } else if (m->code == HUB_E_HALLS_FULL && c->entering && !c->hall) {   /* every hall full: ENTER again in 30 s (+ up to 5 s) */
             uint32_t r = 0;
             rdv_random(&r, sizeof(r));
             c->entering = 0;
@@ -922,6 +932,7 @@ void hubc_enter(int hall, const HubModel* m)
     if (m && hub_model_ok(m)) c->model = *m; else memset(&c->model, 0, sizeof(c->model));
     c->want_hall = hall;
     c->t_full = 0;
+    c->reentering = 0;
     if (live()) send_enter(c, hall);
     else c->in_hall_wanted = 1;   /* (after the handshake) */
 }

@@ -155,7 +155,7 @@ The hub keeps only soft state: sessions, halls, poses, the game list and open pr
 rebuilt by the clients. On a restart every client sees its next sealed datagram answered with `ERROR E_SESSION` (or
 nothing) and reconnects by itself within 2 s (the ERROR is not authenticated, so a client takes it only when no sealed
 datagram follows for 1.5 s, and silence only after 10 s; new handshake; ENTER again with its hall number, the
-automatic choice if that is full; PUBLISH again;
+automatic choice if that is full (as built: FAIL HALL_FULL to that re-ENTER makes the client send ENTER 0); PUBLISH again;
 pending proposals end with `CLOSED` reason `R_SERVER` on the client side). A reconnect whose handshake gets no answer
 for 10 s ends as "No reply from the hub server" (the game decides whether to try again). Running co-op games are not affected at
 all. No `--take-over` in v1: a restart costs a reconnect blip of a few seconds (later possible as in `recvx-server`).
@@ -648,7 +648,7 @@ enumerations in range, `used <= max`, `max == 2`, `state` 0..1. Proposal rules o
 messages: refused (`invalid`).
 
 **Client** (everything from the hub, which it does not trust beyond availability): sizes; WELCOME's ID equals its own;
-`slot` < `players_per_hall` <= 32; HALLS `n` <= 256 and sorted, counts <= `capacity`; ROSTER: ID nonzero, name rules (else shown as "Player"), `HubModel` rules (else the
+`slot` < 32 (as built: not `players_per_hall`, which a reload of the hub may raise after the WELCOME that told it); HALLS `n` <= 256 and sorted, counts <= `capacity`; ROSTER: ID nonzero, name rules (else shown as "Player"), `HubModel` rules (else the
 default Claire); reliable messages arrive in any order (3.5), so ROSTER ops are applied in the order of their reliable
 sequence (per slot an op older than the one applied is ignored, ops older than the hall's INSTANCE are the old hall's:
 a switch) and a slot whose ID changes starts with no poses (as built: this replaces "a slot's ID may change only after

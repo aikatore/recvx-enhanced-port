@@ -421,12 +421,14 @@ static void real_send(const RdvAddr* to, const uint8_t* b, int n)
     a.port = htons(to->port);
     srv_raw(to->via, &a, b, n);
 }
+static int real_halls = 8, real_fill = 24;   /* (t_reenter: other halls before and after a restart) */
 static void real_start(void)   /* (again: a restart, the same static key) */
 {
     static const uint8_t key[1][32] = { { 5, 4, 3 } };
     HubConfig c;
     hub_defaults(&c);
     c.max_players = 64; c.sessions_per_ip = 64; c.hello_per_sec = 1000; c.decline_cooldown = 0;
+    c.halls = real_halls; c.hall_fill = real_fill;
     hub_proc.started_at = 1.8e9;
     hub_proc.start_ms = clk;
     CHECK(hub_init(&c, key, 1, real_send, clk));
@@ -626,6 +628,31 @@ static void t_restart(void)
     CHECK(publishes() == 1);   /* PUBLISH again on the new hub */
     CHECK(drain(0, HUBE_RECONNECTED, NULL) == 1);
     CHECK(drain(1, HUBE_CLOSED, &e) == 1 && e.answer == HUB_A_SERVER);   /* B's open invite ended */
+    hubc_select(NULL);
+}
+
+/* a hub restart whose new configuration has fewer halls: the player whose hall is gone is placed automatically
+   (its re-ENTER of the old number gets HALL_FULL; HUB.md 2.5) */
+static void t_reenter(void)
+{
+    real = 1;
+    real_halls = 2; real_fill = 1;   /* one per hall: A in hall 1, B in hall 2 */
+    setup();
+    run(300);
+    use(0); hubc_enter(HUB_HALL_AUTO, NULL);
+    run(200);
+    use(1); hubc_enter(HUB_HALL_AUTO, NULL);
+    run(300);
+    use(0); CHECK(hubc_hall() == 1);
+    use(1); CHECK(hubc_hall() == 2);
+    real_halls = 1; real_fill = 24;
+    hub_free();
+    real_start();
+    run(4000);
+    use(0); CHECK(hubc_state() == HUBC_IN_HALL && hubc_hall() == 1);
+    use(1); CHECK(hubc_state() == HUBC_IN_HALL && hubc_hall() == 1);
+    CHECK(hub_stats()->players_in_halls == 2);
+    real_halls = 8;
     hubc_select(NULL);
 }
 
@@ -1090,7 +1117,7 @@ int main(int argc, char** argv)
     int handoff = argc > 1 && !strcmp(argv[1], "handoff");
     if (argc > 2 || getenv("HUB_TEST_VERBOSE")) quiet = 0;
     if (handoff) { t_join(); t_invite(); t_tamper(); }
-    else { t_identity(); t_basic(); t_impaired(); t_restart(); t_rebind(); t_stale(); t_version(); t_hostile(); t_interp(); t_fakes(); }
+    else { t_identity(); t_basic(); t_impaired(); t_restart(); t_reenter(); t_rebind(); t_stale(); t_version(); t_hostile(); t_interp(); t_fakes(); }
     for (int c = 0; c < NCLI; c++) hubc_free(cli[c]);
     hub_free();
     printf("%s: %s\n", handoff ? "hub_handoff" : "hub_client", fails ? "FAILED" : "ok");
