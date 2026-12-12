@@ -123,6 +123,7 @@ const MenuRow menu_rows[] = {
     { MC_CONTROLS, NULL, ML_SET, "Invert Mouse Y",
       .help = "Moving the mouse forward looks down." },
     { MC_CONTROLS, "CONTROLLER", ML_SET, "Gamepad Controls", .label = "Third-person Controller Layout" },
+    { MC_CONTROLS, NULL, ML_SET, "Gamepad Camera Style" },
     { MC_CONTROLS, NULL, ML_SET, "Horizontal Camera Speed" },
     { MC_CONTROLS, NULL, ML_SET, "Vertical Camera Speed",
       .help = "How fast the right stick moves the camera up and down." },

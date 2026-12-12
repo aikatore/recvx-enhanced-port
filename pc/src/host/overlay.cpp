@@ -481,8 +481,11 @@ static void settings_window(void)
                             : "Move forward or back and turn with your movement keys; use the mouse to look.\n"
                               "Change action buttons under Controls; F1 releases the mouse."));
         if (g_tps.pad_modern)
-            ImGui::TextDisabled(tr("Left stick: move and run. Right stick: look and aim.\n"
-                                "Set aiming, action, inventory and camera buttons under Controls."));
+            ImGui::TextDisabled("%s", tr(g_tps.pad_free_cam
+                                ? "Left stick: move and run. Right stick: look and aim.\n"
+                                  "Set aiming, action, inventory and camera buttons under Controls."
+                                : "Left stick: walk, turn and run. Right stick: turn, look and aim.\n"
+                                  "Set aiming, action, inventory and camera buttons under Controls."));
     }
     if (ImGui::CollapsingHeader(tr("Audio"), ImGuiTreeNodeFlags_DefaultOpen)) changed |= settings_imgui(SP_AUDIO);
     if (ImGui::CollapsingHeader(tr("Appearance"), ImGuiTreeNodeFlags_DefaultOpen)) changed |= settings_imgui(SP_APPEAR);

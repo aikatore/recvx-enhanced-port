@@ -10,6 +10,9 @@
 - **CHD disc images**: the game plays from a `.chd` of the disc as well as from an `.iso` (on every platform); the
   language and Outbreak imports read CHDs too. BioRand still needs the `.iso`. The game offers once to convert a
   `.chd` to an `.iso` (faster loading, and BioRand works with it); SETTINGS > GAMEPLAY can do it any time.
+- **Over-the-shoulder camera with a gamepad**: the right stick now turns your character by default, the camera staying
+  behind you, and the left stick walks forward and back and turns. The free camera of before is the new setting
+  "Gamepad Camera Style" (THIRD PERSON page).
 
 ### Fixes
 

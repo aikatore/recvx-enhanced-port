@@ -143,12 +143,37 @@ unsigned tps_input_keys(int quickturn)
 
 static float axis(SDL_GamepadAxis a) { return SDL_GetGamepadAxis((SDL_Gamepad*)bind_gamepad(), a) / 32767.0f; }
 
+/* Test automation: RECVX_TPS_STICKS="<frame>:<lx>:<ly>:<rx>:<ry>,..." holds the gamepad's sticks (-1..1, y up) from that
+   presented frame until the next entry, read here on the game thread (RECVX_VPAD's axes are set per pumped frame on the
+   main thread, which the game frames do not follow exactly). Needs a gamepad: RECVX_VPAD="1:leftx=0" plugs a virtual
+   one. Returns 1 with an entry in force */
+static int scripted_sticks(float* v)
+{
+    static const char* script; static int checked;
+    char* e;
+    int on = 0;
+    if (!checked++) script = SDL_getenv("RECVX_TPS_STICKS");
+    for (const char* p = script; p && *p; p = *e == ',' ? e + 1 : "") {
+        unsigned long at = strtoul(p, &e, 10);
+        float s[4] = { 0, 0, 0, 0 };
+        for (int i = 0; i < 4 && *e == ':'; i++) s[i] = strtof(e + 1, &e);
+        if (at > gs_frame_count()) break;
+        for (int i = 0; i < 4; i++) v[i] = s[i];
+        on = 1;
+    }
+    return on;
+}
+
 int tps_pad_sticks(float* lx, float* ly, float* rx, float* ry)
 {
     *lx = *ly = *rx = *ry = 0;
     if (!bind_gamepad() || !pad_game_input_enabled()) return 0;
     *lx = axis(SDL_GAMEPAD_AXIS_LEFTX); *ly = -axis(SDL_GAMEPAD_AXIS_LEFTY);
     *rx = axis(SDL_GAMEPAD_AXIS_RIGHTX); *ry = -axis(SDL_GAMEPAD_AXIS_RIGHTY);
+    {
+        float v[4];
+        if (scripted_sticks(v)) *lx = v[0], *ly = v[1], *rx = v[2], *ry = v[3];
+    }
     return 1;
 }
 
@@ -168,6 +193,10 @@ int tps_pad_touched(void)
     if (!g || !pad_game_input_enabled()) return 0;
     for (int b = 0; b < SDL_GAMEPAD_BUTTON_COUNT; b++) if (SDL_GetGamepadButton(g, (SDL_GamepadButton)b)) return 1;
     for (int a = 0; a < SDL_GAMEPAD_AXIS_COUNT; a++) if (SDL_abs(SDL_GetGamepadAxis(g, (SDL_GamepadAxis)a)) > 11000) return 1;
+    {
+        float v[4];
+        if (scripted_sticks(v)) for (int i = 0; i < 4; i++) if (SDL_fabsf(v[i]) > 11000 / 32767.0f) return 1;
+    }
     return 0;
 }
 

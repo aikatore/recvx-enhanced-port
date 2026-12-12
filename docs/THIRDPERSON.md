@@ -116,6 +116,21 @@ they turn and tilt the original aim; with [Move While Aiming](#moving-while-aimi
 stick is added. Modern, as the RE2/RE4 remakes (button map:
 [USER_GUIDE.md](USER_GUIDE.md#third-person)):
 
+* **Camera style** ("Gamepad Camera Style", ini `tps_pad_free_camera`, independent of the mouse's): **Behind
+  Character** (0, the default) or **Free Camera** (1). The left and right stick items below are Free Camera's; Behind
+  Character is the gamepad's camera B:
+  * **Right stick**: X turns the character and the camera with it (`stick_yaw` into `tps_player`'s camera-B turn, as
+    the mouse's X; the camera speed, squared response and dead zone below), Y pitches the view (+-60 degrees), the
+    click eases the pitch back (`recenter`).
+  * **Left stick**: the game's own directions, as W/S/A/D (`pad_sticks`): up walks (pushed 70%: runs), down walks
+    back (with run: the game's quick turn), unless pushed mostly sideways (|y| < |x| / 2: no walk); left / right the
+    game's turn (`0x4` / `0x8`, with its turn motion: on the spot 7.2 degrees a frame, walking 4, running 4.5), kept
+    to |x| of it (`pad_turn_k`: `tps_player` scales the game's turn from `ay_pre`, the facing before the mode handler,
+    `tps_player_mode`; not the quick turn's or a lock-on's). The quick-turn button as below.
+  * **First person**: its view is the character's, so it keeps Free Camera's code (`free_look`) with the stick's sides
+    turning the view (7.2 degrees a frame at full tilt, the body facing it) instead of walking sideways: up walks, down
+    the back walk (the quick-turn gesture as below).
+  * Aiming, the assist, doors and events as in Free Camera.
 * **Left stick**: walks towards its direction seen from the camera (`modern_target` with the
   camera's right axis, as the fixed cameras' modern controls), past its dead zone; pushed 70% or
   with the run button it runs. The character turns as with the fixed cameras' modern controls
@@ -156,8 +171,8 @@ stick is added. Modern, as the RE2/RE4 remakes (button map:
   `pc_options_mouse0` adds Select; both read the row raw with `bind_pad_raw`).
   Hits, grabs and weapon loads keep `pad_play` (a held trigger stays held).
 * **Mixed devices**: `pad_cam` is the device used last (any gamepad button or stick past a third:
-  the gamepad; mouse motion, a key or a mouse button: keyboard/mouse). With the gamepad the camera
-  orbits freely and the left stick walks; with the mouse, camera A or B as set. "Aim Assist"
+  the gamepad; mouse motion, a key or a mouse button: keyboard/mouse). With the gamepad its Gamepad Camera Style
+  plays, with the mouse camera A or B as set (`free_look`). "Aim Assist"
   means the lock-on with the mouse and the assist with the gamepad.
 
 Hooks: `tps_pad` (`pad_sticks`: device, right stick as `stick_yaw`/`stick_pitch`, left stick into
@@ -231,7 +246,8 @@ character differ. Off it is not used at all (`fp` is 0: every first-person branc
   back walk (`pad` down, mode2 9: about 70% of the walk's speed) facing away from the way it goes; S + Shift is the
   game's quick turn, which turns the view with the character. Standing, the body faces the view (what the action button
   examines). The gamepad (Modern): the left stick the same way (pulled back: the back walk, after the quick-turn
-  gesture's 3 frames), the right stick looks.
+  gesture's 3 frames), the right stick looks; with Gamepad Camera Style Behind Character the left stick's sides turn
+  the view instead of walking sideways ([Gamepad](#gamepad)).
 * **Firing from the hip**: the fire button (left mouse, the gamepad's fire) alone raises the weapon and fires once it
   is up (`tps_pad`, `fp_hip`: the press is held back until mode2 65, then given as a new press; a click let go before
   that fires once it is up); the weapon stays up a second (`FP_HIP`, 30 ticks) after the last press, a movement key
@@ -291,6 +307,7 @@ unit (the character is about 17 units tall).
 | Aim Scoped Weapons Normally ([Scoped weapons aimed normally](#scoped-weapons-aimed-normally)) | `scope_normal` | 0 |
 | Mouse Camera Style (0 = Behind Character, 1 = Free Camera) | `tps_free_camera` | 0 |
 | Gamepad Controls (0 = Classic, 1 = Modern) | `tps_pad_controls` | 1 |
+| Gamepad Camera Style (Modern; 0 = Behind Character, 1 = Free Camera) | `tps_pad_free_camera` | 0 |
 | Horizontal / Vertical Camera Speed (percent; 100 = 180 / 120 degrees a second) | `tps_pad_sens_x`, `tps_pad_sens_y` | 100 |
 | Stick Aiming Speed (percent of the above) | `tps_pad_aim_sens` | 50 |
 | Invert Stick Y | `tps_pad_invert_y` | 0 |
@@ -304,6 +321,7 @@ unit (the character is about 17 units tall).
 |---|---|
 | `RECVX_IMPACT_TRACE=1` | logs each hitscan shot ("impact:", any camera): the shot's ray (muzzle, direction, range), the aim's ray (third person: the crosshair's, else the shot's), how far each first meets the collision walls and the room model, the wall effect's place (`fx 0`: none), its distance to where the aim's ray meets the drawn room (`off`) and, with the crosshair, its angle off it seen from the eye (`ang`, degrees) |
 | `RECVX_TPS_MOUSE="frame:dx:dy,..."` | moves the mouse dx/dy counts per game frame from that presented frame on |
+| `RECVX_TPS_STICKS="frame:lx:ly:rx:ry,..."` | holds the gamepad's sticks (-1..1, y up) from that presented frame until the next entry, read on the game thread where the third-person code reads them (`tps_pad_sticks`, `tps_pad_touched`), so a run repeats exactly (`RECVX_VPAD`'s axes follow the main thread's frames); needs a gamepad: `RECVX_VPAD="1:leftx=0"` plugs a virtual one |
 | `RECVX_VPAD="frame:input+input,..."` | a virtual gamepad ([ARCHITECTURE.md](ARCHITECTURE.md)): sticks as `leftx=0.5+lefty=-1` (up is negative), triggers `+lefttrigger`; a trigger after another input needs its own `+` (`+lefttrigger++righttrigger`) |
 | `RECVX_TPS_TRACE=1` | logs the walk under the aim per frame ("tps: aimwalk": modes, the input, the legs' walk motion, frame, turn and weight, the position), the gamepad per frame ("tps: pad": the sticks past their dead zones, the walk direction, facing, camera, quick turn, the enemy nearest the crosshair) and its aim assist ("tps: assist"), the free aim per frame, each shot's direction and wall hit against the crosshair target ("SHOT"), the drawn weapon's barrel with "Character Model", the camera ("tps: cam A\|B": yaw, pitch, the player's position, the model's root, the point followed and the eye), the aim height given to the game, the scope per frame ("tps: scope": `ay`, `wax`, the field of view, the turn of the mouse and right stick in game units, the enemy nearest the centre in degrees, the enemies' health), each shot of a dual weapon ("tps: DUAL R\|L": the arms' yaws aimed and shown, the enemy under the crosshair and the other arm's, the aim height, each enemy's health, degrees off the facing and distance), each gun hit ("tps: HIT": weapon, enemy, joint, damage, precise or the game's test, the enemy's state), each precise test that met a body ("tps: PRECISE": joint, volume, along which ray), a zombie's head burst ("tps: HEAD BURST"), each gun hit's region on a zombie ("tps: REGION") and each flinch started, ours or the partner's ("tps: REACT"); `=2` also keeps the camera on the enemy the game locked on to (dual weapons: the nearest of their lock-on), also in the scope, and logs per shot how far the crosshair passed from that enemy's body ("tps: SHOT at enemy") |
 | `RECVX_TPS_AIM_AT=f`, `=cN`, `...:side:up` | with `RECVX_TPS_TRACE=2`, where on that enemy: `f` along its hit capsule (0 = `c1`, for a zombie the head, 1 = `c2`, its legs; default 0.5), `cN` the middle of volume N of its joint table ([Precise Shots](#precise-hits); a zombie: `c0` hips to chest, `c4` the head); `:side:up` adds that many units beside it (right of the view, negative left) and above |
