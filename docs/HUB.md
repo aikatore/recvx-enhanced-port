@@ -908,7 +908,7 @@ file, a catalogue entry by name, an import by `import:<source>/<id>`) announced 
 
 | Rule | Where |
 |---|---|
-| No status/item screen, map, aiming, firing | `weapon_glue.c wpn_pad` (pad.c's last PC input step): in the hub `hub_pad` drops the status (0x4000), map (0x2000), aim (0x10) and fire (0x100) bits; the status button logs "the hub menu" (M3: the HUB TERMINAL); no weapon shortcuts |
+| No status/item screen, map, aiming, firing | `weapon_glue.c wpn_pad` (pad.c's last PC input step): in the hub `hub_pad` drops the status (0x4000), map (0x2000) and aim (0x10) bits (without aiming 0x100 is the action button: the props stay usable, no shot); the status button logs "the hub menu" (M3: the HUB TERMINAL); no weapon shortcuts |
 | No quick knife | `knife_glue.c knife_pad` returns at once |
 | No screens from scripts, triggers or tools | the `cb_flg` requests cleared at the hand-off (above) |
 | No cheats, tools, windows | `cheat_glue.c cheat_frame`: every request of the F2 window and its keys refused ("Not in the hub."); `cheat_give` refuses; `pc_noclip`, `pc_unlock_held`, `pc_unlock_examine` off; `cheat_room_warp` refuses (every caller: F2, the test scenes, co-op's follow); `spawn_glue.c spawn` refuses (F2 and `RECVX_SPAWN`); `placer_frame` off; `overlay.cpp overlay_frame` closes the F2, F3, F6 and F9 windows however opened; `settings.c settings_locked`: the Cheats page locked ("Not in the hub."); PAUSE hides GAME SETUP, SPOILER LOG and CHEATS AND TOOLS |

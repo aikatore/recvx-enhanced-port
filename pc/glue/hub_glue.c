@@ -367,5 +367,5 @@ unsigned int hub_pad(unsigned int pad)
     if (!pc_hub_on()) return pad;
     if ((pad & 0x4000) && !(was & 0x4000)) host_log("hub: the hub menu (HUB TERMINAL: M3)\n");
     was = pad;
-    return pad & ~(0x10u | 0x100u | 0x2000u | 0x4000u);
+    return pad & ~(0x10u | 0x2000u | 0x4000u);   /* (0x100 stays: without aiming it is the action button, the props' use) */
 }
