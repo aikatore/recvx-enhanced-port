@@ -1870,7 +1870,16 @@ Command-line options override the saved settings for that run.
   threads each have an alternate signal stack (`crash_thread_init`), so a stack overflow is reported too.
 - `--profile[=file]` writes one CSV line per game frame: total frame time and exclusive time in
   game logic, VU0, VU1, GS emulation + GL submission, interpolation, presentation and idle wait.
-  F1 -> Performance shows the same live. The native VU0 programs (`CALCPOINT` single calls and
+  F1 -> Performance shows the same live. Appended columns (the CSV only): on Linux the game's per-frame steps, wrapped
+  at link time (`pc/glue/game_prof.c`, `-Wl,--wrap`): `scene` (`bhMainSequence`; what its steps leave is the room's
+  and the player's draw), `enemy`, `player`, `effect`, `objitm`, `camera`, `cutchk`, `light`, `event` (AI and
+  scripts) and `d_enemy`, `d_eneobj`, `d_effect`, `d_objitm`, `d_water` (draws), each without the VU0/VU1/GIF time
+  inside it (`logic` is what they leave); then the last executed frame's render side (`r_draws`, GS-path
+  `r_sprites` and `r_prims`, native `r_tris`, `r_cpu_ms`, `gpu_ms`, `texup`, `texup_mb`, the last image's
+  `gpu_img_ms`, `images` presented since the previous game frame: GPU times and uploads need `RECVX_PERF_LOG`) and
+  the game's state (`room` file, fixed camera `cut`, `tps` camera, player position, running enemy slots and those
+  within 6 m, live effects, the room's lights, enemy objects). A per-room / per-camera catalogue is built from them
+  (benchmark: vsync off, `RECVX_DISPLAY_HZ=1000`). The native VU0 programs (`CALCPOINT` single calls and
   runs, `CALC_COLOR`, `CLIP_VIEW_VOLUME_ALL`, ...) are not timed separately (two clock reads cost
   as much as the program) and count as game logic; VU0 is the other microprograms.
 - `--profile-samples=file` (Linux, same as `RECVX_PROFILE=file`) samples each thread at 1 kHz of
@@ -2031,6 +2040,7 @@ and game frames for game-state aids, as noted. Co-op test aids (`RECVX_COOP_*`,
 | `RECVX_ITEM_TRACE=1` | the bag (equipped slot, lighter slot, slots), the item box's first 16 entries (`sys->itm[64]`) and the metal detector's security boxes (`sys->itm[192]`, `[224]`) whenever a word changes, with the box screen's cursors, by presented frame; in 0/9 also the detector's floor zone (`sys->flr_idx`), its "metal carried" flag (`rm_flg` bit 2) and whether it went off (`ev_flg` bit 53) |
 | `RECVX_PROFILE=file` | sampling profiler (as `--profile-samples`) |
 | `RECVX_CPUTIME=1` | with `--profile`: each category's thread CPU time (`*_cpu_ms` columns) besides its wall time |
+| `--profile` + `RECVX_PERF_LOG=s` | the CSV's appended columns ([Profiling and logging](#profiling-and-logging)): the game's steps (Linux), the render side with GPU times and texture uploads, the room, camera cut, enemies and effects per game frame |
 
 ## Tools
 

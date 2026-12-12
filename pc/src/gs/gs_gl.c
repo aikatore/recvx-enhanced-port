@@ -1186,6 +1186,7 @@ static struct {
     double cnt[2][4];                /* gt_cnt summed: executed frames, in-between images */
     int n_cpu[3], n_gpu[3];
     uint64_t last_log;
+    GlCensus texup0;            /* the texture uploads before this executed frame (gs_prof_stat) */
 } gt;
 int gs_perf_timing;   /* the perf log's GPU times (render.c): the timestamps on */
 static double perf_gpu[2]; static int perf_gpu_n[2];   /* executed frames, presented images: GPU ms since gs_perf_info */
@@ -1317,8 +1318,8 @@ static void gt_collect(int s, int wait)
         ((k & 4) && (t[GT_EXEC1] < t[GT_EXEC0] || t[GT_EXEC1] - t[GT_EXEC0] > 1000000000u))) { gt.kind[s] = 0; return; }
     if ((k & 3) == 1) for (int i = 0; i < 4; i++) gt.part[i] += (t[GT_RB + i] - t[GT_PRES0 + i]) / 1e6;
     if (k & 4) { gt.sum_gpu[0] += (t[GT_EXEC1] - t[GT_EXEC0]) / 1e6; gt.n_gpu[0]++; drs_sample(1, (t[GT_EXEC1] - t[GT_EXEC0]) / 1e6);
-                 perf_gpu[0] += (t[GT_EXEC1] - t[GT_EXEC0]) / 1e6; perf_gpu_n[0]++; }
-    perf_gpu[1] += (t[GT_PRES1] - t[GT_PRES0]) / 1e6; perf_gpu_n[1]++;
+                 perf_gpu[0] += (t[GT_EXEC1] - t[GT_EXEC0]) / 1e6; perf_gpu_n[0]++; gs_prof_stat[GSP_GPU_MS] = (float)((t[GT_EXEC1] - t[GT_EXEC0]) / 1e6); }
+    perf_gpu[1] += (t[GT_PRES1] - t[GT_PRES0]) / 1e6; perf_gpu_n[1]++; gs_prof_stat[GSP_GPU_IMG_MS] = (float)((t[GT_PRES1] - t[GT_PRES0]) / 1e6);
     gt.sum_gpu[k & 3] += (t[GT_PRES1] - t[GT_PRES0]) / 1e6; gt.n_gpu[k & 3]++;
     drs_sample(0, (t[GT_PRES1] - t[GT_PRES0]) / 1e6);
     gt.kind[s] = 0;
@@ -1333,6 +1334,7 @@ static void gt_exec_begin(void)
     gt_mark(GT_EXEC0);
     memset(gt_cnt, 0, sizeof(gt_cnt));
     gt.cpu_exec0 = SDL_GetTicksNS();
+    gt.texup0 = gl_census[GLC_TEXUP];
 }
 static void gt_exec_end(void)
 {
@@ -1342,6 +1344,10 @@ static void gt_exec_end(void)
     gt.kind[gt.slot] = 4;
     drs_exec();
     gt.sum_cpu[0] += (SDL_GetTicksNS() - gt.cpu_exec0) / 1e6; gt.n_cpu[0]++;
+    for (int i = 0; i < 4; i++) gs_prof_stat[GSP_DRAWS + i] = (float)gt_cnt[i];   /* (the --profile CSV, prof.h) */
+    gs_prof_stat[GSP_CPU_MS] = (float)((SDL_GetTicksNS() - gt.cpu_exec0) / 1e6);
+    gs_prof_stat[GSP_TEXUP] = (float)(gl_census[GLC_TEXUP].n - gt.texup0.n);
+    gs_prof_stat[GSP_TEXUP_MB] = (float)((gl_census[GLC_TEXUP].bytes - gt.texup0.bytes) / 1048576.0);
 }
 static void gt_present_begin(void)
 {
@@ -1359,6 +1365,7 @@ static void gt_present_end(int inbetween)
     gp_finish();
     gt_mark(GT_PRES1);
     gt.kind[gt.slot] = (gt.kind[gt.slot] & 4) | (inbetween ? 1 : 2);
+    gs_prof_stat[GSP_IMAGES]++;
     gt.sum_cpu[inbetween ? 1 : 2] += (now - gt.cpu_pres0) / 1e6; gt.n_cpu[inbetween ? 1 : 2]++;
     if (inbetween) for (int i = 0; i < 4; i++) gt.cnt[1][i] += gt_cnt[i];
     gt.slot = (gt.slot + 1) % GT_RING;
