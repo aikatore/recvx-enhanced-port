@@ -158,6 +158,7 @@ say what you did before.
 | [docs/MENUS.md](docs/MENUS.md) | the menus: SETTINGS, GAME SETUP, pause menu, Menu Style |
 | [docs/COOP.md](docs/COOP.md) | online and local co-op (Part 1 is for players) |
 | [docs/SERVER.md](docs/SERVER.md) | running your own co-op server |
+| [docs/HUB.md](docs/HUB.md) | the co-op hub: a public 3D lobby to find players and games (specification, not built yet) |
 | [docs/THIRDPERSON.md](docs/THIRDPERSON.md) | the Over Shoulder and First Person cameras |
 | [docs/modding/README.md](docs/modding/README.md) | BioRand and mods, building custom rooms |
 | [docs/IMPORT_OUTBREAK.md](docs/IMPORT_OUTBREAK.md), [IMPORT_UMBRELLA.md](docs/IMPORT_UMBRELLA.md), [IMPORT_DREAMCAST.md](docs/IMPORT_DREAMCAST.md) | the imports from other games |

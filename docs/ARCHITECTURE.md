@@ -1,7 +1,7 @@
 # Architecture
 
 How the PC port is put together. For building see [BUILDING.md](BUILDING.md); for the
-feature-specific internals see [COOP.md](COOP.md), [SERVER.md](SERVER.md),
+feature-specific internals see [COOP.md](COOP.md), [SERVER.md](SERVER.md), [HUB.md](HUB.md) (the co-op hub's specification),
 [ACTORS.md](ACTORS.md), [ENEMIES.md](ENEMIES.md), [THIRDPERSON.md](THIRDPERSON.md) and
 [modding/](modding/README.md).
 
