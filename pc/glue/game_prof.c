@@ -6,7 +6,7 @@
  * children and the extra enemies), how many of them are within 60 units (6 m), the live effects, the room's lights and enemy objects. They let a performance
  * catalogue (per room and camera) say what each frame had in it.
  *
- * The steps: on Linux the link wraps the game's per-frame functions (pc/CMakeLists.txt, -Wl,--wrap=...;
+ * The steps: on Linux and Android the link wraps the game's per-frame functions (pc/CMakeLists.txt, -Wl,--wrap=...;
  * the calls from game.c are in another file, so they go through __wrap_X), each charged to its own
  * profiler category (prof.h). With measuring off a wrap costs prof_push/prof_pop's one branch each;
  * nothing the game computes changes.

@@ -11,7 +11,7 @@ extern "C" {
 enum { PROF_LOGIC, PROF_VU0, PROF_VU1, PROF_GIF, PROF_QUEUE, PROF_WAIT,
        PROF_EXEC, PROF_INTERP, PROF_PRESENT, PROF_RIDLE, PROF_COUNT,
        /* game thread, the --profile CSV only (not the overlay): the game's per-frame steps, wrapped at link time
-          (Linux, game_prof.c): the scene (bhMainSequence; what its steps below leave is the room's and the player's
+          (Linux and Android, game_prof.c): the scene (bhMainSequence; what its steps below leave is the room's and the player's
           draw), enemy / player / effect / item AI, camera, cut check, lights, event scripts, and the enemy,
           enemy-object, effect, item and water draws. VU0 / VU1 / GIF inside them stay theirs (innermost). */
        PROF_SCENE = PROF_COUNT, PROF_ENEMY, PROF_PLAYER, PROF_EFFECT, PROF_OBJITM, PROF_CAMERA, PROF_CUT, PROF_LIGHT,

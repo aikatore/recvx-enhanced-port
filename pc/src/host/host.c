@@ -403,6 +403,7 @@ static void parse_args(int argc, char** argv)
         else if (argv[i][0] != '-') iso_from(argv[i]);
         else { usage(); exit(1); }
     }
+    if (SDL_getenv("RECVX_TPS")) { g_tps.on = SDL_atoi(SDL_getenv("RECVX_TPS")) != 0; g_tps.fp = 0; }   /* test aid: as --third-person (Android: recvx_env) */
 }
 
 /* First start (or the remembered image is gone): ask for the disc image, remember it in recvx.ini. */
@@ -482,6 +483,8 @@ int main(int argc, char** argv)
     if (log_path[0]) { extern void log_start(const char*); log_start(log_path); }
     host_log("recvx-enhanced-port " RECVX_VERSION "\n");
     ps2_memory_report();   /* a moved scratchpad: where, and what holds its address */
+    /* test aid RECVX_PROFILE_CSV=file: as --profile=file (the Android app has no command line: its intent's recvx_env) */
+    if (!profile_path[0] && SDL_getenv("RECVX_PROFILE_CSV")) SDL_strlcpy(profile_path, SDL_getenv("RECVX_PROFILE_CSV"), sizeof(profile_path));
     if (profile_path[0]) { extern void prof_open_csv(const char*); prof_open_csv(profile_path); }
 #ifndef _WIN32
 #ifndef __ANDROID__

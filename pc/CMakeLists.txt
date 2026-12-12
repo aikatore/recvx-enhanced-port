@@ -278,8 +278,8 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 
 # --profile's game steps (glue/game_prof.c): the game's per-frame functions wrapped at link time, each timed as its
-# own category. GNU ld / lld on Linux only (elsewhere the CSV has the columns, at 0).
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+# own category. GNU ld / lld on Linux and Android (elsewhere the CSV has the columns, at 0).
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" OR ANDROID)
     set_source_files_properties(glue/game_prof.c PROPERTIES COMPILE_DEFINITIONS RECVX_PROF_WRAP)
     foreach(fn bhMainSequence bhControlEnemy bhControlPlayer bhControlEffect bhControlObjItm bhControlCamera bhControlLight
                bhControlEvent bhDrawEnemy bhDrawEneObject bhDrawEffect bhDrawObjItm bhDrawGeneralPurposeWater bhCheckCut)
