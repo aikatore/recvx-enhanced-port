@@ -2,7 +2,7 @@
 
 Status: **M0 design**, nothing of it is built yet. This document is the contract between the parallel milestones
 (server, client net layer, room, game mode); a change to a layout or rule here comes first, the code follows. The
-user's decisions of 2026-12-12 are binding and quoted where they apply ("D1".."D8", see the end). Related:
+user's decisions of 2026-12-12 are binding and quoted where they apply ("D1".."D10", see the end). Related:
 [COOP.md](COOP.md) (the 2-player co-op this brokers, its security model), [SERVER.md](SERVER.md) (the rendezvous
 server the sessions keep using), [ACTORS.md](ACTORS.md) (models, display actors), [modding/ROOM_FORMAT.md](modding/ROOM_FORMAT.md)
 and [modding/BUILDING_ROOMS.md](modding/BUILDING_ROOMS.md) (rooms and budgets), [MENUS.md](MENUS.md).
@@ -83,7 +83,7 @@ The game itself never binds 48400: it talks to the hub from an ephemeral port. T
 
 Same rules as `recvx-server` ([SERVER.md](SERVER.md#configuration)): built-in defaults < `/etc/recvx-hub.conf` or
 `--config` < `RECVX_HUB_PORT` < flags; `key = value`, unknown key a warning, bad value an error (exit 2); SIGHUP
-reloads everything but `port`, `listen`, `key_file`, `max_players`; `recvx-hub.conf.example` lists every key at its
+reloads everything but `port`, `listen`, `key_file`, `max_players` (these need a restart); `recvx-hub.conf.example` lists every key at its
 default and a ctest checks it equals the defaults.
 
 | key | default | range | meaning |
@@ -94,12 +94,14 @@ default and a ctest checks it equals the defaults.
 | `ban_file` | `bans` next to the config | path | the persistent bans and hides (section 3.10); written by atomic rename; the only file the hub writes |
 | `region` | 0 | 0-255 | sent in WELCOME and list entries (0 unknown, 1 EU, 2 US); for later region choice |
 | `max_players` | 2048 | 1-65535 | sessions at once (~2 KB each). Restart to change |
-| `instance_size` | 32 | 2-32 | players per hall instance (D3) |
-| `instance_fill` | 24 | 1-32 | a new entrant goes to the fullest instance below this; when all are at or above it, a new instance opens (room left for friends who pick an instance) |
-| `max_instances` | 128 | 1-1024 | |
-| `ghosts_k` | 16 | 1-32 | poses per POSES datagram: the nearest K of the instance |
+| `halls` | 8 | 1-256 | the most hall instances this server hosts at once (D9): at most `halls` x `players_per_hall` players in halls (8 x 32 = 256 by default). Reload: a raise applies at once; a lower value closes the surplus halls to newcomers, and each closes when its last player left |
+| `players_per_hall` | 32 | 2-32 | players per hall (D3). Reload: applies to entries from then on (nobody is moved out) |
+| `hall_fill` | 24 | 1-32 | automatic placement (2.4): the fullest open hall below this; when all are at or above it, a new hall opens (if `halls` allows), else the emptiest hall with a free place. Clamped to `players_per_hall` |
+| `switches_per_min` | 4 | 1-60 | hall switches (2.4) per session and minute |
+| `switch_cooldown` | 10 | 0-600 s | time after an entry or switch before the next switch |
+| `ghosts_k` | 16 | 1-32 | poses per POSES datagram: the nearest K of the hall |
 | `pose_hz` | 15 | 5-30 | the rate the client sends POSE at (told in WELCOME); more than 1.5x is dropped |
-| `poses_hz` | 15 | 5-30 | POSES per second to each client in an instance |
+| `poses_hz` | 15 | 5-30 | POSES per second to each client in a hall |
 | `sessions_per_ip` | 4 | 1-1000 | hub sessions one IPv4 address may hold |
 | `hello_per_sec` | 10 | 1-1000 | pre-session datagrams (HELLO, AUTH) per address, bursts of 2 s |
 | `hello_total_per_sec` | 2000 | 1-1000000 | the same from all addresses (spoofed floods) |
@@ -115,19 +117,30 @@ default and a ctest checks it equals the defaults.
 | `decline_cooldown` | 120 | 0-3600 s | after a decline, the same proposer cannot ask the same target again for this long |
 | `games_per_ip` | 2 | 1-100 | listed games per address |
 | `max_games` | 4096 | 1-65535 | |
-| `session_timeout` | 10 | 5-120 s | no authenticated datagram: the session ends (leaves instance, unlists its game, closes its proposals) |
+| `session_timeout` | 10 | 5-120 s | no authenticated datagram: the session ends (leaves its hall, unlists its game, closes its proposals) |
 | `log_level`, `verbose`, `stats_interval` | as `recvx-server` | | same log budget (20 lines/s, bursts of 200), no IP beyond /24 in verbose, no IDs in normal level beyond their first 4 hex |
 
-Memory: ~2 KB per session, ~150 bytes per listed game, ~3 KB per instance; at the defaults under 8 MB.
+Memory: ~2 KB per session, ~150 bytes per listed game, ~3 KB per hall; at the defaults under 8 MB. `max_players` counts
+every hub session (also hosts of Public games outside the hub); halls cap only the players walking in them.
 
-### 2.4 Limits, instances, budgets
+### 2.4 Halls, limits, budgets
 
-* **Instances** ("Hall 1", "Hall 2", ...) are created on demand (`instance_fill`) and closed 60 s after the last player
-  left; their numbers are reused lowest first. A client may ask for a given instance (ENTER `instance`); a full one gets
-  the auto choice and the notice `N_INSTANCE_FULL`.
+* **Halls** (hall instances, "Hall 1", "Hall 2", ...): at most `halls` open at once, each with up to
+  `players_per_hall` players. They open on demand and close 60 s after the last player left; their numbers are reused
+  lowest first (1..`halls`).
+* **Entering is automatic** (D9): ENTER with hall 0 places the player by `hall_fill`. When every hall is full and
+  `halls` are open, ENTER gets `FAIL HALLS_FULL` with the hub's capacity in `ref`: the game shows "All halls are full
+  (256 players). Trying again..." and repeats ENTER every 30 s (with up to 5 s of random spread, so a full hub is not
+  hit in waves) until it gets in or the player cancels (back to MULTIPLAYER). The hub session stays up meanwhile: the
+  player can still answer invites, and a Public game stays listed.
+* **Switching**: a player in a hall may move to another (HALLS list, ENTER with that hall's number, or 0xFFFF for a
+  new, empty hall). The target must be open and have a free place (else `FAIL HALL_FULL`, the player stays where it is;
+  a new hall only while fewer than `halls` are open, else `HALLS_FULL`); at most `switches_per_min`, and not within
+  `switch_cooldown` s of the last entry or switch (`FAIL RATE`, `ref` = seconds to wait). A switch leaves the old
+  roster, enters the new one and puts the player on a spawn point (the speed check restarts there).
 * **Interest management**: every `1/poses_hz` s each member gets one POSES datagram with the `ghosts_k` nearest other
-  members of its instance by distance from its last accepted pose (ties by slot), each with its newest accepted pose.
-  The full roster (names, models; no positions) of the instance goes to everyone as ROSTER changes. A member farther away
+  members of its hall by distance from its last accepted pose (ties by slot), each with its newest accepted pose.
+  The full roster (names, models; no positions) of the hall goes to everyone as ROSTER changes. A member farther away
   than the K nearest is in the roster but not drawn.
 * **Budgets** are token buckets refilled per second with a 2 s burst, keyed per address (pre-session) and per session;
   over a budget a datagram is dropped and counted (`drops{reason}`), never answered. Out-budget: POSES are cut to the
@@ -138,9 +151,10 @@ Memory: ~2 KB per session, ~150 bytes per listed game, ~3 KB per instance; at th
 
 ### 2.5 State on restart
 
-The hub keeps only soft state: sessions, instances, poses, the game list and open proposals live in memory and are
+The hub keeps only soft state: sessions, halls, poses, the game list and open proposals live in memory and are
 rebuilt by the clients. On a restart every client sees its next sealed datagram answered with `ERROR E_SESSION` (or
-nothing) and reconnects by itself within 2 s (new handshake; ENTER again with its instance number; PUBLISH again;
+nothing) and reconnects by itself within 2 s (new handshake; ENTER again with its hall number, the
+automatic choice if that is full; PUBLISH again;
 pending proposals end with `CLOSED` reason `R_SERVER` on the client side). Running co-op games are not affected at
 all. No `--take-over` in v1: a restart costs a reconnect blip of a few seconds (later possible as in `recvx-server`).
 On disk only the `key_file` and `ban_file`.
@@ -149,15 +163,46 @@ On disk only the `key_file` and `ban_file`.
 
 * Summary line every `stats_interval` and STATUS / status-json over localhost exactly as `recvx-server` (message type
   6, answered only to 127.0.0.1; `recvx-hub-client 127.0.0.1 status|status-json`). Metrics `recvxhub_*`: sessions,
-  instances, players per instance (histogram), listed games, proposals by result, handoffs, POSES bytes/s,
+  `halls_open`, `halls_max` (the config), `hall_capacity` (`players_per_hall`), `hall_players{hall="N"}` and
+  `hall_pose_bytes_per_second{hall="N"}` per open hall, `players_in_halls`, `halls_full_total` (ENTERs refused with
+  HALLS_FULL), `hall_switches_total{result="ok|full|rate"}`, listed games, proposals by result, handoffs, POSES bytes/s,
   `drops_total{reason}` (`hello_rate`, `msg_rate`, `in_bw`, `out_bw`, `total_bw`, `invalid`, `auth`, `replay`,
   `cookie`, `banned`, `busy`, `pose_bounds`, `pose_speed`, `reserved`), CPU, RSS. Never IDs, names, addresses, keys.
+* status-json adds `"halls_max":8,"hall_capacity":32,"hall_list":[{"hall":1,"players":32,"full":true,"closing":false,
+  "age_s":5400,"pose_bps":61000},...]` (the open halls, by number) and `"waiting_full":3` (sessions repeating ENTER
+  because every hall is full). The summary line: `halls 3/8 (32+30+4 of 32)`.
 * Operator commands (type 7 OPER, localhost only, as STATUS; `recvx-hub-client 127.0.0.1 oper "..."`): `ban ID HOURS
   [ip]`, `unban ID`, `hide ID HOURS`, `unhide ID`, `kick ID`, `find NAME` (IDs of sessions with that name), `bans`.
   ID is 32 hex (or the first 8 when unique online). Answers are text. The server manager gets these as buttons.
 * Health check: a HELLO round trip.
 
-### 2.7 Later: regions and load balancing
+### 2.7 In the server manager (to add in M1a/M5; `/work/Projekte/recvx-server-manager/`, not changed by M0)
+
+The manager knows one service per server today (`recvx-server`: the Edit page's **Game port**, the **Server config**
+page built from `rsm/remote.py CONF_KEYS` with key, kind, default, range and "needs a restart", pushed and reloaded over
+SSH, status-json polled every minute). The hub becomes a second, optional service of the same server record:
+
+* **Edit page**: **Hub** (on / off, default off for existing servers) and **Hub port (UDP)** (default 48400, 1-65535;
+  a change needs a restart, as Game port). The bootstrap snippet then also opens the hub port in ufw and writes
+  `net.ipv4.ip_local_reserved_ports` for it.
+* **Hub config page** (beside Server config), from a `HUB_CONF_KEYS` table in the same form as `CONF_KEYS`, validated
+  as the hub validates. The first rows, the ones an operator sizes a server with: **Halls per server** (`halls`, 8,
+  1-256), **Players per hall** (`players_per_hall`, 32, 2-32), **Hall fill** (`hall_fill`), with the line "Up to
+  halls x players players in halls (now 256)". Then `max_players` (restart), `listen` (restart), the rate limits and
+  timeouts of 2.3, `log_level`, `stats_interval`. Push + reload (SIGHUP; `halls` and `players_per_hall` apply without a
+  restart, 2.3), push + restart when idle, push + restart now, save only.
+* **Install/update**: archive `recvx-hub-<v>-linux-x86_64.tar.gz` from the same releases (checksum, optional
+  signature), layout `~/recvx-hub/versions/<v>`, `current`, `recvx-hub.conf`, `key` (generated on the server at first
+  start, never downloaded by the manager; its public key read from the log and shown, for pinning in the game),
+  `bans`; unit `recvx-hub.service`. No handover: an update restarts the hub (clients reconnect, 2.5), inside the
+  maintenance window, canary rules as for `recvx-server`.
+* **Dashboard and server page**: hub players, halls open / `halls`, a per-hall table (players / capacity, full) and
+  charts of players in halls and `halls_full_total` from status-json; an alert when `waiting_full` stays above 0 for
+  10 minutes ("hub full: raise Halls per server") besides the usual unreachable / restart alerts.
+* **Moderation**: buttons for the OPER commands (ban, unban, hide, unhide, kick, find, bans) on the hub's page, run
+  as `recvx-hub-client 127.0.0.1 oper "..."` over SSH with validated arguments.
+
+### 2.8 Later: regions and load balancing
 
 Reserved now, not built: `region` in WELCOME and list entries; REDIRECT (s -> c, section 3.9) to send a client to
 another hub host before ENTER; a hub that is full answers `E_FULL` and, later, a REDIRECT. A load-balanced rendezvous is
@@ -209,8 +254,8 @@ possible because the handoff carries only the room code: a future HANDOFF kind c
 | 24 | ROSTER | s->c | 4 + n x 88, n 1..12 | sealed | R |
 | 25 | POSE | c->s | 20 | sealed | |
 | 26 | POSES | s->c | 8 + n x 18, n 0..32 | sealed | |
-| 27 | INST_REQ | c->s | 4 | sealed | |
-| 28 | INST_LIST | s->c | 4 + n x 4, n 0..128 | sealed | |
+| 27 | HALLS_REQ | c->s | 4 | sealed | |
+| 28 | HALLS | s->c | 8 + n x 4, n 0..256 | sealed | |
 | 29 | PUBLISH | c->s | 44 | sealed | R |
 | 30 | UNPUBLISH | c->s | 4 | sealed | R |
 | 31 | PUBLISHED | s->c | 8 | sealed | R |
@@ -297,7 +342,7 @@ WELCOME again; nothing else changes.
 | 29 | 1 | `pose_hz` |
 | 30 | 1 | `poses_hz` |
 | 31 | 1 | `ghosts_k` |
-| 32 | 1 | `instance_size` |
+| 32 | 1 | `players_per_hall` |
 | 33 | 1 | flags: 1 `WF_RESTRICTED` (globally hidden: section 3.10) |
 | 34 | 2 | zero |
 
@@ -354,11 +399,13 @@ else went for 1 s) carries acknowledgements and the round trip: `time` u32 at 0 
 
 ### 3.6 Presence
 
-**ENTER** (c -> s, 52): `instance` u16 at 0 (0 = auto), flags u16 at 2 (0), `HubModel` at 4. Answer INSTANCE, then
-ROSTER messages with every member, then POSES. A client that sends no POSE for 5 s after INSTANCE stays in the roster
-but is not in anyone's POSES.
+**ENTER** (c -> s, 52): `hall` u16 at 0 (0 = automatic, 1..`halls` that hall, 0xFFFF a new hall), flags u16 at 2
+(0), `HubModel` at 4. Answer INSTANCE, then ROSTER messages with every member, then POSES; or `FAIL` `HALL_FULL`,
+`HALLS_FULL` or `RATE` (2.4). ENTER while in a hall is a **switch** (2.4): on success the client drops its ghosts and
+roster and takes the new hall's. A client that sends no POSE for 5 s after INSTANCE stays in the roster but is not in
+anyone's POSES.
 
-**INSTANCE** (s -> c, 8): `instance` u16 at 0, your `slot` u8 at 2 (< `instance_size`), `count` u8 at 3, `hall_rev`
+**INSTANCE** (s -> c, 8): `hall` u16 at 0, your `slot` u8 at 2 (< `players_per_hall`), `count` u8 at 3, `hall_rev`
 u16 at 4 (the hall bounds the server checks against, section 6.4; the client compares with its own and refuses a hub
 with another: `HUB_E_HALL`), zero u16 at 6.
 
@@ -395,8 +442,10 @@ frame x 16), flags u8 at 12 (1 moving, 2 running, 4 on stairs, 8 in a menu; othe
 **POSES** (s -> c, 8 + n x 18): `time` u32 at 0 (server ms), `n` u8 at 4 (0..`ghosts_k`), 3 zero, then entries: `slot`
 u8 at 0, `age` u8 at 1 (how long the server held this pose, 4 ms units, 255 = 1 s or more), `HubPose` at 2.
 
-**INST_REQ** (c -> s, 4 zero) / **INST_LIST** (s -> c): `n` u8 at 0, 3 zero, n x (`instance` u16, `count` u8, flags
-u8 1 full). For the hub settings' "Hall" choice; at most once a second.
+**HALLS_REQ** (c -> s, 4 zero; at most once a second, more are dropped) / **HALLS** (s -> c, 8 + n x 4): `n` u16 at 0
+(0..256, the open halls), `halls` u16 at 2 (the most this server opens), `capacity` u8 at 4 (`players_per_hall`), flags
+u8 at 5 (1: a new hall can open now), zero u16 at 6, then n x (`hall` u16, `count` u8, flags u8: 1 full, 2 closing:
+no newcomers). Sorted by hall number. For the HALLS screen (5.6). At 256 halls: 48 + 8 + 1024 = 1080 bytes.
 
 ### 3.7 Public game list
 
@@ -547,7 +596,7 @@ sender's interest set, and muted senders' are dropped by the receiver.
   `key_file`'s secret, never the address itself) is banned with it. **hide** (`WF_RESTRICTED`): the player may walk the
   hub but is shown as "Player" (`RF_HIDDEN`), cannot PUBLISH, PROPOSE or later EMOTE (`RESTRICTED`).
 * BYE `reason` (u16 at 0, `seconds` u32 at 4): 0 normal, 1 `B_BANNED`, 2 `B_KICKED`, 3 `B_TIMEOUT`, 4 `B_SHUTDOWN`.
-  NOTICE (`code` u16 at 0, zero u16, `arg` u32 at 4): 1 `N_SHUTDOWN` (in `arg` s), 2 `N_INSTANCE_FULL`, 3 `N_RESTRICTED`.
+  NOTICE (`code` u16 at 0, zero u16, `arg` u32 at 4): 1 `N_SHUTDOWN` (in `arg` s), 2 reserved, 3 `N_RESTRICTED`, 4 `N_HALL_CLOSING` (a lowered `halls` closes this hall to newcomers; members stay).
   FAIL (`code` u16 at 0, zero u16, `ref` u32 at 4: the `cid`, `req` or 0 it answers) for in-session errors.
 
 Error codes (`HUB_E_*`, in ERROR, FAIL, PUBLISHED):
@@ -558,7 +607,7 @@ Error codes (`HUB_E_*`, in ERROR, FAIL, PUBLISHED):
 | 2 | COOKIE | (stale: start again with HELLO; not shown) |
 | 3 | BANNED | "You are banned from this hub (H h left)." |
 | 4 | FULL | "The hub is full. Try again later." |
-| 5 | RATE | "Too many requests. Wait a moment." |
+| 5 | RATE | "Too many requests. Wait a moment." (a switch: "You can change halls again in N s.") |
 | 6 | SESSION | (unknown or expired session: reconnect; not shown) |
 | 7 | NAME | "Choose another player name." (empty or invalid characters) |
 | 8 | NO_GAME | "That game is gone." |
@@ -567,6 +616,8 @@ Error codes (`HUB_E_*`, in ERROR, FAIL, PUBLISHED):
 | 11 | TOO_MANY | "Too many games from your address." |
 | 12 | HALL | "The hub expects another hall version. Update the game." |
 | 13 | AUTH | (bad signature or key; logged, not shown in detail) |
+| 14 | HALL_FULL | "This hall is full." (a switch; the player stays) |
+| 15 | HALLS_FULL | entering: "All halls are full (N players). Trying again..." with CANCEL, ENTER again every 30 s; a switch to a new hall: "No new hall can open now." |
 
 **Version mismatch**: a HELLO with another `HUB_VERSION` gets ERROR VERSION (24 bytes, frozen layout) at once.
 **Game compatibility** inside one `HUB_VERSION`: players of any build meet in the hub; the list shows only equal
@@ -575,7 +626,8 @@ marks such players ("other game version").
 
 ### 3.11 Validation (every received field)
 
-**Server** (everything from a client): size and type first; AUTH as in 3.3; `instance` <= `max_instances`; `HubModel`
+**Server** (everything from a client): size and type first; AUTH as in 3.3; ENTER `hall` 0, 0xFFFF or an open hall
+<= `halls`, switches by 2.4; `HubModel`
 kind 0..3, `num` in range for the kind, key characters and length; names; build; `HubPose`: all three coordinates
 inside the hall bounds of `hall_rev` (a union of boxes, section 6.4) plus 8 units, `motion` < 512, unknown flag bits
 cleared, `emote` forced 0; speed: the distance from the last accepted pose divided by the time since
@@ -586,7 +638,7 @@ enumerations in range, `used <= max`, `max == 2`, `state` 0..1. Proposal rules o
 messages: refused (`invalid`).
 
 **Client** (everything from the hub, which it does not trust beyond availability): sizes; WELCOME's ID equals its own;
-`slot` < `instance_size` <= 32; ROSTER: ID nonzero, name rules (else shown as "Player"), `HubModel` rules (else the
+`slot` < `players_per_hall` <= 32; HALLS `n` <= 256 and sorted, counts <= `capacity`; ROSTER: ID nonzero, name rules (else shown as "Player"), `HubModel` rules (else the
 default Claire), a slot's ID may change only after a remove; POSES: only slots in the roster, positions inside the local
 hall bounds (else the ghost is hidden for that pose), `motion` < the loaded Claire motion set's count and the motion
 exists, `frame` within the motion's length (else frame 0), a pose older (`seq`) than the last shown is ignored; LIST:
@@ -608,12 +660,12 @@ passwords it brokers, the players' games (memory safety), the hub's availability
 | Flooding with sessions | `sessions_per_ip`, `max_players`, `hello_per_sec`; AUTH costs the server two X25519 and two signature checks (well under a millisecond): bounded by `hello_total_per_sec` and processed only with a valid cookie. |
 | Spam requests and invites | One open proposal per proposer, `proposals_per_min`, `pending_per_target`, `decline_cooldown`, local mute (silent decline), global hide. Prompts never stack: one at a time, the rest queued (section 5.8). |
 | Position teleport, garbage poses | Server bounds, speed and spawn checks (3.11); the client bounds-checks again and interpolates, so even a lying hub cannot place a ghost outside the hall or make the game index out of range. Ghosts have no collision and no effect on anyone's game. |
-| Name abuse | Restricted character set and length, no other free text anywhere (D4), local hide, global hide replaces the name with "Player". No word filter in v1 (open question). |
+| Name abuse | Restricted character set and length, no other free text anywhere (D4), local hide, global hide replaces the name with "Player". No word filter in v1 (D10). |
 | IP privacy | The hub never sends any address to a client: no address field exists in any hub message. The handoff carries only a room code and password. A player's address reaches the partner only through the rendezvous flow after acceptance (INTRO and punching), as for any co-op session today (with Hide IP Addresses for the screen). Server logs: as `recvx-server` (no addresses at normal level, /24 in verbose). |
 | Malicious hub or operator | It cannot read or forge handoffs (3.8), cannot sign cards, cannot place out-of-bounds ghosts. It can deny service, lie about lists and presence, and see metadata (who proposed to whom, names, IDs, addresses). The official hubs' keys are pinned against DNS hijacking. |
 | Hub crash takes games down | Separate process and port; games never depend on it once joined; a hub restart only drops presence (2.5). |
 | Hostile datagrams crash the hub or game | Exact sizes, bounded counts, every field validated (3.11); fuzz ctest from M1a on (both directions), ASan/UBSan. |
-| Malicious partner after acceptance | The existing co-op hardening (COOP.md "Security": every datagram checked, allowlists, the hand-in checks) is now facing strangers; acceptance is explicit, Decline is the default button, and the prompt says the partner's game will see your address. |
+| Malicious partner after acceptance | The existing co-op hardening (COOP.md "Security": every datagram checked, allowlists, the hand-in checks) is now facing strangers; acceptance is explicit, Decline is the default button, the joining player confirms once more ("Do you really want to join ...'s lobby?"), and the address exposure after acceptance is documented (section 4, USER_GUIDE.md privacy notes from M5), not shown in the prompt (D10). |
 | Ban evasion by a new key | Free by design (a new `recvx.ini`); the operator can add the address hash to a ban. Accepted residual risk. |
 | Replay of an old handoff | Bound to `pid` and both sessions' fresh handoff keys: an old blob does not open in a new proposal. |
 | Stolen `recvx.ini` | Gives the thief the ID (as for `coop_player_key`); no secret beyond that. The file is the user's own. |
@@ -664,7 +716,7 @@ wiped after use (`crypto_wipe`).
   change or a jump over 20 units the newer pose is shown as it is. Late or lost: the last one carried on for at most 2
   intervals, then held.
 * A ghost is posed and drawn with no effect on the game: no work in `ene[]`, `ply`, `sys->obwp`, no collision, no
-  sound in v1 (footsteps later, optional).
+  sound in v1: the hub is silent apart from the BGM (D10; ghost footsteps later).
 * **Draw budget**: the nearest **N** ghosts (setting "Players Drawn": 4, 8, 16, 32; default 16 until M2 measures,
   then the measured value) within the camera's view; farther or more are not drawn (their names neither).
 
@@ -708,8 +760,9 @@ use is caught in `pc_extras_scd1`'s place (a hub branch of the same hook in `eve
 | CREATE GAME | Listing (Public / Private), then CREATE: leaves for the title lobby as host (5.7). |
 | PUBLIC GAMES | The list (pages of 12): host `Name#XXXX`, Game Type, Difficulty, changes, BioRand, extra enemies, In lobby / In game, the host's system. A row: ASK TO JOIN (then "Waiting for ..." with CANCEL). BioRand game and this device cannot generate (Android): "Needs a PC to generate this BioRand game." greyed. |
 | INVITES | Incoming (ACCEPT / DECLINE / MUTE) and outgoing (CANCEL), with time left. |
+| HALLS | The open halls with their player counts ("Hall 2: 30/32"), this one marked, full ones greyed ("Full", not choosable), and NEW HALL while one can open; choosing one switches (2.4; the player reappears at a spawn point there), refusals show their text. Refreshed every 2 s while open. |
 | PLAYERS | This hall's roster: name, look, version mark, hosting mark; INVITE, MUTE / UNMUTE, HIDE / UNHIDE. |
-| SETTINGS | CO-OP (the ui_rows CO-OP page, as PAUSE > SETTINGS > CO-OP), HUB (Hall: Auto / 1..n with counts; Players Drawn; Name Tags; Muted and hidden players), GAME SETUP and BIORAND: these work only from the title flow today (the lobby's Edit Game Setup), so they say "Opens with Create Game." and go there. |
+| SETTINGS | CO-OP (the ui_rows CO-OP page, as PAUSE > SETTINGS > CO-OP), HUB (Players Drawn; Name Tags; Muted and hidden players), GAME SETUP and BIORAND: these work only from the title flow today (the lobby's Edit Game Setup), so they say "Opens with Create Game." and go there. |
 | BACK | |
 
 * **The locker** (the model select): opens "Character Model" (the lobby's 3D model page, GAME SETUP > CHARACTERS's
@@ -736,9 +789,13 @@ Game setup and BioRand generation only work from the title flow (locked in a gam
 
 Incoming proposals queue (one prompt at a time, the rest counted "+2 more"): in the hub a box at the top ("Ann#AB12
 asks to join your game." / "Ann#AB12 invites you to a game: Normal, BioRand." ACCEPT / DECLINE / MUTE, Decline
-preselected, time left; a line "Your game and theirs will see each other's internet address."); in the title lobby a
-row above START GAME; in a running game a toast with "PAUSE > CO-OP > REQUESTS" (a new row there) to answer. A muted or
-hidden ID never prompts. Unanswered: TIMEOUT.
+preselected, time left); in the title lobby a row above START GAME; in a running game a toast with "PAUSE > CO-OP >
+REQUESTS" (a new row there) to answer. A muted or hidden ID never prompts. Unanswered: TIMEOUT.
+
+The joining side confirms once, worded softly (D10): ACCEPT on an invite and ASK TO JOIN on a listed game ask "Do you
+really want to join Ann#AB12's lobby?" YES / NO (NO preselected). The prompts carry no address warning; that the two
+games see each other's internet address after acceptance stays documented (section 4, and from M5 USER_GUIDE.md's
+privacy notes).
 
 ### 5.9 Public/Private in the old lobby
 
@@ -751,7 +808,7 @@ as they are.
 ### 5.10 RETURN TO LOBBY
 
 A new row **RETURN TO LOBBY** below RETURN TO TITLE in PAUSE (new menu), shown when the game was started from the hub
-(`hub_return`) [open question: or always when a co-op server is chosen]. It asks as RETURN TO TITLE does and does to a
+(`hub_return`), never otherwise (D10: not in a single player game from the title, not in co-op from the old menu). It asks as RETURN TO TITLE does and does to a
 co-op session exactly what RETURN TO TITLE does today (host: the session ends for both, the partner sees the host left;
 guest: it leaves, the host plays on); then it enters the hub instead of the title menu. The partner goes back to its own
 hub if its game came from the hub, else to its title as today.
@@ -767,10 +824,12 @@ touch on its buttons and the pad's confirm/cancel. The ghost budget defaults low
 
 New rows in `pc/src/host/tr_table.inc` for every language (`test_menu_tr`), `tr_snprintf` with buffers for the longest,
 Arabic right to left: HUB and its help; HUB TERMINAL, CREATE GAME, PUBLIC GAMES, INVITES, PLAYERS, ASK TO JOIN, INVITE,
-ACCEPT, DECLINE, MUTE, UNMUTE, HIDE, UNHIDE, CANCEL, REQUESTS, RETURN TO LOBBY; Listing, Public, Private, Hall, Auto,
-Players Drawn, Name Tags, Nearby, "Muted and hidden players"; "Connecting to the hub...", every `HUB_E_*` text of 3.10,
+ACCEPT, DECLINE, MUTE, UNMUTE, HIDE, UNHIDE, CANCEL, REQUESTS, RETURN TO LOBBY, HALLS, NEW HALL, Full; Listing, Public,
+Private, Players Drawn, Name Tags, Nearby, "Muted and hidden players"; "Connecting to the hub...", every `HUB_E_*` text of 3.10,
 the prompt texts of 5.8, "Waiting for %s...", "Waiting for %s's game...", "Needs a PC to generate this BioRand game.",
-"Opens with Create Game.", "Public games need a co-op server.", "Public games have no password.", "From the hub", "other
+"Opens with Create Game.", "Do you really want to join %s's lobby?", "This hall is full.",
+"All halls are full (%d players). Trying again...", "No new hall can open now.", "You can change halls again in %d s.",
+"Hall %d: %d/%d", "Public games need a co-op server.", "Public games have no password.", "From the hub", "other
 game version", "In lobby", "In game", "Player", "Hall %d", the `HubSetup` value names (reuse the existing GAME SETUP
 strings where they exist).
 
@@ -876,7 +935,8 @@ int  hubc_connect(const char* host, int port);          /* 0 started; state via 
 void hubc_tick(uint64_t now_ms);                         /* once per game frame at the frame hand-off, as coop */
 void hubc_close(int reason);
 int  hubc_state(void);                                   /* HUBC_OFF, _CONNECTING, _READY, _IN_HALL, _FAILED (+ error) */
-void hubc_enter(int instance, const HubModel* m); void hubc_leave(void); void hubc_model(const HubModel* m);
+int  hubc_halls(HubHallView* out, int max);            /* after HALLS_REQ: open halls, counts, full */
+void hubc_enter(int hall, const HubModel* m);           /* 0 automatic, 0xFFFF new; in a hall: a switch */ void hubc_leave(void); void hubc_model(const HubModel* m);
 void hubc_pose(const HubPose* p);                        /* rate-limited inside to pose_hz */
 int  hubc_ghosts(HubGhostView* out, int max, uint64_t now_ms);   /* interpolated, validated, nearest first */
 int  hubc_roster(HubRosterView* out, int max);
@@ -895,7 +955,7 @@ so M2 and M3 work without real players.
 
 | Milestone | Deliverables | Proofs |
 |---|---|---|
-| **M1a** server | `hub_proto.*` first, then `pc/hub/` (core, main, config, client), instances, interest management, roster, list, proposals, handoff relay, moderation and ban file, rate limits and budgets, metrics, STATUS/OPER, systemd unit, Dockerfile, example config, server manager integration (hub service kind, Portainer tar rebuilt) | ctest `hub` (`test_hub.c`: every message round trip and exact-size refusal, handshake incl. bad signature/cookie/replay, amplification invariant over every reply, ID and suffix, cards, handoff seal/open and tampering, proposals state machine incl. every timeout and cooldown, list filtering, roster, bounds and speed checks, budgets, config parser equals the example, log privacy, ban file round trip); ctest `hub_fuzz` (both directions, ASan + UBSan, 300,000 inputs, libFuzzer-ready); `hub_load` (`pc/hub/test_load.sh` under `unshare -rn`: 200 fake clients at 15 Hz in 7 instances for 5 minutes: no session lost, server CPU < 10 % of a core, RSS < 32 MB, POSES p99 age < 100 ms, drops only where the test provokes them) |
+| **M1a** server | `hub_proto.*` first, then `pc/hub/` (core, main, config, client), halls (`halls`, `players_per_hall`, automatic placement, switching, full handling), interest management, roster, list, proposals, handoff relay, moderation and ban file, rate limits and budgets, metrics, STATUS/OPER, systemd unit, Dockerfile, example config, server manager integration as 2.7 (hub service, Edit page fields, Hub config page with Halls per server and Players per hall, per-hall status, moderation buttons; Portainer tar rebuilt; may move to M5) | ctest `hub` (`test_hub.c`: every message round trip and exact-size refusal, handshake incl. bad signature/cookie/replay, amplification invariant over every reply, ID and suffix, cards, handoff seal/open and tampering, proposals state machine incl. every timeout and cooldown, list filtering, roster, halls (automatic placement and `hall_fill`, all full -> HALLS_FULL, switch ok / full / rate / cooldown, new hall, a reload raising and lowering `halls` and `players_per_hall`, per-hall metrics), bounds and speed checks, budgets, config parser equals the example, log privacy, ban file round trip); ctest `hub_fuzz` (both directions, ASan + UBSan, 300,000 inputs, libFuzzer-ready); `hub_load` (`pc/hub/test_load.sh` under `unshare -rn`: 200 fake clients at 15 Hz in 7 instances for 5 minutes: no session lost, server CPU < 10 % of a core, RSS < 32 MB, POSES p99 age < 100 ms, drops only where the test provokes them) |
 | **M1b** client net + identity | `hub_client.c` (handshake, reliability, interpolation buffer, validation of 3.11, proposals and handoff), identity key in `config.c` (`hub_identity`, `hub_mute`, `hub_hide`, hub settings), the fake-player test aid | ctest `hub_client` (against the server core on a fake network and clock, as `rdv_client`: loss, reorder, duplicate, restart of the hub, NAT rebinding, stale session, version mismatch, hostile server values); ctest `hub_handoff` (two clients and a core: request and invite flows end to end, a tampering hub cannot read or alter the blob); crossplay of the wire: the same test built i686, x86_64, arm64 (qemu), Windows build only |
 | **M1c** room v0 | geometry source (graybox), `room.json`, build step, `hub_room.c`, `hub_hall.h`, cameras, lights/fog/flicker, SPQ 1080, BGM 3; optional OB2 import (6.6) as a stretch | offline validation of `rdxbuild` (budgets of 6.3, entries clear, cameras cover the walk area); in game: every cut both ways, the perimeter with collision, stairs both ways, PC and locker triggers, 10 minutes idle; perf gate 6.7 with 0 ghosts; disc-free test that the shipped file contains no donor bytes |
 | **M2** game mode + ghosts | `hub_glue.c` (entry/exit, sandbox rules, hub pause), `hub_ghost.c` (pool, cache, budgets, fallback), name tags, RETURN TO LOBBY plumbing (`hub_return`) | `identity_check.sh` native and `RECVX_NATIVE3D=0`, i686 vs x86_64 (the normal game is unchanged: every hook behind `pc_hub_on()`); the all-scenes sweep (vanilla, cast + imports, extra enemies) on i686 and x86_64; 30 minutes crash-free with 16 fake players (`RECVX_HUB_FAKE=16`) and 32 in the instance on i686, x86_64 and the tablet; the measured draw budget N (frame time vs ghosts drawn on the iGPU and the tablet) written into 6.3; perf gate 6.7 with 16 ghosts |
@@ -917,19 +977,23 @@ so M2 and M3 work without real players.
 * **Server key pinning**: a lost hub key needs a game update unless the second pinned key is used: keep the next key
   offline from day one.
 
-### 7.4 Open questions for the user
+### 7.4 Questions answered (user, 2026-12-12, second round: D9, D10)
 
-1. **HUB's place** in MULTIPLAYER: first row (proposed) or below JOIN GAME?
-2. **RETURN TO LOBBY**: only in games that came from the hub (proposed), or always when a co-op server is chosen (also
-   single player)?
-3. **Name suffix** `#XXXX` (20 bits) is cosmetic and can be forged by grinding keys; longer (`#XXXXXX`) or accept?
-4. **Word filter** for names: none in v1 (proposed; hide and ban instead)?
-5. **Listing games in progress** with a free place (proposed: yes, `state` "In game"; joining a running game works today).
-6. **Hall choice** exposed to players (proposed: HUB > Hall: Auto / 1..n), or always automatic?
-7. **Room id** RM_1900 and **port** 48400 (justified in 6.2 and 2.2).
-8. **Pinned keys** for the official hubs (proposed), with Custom hubs unpinned.
-9. **Ghost footsteps** later (sound budget), or silent hub?
-10. **The prompt's address warning** ("will see each other's internet address"): wanted, or too alarming?
+All of M0's open questions are decided; the answers are worked into the sections named.
+
+| # | Question | Decision |
+|---|---|---|
+| 1 | HUB's place in MULTIPLAYER | the first row (5.1) |
+| 2 | RETURN TO LOBBY | only in games that came from the hub (5.10) |
+| 3 | `#XXXX` suffix | 4 characters are fine (3.4) |
+| 4 | Name word filter | none in v1 (4) |
+| 5 | Games in progress with a free place | listed (3.7, 5.9) |
+| 6 | Hall choice | automatic on entry, switching allowed: HALLS list and switch, limits (2.4, 3.6, 5.6) |
+| 7 | Room id, port | RM_1900 and UDP 48400 (6.2, 2.2) |
+| 8 | Hub keys | official hubs' keys built in, Custom unchecked (3.3) |
+| 9 | Ghost footsteps | later; the v1 hub is silent apart from the BGM (5.3) |
+| 10 | Prompt wording | soft: "Do you really want to join Name#XXXX's lobby?", no address warning in the prompt; the fact stays documented (4, 5.8) |
+| new | Halls per server | configurable (`halls`, `players_per_hall`), set in the server manager (2.3, 2.7) |
 
 ## Decisions (user, 2026-12-12)
 
@@ -943,3 +1007,5 @@ so M2 and M3 work without real players.
 | D6 | After a game ends or a lobby is quit: back to the hub; RETURN TO LOBBY below RETURN TO TITLE. |
 | D7 | Moderation: mute/hide per player ID locally and a global server-side ban/hide by ID. |
 | D8 | Same domains (eu./us.cvxenhanced.de), a new port ending in 00, distinct from the game server's port. |
+| D9 | Players land in a hall automatically and can switch to another (list with counts, full halls not joinable). The number of halls per hub server is configurable and set in the server manager (halls per server, players per hall default 32, port). |
+| D10 | HUB first in MULTIPLAYER; RETURN TO LOBBY only in games from the hub; 4-character suffix; no word filter in v1; games in progress listed; RM_1900 and 48400; built-in official keys, Custom unchecked; silent hub in v1 (footsteps later); a soft join prompt without an address warning. |
