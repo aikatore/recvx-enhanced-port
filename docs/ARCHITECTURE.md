@@ -1892,7 +1892,7 @@ and game frames for game-state aids, as noted. Co-op test aids (`RECVX_COOP_*`,
 | `RECVX_SKIP_CINE=n` | skip every cutscene after n game frames, as its skip button |
 | `RECVX_MOVIE=n` | play `MV_n.PSS` in place of every movie (e.g. the intro at start-up with `skip_intro = 0`) |
 | `RECVX_UPDATE_CHECK=0` | no update check (no network) and the title's newest version reads "off", as with the setting Off; the headless scripts (`layout_check.sh`, `room_test.sh`, `compare_native.sh`) set it |
-| `RECVX_UPDATE_FAKE=v0.7.0` | the title shows this as the newest version, without asking anyone (screenshots) |
+| `RECVX_UPDATE_FAKE=v0.7.0` | the title shows this as the newest version, without asking anyone (screenshots; not with `RECVX_UPDATE_CHECK=0` or under RecompLauncher) |
 | `RECVX_UPDATE_FAKE_VERSION=v0.7.0` | the running build counts as this version (the update dialog against real or test releases) |
 | `RECVX_UPDATE_GITHUB_TEST=url` | GitHub's release list from here instead (`RECVX_UPDATE_GITHUB`); a `file:///…` JSON also allows `file://` archives (Linux, curl): a made-up release for the whole install, a missing file for GitHub failing (then the server), a `{"message":…}` file for the rate limit |
 | `RECVX_UPDATE_URL_TEST=http://host[:port]/path` | ask this server instead of the built-in one (`RECVX_UPDATE_URL` in `pc/src/net/update.h`): unreachable servers and junk answers |
