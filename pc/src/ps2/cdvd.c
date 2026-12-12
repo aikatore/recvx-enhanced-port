@@ -21,6 +21,7 @@ static int cd_error;
 #define PAR 4
 #define PAR_MIN 64   /* sectors */
 static FILE* par_f[PAR];   /* ([0]: iso) */
+static int par_bad;        /* a reader would not open (logged once): the parts without one are read here, not retried */
 static char iso_path[1024];
 typedef struct { FILE* f; int64_t off; size_t n; void* dst; int ok; } Part;
 static int SDLCALL part_read(void* p) { Part* q = p; q->ok = pc_disc_read(q->f, q->off, q->dst, q->n); return 0; }
@@ -30,6 +31,7 @@ int cdvd_open_image(const char* path)
     char pvd[SECTOR], err[160];
     pc_disc_close(iso);
     for (int k = 1; k < PAR; k++) { pc_disc_close(par_f[k]); par_f[k] = NULL; }
+    par_bad = 0;
     SDL_strlcpy(iso_path, path, sizeof(iso_path));
     if (!(iso = pc_disc_open(path, err, sizeof(err)))) { host_log("cdvd: %s: %s\n", path, err); return 0; }
     if (cdvd_read_sectors(16, 1, pvd) != 1 || memcmp(pvd + 1, "CD001", 5) != 0) {
@@ -52,7 +54,7 @@ int cdvd_read_sectors(uint32_t lsn, uint32_t count, void* dst)
         par_f[0] = iso;
         for (int k = 0; k < PAR; k++) {
             uint32_t a = (uint32_t)k * per, b = a + per < count ? a + per : count;
-            if (!par_f[k] && !(par_f[k] = pc_disc_open(iso_path, err, sizeof(err)))) host_log("cdvd: %s: %s\n", iso_path, err);
+            if (!par_f[k] && !par_bad && !(par_f[k] = pc_disc_open(iso_path, err, sizeof(err)))) { host_log("cdvd: %s: %s\n", iso_path, err); par_bad = 1; }
             q[k] = (Part){ par_f[k] ? par_f[k] : iso, (int64_t)(lsn + a) * SECTOR, (size_t)(b - a) * SECTOR, (uint8_t*)dst + (size_t)a * SECTOR, 0 };
             if (k && par_f[k]) t[k] = SDL_CreateThread(part_read, "cdvd", &q[k]);
         }

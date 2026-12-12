@@ -13,6 +13,7 @@ extern "C" {
    in err. One thread at a time per Chd (its hunk cache). */
 typedef struct Chd Chd;
 Chd* chd_open(FILE* f, char* err, int en);
+int chd_magic(FILE* f);                                            /* 1: f is a CHD ("MComprHD"); f left at its start */
 void chd_close(Chd* c);
 uint32_t chd_unit(const Chd* c);                                   /* bytes per unit: 2448 a CD frame, 2048 a DVD sector */
 int chd_read(Chd* c, uint64_t off, void* dst, size_t n);           /* n bytes of the logical data; 1 ok */

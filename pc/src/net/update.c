@@ -33,6 +33,8 @@ const char* update_installed(void)
 }
 
 int update_launcher(void) { const char* e = SDL_getenv("RECOMPLAUNCHER"); return e && !strcmp(e, "1"); }
+/* the updater's one gate: RECVX_UPDATE_CHECK=0 or RecompLauncher's start (no check, no offer, no install: update_install
+   needs the check's asset); update_start also skips the old install's cleanup under RecompLauncher */
 static int env_off(void) { const char* e = SDL_getenv("RECVX_UPDATE_CHECK"); return (e && !strcmp(e, "0")) || update_launcher(); }
 
 /* one request to GitHub's API: 1 and newest (and asset) from its release list */
@@ -163,9 +165,9 @@ int update_newest(char* out, int cap)
 {
     const char* fake = SDL_getenv("RECVX_UPDATE_FAKE");
     int s;
-    if (update_launcher()) return UPD_OFF;
+    if (env_off()) return UPD_OFF;   /* (before the test aid: RecompLauncher's title shows no newer version) */
     if (fake) { SDL_strlcpy(out, fake, cap); return UPD_KNOWN; }
-    if (!g_config.update_check || env_off()) return UPD_OFF;
+    if (!g_config.update_check) return UPD_OFF;
     if ((s = SDL_GetAtomicInt(&state)) == UPD_KNOWN) SDL_strlcpy(out, newest, cap);   /* (SDL's atomics are full barriers) */
     return s;
 }
