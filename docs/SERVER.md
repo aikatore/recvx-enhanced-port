@@ -12,6 +12,9 @@ when no direct path works.
   open a new one automatically) and the [session history](#session-history); an update with
   `--take-over` keeps them all ([Updating without dropping sessions](#updating-without-dropping-sessions)).
 - Direct P2P co-op (`ip:port#CODE`) does not use the server at all.
+- The co-op **hub** (the 3D lobby: presence, the public game list, join requests and invites) is a separate
+  server, `recvx-hub` on UDP 48400 next to this one: [HUB.md](HUB.md) section 2 (build, configuration, deployment,
+  metrics, moderation). The sessions it brokers run on this server as any other.
 
 ## For players
 

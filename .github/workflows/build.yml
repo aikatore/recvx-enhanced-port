@@ -68,8 +68,9 @@ jobs:
           echo "newest glibc symbol: $max"
           [ "$(printf '%s\n' "$max" GLIBC_2.34 | sort -V | tail -n 1)" = GLIBC_2.34 ]
       - name: Test
-        # tests needing the disc image skip themselves; rdv_paths/rdv_nat/rdv_handover (timing) run in the server job
-        run: ctest --test-dir build --output-on-failure -j4 -E 'rdv_paths|rdv_nat|rdv_handover'
+        # tests needing the disc image skip themselves; rdv_paths/rdv_nat/rdv_handover and hub_load/hub_cli (timing,
+        # namespaces) run in the server job
+        run: ctest --test-dir build --output-on-failure -j4 -E 'rdv_paths|rdv_nat|rdv_handover|hub_load|hub_cli'
       - name: Package
         run: pc/tools/package.sh dist --linux build
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
@@ -156,7 +157,7 @@ jobs:
           echo "newest glibc symbol: $max"
           [ "$(printf '%s\n' "$max" GLIBC_2.34 | sort -V | tail -n 1)" = GLIBC_2.34 ]
       - name: Test
-        run: ctest --test-dir build --output-on-failure -j4 -E 'rdv_paths|rdv_nat|rdv_handover'
+        run: ctest --test-dir build --output-on-failure -j4 -E 'rdv_paths|rdv_nat|rdv_handover|hub_load|hub_cli'
       - name: Package
         run: pc/tools/package.sh dist --linux64 build
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
@@ -205,7 +206,7 @@ jobs:
           echo "newest glibc symbol: $max"
           [ "$(printf '%s\n' "$max" GLIBC_2.34 | sort -V | tail -n 1)" = GLIBC_2.34 ]
       - name: Test
-        run: ctest --test-dir build --output-on-failure -j4 -E 'rdv_paths|rdv_nat|rdv_handover'
+        run: ctest --test-dir build --output-on-failure -j4 -E 'rdv_paths|rdv_nat|rdv_handover|hub_load|hub_cli'
       - name: Package
         run: ARM64_STRIP=strip pc/tools/package.sh dist --linuxarm64 build   # the runner's own strip is arm64's
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
@@ -319,6 +320,9 @@ jobs:
           cmake -S pc/server -B build-server -DCMAKE_BUILD_TYPE=Release
           cmake --build build-server
           build-server/recvx-server --version
+          cmake -S pc/hub -B build-hub -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-hub
+          build-hub/recvx-hub --version
       - name: Allow user namespaces (rdv_nat)
         # Ubuntu 24.04 restricts unprivileged user namespaces through AppArmor; rdv_nat needs them (unshare -rn) and
         # netem/nftables, whose modules a user namespace cannot load. Where this works, rdv_nat must run (a skip fails)
@@ -330,9 +334,13 @@ jobs:
       - name: Test
         # rdv_paths: a local server and two clients; rdv_nat: NAT types in user namespaces (see above);
         # rdv_handover: --take-over, --drain, the control socket (only here: it times the handover)
-        run: ctest --test-dir build-server --output-on-failure
+        # hub: the hub's protocol and core; hub_fuzz (ASan + UBSan); hub_cli: the binary end to end; hub_load: 200 fake
+        # players for 5 minutes (both in a user namespace)
+        run: |
+          ctest --test-dir build-server --output-on-failure
+          ctest --test-dir build-hub --output-on-failure
       - name: Package
-        run: pc/tools/package.sh dist --server build-server
+        run: pc/tools/package.sh dist --server build-server --hub build-hub
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: server

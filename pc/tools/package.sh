@@ -3,7 +3,7 @@
 # only the binaries named here and the repository's docs.
 #   pc/tools/package.sh OUT_DIR [--linux BUILD_DIR] [--windows BUILD_DIR] [--linux64 BUILD_DIR]
 #                               [--windows64 BUILD_DIR] [--linuxarm64 BUILD_DIR] [--windowsarm64 BUILD_DIR]
-#                               [--server BUILD_DIR]
+#                               [--server BUILD_DIR] [--hub BUILD_DIR]
 # (no build: only the notes and the checksums, e.g. over archives downloaded into OUT_DIR)
 #     --linux     build/  (cmake/linux-i686.cmake)  -> recvx-enhanced-port-VER-linux-i686.tar.gz (+ -debug)
 #     --windows   build-win/ (cmake/mingw-i686.cmake) -> recvx-enhanced-port-VER-windows-x86.zip (+ -debug)
@@ -15,6 +15,7 @@
 #     --windowsarm64 build-winarm64/ (cmake/mingw-aarch64.cmake -DRECVX_64BIT=ON, experimental, never run)
 #                                                     -> recvx-enhanced-port-VER-windows-arm64.zip (+ -debug)
 #     --server    build-server/ (cmake -S pc/server)  -> recvx-server-VER-linux-x86_64.tar.gz
+#     --hub       build-hub/ (cmake -S pc/hub)        -> recvx-hub-VER-linux-x86_64.tar.gz
 # Also writes OUT_DIR/RELEASE_NOTES.md and OUT_DIR/SHA256SUMS (over every archive in OUT_DIR); stops when CHANGELOG.md
 # has no "## VER" section with text in it (a release needs its notes).
 # Each archive carries licenses/: BUILD_DIR/licenses/ (the build copies there the licence texts of what it links,
@@ -25,7 +26,7 @@
 # $LLVM_MINGW/bin), tar, zip, sha256sum.
 set -eu
 root=$(cd "$(dirname "$0")/../.." && pwd)
-[ $# -ge 1 ] || { sed -n 2,25p "$0"; exit 2; }
+[ $# -ge 1 ] || { sed -n 2,26p "$0"; exit 2; }
 out=$(mkdir -p "$1" && cd "$1" && pwd); shift
 ver=$(sed -n 's/^project(recvx_pc VERSION \([0-9.]*\).*/\1/p' "$root/CMakeLists.txt")
 [ -n "$ver" ] || { echo "no version in CMakeLists.txt" >&2; exit 1; }
@@ -100,6 +101,16 @@ while [ $# -gt 0 ]; do
         licenses "$2/licenses" "$d"
         tgz "$n"
         ;;
+    --hub)
+        need "$2/recvx-hub"; need "$2/recvx-hub-client"
+        n=recvx-hub-$ver-linux-x86_64; d=$stage/$n; mkdir -p "$d"
+        strip -o "$d/recvx-hub" "$2/recvx-hub"
+        strip -o "$d/recvx-hub-client" "$2/recvx-hub-client"
+        cp "$root/pc/hub/recvx-hub.conf.example" "$root/pc/hub/recvx-hub.service" "$d/"
+        copy_docs "$d" README.md LICENSE THIRD_PARTY_NOTICES.md CHANGELOG.md docs/HUB.md docs/SERVER.md
+        licenses "$2/licenses" "$d"
+        tgz "$n"
+        ;;
     *) echo "unknown argument $1" >&2; exit 2 ;;
     esac
     shift 2
@@ -121,7 +132,7 @@ done
 - On the first start a file selector asks for the disc image; the choice is remembered. Settings
   and saves go to \`save/\` next to the game. F1 opens the settings. See \`docs/USER_GUIDE.md\`.
 EOF
-    if [ -n "$(find "$out" -maxdepth 1 \( -name '*-linux-x86_64.tar.gz' -o -name '*-windows-x64.zip' \) ! -name '*-debug*' ! -name 'recvx-server-*')" ]; then
+    if [ -n "$(find "$out" -maxdepth 1 \( -name '*-linux-x86_64.tar.gz' -o -name '*-windows-x64.zip' \) ! -name '*-debug*' ! -name 'recvx-server-*' ! -name 'recvx-hub-*')" ]; then
         cat <<EOF
 - **Experimental 64-bit builds** (\`...-linux-x86_64.tar.gz\`, \`...-windows-x64.zip\`): the same game as a
   64-bit program; on Linux it needs no 32-bit libraries. Saves and co-op work between all builds; the
@@ -149,6 +160,13 @@ EOF
     fi
     cat <<EOF
 - Co-op server (\`recvx-server-$ver-linux-x86_64.tar.gz\`): static Linux binary, see \`docs/SERVER.md\`.
+EOF
+    if [ -n "$(find "$out" -maxdepth 1 -name 'recvx-hub-*')" ]; then
+        cat <<EOF
+- Co-op hub server (\`recvx-hub-$ver-linux-x86_64.tar.gz\`): static Linux binary, see \`docs/HUB.md\`.
+EOF
+    fi
+    cat <<EOF
 - Check downloads with \`sha256sum -c SHA256SUMS\`.
 
 EOF
