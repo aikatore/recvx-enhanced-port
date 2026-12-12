@@ -12,6 +12,7 @@
 #include "../net/rdv_proto.h"
 #include "../net/biorand_dl.h"
 #include "../net/update.h"
+#include "../net/hub_client.h"
 #include "biorand_opts.h"
 #include "biorand.h"
 #include "../import/import.h"
@@ -113,7 +114,9 @@ static const struct { const char* key; int* val; int lo, hi; } keys[] = {
     { "coop_skip_detector", &g_coop.skip_detector, 0, 1 }, /* host: no metal detector in the prison (0/9) */
     { "coop_quick_start", &g_coop.quick_start, 0, 1 },    /* host: a new game starts with the manual read and the knife */
     { "coop_shared_enemies", &g_coop.shared_enemies, 0, 1 }, /* host: each enemy runs in the game of the player fighting it */
-    { "hide_ip", &g_coop.hide_ip, 0, 1 },                /* Hide IP addresses: on screen masked (coop_shown) */
+    { "hide_ip", &g_coop.hide_ip, 0, 1 },
+    { "hub_players_drawn", &g_hub.drawn, 4, 32 },        /* the hub's "Players Drawn" (4, 8, 16, 32: hub_client.h HubLocal) */
+    { "hub_name_tags", &g_hub.nametags, 0, 2 },          /* its "Name Tags": HUB_TAGS_* On, Nearby, Off */                /* Hide IP addresses: on screen masked (coop_shown) */
     { "coop_start", &g_coop.start, 0, 1000002 },
     { "menu_mouse", (int*)&g_menu_mouse.on, 0, 1 },
     { "touch_controls", &g_touch.mode, 0, 2 },   /* the on-screen pad (touch.h; Android): 0 off, 1 auto, 2 on */
@@ -329,6 +332,7 @@ void config_load(void)
         else if (sscanf(line, " biorand_appear = %d", &g_biorand_appear) == 1) { g_biorand_appear = g_biorand_appear == 2 ? 2 : g_biorand_appear != 0; continue; }   /* "Randomize Played as" (biorand_opts.h) */
         else if (sscanf(line, " dev_cutscene_overlay = %d", &g_devcine_show) == 1) { g_devcine_show = g_devcine_show != 0; continue; }   /* --dev cutscene log (devcine.h) */
         else if (!strncmp(line, "cast_custom_off =", 17) || !strncmp(line, "appear_custom_off =", 19) || !strncmp(line, "enemy_custom_off =", 18)) continue;   /* (below, once the imports are listed) */
+        else if (sscanf(line, " %63[a-z_0-9] = %127[^\r\n]", k, val) == 2 && hub_ini_line(k, trim(val))) continue;   /* the hub identity, mute and hide lists (hub_client.h) */
         else if (sscanf(line, " %63[a-z_0-9] = %127[^\r\n]", k, val) == 2 && bind_ini_line(k, trim(val))) continue;
         else if (sscanf(line, " %63[a-z_0-9] = %127[^\r\n]", k, val) == 2 && touch_ini_line(k, val)) continue;   /* the touch layout (touch.h) */
         else if (sscanf(line, " %63[a-z_0-9] = %127[^\r\n]", k, val) == 2 && wpn_ini_line(k, val)) continue;   /* weapon shortcuts (weapons.h) */
@@ -421,6 +425,7 @@ static int write_ini(FILE* f, void* ud)
         fprintf(f, "\ncoop_player_key = "); hex(f, g_coop.pkey, 32);
         fprintf(f, "\n");
     }
+    hub_ini_write(f);   /* hub_identity (made on the first hub contact; the key never leaves this file), hub_mute, hub_hide */
     if (g_chd_iso.active) fprintf(f, "iso = %s\n", g_chd_iso.chd);   /* (the CHD chosen, played from its ISO this run: host.c) */
     else if (g_config.iso_path[0]) fprintf(f, "iso = %s\n", g_config.iso_path);
     if (g_chd_iso.chd[0] && g_chd_iso.iso[0]) {

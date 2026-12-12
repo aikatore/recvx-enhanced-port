@@ -88,6 +88,8 @@ target_compile_definitions(zstd_dec PRIVATE ZSTD_DISABLE_ASM ZSTD_LEGACY_SUPPORT
 # Co-op server (pc/server: recvx-server) and Monocypher, which the game shares for the
 # end-to-end encryption of server sessions (src/net/rdv_proto.c)
 add_subdirectory(server)
+# Co-op hub server (pc/hub: recvx-hub) and the hub protocol it shares with the game (src/net/hub_proto.c)
+add_subdirectory(hub)
 
 # everything from here on (the game, the platform layer, the tests): RECVX_FP_FLAGS
 add_compile_options(${RECVX_FP_FLAGS})
@@ -568,6 +570,17 @@ if(WIN32)
     target_link_libraries(test_rdv_client PRIVATE ws2_32)
 endif()
 add_test(NAME rdv_client COMMAND test_rdv_client)
+# the hub client (src/net/hub_client.c, docs/HUB.md) against an in-test hub on a fake network and clock: hub_client
+# (loss, reorder, duplicates, hub restart, NAT rebinding, stale session, version mismatch, hostile values),
+# hub_handoff (two clients: join request and invite end to end, a tampering hub)
+add_executable(test_hub_client tests/test_hub_client.c src/net/hub_client.c)
+target_compile_options(test_hub_client PRIVATE -std=gnu11)
+target_link_libraries(test_hub_client PRIVATE recvx_hub_core m)   # (the honest paths run against the real hub core)
+if(WIN32)
+    target_link_libraries(test_hub_client PRIVATE ws2_32)
+endif()
+add_test(NAME hub_client COMMAND test_hub_client)
+add_test(NAME hub_handoff COMMAND test_hub_client handoff)
 # fuzzing under AddressSanitizer + UBSan: parser, server and client state machines (Linux, GCC/Clang)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set(RDV_SAN -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer)

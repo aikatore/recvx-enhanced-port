@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""ctest licenses: every dependency CMake fetches (FetchContent_Declare in pc/CMakeLists.txt, pc/server/CMakeLists.txt)
+"""ctest licenses: every dependency CMake fetches (FetchContent_Declare in pc/CMakeLists.txt, pc/server/CMakeLists.txt,
+pc/hub/CMakeLists.txt)
 has its licence text in the build's licenses/ (the list at the end of pc/CMakeLists.txt, cmake/licenses.cmake), which
 package.sh puts into each archive and the APK into its assets; every text there and in pc/licenses/ is listed in
 THIRD_PARTY_NOTICES.md.   usage: test_licenses.py REPO_ROOT LICENSES_DIR"""
@@ -9,7 +10,7 @@ import sys
 
 root, lic = sys.argv[1], sys.argv[2]
 deps = set()
-for f in ('pc/CMakeLists.txt', 'pc/server/CMakeLists.txt'):
+for f in ('pc/CMakeLists.txt', 'pc/server/CMakeLists.txt', 'pc/hub/CMakeLists.txt'):
     deps |= set(re.findall(r'FetchContent_Declare\((\w+)', open(os.path.join(root, f)).read()))
 built = {n[:-4] for n in os.listdir(lic) if n.endswith('.txt')} if os.path.isdir(lic) else set()
 kept = {n[:-4] for n in os.listdir(os.path.join(root, 'pc/licenses')) if n.endswith('.txt')}

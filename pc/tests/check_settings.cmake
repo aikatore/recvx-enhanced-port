@@ -14,6 +14,8 @@ set(NOT_IN_TABLE
     gl_debug           # ini only: the driver's KHR_debug messages in the log (gs_gl.c gl_debug_setup), a diagnosis aid; off by default
     dyn_res            # ini only (prototype, branch perfexp-renderer-gpu): Internal Resolution Auto's dynamic resolution (gs_gl.c drs_update)
     borderless_extra   # ini only: the Windows borderless window's overhang past the monitor (settings.c), a driver workaround
+    hub_players_drawn  # the hub's SETTINGS > HUB "Players Drawn" (docs/HUB.md 5.6; its screen comes with milestone M3)
+    hub_name_tags      # the hub's SETTINGS > HUB "Name Tags" (the same)
     newgame_difficulty # the new menu's GAME SETUP > OVERVIEW Difficulty (menu_layout.c, setup_glue.c); the old menu has Difficulty Select
 )
 file(READ "${SRC}/src/host/config.c" config)

@@ -1,0 +1,41 @@
+# systemd user unit for recvx-hub (docs/HUB.md 2.1). It runs as the user that owns this layout:
+#   ~/recvx-hub/versions/<version>/recvx-hub   one directory per release
+#   ~/recvx-hub/current -> versions/<version>  the version that runs
+#   ~/recvx-hub/recvx-hub.conf                 the config
+#   ~/recvx-hub/key, ~/recvx-hub/bans          made by the hub (the key at the first start, mode 0600)
+# Install:
+#   mkdir -p ~/.config/systemd/user && cp recvx-hub.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload && systemctl --user enable --now recvx-hub
+#   sudo loginctl enable-linger USER      # runs at boot and after logging out
+# Open UDP 48400 in the firewall and reserve it from the ephemeral range:
+#   echo 'net.ipv4.ip_local_reserved_ports = 48400' | sudo tee /etc/sysctl.d/60-recvx-hub.conf && sudo sysctl --system
+# Reload the config: systemctl --user reload recvx-hub (SIGHUP; port, listen, key_file, max_players and max_games
+# need a restart). An update restarts the hub: its players reconnect within a few seconds (no handover).
+# Log, the hub's public key (first start) and a metrics line every hour: journalctl --user -u recvx-hub.
+# Metrics: recvx-hub-client 127.0.0.1 status (Prometheus text) or status-json; moderation: recvx-hub-client 127.0.0.1 oper "..."
+[Unit]
+Description=recvx co-op hub server
+
+[Service]
+Type=simple
+ExecStart=%h/recvx-hub/current/recvx-hub --config %h/recvx-hub/recvx-hub.conf
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=always
+RestartSec=1
+# hardening that needs no namespaces (a user manager may not be allowed to create them), as recvx-server's
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+UMask=0077
+MemoryMax=128M
+TasksMax=4
+
+[Install]
+WantedBy=default.target

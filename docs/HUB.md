@@ -154,9 +154,11 @@ every hub session (also hosts of Public games outside the hub); halls cap only t
 
 The hub keeps only soft state: sessions, halls, poses, the game list and open proposals live in memory and are
 rebuilt by the clients. On a restart every client sees its next sealed datagram answered with `ERROR E_SESSION` (or
-nothing) and reconnects by itself within 2 s (new handshake; ENTER again with its hall number, the
-automatic choice if that is full; PUBLISH again;
-pending proposals end with `CLOSED` reason `R_SERVER` on the client side). Running co-op games are not affected at
+nothing) and reconnects by itself within 2 s (the ERROR is not authenticated, so a client takes it only when no sealed
+datagram follows for 1.5 s, and silence only after 10 s; new handshake; ENTER again with its hall number, the
+automatic choice if that is full (as built: FAIL HALL_FULL to that re-ENTER makes the client send ENTER 0); PUBLISH again;
+pending proposals end with `CLOSED` reason `R_SERVER` on the client side). A reconnect whose handshake gets no answer
+for 10 s ends as "No reply from the hub server" (the game decides whether to try again). Running co-op games are not affected at
 all. No `--take-over` in v1: a restart costs a reconnect blip of a few seconds (later possible as in `recvx-server`).
 On disk only the `key_file` and `ban_file`.
 
@@ -238,7 +240,7 @@ possible because the handoff carries only the room code: a future HANDOFF kind c
 | Type | Name | Dir | Body bytes | Frame | Reliable |
 |---|---|---|---|---|---|
 | 1 | HELLO | c->s | 120 (zero) | clear, 128 total | |
-| 2 | CHALLENGE | s->c | 56 | clear, 64 | |
+| 2 | CHALLENGE | s->c | 88 | clear, 96 | |
 | 3 | AUTH | c->s | see 3.3 | 308 | |
 | 4 | WELCOME | s->c | 36 | sealed | |
 | 5 | ERROR | s->c | 16 | clear, 24 | |
@@ -287,7 +289,7 @@ fresh ephemeral X25519 key per hub session. Crypto is Monocypher 4.0.2 as linked
 
 1. **HELLO** (c -> s, 128 bytes): header, `client_nonce` u32 at 8, zeros to 128. Padded so no reply to an unverified
    address is larger than its request (amplification <= 1).
-2. **CHALLENGE** (s -> c, 64 bytes), or ERROR (24 bytes):
+2. **CHALLENGE** (s -> c, 96 bytes: still smaller than the 128-byte HELLO, so amplification stays <= 1), or ERROR (24 bytes):
 
 | Off | Size | Field |
 |---|---|---|
@@ -296,6 +298,7 @@ fresh ephemeral X25519 key per hub session. Crypto is Monocypher 4.0.2 as linked
 | 28 | 32 | server ephemeral public key of this minute |
 | 60 | 1 | static key index (0 or 1) |
 | 61 | 3 | zero |
+| 64 | 32 | the server's static public key of that index (the client needs it for `es` and K). The game compares it with its pinned key for that index when one is pinned (non-zero) and aborts on a mismatch; a Custom (unpinned) hub's key is taken as offered (trust on first use) |
 
 3. Both derive, with `es = X25519(c_eph, s_static)` and `ee = X25519(c_eph, s_eph)` (a zero result: abort),
    `K = BLAKE2b-512("recvx hub v1" | es | ee | c_eph_pk | s_eph_pk | s_static_pk | cookie)`: `k_cs` = K[0..32),
@@ -404,7 +407,10 @@ else went for 1 s) carries acknowledgements and the round trip: `time` u32 at 0 
 (0), `HubModel` at 4. Answer INSTANCE, then ROSTER messages with every member, then POSES; or `FAIL` `HALL_FULL`,
 `HALLS_FULL` or `RATE` (2.4). ENTER while in a hall is a **switch** (2.4): on success the client drops its ghosts and
 roster and takes the new hall's. A client that sends no POSE for 5 s after INSTANCE stays in the roster but is not in
-anyone's POSES.
+anyone's POSES. As built (M1a): ENTER with the number of a hall that is not open (<= `halls`) opens that number again
+when a new hall may open, so the players of a hall regroup in it after a hub restart (2.5); the server's ROSTER
+messages carry the current state of each slot they name (never history), so the newest reliable sequence is always
+right (the client rule of 3.11).
 
 **INSTANCE** (s -> c, 8): `hall` u16 at 0, your `slot` u8 at 2 (< `players_per_hall`), `count` u8 at 3, `hall_rev`
 u16 at 4 (the hall bounds the server checks against, section 6.4; the client compares with its own and refuses a hub
@@ -530,8 +536,10 @@ else is DECLINE.
 3. Hub: RESULT to B (with A's card on ACCEPT); a DECLINE starts the cooldown. On ACCEPT the hub waits up to
    `handoff_timeout` for A's HANDOFF.
 4. A's game (already hosting with a room code: it is in its lobby or game) seals the handoff and sends HANDOFF; the
-   hub passes it unchanged as HANDOFF_IN to B; both proposals close (CLOSED reason ACCEPT to both, after the handoff is
-   acknowledged by B).
+   hub passes it unchanged as HANDOFF_IN to B. Once B acknowledged it the proposal counts as accepted and A may
+   propose again, but it stays open for a re-handoff (below) until `handoff_timeout` after the last handoff, or until
+   either side leaves the hub (B does, to join): then CLOSED reason ACCEPT to both (as built, M1a; closing at the
+   acknowledgement would leave no `pid` for a re-handoff).
 5. B's game opens it, leaves the hub (section 5.7) and joins the room code with the password through the
    normal rendezvous path, exactly as typed into JOIN GAME.
 
@@ -591,7 +599,8 @@ sender's interest set, and muted senders' are dropped by the receiver.
 * **Local** (the game, `recvx.ini`): `hub_mute = <ID hex>` and `hub_hide = <ID hex>` lines (up to 512 each).
   **Mute**: no prompts from that ID (its proposals are declined silently), its games not listed, later its emotes not
   shown. **Hide**: mute and the ghost not drawn, its name not shown anywhere. The UI: PLAYERS list on the PC, and the
-  action button facing a ghost (section 5.6).
+  action button facing a ghost (section 5.6). The hub settings beside them: `hub_players_drawn` ("Players Drawn", 5.3)
+  and `hub_name_tags` ("Name Tags" 0 On, 1 Nearby, 2 Off, 5.5).
 * **Global** (the server, `ban_file`, lines `ban|hide ID-hex expiry-unix [ip-hash]`): **ban** refuses AUTH (`E_BANNED`,
   `detail` = seconds left) and ends a live session (BYE `B_BANNED`); optional `ip`: a keyed hash of the address (key in
   `key_file`'s secret, never the address itself) is banned with it. **hide** (`WF_RESTRICTED`): the player may walk the
@@ -631,16 +640,20 @@ marks such players ("other game version").
 <= `halls`, switches by 2.4; `HubModel`
 kind 0..3, `num` in range for the kind, key characters and length; names; build; `HubPose`: all three coordinates
 inside the hall bounds of `hall_rev` (a union of boxes, section 6.4) plus 8 units, `motion` < 512, unknown flag bits
-cleared, `emote` forced 0; speed: the distance from the last accepted pose divided by the time since
-(server clock, at least 1/30 s) at most 45 units/s (running is 31.6) with one 60-unit allowance per 5 s for stairs and
-respawn; the first pose after ENTER within 16 units of a spawn point. A pose that fails is dropped (`pose_bounds` /
+cleared, `emote` forced 0; speed: a distance budget refilled at 45 units/s of server time (running is 31.6) and
+holding at most one second of it, which each pose's distance from the last accepted one spends, with one 60-unit
+allowance per 5 s for stairs and respawn (as built, M1a: a plain distance / time with a 1/30 s floor refused normal
+running whenever two poses arrived bunched after a network hiccup); the first pose after ENTER within 16 units of a spawn point. A pose that fails is dropped (`pose_bounds` /
 `pose_speed`), the last good one stays, and 50 failures in a minute end the session (BYE `B_KICKED`). `HubSetup`
 enumerations in range, `used <= max`, `max == 2`, `state` 0..1. Proposal rules of 3.8. Unknown flag bits in client
 messages: refused (`invalid`).
 
 **Client** (everything from the hub, which it does not trust beyond availability): sizes; WELCOME's ID equals its own;
-`slot` < `players_per_hall` <= 32; HALLS `n` <= 256 and sorted, counts <= `capacity`; ROSTER: ID nonzero, name rules (else shown as "Player"), `HubModel` rules (else the
-default Claire), a slot's ID may change only after a remove; POSES: only slots in the roster, positions inside the local
+`slot` < 32 (as built: not `players_per_hall`, which a reload of the hub may raise after the WELCOME that told it); HALLS `n` <= 256 and sorted, counts <= `capacity`; ROSTER: ID nonzero, name rules (else shown as "Player"), `HubModel` rules (else the
+default Claire); reliable messages arrive in any order (3.5), so ROSTER ops are applied in the order of their reliable
+sequence (per slot an op older than the one applied is ignored, ops older than the hall's INSTANCE are the old hall's:
+a switch) and a slot whose ID changes starts with no poses (as built: this replaces "a slot's ID may change only after
+a remove", which a set delivered before its slot's older remove would break); POSES: only slots in the roster, positions inside the local
 hall bounds (else the ghost is hidden for that pose), `motion` < the loaded Claire motion set's count and the motion
 exists, `frame` within the motion's length (else frame 0), a pose older (`seq`) than the last shown is ignored; LIST:
 `n` <= 12, `game_id` nonzero, names, builds and `HubSetup` enumerations (an unknown value is shown as "?"),
@@ -657,7 +670,7 @@ passwords it brokers, the players' games (memory safety), the hub's availability
 | Threat | Mitigation |
 |---|---|
 | Spoofed identity (acting as another ID) | The ID is the hash of the identity key, AUTH is signed over the cookie and both handshake keys (no replay to another session), cards are signed; clients re-check every card. The display suffix is not an identity: lists remember full IDs (3.4). |
-| Spoofed source address, amplification | HELLO padded to 128, CHALLENGE 64, ERROR 24: no reply to an unverified address is larger than its request; everything after needs the address-bound cookie; per-address and global pre-session buckets; no state is created before a valid AUTH. |
+| Spoofed source address, amplification | HELLO padded to 128, CHALLENGE 96, ERROR 24: no reply to an unverified address is larger than its request; everything after needs the address-bound cookie; per-address and global pre-session buckets; no state is created before a valid AUTH. |
 | Flooding with sessions | `sessions_per_ip`, `max_players`, `hello_per_sec`; AUTH costs the server two X25519 and two signature checks (well under a millisecond): bounded by `hello_total_per_sec` and processed only with a valid cookie. |
 | Spam requests and invites | One open proposal per proposer, `proposals_per_min`, `pending_per_target`, `decline_cooldown`, local mute (silent decline), global hide. Prompts never stack: one at a time, the rest queued (section 5.8). |
 | Position teleport, garbage poses | Server bounds, speed and spawn checks (3.11); the client bounds-checks again and interpolates, so even a lying hub cannot place a ghost outside the hall or make the game index out of range. Ghosts have no collision and no effect on anyone's game. |
@@ -979,7 +992,15 @@ and `hub_room.c`'s donor splice), serve it under its own room number.
 | `pc/src/host/hub_room.h/.c`, the props in `extras.c` / `extras_glue.c` | M1c | M2, M3 | `hub_room_set(on)` (make and serve RM_1900, 6.2), `hub_room_active()`, `hub_room_here(stg, rom)`, `HUB_ROOM_*`; the props `HUB_PROP_TERMINAL` / `HUB_PROP_LOCKER` and their use in `hub_prop_used(prop)` (6.5); entry positions 0..4 (the room's), spawn points from `hub_hall.h` |
 | `pc/glue/hub_glue.c` (`pc_hub_on`, enter/leave, sandbox hooks), `hub_ghost.c` | M2 | M3, M4 | `hub_ghost_draw()`, `hub_enter()`, `hub_leave_for(action)` |
 
-`hub_client.h` (game thread; no blocking calls; DNS on the existing background resolver):
+`hub_client.h` (game thread; no blocking calls; DNS on the existing background resolver). As built (M1b) it adds to the
+list below: `hubc_self(name, plat, caps, build)` before connecting; `hubc_input(from, b, n)` for every datagram of
+net.c's one socket (1 = the hub's) and `hubc_own_socket(on)` (hubc_tick reads the socket itself unless co-op's receive
+loop does and passes hub datagrams on); `hubc_error(&detail)` (`HUB_E_*` or `HUBC_E_*`), `hubc_hub_version()`,
+`hubc_restricted()`, `hubc_halls_req()`, `hubc_hall()`; `extern int (*hubc_motion_len)(int)` (the game's motion
+check for ghosts); events `HUBE_*` (`HubEvent`: proposals, results, closed, handoff / bad handoff, instance, fail,
+notice, published, list, halls, reconnected); several clients in one process (`hubc_new`, `hubc_select`, `hubc_free`,
+`hubc_test_seed`: the fake players and the tests); the identity and local lists (`g_hub`, `hub_marks`,
+`hub_set_mark`, `hub_my_id`, `hub_ini_line` / `hub_ini_write` for config.c).
 
 ```c
 int  hubc_connect(const char* host, int port);          /* 0 started; state via hubc_state() */
@@ -1000,7 +1021,10 @@ int  hubc_event(HubEvent* ev);                           /* proposals in, result
 ```
 
 A headless test aid (`RECVX_HUB_FAKE=N`, and `recvx-hub-client load N`) drives N fake players walking scripted paths,
-so M2 and M3 work without real players.
+so M2 and M3 work without real players. As built: `hub_fake_start(host, port, n)` / `hub_fake_tick` / `hub_fake_stop`
+in hub_client.c (at most 32, throwaway identities never saved, names "Fake 01".., each a circle of 40 units at
+15 units/s through a spawn point of `hub_hall.h`, looks Claire and 1..6 in turn), started by the game's `hubc_connect`
+when `RECVX_HUB_FAKE` is set. They share the game's socket and address, so a hub needs `sessions_per_ip` above N.
 
 ### 7.2 Deliverables and proofs
 

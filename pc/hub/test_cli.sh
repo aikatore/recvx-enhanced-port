@@ -1,0 +1,49 @@
+#!/bin/sh
+# ctest hub_cli: the recvx-hub binary end to end in a rootless network namespace: a key made at the first start
+# (mode 0600, its public key logged), a key readable by others refused, a bad config refused (exit 2), the
+# example config accepted, a HELLO round trip, STATUS / status-json / OPER from localhost, a ban written to the ban
+# file by atomic rename and read again after a restart, SIGHUP applying a new `halls`, SIGTERM stopping cleanly.
+# usage: test_cli.sh BIN_DIR SOURCE_DIR   (exit 77 without user namespaces)
+bin=$(cd "$1" && pwd); src=$(cd "$2" && pwd)
+if [ -z "${HUB_CLI_INSIDE:-}" ]; then
+    HUB_CLI_INSIDE=1 unshare -rn true 2>/dev/null || { echo "hub_cli: unshare -rn not allowed here"; exit 77; }
+    HUB_CLI_INSIDE=1 exec unshare -rn sh "$0" "$bin" "$src"
+fi
+set -u
+tmp=$(mktemp -d); hub=""; fails=0
+cleanup() { [ -n "$hub" ] && kill "$hub" 2>/dev/null; wait 2>/dev/null; find "$tmp" -depth -delete; }
+trap cleanup EXIT
+ip link set lo up
+ok() { if [ "$1" = 1 ]; then echo "ok:   $2"; else echo "FAIL: $2"; fails=$((fails + 1)); fi; }
+cli() { "$bin/recvx-hub-client" 127.0.0.1:48400 "$@"; }
+start() { "$bin/recvx-hub" --config "$tmp/hub.conf" >> "$tmp/hub.log" 2>&1 & hub=$!; sleep 0.4; }
+stop() { kill -TERM "$hub"; wait "$hub"; hub=""; }
+
+cp "$src/recvx-hub.conf.example" "$tmp/hub.conf"
+"$bin/recvx-hub" --config "$tmp/hub.conf" --halls 999 > /dev/null 2>&1; ok $([ $? = 2 ] && echo 1) "a bad value: refused (exit 2)"
+start
+ok $(kill -0 "$hub" 2>/dev/null && echo 1) "starts with the example config"
+ok $([ "$(stat -c %a "$tmp/key")" = 600 ] && grep -q "made a new key in $tmp/key; its public key (index 0, for pinning in the game): [0-9a-f]\{64\}" "$tmp/hub.log" && echo 1) "a new key, mode 0600, its public key logged"
+pk=$(sed -n 's/.*pinning in the game): \([0-9a-f]*\).*/\1/p' "$tmp/hub.log")
+ok $(cli hello | grep -q "ok: CHALLENGE in .* static key index 0: $pk" && echo 1) "hello: a CHALLENGE with the logged key"
+ok $(cli status | grep -q "^recvxhub_halls_max 8$" && echo 1) "status (Prometheus text)"
+ok $(cli status-json | grep -q '"halls_max":8,"hall_capacity":32,"hall_list":\[\]' && echo 1) "status-json"
+id=0123456789abcdef0123456789abcdef
+ok $(cli oper "ban $id 2" | grep -q "^banned $id for 2.0 h$" && echo 1) "oper ban"
+sleep 1.5
+ok $(grep -q "^ban $id [0-9]*$" "$tmp/bans" && [ "$(stat -c %a "$tmp/bans")" = 600 ] && [ ! -e "$tmp/bans.tmp" ] && echo 1) "the ban file written (atomic, 0600)"
+ok $(cli oper "bans" | grep -q "^1 entries" && echo 1) "oper bans"
+ok $(cli oper "find Nobody" | grep -q "nobody online" && echo 1) "oper find"
+echo "halls = 3" >> "$tmp/hub.conf"
+kill -HUP "$hub"; sleep 0.4
+ok $(cli status | grep -q "^recvxhub_halls_max 3$" && grep -q "reloaded" "$tmp/hub.log" && echo 1) "SIGHUP: halls 3"
+stop
+ok $(grep -q "recvx-hub: stopped" "$tmp/hub.log" && echo 1) "SIGTERM: a clean stop"
+start
+ok $(cli oper "bans" | grep -q "^1 entries" && echo 1) "the ban read again after a restart"
+stop
+chmod 644 "$tmp/key"
+"$bin/recvx-hub" --config "$tmp/hub.conf" > "$tmp/bad.log" 2>&1; rc=$?
+ok $([ $rc = 1 ] && grep -q "chmod 600" "$tmp/bad.log" && echo 1) "a key readable by others: refused"
+[ "$fails" = 0 ] && echo "hub_cli: passed" || { cat "$tmp/hub.log"; echo "hub_cli: $fails failures"; }
+[ "$fails" = 0 ]
