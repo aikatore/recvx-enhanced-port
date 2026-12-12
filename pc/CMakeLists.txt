@@ -332,6 +332,11 @@ target_compile_options(test_bindings PRIVATE $<$<COMPILE_LANGUAGE:C>:-std=gnu11>
 target_link_libraries(test_bindings PRIVATE SDL3::SDL3)
 add_test(NAME bindings COMMAND test_bindings)
 
+# the touch d-pad's 8 directions (src/host/touch.h touch_dpad_dir) near and far past the stick's travel
+add_executable(test_touch_dpad tests/test_touch_dpad.c)
+target_link_libraries(test_touch_dpad PRIVATE m)
+add_test(NAME touch_dpad COMMAND test_touch_dpad)
+
 # modern controls' direction math (pc/src/input/modern.c): camera + stick -> angle, the cut hold
 add_executable(test_modern tests/test_modern.c src/input/modern.c src/host/pc_math.c)
 target_compile_options(test_modern PRIVATE -std=gnu11)

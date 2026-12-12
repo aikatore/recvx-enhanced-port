@@ -238,11 +238,10 @@ static void stick_to(float x, float y)
     touch_layout(c, edge_l(), edge_r());
     travel = c[TC_STICK].w * 0.8f;
     dx = (x - stick_bx) / travel; dy = (y - stick_by) / travel;
+    dpad_dir = touch_dpad_dir(dx, dy);   /* (before the knob is clamped to the travel: the sectors stay 45 degrees out there) */
     len = sqrtf(dx * dx + dy * dy);
     if (len > 1) dx /= len, dy /= len;
     stick_dx = dx; stick_dy = dy;
-    /* the d-pad's: 8 sectors of 45 degrees past a third of the travel (a tap on an arm) */
-    dpad_dir = len < 0.35f ? 0 : (dy < -0.383f * len) | (dx > 0.383f * len) << 1 | (dy > 0.383f * len) << 2 | (dx < -0.383f * len) << 3;
 }
 
 /* the gamepad's state from the controls held (a quick tap held a little longer) */

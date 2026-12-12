@@ -5,6 +5,7 @@
    at each frame hand-off. On Android always there; on the desktop only with RECVX_TOUCH_SIM=1 (a test aid). */
 #ifndef RECVX_TOUCH_H
 #define RECVX_TOUCH_H
+#include <math.h>
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -54,6 +55,13 @@ void touch_layout(TouchCtl* c, float left, float right);   /* the controls at th
 int  touch_live(int ctl);                       /* the control is shown and takes touches now */
 int  touch_state(int ctl, float* dx, float* dy);   /* held; the stick: its knob's offset (-1..1) */
 unsigned touch_dpad(void);                      /* TM_DPAD: the d-pad's directions held (1 up, 2 right, 4 down, 8 left) */
+/* the d-pad's direction for the stick's offset (in travels, unclamped): 8 sectors of 45 degrees (sin 22.5 = 0.383) past a
+   third of the travel (a tap on an arm); test_touch_dpad */
+static inline unsigned touch_dpad_dir(float dx, float dy)
+{
+    float len = sqrtf(dx * dx + dy * dy);
+    return len < 0.35f ? 0 : (dy < -0.383f * len) | (dx > 0.383f * len) << 1 | (dy > 0.383f * len) << 2 | (dx < -0.383f * len) << 3;
+}
 int  touch_stick_base(float* x, float* y);      /* the floating stick's base while held */
 int  touch_fmenu(void);                         /* the F key's list is open */
 
