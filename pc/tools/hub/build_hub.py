@@ -29,7 +29,7 @@ import rdx        # noqa: E402
 import rdxbuild   # noqa: E402
 from rdxbuild import zero   # noqa: E402
 
-HALL_H = HERE.parents[1] / 'src' / 'net' / 'hub_hall.h'
+HALL_H = HERE / 'hub_hall_recreation.h'   # (parked: the recreation's own bounds; pc/src/net/hub_hall.h is the retail room's)
 STAGE, ROOM = 1, 90             # RM_1900 (docs/HUB.md 6.2)
 GINDEX = 0x00B00000             # the donors' Gindex in the hub room: apart from retail (< 0x10000) and the imports (0x00C..0x00F)
 DONOR_MAGIC = b'HUBT'

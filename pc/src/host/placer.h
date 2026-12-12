@@ -85,12 +85,15 @@ typedef struct ExtraShape {
     int trig_type;                      /* 4: item box (attr 0x2, prm0 its lid's object slot), 3: examine (planter, typewriter) */
     unsigned trig_attr;
     int use_ay;                         /* the player's ay using it, the model's ay 0 (0: from +z, 0x8000 from -z, 0xC000 from -x) */
+    int hub;                            /* a co-op hub prop: 1 + HUB_PROP_* (hub_room.h), made only in the hub's room; 0 an extra */
 } ExtraShape;
 extern const ExtraShape extra_shapes[];
 extern const int extra_shape_n;
 int extras_n(void);
 int extras_get(int i, Placement* p, unsigned* cases, const ExtraShape** shape);   /* 1: entry i, *cases the room cases (bits) */
 int extras_get_line(const char* line, Placement* p, unsigned* cases, const ExtraShape** shape);   /* the same of a line */
+int extras_hub_n(void);                 /* the co-op hub's props (docs/HUB.md 6.5): placements in its room, as extras */
+int extras_hub_get(int i, Placement* p, unsigned* cases, const ExtraShape** shape);
 void extras_rect(const Placement* p, const float* r, float* out);   /* model-frame rectangle -> world box (x0 x1 z0 z1) */
 int extras_slanted(int ay);             /* more than 10 degrees off the axes */
 unsigned extras_facing(int ay, int use_ay);   /* the trigger's attr direction bits: usable facing it from its use side */

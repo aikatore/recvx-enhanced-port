@@ -182,17 +182,7 @@ file(GLOB_RECURSE PLATFORM_SOURCES CONFIGURE_DEPENDS
 if(NOT ANDROID)   # (the Android app's glue: lifecycle, the disc image through the system's file picker, logcat)
     list(FILTER PLATFORM_SOURCES EXCLUDE REGEX "/src/host/(android|biorand_zip)\\.c$")   # (and Import BioRand Pack: the desktop generates packs)
 endif()
-# the co-op hub's room RM_1900 (docs/HUB.md 6.5): our own geometry, compiled at build time from its generator (no
-# disc, no textures: a donor table the game fills from the player's disc), carried beside our texts' table (hub_room.c)
-find_package(Python3 REQUIRED COMPONENTS Interpreter)
-set(HUB_ROOM_BIN ${CMAKE_CURRENT_BINARY_DIR}/hub_room.bin)
-add_custom_command(OUTPUT ${HUB_ROOM_BIN}
-    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/hub/build_hub.py --bin ${HUB_ROOM_BIN}
-    DEPENDS tools/hub/build_hub.py tools/rdxbuild.py tools/rdx.py src/net/hub_hall.h
-    COMMENT "Generating the hub room (pc/tools/hub/build_hub.py)" VERBATIM)
-add_library(recvx_platform OBJECT ${PLATFORM_SOURCES} ${HUB_ROOM_BIN})
-set_property(SOURCE src/host/hub_room.c APPEND PROPERTY COMPILE_DEFINITIONS "HUB_ROOM_BIN=\"${HUB_ROOM_BIN}\"")
-set_property(SOURCE src/host/hub_room.c APPEND PROPERTY OBJECT_DEPENDS ${HUB_ROOM_BIN})
+add_library(recvx_platform OBJECT ${PLATFORM_SOURCES})
 # xxHash (BSD-2-Clause, header only): XXH3, the hash PCSX2 names its texture replacements by (src/gs/hdpack.c)
 include(FetchContent)
 FetchContent_Declare(xxhash URL https://github.com/Cyan4973/xxHash/archive/e626a72bc2321cd320e953a0ccf1584cad60f363.tar.gz   # v0.8.3
@@ -246,8 +236,7 @@ if(WIN32)
     enable_language(RC)
     set(RECVX_RES res/recvx.rc)   # the program icon, our texts' table, the changelog
     set_source_files_properties(res/recvx.rc PROPERTIES OBJECT_DEPENDS
-                                "${CMAKE_CURRENT_SOURCE_DIR}/res/recvx-enhanced.ico;${CMAKE_CURRENT_SOURCE_DIR}/src/host/tr_table.inc;${PROJECT_SOURCE_DIR}/CHANGELOG.md;${HUB_ROOM_BIN}"
-                                COMPILE_DEFINITIONS "HUB_ROOM_BIN=\"${HUB_ROOM_BIN}\"")
+                                "${CMAKE_CURRENT_SOURCE_DIR}/res/recvx-enhanced.ico;${CMAKE_CURRENT_SOURCE_DIR}/src/host/tr_table.inc;${PROJECT_SOURCE_DIR}/CHANGELOG.md")
 endif()
 if(ANDROID)   # the game is libmain.so, which SDL's Java activity loads and calls SDL_main in (android/, docs/ANDROID.md)
     add_library(recvx SHARED $<TARGET_OBJECTS:recvx_game> $<TARGET_OBJECTS:recvx_platform>)
@@ -381,12 +370,10 @@ add_executable(test_ntex tests/test_ntex.c src/gs/textures.c)
 target_compile_options(test_ntex PRIVATE -std=gnu11)
 add_test(NAME ntex COMMAND test_ntex)
 
-# the hub room (src/host/hub_room.c, docs/HUB.md 6.5): the shipped file carries no textures (no disc bytes), its donors
-# complete it into a room the loader takes
-add_executable(test_hub_room tests/test_hub_room.c src/host/hub_room.c src/host/parse.c ${HUB_ROOM_BIN})
-set_property(SOURCE tests/test_hub_room.c APPEND PROPERTY OBJECT_DEPENDS ${HUB_ROOM_BIN})
+# the hub room (src/host/hub_room.c, docs/HUB.md 6): the hub version of a room file (scripts, records) on a synthetic room
+add_executable(test_hub_room tests/test_hub_room.c src/host/hub_room.c src/host/parse.c src/net/coop_proto.c src/net/rdv_proto.c)
 target_include_directories(test_hub_room PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
-target_link_libraries(test_hub_room PRIVATE SDL3::SDL3)
+target_link_libraries(test_hub_room PRIVATE SDL3::SDL3 monocypher m)
 add_test(NAME hub_room COMMAND test_hub_room)
 
 # HD textures decoded on the CPU (pc/src/gs/hdpack.c, OpenGL ES without S3TC / BPTC): capped at CPU_MAX_TEXELS

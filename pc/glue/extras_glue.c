@@ -76,6 +76,22 @@ static void table(void)
         if (extras_get(i, &ex[ex_n], &ex_cases[ex_n], &ex_shape[ex_n])) ex_n++;
         else host_log("extras: placement %d is not readable\n", i);
     if (add && ex_n < EX_MAX && extras_get_line(add, &ex[ex_n], &ex_cases[ex_n], &ex_shape[ex_n])) ex_n++;
+    for (i = 0; i < extras_hub_n() && ex_n < EX_MAX; i++)   /* the co-op hub's props (made only in the hub's room) */
+        if (extras_hub_get(i, &ex[ex_n], &ex_cases[ex_n], &ex_shape[ex_n])) ex_n++;
+}
+
+/* this room gets its extras: the rule is on, or it is the co-op hub's room (its props, hub_room.h). The hub's room is
+   the one set up last (extras_room), not stg/rom alone: a door sets those while the room before still runs */
+static int hub_gen = -1;
+static int hub_here(void) { return hub_gen >= 0 && hub_gen == enemy_room_gen; }
+static int extras_on(void) { return pc_extra_objects() || hub_here(); }
+
+/* a hub prop used (the action button facing it): for now logged (docs/HUB.md M3 opens the hub's screens here) */
+static void hub_prop_used(int prop)
+{
+    static const char* const name[HUB_PROPS] = { "the terminal", "the locker" };
+    host_log("hub: %s used (player %.1f %.1f %.1f ay %d)\n", prop >= 0 && prop < HUB_PROPS ? name[prop] : "?", plp->px, plp->py,
+             plp->pz, plp->ay & 0xFFFF);
 }
 
 static int is_tw(int e) { return ex[e].type == placer_type_find("typewriter"); }
@@ -97,6 +113,7 @@ static void make(void)
         float y;
         ATR_WORK* t;
         if (p->stg != sys->stg_no || p->rom != sys->rom_no || !(ex_cases[i] >> (sys->rcase & 15) & 1)) continue;
+        if ((s->hub != 0) != hub_here()) continue;   /* hub props only in the hub, the extras never there */
         flr = bhCheckFloorNum(p->pos[1] + 0.5f);
         y = rom->grand[flr + 2];
         if (is_tw(i) && p->pos[1] - y > 0.5f) nw = 0;   /* on a desk: the desk's wall */
@@ -151,10 +168,17 @@ static void make(void)
 
 void extras_room(void)
 {
+    hub_gen = sys && rom && hub_room_here(sys->stg_no, sys->rom_no) ? enemy_room_gen : -1;
+    if (hub_here()) {   /* the hub's room: its enemies gone, as a dead one on revisit */
+        int k;
+        for (k = 0; k < rom->ene_n; k++) ene[rom->enep[k].wrk_no].stflg |= 0x1000000;   /* (event.c bhEneSetCk) */
+        for (k = 0; k < rom->eff_n && k < 256; k++)   /* and its story's effects (hub_room.c), as EffDispSet k 0 does */
+            if (hub_room_effect_hidden(k)) eff[sys->efid[k]].stflg |= 0x1000000;
+    }
     here_n = made = 0;
     ev = EV_IDLE;   /* (a room set up again ends a planter's use: bhFinishRoom set sp_flg) */
     here_gen = enemy_room_gen;
-    if (sys && rom && pc_extra_objects()) make();
+    if (sys && rom && extras_on()) make();
 }
 
 /* ---------------------------------------------------------------- the planter (RM_7090 event 60), the typewriter */
@@ -319,25 +343,12 @@ static void test_aid(void)
     fflush(stdout);
 }
 
-/* the hub room's PC and lockers (hub_room.h, docs/HUB.md 5.6): used, they are logged and taken (the hub's screens
-   open here from docs/HUB.md M3 on); never anywhere else than in the served hub room */
-static void hub_triggers(void)
-{
-    static const char* const what[] = { "the PC", "the lockers" };
-    if (!hub_room_active() || sys->stg_no != HUB_ROOM_STAGE || sys->rom_no != HUB_ROOM_NO || !(sys->cb_flg & 0x100) ||
-        sys->etc_idx > HUB_TRIG_LOCKER)
-        return;
-    sys->cb_flg &= ~0x100;
-    host_log("hub: %s used (player %.1f %.1f %.1f ay %d)\n", what[sys->etc_idx], plp->px, plp->py, plp->pz, plp->ay & 0xFFFF);
-}
-
 /* ---------------------------------------------------------------- every game frame (event.c bhControlEvent, before scd1) */
 void pc_extras_scd1(void)
 {
     int on, i, j;
     if (!sys || !rom || !plp) return;
-    hub_triggers();
-    on = pc_extra_objects();
+    on = extras_on();
     if (here_gen != enemy_room_gen) { here_n = made = 0; here_gen = enemy_room_gen; }
     if (on && !made) make();   /* (the rule came on in this room) */
     if (made) {
@@ -345,7 +356,11 @@ void pc_extras_scd1(void)
             for (j = 0; j < here[i].nwal; j++) wal(here[i].wal[j])->flg = on ? 0x1 : 0;
             etc(here[i].etc)->flg = on ? 0x1 : 0;
             if (here[i].slot >= 0 && sys->obwp[here[i].slot].type == 100) bhObjItmBox(&sys->obwp[here[i].slot]);   /* the lid */
-            if (on && ex_shape[here[i].e]->trig_type == 3 && ev == EV_IDLE && (sys->cb_flg & 0x100) &&
+            if (on && ex_shape[here[i].e]->hub && ev == EV_IDLE && (sys->cb_flg & 0x100) &&
+                sys->etc_idx == (unsigned)(rom->etc_n + here[i].etc)) {   /* a hub prop used */
+                sys->cb_flg &= ~0x100;
+                hub_prop_used(ex_shape[here[i].e]->hub - 1);
+            } else if (on && ex_shape[here[i].e]->trig_type == 3 && ev == EV_IDLE && (sys->cb_flg & 0x100) &&
                 sys->etc_idx == (unsigned)(rom->etc_n + here[i].etc) && us_texts()) {   /* the player used it */
                 sys->cb_flg &= ~0x100;
                 if (is_tw(here[i].e)) typewriter_start(here[i].e);
@@ -360,7 +375,7 @@ void pc_extras_scd1(void)
 }
 
 /* ---------------------------------------------------------------- drawing (placer_draw) */
-int extras_here(void) { return made && here_n > 0 && here_gen == enemy_room_gen && pc_extra_objects(); }
+int extras_here(void) { return made && here_n > 0 && here_gen == enemy_room_gen && extras_on(); }
 
 /* placer_frame (cheat_frame, after the frame): the models of this room's extras and the planter's texts, loaded
    the first time they are needed (as the placer loads, outside the frame's drawing) */

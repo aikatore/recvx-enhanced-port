@@ -4,5 +4,3 @@
 TR_TABLE RCDATA "../src/host/tr_table.inc"
 // the changelog (src/host/changelog.c: the title's WHAT'S NEW screen)
 CHANGELOG RCDATA "../../CHANGELOG.md"
-// the co-op hub's room (src/host/hub_room.c), generated at build time (pc/tools/hub/build_hub.py)
-HUB_ROOM RCDATA HUB_ROOM_BIN
