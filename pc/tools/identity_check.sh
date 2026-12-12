@@ -20,7 +20,8 @@
 #          "texture entries and heap free" (64-bit: texture lists kept by copy keep their PC_SLOT cells); 2300 frames, vanilla
 # Env: SCENARIOS (default the first four), EVERY (default 10), MAX_SECS per run (default 900), ENV (extra environment for both, e.g.
 #      "RECVX_NATIVE3D=0", "RECVX_GLES=1"; ENV_A / ENV_B for one), ARGS (extra arguments for both), MENU legacy (default) or new,
-#      INI (extra recvx.ini settings for both, e.g. "anti_aliasing=2 dithering=2").
+#      INI (extra recvx.ini settings for both, e.g. "anti_aliasing=2 dithering=2"), ISO_B (side b's disc image: another
+#      image of the same disc, e.g. its CHD; BIN_A and BIN_B may then be the same build).
 # OUTDIR must not exist (nothing is deleted). Never commit it: it holds pictures and sound of the game.
 set -u
 A=$(realpath "$1"); B=$(realpath "$2"); OUT=$(realpath -m "$3")
@@ -35,15 +36,15 @@ fi
 WALK="400:up,520:up+right,560:up,640:up+circle,760:left,800:up+circle,900:down,960:-,1000:r1,1020:r1+cross,1024:r1,1040:r1+cross,1044:r1,1060:-,1100:up+left,1200:up,1300:-"
 
 run() { # BIN DIR LAST MODE INPUT [env...]
-  local bin=$1 d=$2 last=$3 mode=$4 in=$5 extra skip=RECVX_SKIP_MOVIES=1; shift 5
+  local bin=$1 d=$2 last=$3 mode=$4 in=$5 extra disc skip=RECVX_SKIP_MOVIES=1; shift 5
   [ -n "${movies:-}" ] && skip=
-  [ "$d" = "${d%-a}" ] && extra=${ENV_B:-} || extra=${ENV_A:-}
+  [ "$d" = "${d%-a}" ] && extra=${ENV_B:-} disc=${ISO_B:-$ISO} || extra=${ENV_A:-} disc=$ISO
   mkdir -p "$d/save" "$d/frames" "$d/mods"
   { echo "show_fps = 0"; echo "difficulty_select = 0"; echo "fixed_cam_version = 1"; echo "fixed_cam_controls = 1"; printf "%s\n" ${INI:-}; } > "$d/save/recvx.ini"
   env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy $skip RECVX_UPDATE_CHECK=0 RECVX_MODS="$d/mods" \
     RECVX_INPUT="$in" RECVX_INTERP_T=0.5 RECVX_STREAM_HASH="$d/stream.txt" RECVX_AUDIO_DUMP="$d/audio.raw" \
     RECVX_DUMP_FRAMES="$d/frames" RECVX_DUMP_EVERY=$EVERY RECVX_DUMP_FROM=300 RECVX_EXIT_FRAME=$((last + 10)) "$@" ${ENV:-} $extra \
-    timeout -s KILL "$MAX_SECS" "$bin" "$ISO" --skip-intro --size 640x480 --"$mode" --save-dir "$d/save" $MARG ${ARGS:-} > "$d/log.txt" 2>&1
+    timeout -s KILL "$MAX_SECS" "$bin" "$disc" --skip-intro --size 640x480 --"$mode" --save-dir "$d/save" $MARG ${ARGS:-} > "$d/log.txt" 2>&1
   rm -f "$d"/frames/rt*.bmp "$d"/frames/win_*.bmp
   for f in "$d"/frames/*.bmp; do [ -e "$f" ] || continue; n=${f##*_}; n=${n%.bmp}; [ $((10#$n)) -gt "$last" ] && rm -f "$f"; done   # (the exit races the last dumps)
   [ -f "$d/frames/$(printf frame_%05d.bmp "$last")" ] || { echo "$d: did not reach frame $last"; touch "$d/MISSING"; }

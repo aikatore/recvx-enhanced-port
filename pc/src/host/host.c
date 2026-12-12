@@ -268,7 +268,7 @@ static void usage(void)
 {
     fprintf(stderr,
         "recvx-enhanced-port " RECVX_VERSION "\n"
-        "usage: recvx [options] <game disc image (.iso)>\n"
+        "usage: recvx [options] <game disc image (.iso or .chd)>\n"
         "  --save-dir <dir>   settings and memory card directory (default: ./save if it exists,\n"
         "                     else save/ next to the program, which also holds mods/ and logs)\n"
         "  --size WxH         window size (default 1280x960)\n"
@@ -396,7 +396,7 @@ static void SDLCALL iso_picked(void* done, const char* const* files, int filter)
 
 static void pick_iso(void)
 {
-    static const SDL_DialogFileFilter filters[] = { { "PS2 disc image (*.iso)", "iso" }, { "All files", "*" } };
+    static const SDL_DialogFileFilter filters[] = { { "PS2 disc image (*.iso, *.chd)", "iso;chd" }, { "All files", "*" } };
     static SDL_AtomicInt done;
     SDL_PropertiesID props = SDL_CreateProperties();
     SDL_SetAtomicInt(&done, 0);   /* (Android asks again after a wrong image) */
@@ -519,7 +519,7 @@ int main(int argc, char** argv)
     if (!disc_ok()) {
         int first = !g_config.iso_path[0];
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "CVX Enhanced Port", first ?
-            "Choose your own disc image of Resident Evil Code: Veronica X (NTSC-U, SLUS-20184, a .iso file) in the next screen." :
+            "Choose your own disc image of Resident Evil Code: Veronica X (NTSC-U, SLUS-20184, a .iso or .chd file) in the next screen." :
             "The disc image chosen before cannot be read. Choose it again in the next screen.", NULL);
         for (;;) {
             pick_iso();

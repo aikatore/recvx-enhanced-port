@@ -60,12 +60,12 @@ const ImportSource import_sources[IMPORT_SOURCES] = {
 const char* import_filter_name(int src)
 {
     const char* e = src >= 0 && src < IMPORT_SOURCES ? import_sources[src].ext : NULL;
-    return !e ? "PS2 disc image (*.iso)" : !strcmp(e, "rvz") ? "Wii disc image, Dolphin RVZ (*.rvz)" : "Dreamcast disc image (*.cue, *.gdi, *.chd, *.cd1)";
+    return !e ? "PS2 disc image (*.iso, *.chd)" : !strcmp(e, "rvz") ? "Wii disc image, Dolphin RVZ (*.rvz)" : "Dreamcast disc image (*.cue, *.gdi, *.chd, *.cd1)";
 }
 const char* import_filter_pattern(int src)
 {
     const char* e = src >= 0 && src < IMPORT_SOURCES ? import_sources[src].ext : NULL;
-    return e ? e : "iso";
+    return e ? e : "iso;chd";
 }
 
 #define ITEMS_MAX 1024

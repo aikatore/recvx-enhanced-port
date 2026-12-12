@@ -468,7 +468,7 @@ static const char* row_help(const Row* r)
     case K_NPCS: return im.src == IMPORT_DARKSIDE ? "The zombies, the Hunters, the Lickers, Ivy, the Tyrant, G and Alexia transformed."
                       : UC_SRC ? "The zombies, the Hunter, the Licker, Nemesis, the Tyrants, Lisa Trevor, the Eliminator, Ivy and an office worker." : "The other people of the game. Some have no names; they are listed by their file.";
     case K_DISC: return DC_SRC ? "Choose your disc image (.cue, .gdi or .chd) in a file dialog."
-                        : import_sources[im.src].ext ? "Choose your disc image (.rvz, Dolphin's format) in a file dialog." : "Choose your disc image (.iso) in a file dialog.";
+                        : import_sources[im.src].ext ? "Choose your disc image (.rvz, Dolphin's format) in a file dialog." : "Choose your disc image (.iso or .chd) in a file dialog.";
     case K_START: return langs() >= 0 ? "Import every language of the disc image. This takes a few seconds."
                                        : "Import the chosen groups from the disc image. This takes a few seconds to a minute.";
     case K_DELETE: return langs() >= 0 ? "Delete the imported languages from the mods folder." : "Delete the imported models of this game from the mods folder.";

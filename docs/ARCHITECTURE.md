@@ -43,7 +43,8 @@ settings menus) hook into the game through small glue functions.
 | `pc/src/input/` | DualShock 2 emulation (`pad.c`), bindings, third-person input, mouse in menus |
 | `pc/src/host/` | entry point (`host.c`), render loop, settings table and `recvx.ini`, native save files (`savestore.c`), F1/F2/F3/F9 overlay (Dear ImGui), logging, profilers, model catalogue |
 | `pc/src/net/` | co-op UDP, packet formats, port mapping, rendezvous client and protocol |
-| `pc/src/import/` | F9 imports from other games' discs (glTF export, `.cvxm` player models): [IMPORT_OUTBREAK.md](IMPORT_OUTBREAK.md), [IMPORT_UMBRELLA.md](IMPORT_UMBRELLA.md) (Wii RVZ: `rvz.c`, `uc.c`), [IMPORT_DARKSIDE.md](IMPORT_DARKSIDE.md) (the same engine: `dsc.c`, a table), [IMPORT_DREAMCAST.md](IMPORT_DREAMCAST.md) (Dreamcast CUE / GDI / CHD: `gdrom.c`, `dc.c`; models in the game's own format); languages from the European, Japanese and (Russian fan translation) US discs (`lang.c`): [LANGUAGES.md](LANGUAGES.md) |
+| `pc/src/import/` | F9 imports from other games' discs (glTF export, `.cvxm` player models): [IMPORT_OUTBREAK.md](IMPORT_OUTBREAK.md), [IMPORT_UMBRELLA.md](IMPORT_UMBRELLA.md) (Wii RVZ: `rvz.c`, `uc.c`), [IMPORT_DARKSIDE.md](IMPORT_DARKSIDE.md) (the same engine: `dsc.c`, a table), [IMPORT_DREAMCAST.md](IMPORT_DREAMCAST.md) (Dreamcast CUE / GDI / CHD: `gdrom.c`, `dc.c`; models in the game's own format); MAME CHD images (`chd.c`: the game's disc
+as a `.chd`, see [Disc images](#disc-images), and the importers' and the Dreamcast's); languages from the European, Japanese and (Russian fan translation) US discs (`lang.c`): [LANGUAGES.md](LANGUAGES.md) |
 | `pc/server/` | `recvx-server` and the `recvx-client` test tool |
 | `pc/tests/` | ctest programs |
 | `pc/tools/` | code generators (`asm2c.py`, `vsm2inc.py`), room and map tools, test and comparison scripts |
@@ -54,6 +55,33 @@ The decomp is compiled with flags that keep the PS2's arithmetic and layout assu
 `-fsigned-char`, `-fwrapv`, `-fno-strict-aliasing`, `-msse2 -mfpmath=sse -ffp-contract=off`
 (IEEE single precision, no FMA, PS2 operation order), `-ftrivial-auto-var-init=zero`, and on
 Windows `-mno-ms-bitfields`.
+
+### Disc images
+
+The player's disc image (SLUS-20184) is an ISO or a MAME CHD of one, read in place through `import/chd.h`:
+`pc_disc_open` gives a `FILE*` that `pc_disc_read` reads by byte offset either way (a CHD's `FILE*` is registered with
+its reader), `pc_disc_close` closes both. Everything that reads the disc goes through it: libcdvd (`ps2/cdvd.c`), the
+ADX streams and their mouth levels (`audio/audio.c`, on SDL's audio thread), the movie player (its thread), the
+teleport list and voice scans (`host/teleport.c`), the HD census (`gs/hdcensus.c`) and the language and Outbreak
+imports (`imp_read_at`). Each opener has its own reader (a hunk cache of 8 decoded hunks); readers of the same image
+share its decoded hunk map (1.4 MB for the US disc as a CD image, decoding it about 1 ms).
+
+* **CHD** version 5 (`chdman createdvd`: 2048-byte units, the codecs `lzma`, `zlib`, `huff`, `flac` and `zstd`;
+  `chdman createcd`, as most PS2 CHD sets are made: frames of a 2352-byte sector and 96 bytes of subcode, the codecs
+  `cdlz`, `cdzl`, `cdfl` and `cdzs`). A CD image's first track is the disc: `MODE1` (from an ISO; the user data at 0
+  of the frame), `MODE1_RAW` (16), `MODE2_RAW` (24, Redump's PS2 CDs), `MODE2_FORM1` (0), `MODE2` / `MODE2_FORM_MIX`
+  (8), its stored pregap (`PGTYPE:V...`) skipped. Refused: parent images, other versions, other codecs. The subcode
+  and a stripped sector's sync and ECC are not rebuilt (the user data is whole).
+* The decoders are ours (LZMA, deflate, MAME's Huffman, FLAC frames), zstd's is zstd's own (`zstd_dec`). Every input
+  is bounds-checked; ctest `chd` reads chdman's images of every codec (synthetic discs, `pc/tests/chd_samples.h`),
+  `chddisc_fuzz` mutates them under AddressSanitizer, `chd_disc` compares every sector of `RECVX_CHD` with `RECVX_ISO`.
+* Speed (Ryzen 7 9800X3D): decoded on the reading thread, the US disc as a CD image (75 % `cdlz`) reads at about
+  38 MB/s (x86_64), a sector of a hunk not in the cache 0.44 ms; as a DVD image (chdman's default codecs) 78 MB/s,
+  0.05 ms. A read of 64 sectors or more (a room's files) is split over 4 threads (`cdvd.c`, each part through a reader
+  of its own): the i686 game's slowest room change of the identity tour took 40 ms of game logic from the CD image,
+  29 ms from the DVD image, 19 ms from the ISO (one thread: 133 and 98 ms). Movies (their own thread) and ADX streams
+  (the audio thread) decode where they read; the language import reads a CHD about 9 times slower than an ISO (66 s).
+* Not read as a CHD: the BioRand generator (an external program: the menu says it needs an `.iso`).
 
 ## Data model and memory
 

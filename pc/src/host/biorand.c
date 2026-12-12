@@ -8,6 +8,7 @@
 #include "biorand_opts.h"
 #include "spoiler.h"
 #include "lang.h"
+#include "fileio.h"
 #include "cast.h"
 #include "../audio/audio.h"
 #include <SDL3/SDL.h>
@@ -170,6 +171,13 @@ int biorand_generate(const char* seed_string)
     const char* test = SDL_getenv("RECVX_BIORAND_ISO_TEST");   /* test aid: another image for the CLI (a bad path) */
     SDL_IOStream* f;
     int ok;
+    {   /* the CLI reads the disc itself: an ISO only (a CHD is the game's own, import/chd.c) */
+        FILE* d = pc_fopen(test ? test : g_config.iso_path, "rb");
+        char m[8];
+        ok = d && fread(m, 1, 8, d) == 8 && !memcmp(m, "MComprHD", 8);
+        if (d) fclose(d);
+        if (ok) { host_log("biorand: the disc image is a CHD; BioRand reads an ISO only\n"); return -2; }
+    }
     abs_path(g_config.save_dir, dir, sizeof(dir));
     snprintf(cfg, sizeof(cfg), "%s/biorand", dir);
     SDL_CreateDirectory(cfg);
