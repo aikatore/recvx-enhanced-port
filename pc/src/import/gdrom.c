@@ -161,17 +161,14 @@ GdDisc* gd_open(const char* path, char* err, int en)
 {
     GdDisc* d = calloc(1, sizeof(GdDisc));
     FILE* f = pc_fopen(path, "rb");
-    char head[16] = "";
     int ok = 0;
     err[0] = 0;
     if (!d || !f) { snprintf(err, en, "cannot open the file"); if (f) fclose(f); free(d); return NULL; }
-    if (fread(head, 1, sizeof(head), f) == sizeof(head) && !memcmp(head, "MComprHD", 8)) {
-        rewind(f);
+    if (chd_magic(f)) {
         ok = (d->chd = chd_open(f, err, en)) && chd_tracks(d, err, en);
         if (!d->chd) fclose(f);   /* (else d->chd owns it) */
     } else {
         const char* x = strrchr(path, '.');
-        rewind(f);
         if (x && !strcasecmp(x, ".gdi")) ok = gdi_open(d, path, f, err, en);
         else if (x && !strcasecmp(x, ".cue")) ok = cue_open(d, path, f, err, en);
         else snprintf(err, en, "not a CUE or GDI sheet or a CHD image");

@@ -758,14 +758,21 @@ static int disc_layout(DiscChd* d, char* err, int en)
     return 0;
 }
 
+int chd_magic(FILE* f)
+{
+    char m[8];
+    int ok = !fseeko(f, 0, SEEK_SET) && fread(m, 1, 8, f) == 8 && !memcmp(m, "MComprHD", 8);
+    rewind(f);
+    return ok;
+}
+
 FILE* pc_disc_open(const char* path, char* err, int en)
 {
     FILE* f = pc_fopen(path, "rb");
-    char m[8];
     DiscChd* d;
     err[0] = 0;
     if (!f) { snprintf(err, en, "cannot open the file"); return NULL; }
-    if (fread(m, 1, 8, f) != 8 || memcmp(m, "MComprHD", 8)) { rewind(f); return f; }
+    if (!chd_magic(f)) return f;
     if (!(d = calloc(1, sizeof(*d))) || !(d->path = strdup(path))) { snprintf(err, en, "out of memory"); free(d); fclose(f); return NULL; }
     lock();   /* the image open already (the game's disc, an audio stream of it): its map shared (decoding it: milliseconds) */
     for (int i = 0; i < DISCS && !d->c; i++)

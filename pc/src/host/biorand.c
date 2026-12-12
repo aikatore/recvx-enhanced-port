@@ -11,6 +11,7 @@
 #include "fileio.h"
 #include "cast.h"
 #include "../audio/audio.h"
+#include "../import/chd.h"
 #include <SDL3/SDL.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -173,8 +174,7 @@ int biorand_generate(const char* seed_string)
     int ok;
     {   /* the CLI reads the disc itself: an ISO only (a CHD is the game's own, import/chd.c) */
         FILE* d = pc_fopen(test ? test : g_config.iso_path, "rb");
-        char m[8];
-        ok = d && fread(m, 1, 8, d) == 8 && !memcmp(m, "MComprHD", 8);
+        ok = d && chd_magic(d);
         if (d) fclose(d);
         if (ok) { host_log("biorand: the disc image is a CHD; BioRand reads an ISO only\n"); return -2; }
     }
