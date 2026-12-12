@@ -9,11 +9,6 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
-#ifdef _WIN32
-#include <winsock2.h>
-#else
-#include <arpa/inet.h>
-#endif
 
 void host_log(const char* fmt, ...);
 void settings_save_later(void);   /* (settings.h: recvx.ini written soon, on the main thread) */
