@@ -225,8 +225,14 @@ typedef struct HubSeal { const uint8_t* key; uint32_t sid; uint64_t ctr; int dir
    replay window is the caller's (rdv_replayed). ERROR parses whatever HUB_VERSION it carries. */
 int hub_parse(const uint8_t* b, int n, HubMsg* m, const HubSeal* k);
 /* Build one: the length (<= HUB_DGRAM_MAX), 0 when it does not fit `cap` or the message is
-   malformed (n out of range). Sealed types and AUTH need k (key, sid, ctr, dir). */
+   malformed (n out of range). Sealed types and AUTH need k (key, sid, ctr, dir). A sealed type
+   with k NULL gives the plaintext frame (sid, counter and tag zero) for hub_seal_frame: what a
+   sender keeps of a reliable message to resend it under a new counter. */
 int hub_build(uint8_t* b, int cap, const HubMsg* m, const HubSeal* k);
+/* seal a plaintext frame of hub_build(k NULL) in place: writes sid and counter (k), the current
+   acknowledgements (the frame keeps its rseq) and the tag. Seals a copy when the original must
+   be kept for another resend. */
+void hub_seal_frame(uint8_t* b, int n, const HubSeal* k, uint32_t ack, uint32_t ack_bits);
 /* the exact size of a type's datagram (n entries for the list types); 0 unknown */
 int hub_size(int type, int n);
 

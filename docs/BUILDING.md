@@ -357,10 +357,14 @@ cmake --build build-server
 On Linux it is linked statically by default (`RECVX_SERVER_STATIC=ON`). A container build is
 in `pc/server/Dockerfile`, a systemd user unit in `pc/server/recvx-server.service`.
 
+The co-op hub server `recvx-hub` ([HUB.md](HUB.md) section 2) builds the same way from `pc/hub`
+(`cmake -S pc/hub -B build-hub -DCMAKE_BUILD_TYPE=Release`; static with `RECVX_HUB_STATIC=ON`, the default), with
+`recvx-hub-client` (status, status-json, oper, hello, `load N`), `pc/hub/Dockerfile` and `pc/hub/recvx-hub.service`.
+
 ## Release packages
 
 `pc/tools/package.sh OUT_DIR [--linux build] [--windows build-win] [--linux64 build64] [--windows64 build-win64]
-[--linuxarm64 build-arm64] [--windowsarm64 build-winarm64] [--server build-server]` packs finished builds into the release archives, named after the version in the
+[--linuxarm64 build-arm64] [--windowsarm64 build-winarm64] [--server build-server] [--hub build-hub]` packs finished builds into the release archives, named after the version in the
 top-level `CMakeLists.txt` (`project(recvx_pc VERSION ...)`):
 
 | Archive | Contents |
@@ -370,6 +374,7 @@ top-level `CMakeLists.txt` (`project(recvx_pc VERSION ...)`):
 | `recvx-enhanced-port-VER-linux-x86_64.tar.gz`, `...-windows-x64.zip` | the experimental [64-bit builds](#64-bit-configuration), as above (`x86_64-w64-mingw32-strip`: `WIN64_STRIP` or `$MINGW_PREFIX/bin`) |
 | `recvx-enhanced-port-VER-linux-arm64.tar.gz`, `...-windows-arm64.zip` | the experimental [arm64 builds](#arm64), as above (`aarch64-linux-gnu-strip`: `ARM64_STRIP`, `strip` on an arm64 machine; `aarch64-w64-mingw32-strip`: `WINARM64_STRIP` or `$LLVM_MINGW/bin`) |
 | `recvx-server-VER-linux-x86_64.tar.gz` | `recvx-server` (static), `recvx-client`, example config, systemd unit, `docs/SERVER.md`, `licenses/` |
+| `recvx-hub-VER-linux-x86_64.tar.gz` | `recvx-hub` (static), `recvx-hub-client`, example config, systemd unit, `docs/HUB.md`, `docs/SERVER.md`, `licenses/` |
 | `...-linux-i686-debug.tar.gz`, `...-windows-x86-debug.zip` (and the 64-bit ones) | the unstripped binaries, for `addr2line` on crash-log addresses (Android's `...-android-arm64_experimental-debug.tar.gz`, the unstripped `libmain.so`, comes from the [Android job](#the-android-job)); in CI they stay in each build job's artifacts and are not published on the release page |
 
 It also writes `RELEASE_NOTES.md` (this version's CHANGELOG section, requirements and first start,
@@ -402,14 +407,15 @@ get the 64-bit archives, arm64 Linux the arm64 one; `-debug` and `server` archiv
 `.github/workflows/build.yml` runs on pushes to `main`, pull requests, `v*` tags and by hand:
 `linux-i686` (Ubuntu 24.04, GCC 13 multilib and the `:i386` SDL backend libraries; build, tests,
 package), `windows-x86` (cross build with Ubuntu's `mingw-w64` POSIX-thread GCC; package) and
-`server` (standalone build, `rdv_paths`/`rdv_nat`/`rdv_handover`, package), plus the experimental
+`server` (standalone builds of `pc/server` and `pc/hub`, `rdv_paths`/`rdv_nat`/`rdv_handover`, the `hub` tests,
+both packages), plus the experimental
 [64-bit jobs](#the-64-bit-jobs) and the [Android job](#the-android-job). A `v*` tag whose version matches
 `CMakeLists.txt` (`v0.1.0`, or `v0.1.0-rc1`) also creates a GitHub release with the archives,
 `SHA256SUMS` and the generated notes; `-rc` tags and 0.x versions are marked as pre-releases. The release fails
 when `CHANGELOG.md` has no text under `## VER` (see [Release packages](#release-packages)).
 
 The Linux jobs run every test that needs no disc, the Python ones too (`python3-numpy`, `python3-pil` for
-`tools_re4`), but not the three timing-sensitive server tests. The `server` job runs those. Ubuntu 24.04 forbids
+`tools_re4`), but not the three timing-sensitive server tests nor `hub_load`/`hub_cli`. The `server` job runs those. Ubuntu 24.04 forbids
 unprivileged user namespaces through AppArmor, which `rdv_nat` needs (it then skips itself): the job sets
 `kernel.apparmor_restrict_unprivileged_userns=0` and loads the `veth`, `netem` and nftables modules first. Where
 `unshare -rn` then works it sets `RDV_NAT_REQUIRED=1`, which turns a skip into a failure; where it does not, the
@@ -500,6 +506,7 @@ its Java copied into `android/` (see [Android](#android); ctest `sdl_java` check
 | `RECVX_VENDORED_SDL` | `ON` | build SDL 3 from source and link it statically; `OFF` uses a system SDL3 (32-bit) package |
 | `RECVX_GLIBC_COMPAT` | `ON` (Linux) | run on glibc 2.34 and newer (see above) |
 | `RECVX_SERVER_STATIC` | `ON` (Linux) | link `recvx-server` statically |
+| `RECVX_HUB_STATIC` | `ON` (Linux) | link `recvx-hub` statically |
 | `RECVX_LAYOUT_PAD` | `0` | test aid: bytes of padding before all code and data, for `pc/tools/layout_check.sh` (see [ARCHITECTURE.md](ARCHITECTURE.md#determinism)) |
 | `RECVX_GLES` | `ON` on Android, else `OFF` | OpenGL ES 3.0 in place of desktop OpenGL 3.3 core by default: `host.c` asks SDL for an ES context ([Android](#android)); elsewhere `RECVX_GLES=0/1` or `--gles` choose at run time either way ([ARCHITECTURE.md](ARCHITECTURE.md#opengl-es)) |
 | `RECVX_VU_PORTABLE` | `OFF` | test aid: the VU's plain C path in place of SSE2 (x86) or NEON (arm64), for comparing it with the i686 build (see [ARCHITECTURE.md](ARCHITECTURE.md#determinism-across-architectures)) |
@@ -565,7 +572,11 @@ more):
 | `coop_fuzz` | (Linux, ASan + UBSan) the co-op receive side, 3 M mutated datagrams |
 | `net` | co-op UDP socket and port mapping start/stop |
 | `rdv`, `rdv_client` | co-op server protocol, server core and client state machine |
-| `hub_client`, `hub_handoff` | the co-op hub client (docs/HUB.md) against an in-test hub on a fake network and clock: handshake, loss, reorder, duplicates, hub restart, NAT rebinding, stale session, version mismatch, hostile values, ghost interpolation, the fake players; two clients through join request and invite, a hub that tampers with the handoff |
+| `hub` | the co-op hub protocol (`hub_proto.c`: every message round trip and exact-size refusal, handshake keys, IDs and suffixes, cards, handoff seal/open and tampering) and the hub server core (`pc/hub`) on a fake network and clock: handshake (bad signature, cookie, version, name, replay, a repeated AUTH), the amplification rule over every clear reply, halls (automatic placement, all full, switches, reloads of `halls` / `players_per_hall`, per-hall metrics), roster, interest management, pose bounds and speed, list filters, proposals (every time-out, cooldown, busy, gone, re-handoff), moderation and the ban file, budgets, the config against the example, log privacy |
+| `hub_fuzz` | (Linux, ASan + UBSan) the hub protocol and core, both directions, 300,000 inputs (~5 s) |
+| `hub_cli` | (Linux) the `recvx-hub` binary end to end in a rootless network namespace: key file, config, STATUS/OPER, ban file, SIGHUP, SIGTERM (~5 s; skipped without user namespaces) |
+| `hub_load` | (Linux) 200 fake players at 15 Hz in 7 halls for 5 minutes against a local `recvx-hub` in a rootless network namespace: no session lost, CPU < 10 % of a core, RSS < 32 MB, pose age p99 < 100 ms, no drops (`HUB_LOAD_SECS` shortens it; skipped without user namespaces) |
+| `hub_client`, `hub_handoff` | the co-op hub client (docs/HUB.md) against the real hub core (the honest paths) and an in-test hub that lies (the hostile ones) on a fake network and clock: handshake, loss, reorder, duplicates, hub restart, NAT rebinding, stale session, version mismatch, hostile values, ghost interpolation, the fake players; two clients through join request and invite, a hub that tampers with the handoff |
 | `rdv_fuzz` | (Linux) parser and state machines under AddressSanitizer/UBSan |
 | `rdv_paths` | (Linux) a local server and two test clients: punched, relayed, passwords, loss (~45 s) |
 | `rdv_nat` | (Linux) NAT types, delay and loss in rootless network namespaces (~45 s); skipped where user namespaces are not allowed, a failure then with `RDV_NAT_REQUIRED=1` (CI's server job) |
@@ -577,8 +588,8 @@ more):
 | `sdl_java` | `android/`'s copy of SDL's Java matches the fetched SDL's version and keeps our `recvx:` lines (the Android build stops on a mismatch, see [Android](#android)) |
 | `tools_py`, `tools_re4` | the map tools' own Python tests (`pc/tools`, `pc/tools/re4`, no disc); `tools_re4` needs numpy and Pillow and is left out without them |
 
-`ctest -E 'rdv_paths|rdv_nat|rdv_handover'` leaves out the timing-sensitive server tests (CI runs them in its
-`server` job only). Determinism and rendering comparisons that need the disc image and a GPU are described in
+`ctest -E 'rdv_paths|rdv_nat|rdv_handover|hub_load|hub_cli'` leaves out the timing-sensitive server tests (CI runs
+them in its `server` job only). Determinism and rendering comparisons that need the disc image and a GPU are described in
 [ARCHITECTURE.md](ARCHITECTURE.md#determinism).
 
 ## Compiler warnings
