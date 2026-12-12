@@ -34,7 +34,8 @@ notes=$(awk -v v="$ver" '/^## /{p = $2 == v; next} p' "$root/CHANGELOG.md")
 [ -n "$(printf '%s' "$notes" | tr -d ' \t\n')" ] || {
     echo "CHANGELOG.md has no text under \"## $ver\": rename \"## Unreleased\" to \"## $ver (date)\" for a release" >&2; exit 1; }
 stage=$(mktemp -d); trap 'rm -rf "$stage"' EXIT
-docs="README.md LICENSE THIRD_PARTY_NOTICES.md CHANGELOG.md docs/USER_GUIDE.md"
+# (recomplauncher.json: RecompLauncher's description of the game, next to the program; docs/BUILDING.md "Release packages")
+docs="README.md LICENSE THIRD_PARTY_NOTICES.md CHANGELOG.md docs/USER_GUIDE.md recomplauncher.json"
 
 copy_docs() {   # copy_docs DIR FILES...
     d=$1; shift

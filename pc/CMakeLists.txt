@@ -443,6 +443,11 @@ if(Python3_FOUND)
     add_test(NAME menu_help COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_menu_help.py ${CMAKE_CURRENT_SOURCE_DIR})
     # ... and every text it shows is translated into every language (src/host/tr_table.inc)
     add_test(NAME menu_tr COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_menu_tr.py ${CMAKE_CURRENT_SOURCE_DIR})
+    # recomplauncher.json against the sources (options, recvx.ini keys, paths under {data}) and at the top of every
+    # archive package.sh makes (made-up builds)
+    if(NOT WIN32)
+        add_test(NAME launcher_manifest COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_launcher_manifest.py ${PROJECT_SOURCE_DIR})
+    endif()
 endif()
 # the --dev object placer's file (pc/src/host/placer.c): written and read back
 add_executable(test_placer tests/test_placer.c src/host/placer.c src/host/extras.c src/host/fileio.c src/host/pc_math.c)
