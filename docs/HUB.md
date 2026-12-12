@@ -1,6 +1,6 @@
 # Co-op hub (specification)
 
-Status: **M0 design**, nothing of it is built yet. This document is the contract between the parallel milestones
+Status: **M0 design**; built so far: M1a (server), M1b (client net layer), M1c (the room), M2 (the game mode and the ghosts: 5.13); the "as built" notes say where the code differs. This document is the contract between the parallel milestones
 (server, client net layer, room, game mode); a change to a layout or rule here comes first, the code follows. The
 user's decisions of 2026-12-12 are binding and quoted where they apply ("D1".."D10", see the end). Related:
 [COOP.md](COOP.md) (the 2-player co-op this brokers, its security model), [SERVER.md](SERVER.md) (the rendezvous
@@ -873,6 +873,89 @@ the prompt texts of 5.8, "Waiting for %s...", "Waiting for %s's game...", "Needs
 "Hall %d: %d/%d", "Public games need a co-op server.", "Public games have no password.", "From the hub", "other
 game version", "In lobby", "In game", "Player", "Hall %d", the `HubSetup` value names (reuse the existing GAME SETUP
 strings where they exist).
+
+As built (M2): RETURN TO LOBBY, its help "Leave this game for the co-op hub.", its question "Return to the co-op hub?"
+and "Not in the hub." (the locked cheats page, the F2 window's refusal) have their rows; the rest comes with M3's screens.
+
+### 5.13 As built (M2): the game mode, the sandbox, the ghosts
+
+`pc/src/host/hub.h` is the API; `pc/glue/hub_glue.c` the mode and the rules, `pc/glue/hub_ghost.c` the ghosts. No
+decomp change: every hook is port-side, and every one is behind `pc_hub_on()` (the proofs of 7.2: the normal game
+frame-, stream- and audio-identical).
+
+**Entering** (M2's entry until M3's MULTIPLAYER > HUB): `--hub [HOST:PORT]` or `RECVX_HUB=host[:port]` (default: the Co-op
+Server's host on 48400). At each title set-up `lobby_glue.c pc_title_menu_init` calls `hub_title`, which makes the hub's
+room (`hub_room_set(1)`), connects (`hubc_self` with the co-op name, platform and caps; `hubc_connect`) and marks a start;
+PRESS START is passed at once (`host.c pc_skip_intro_press_start`: no attract demo), and the menu's first frame
+(`pc_title_mouse`) goes to mode 30, where `pc_lobby` returns "new game" (Normal). In the new game's set-up
+(`system.c bhSysCallMonitor` -> `coop_glue.c pc_quick_start` -> `hub_new_game`) the stage, room, case, position,
+character (Claire), costume and the empty bag are set, and BioRand's stamp, "Randomize Played as" and co-op's quick
+start are skipped. The room's set-up then runs without the game's enemy, item and cast options (`enemyopt_glue.c
+enemy_room_finished` returns after the extras' props; `enemy_extras_frame` off). At the hand-off after the room is in,
+the player is put on a spawn point (`hub_hall_spawns`, `cheat_put_player`, height and floor set) and ENTER goes out with
+our look.
+
+**Every frame** (`hub_frame` at the hand-off in `libgraph.c`, after `coop_frame`): `hubc_tick`, the hub's events (logged;
+a proposal is declined until M3 answers it), and in the hub's room: health topped up, poison cleared, a death mode
+undone (nothing in the room hurts; this is the guarantee); the screen requests status/item box/map/typewriter/computer
+(`cb_flg 0x64010 | 0x10000 | 0x200000 | 0x400000`) cleared before the game's next frame reads them; 15 frames outside
+the hall's boxes (+ margin) put the player back on a spawn point; our look (`my_chr()` as `HubModel`: Claire, a player
+file, a catalogue entry by name, an import by `import:<source>/<id>`) announced when it changes; our pose (position,
+`ay`, the motion and frame of Claire's own set, moving / in a menu) for `hubc_pose`; the ghosts of the next frame
+(`hub_ghost_frame`). The game's y is up, as the hall's: the wire carries `py` as it is.
+
+**The sandbox's hooks** (5.2, 5.2a, 5.2b):
+
+| Rule | Where |
+|---|---|
+| No status/item screen, map, aiming, firing | `weapon_glue.c wpn_pad` (pad.c's last PC input step): in the hub `hub_pad` drops the status (0x4000), map (0x2000), aim (0x10) and fire (0x100) bits; the status button logs "the hub menu" (M3: the HUB TERMINAL); no weapon shortcuts |
+| No quick knife | `knife_glue.c knife_pad` returns at once |
+| No screens from scripts, triggers or tools | the `cb_flg` requests cleared at the hand-off (above) |
+| No cheats, tools, windows | `cheat_glue.c cheat_frame`: every request of the F2 window and its keys refused ("Not in the hub."); `cheat_give` refuses; `pc_noclip`, `pc_unlock_held`, `pc_unlock_examine` off; `cheat_room_warp` refuses (every caller: F2, the test scenes, co-op's follow); `spawn_glue.c spawn` refuses (F2 and `RECVX_SPAWN`); `placer_frame` off; `overlay.cpp overlay_frame` closes the F2, F3, F6 and F9 windows however opened; `settings.c settings_locked`: the Cheats page locked ("Not in the hub."); PAUSE hides GAME SETUP, SPOILER LOG and CHEATS AND TOOLS |
+| No co-op | `coop_glue.c coop_frame` refuses every request but STOP |
+| Test aids only in a test | `cheat_frame` runs `scripted()` (the `RECVX_*` aids) in the hub only with `RECVX_HUB_TEST=1` |
+| No save written | none of the above can open a save screen; the save folder is byte for byte unchanged by a hub visit (`hub_sandbox_check.sh`; recvx.ini changes only on a first visit: the hub identity, a setting) |
+
+**Leaving**: PAUSE > RETURN TO TITLE: at the title `hub_title` ends it (`hub_off`: LEAVE, BYE, the ghosts' models and
+skeleton freed, the room no longer served). `hub_leave_for(HUB_LEAVE_TITLE | HOST | JOIN | GAME)`: presence ends and
+`bhReturnTitle`; HOST / JOIN keep the session and set `hub_return` and a pending action for M4 (`hub_pending()`), GAME
+(a test aid) starts a plain new game from the title as if the hub's lobby had. When a game with `hub_return` ends at the
+title (any way but RETURN TO TITLE: `options_glue.c pc_options_quit_title` -> `hub_quit_done` forgets `hub_return`
+for that one), `hub_title` enters the hub again. PAUSE shows RETURN TO LOBBY below RETURN TO TITLE only then
+(`pause_glue.c I_LOBBY`, `hub_return_shown`), with its own question. The pause keeps the hub going (the hand-off runs).
+
+**Ghosts** (5.3-5.5): the shared skeleton is the co-op partner's work `ply2` (co-op is off in the hub), loaded once with
+Claire's model and motions (`coop_look.c coop_ghost_source`, as a partner playing Claire) and her ponytail held rigid
+(its swing is one head's state). For each ghost in turn: `coop_ghost_pose` (place, `ay`, motion, frame, no blend from the
+ghost before), then Claire herself (`coop_ghost_put`) or `actor_pose` + `actor_draw` of the cached model. Drawn from
+`placer_glue.c placer_draw` (in `bhAllDrawModel`, after the room's objects), lit as players (`bhSetHalfLight`). The
+model cache: `ACTOR_HUB` (= `ACTOR_SLOTS`) .. + `HUB_MODELS` (8) as specified, but **their Disguise works are not a static
+array**: the image's `.bss` is at the end of the 256 MB window (8 more Disguises, 560 KB, did not fit below 0x40000000),
+so they are made in the spawner's pool at the first model's load in the hub's room (the room has no enemies; the pool is
+emptied with them at the next room's set-up, `actor_pool_reset`, and the cache notices that every frame). `actor_glue.c`
+reaches the slots through `slot(who)`; the story's slots and arrays are unchanged. The costs, measured at each load
+(`hub: model N in the cache`): a player file 47..606 KB of pool (the first one with the 560 KB of works), 7..13 textures,
+252..282 KB of texture heap, 1,320..1,630 triangles; Alfred Ashford (catalogue) 168 KB, 17 textures, 340 KB, 2,990
+triangles; the shared Claire 1,430 triangles with her ponytail. A look this game lacks (an import it does not have or
+hides, the Dreamcast Steve without its import, an unknown name), one that fails to load or would break the budget (8
+models, 24 MB, 128 textures, 16 MB) is Claire, and is tried again after 30 s. Per frame at most 40,000 triangles for all
+ghosts (`actor_model_tris`: the strips counted) and the nearest "Players Drawn" (`hub_players_drawn`) whose feet, middle
+or head project into the screen (+ 60 px).
+
+**Name tags**: `Name#XXXX` (`hub_id_suffix`) above the head of each drawn ghost within 80 units, drawn with the game's
+font after the 3D (`weapon_glue.c wpn_draw` -> `hub_tags_draw`): smaller (0.30..0.52) and fainter over the far half;
+with a fixed camera only for ghosts in the area of the current cut (`bhCheckCutArea`: the walls and stairs between hide
+the ghost, so its tag goes too); a tag that would cover a nearer one's is lifted once above it, else left out; "Nearby"
+(`hub_name_tags = 1`): the nearest 4. Not yet: the host's "game" mark (M3, with its translated word).
+
+**Tests**: `pc/tools/hub_sandbox_check.sh` (ctest `hub_sandbox`, label disc: the disc and `unshare -rn`, else skipped)
+tries every rule in game and shows each refused (`RECVX_HUB_TRY`, every game button), the aids inert without
+`RECVX_HUB_TEST`, the save folder unchanged, and the way back into the hub after a game from it (`RECVX_HUB_LEAVE`,
+`RECVX_TEST_TITLE`). ctest `hub_privacy` (`test_hub_client privacy`) is the IP-privacy proof of 5.2b: three clients on
+three addresses with the real hub core walk, list, request, accept and hand off, invite and decline; every plaintext
+the hub sends to a client (the sealed frames before sealing: `hub_server.c hub_tx_plain`, a test hook; the unsealed
+ones on the wire) is scanned for the other clients' address bytes (either order, as text, with the port): none, and no
+datagram goes from one client to another.
 
 ## 6. The hub room
 
