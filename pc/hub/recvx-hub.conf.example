@@ -1,0 +1,115 @@
+# recvx-hub configuration (docs/HUB.md 2.3).
+#
+# Install as /etc/recvx-hub.conf (read at start when it exists) or pass --config PATH (the
+# systemd user unit reads ~/recvx-hub/recvx-hub.conf).
+# Format: one "key = value" per line; '#' or ';' starts a comment; no sections. Unknown keys are
+# reported and ignored; an invalid value stops the hub from starting. Every key is also a
+# command-line flag (--players-per-hall 16), and flags win over this file.
+# Reload: SIGHUP applies everything at once except port, listen, key_file, max_players and
+# max_games (a restart). A file with errors on reload is refused and the running settings stay.
+#
+# All values below are the defaults: this file as it is changes nothing.
+
+# --- network ---------------------------------------------------------------------------------
+
+# UDP port the games connect to (open it in the firewall, and reserve it from Linux's ephemeral
+# range: net.ipv4.ip_local_reserved_ports = 48400). RECVX_HUB_PORT overrides this file, --port both.
+port = 48400
+
+# Local IPv4 address(es) to listen on, comma-separated (at most 8). 0.0.0.0 = all addresses.
+listen = 0.0.0.0
+
+# The server's static X25519 secret(s): 1 or 2 lines of 64 hex digits, mode 0600 (refused
+# otherwise). Made at the first start when missing, its public key written to the log once
+# (for pinning in the game). The last line is the key in use: to rotate, add the next key as
+# line 2. Relative paths are next to this file. Default: "key" next to this file.
+# key_file = key
+
+# The persistent bans and hides (OPER ban/hide), the only file the hub writes (atomic rename).
+# Default: "bans" next to this file.
+# ban_file = bans
+
+# Sent in WELCOME and list entries: 0 unknown, 1 EU, 2 US (for a later region choice).
+region = 0
+
+# --- players and halls -------------------------------------------------------------------------
+
+# Hub sessions at once (1..65535), ~2 KB each; also hosts of Public games outside the halls.
+# Restart to change.
+max_players = 2048
+
+# The most hall instances open at once (1..256): at most halls x players_per_hall players walk
+# in halls (8 x 32 = 256). A raise applies at once; a lower value closes the surplus halls to
+# newcomers, each closes when its last player left.
+halls = 8
+
+# Players per hall (2..32). Applies to entries from then on (nobody is moved out).
+players_per_hall = 32
+
+# Automatic placement fills the fullest open hall up to this many players; when all are at or
+# above it a new hall opens (if `halls` allows), else the emptiest with a free place. Clamped to
+# players_per_hall.
+hall_fill = 24
+
+# Hall switches per session and minute, and the seconds after an entry or switch before the next.
+switches_per_min = 4
+switch_cooldown = 10
+
+# Poses per POSES datagram: the nearest K others of the hall.
+ghosts_k = 16
+
+# The rate the games send POSE at (told in WELCOME; more than 1.5x is dropped), and POSES per
+# second to each player in a hall (5..30).
+pose_hz = 15
+poses_hz = 15
+
+# --- limits ------------------------------------------------------------------------------------
+
+# Hub sessions one IPv4 address may hold.
+sessions_per_ip = 4
+
+# Pre-session datagrams (HELLO, AUTH) per address and second (bursts of 2 s), and from all
+# addresses together (spoofed floods).
+hello_per_sec = 10
+hello_total_per_sec = 2000
+
+# Sealed datagrams per session and second (POSE 15 + keepalive + requests), bursts of 2 s.
+msgs_per_sec = 40
+
+# Per session KB/s received and sent (POSES are trimmed to fit, never queued); all sent traffic
+# together (0 = no limit).
+in_kb_per_sec = 8
+out_kb_per_sec = 24
+total_out_kb_per_sec = 25600
+
+# LIST_REQ per session and minute.
+list_per_min = 30
+
+# Join requests and invites a player sends per minute; open proposals one player or game can
+# receive at once (more: BUSY).
+proposals_per_min = 6
+pending_per_target = 4
+
+# Seconds an unanswered proposal stays open; seconds after an accept for the hosting side's
+# HANDOFF (it has to reach its lobby and get a room code); seconds after a decline before the
+# same player may ask the same target again.
+proposal_timeout = 60
+handoff_timeout = 120
+decline_cooldown = 120
+
+# Listed games per address, and at once (restart to change max_games).
+games_per_ip = 2
+max_games = 4096
+
+# Seconds without an authenticated datagram before a session ends (leaves its hall, unlists its
+# game, closes its proposals).
+session_timeout = 10
+
+# --- log -----------------------------------------------------------------------------------------
+
+# normal: start, reloads, limits, operator commands. verbose: also sessions, halls and proposals
+# (addresses as /24 only). IDs appear as their first 4 hex digits, names never.
+log_level = normal
+
+# Seconds between metrics lines in the log (0 = off).
+stats_interval = 3600

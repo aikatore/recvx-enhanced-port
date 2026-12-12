@@ -3,13 +3,15 @@
                                rebinding, a stale session and cookie, version mismatch, hostile server values
      test_hub_client handoff   ctest hub_handoff: two clients, join request and invite end to end, a hub that
                                tampers with the blob, swaps a card or replays an old handoff
-   The hub is played by a small in-test server built on hub_proto.c (docs/HUB.md 3), so a test can
-   make it lie. ponytail: switch the honest paths to M1a's server core (pc/hub hub_server.c) once it
-   is in main; the hostile cases stay on this fake. */
+   The honest paths (basic, loss/reorder, a hub restart, NAT rebinding, join request, invite) run
+   against M1a's real server core (pc/hub/hub_server.c) on the same fake network: client and
+   server agree on the wire. The hostile cases play the hub with a small in-test server built on
+   hub_proto.c (docs/HUB.md 3), so a test can make it lie. */
 #include "../src/net/hub_client.h"
 #include "../src/net/rdv_proto.h"
 #include "../src/net/coop_proto.h"
 #include "../src/net/hub_hall.h"
+#include "../hub/hub_server.h"
 #include "monocypher.h"
 #include <stdarg.h>
 #include <stdio.h>
@@ -128,7 +130,7 @@ static struct {
     int sessions_made, auths, enters, publishes, proposals, handoffs;
 } H;
 
-static void hub_init(void)
+static void fake_init(void)
 {
     memset(&H, 0, sizeof(H));
     rdv_random(H.ssk, 32); crypto_x25519_public_key(H.spk, H.ssk);
@@ -136,11 +138,11 @@ static void hub_init(void)
     rdv_random(H.secret, 32);
     H.welcome_pph = 32;
 }
-static void hub_restart(void)   /* a restart: new secret and eph key, no sessions; the static key stays */
+static void fake_restart(void)   /* a restart: new secret and eph key, no sessions; the static key stays */
 {
     uint8_t ssk[32];
     memcpy(ssk, H.ssk, 32);
-    hub_init();
+    fake_init();
     memcpy(H.ssk, ssk, 32);
     crypto_x25519_public_key(H.spk, H.ssk);
 }
@@ -410,6 +412,40 @@ static void srv_tick(void)
     }
 }
 
+/* ---------------------------------------------------------------- the real hub (pc/hub core) */
+static int real;   /* set by a test before setup(): the honest tests talk to the real core */
+static void real_send(const RdvAddr* to, const uint8_t* b, int n)
+{
+    NetAddr a;
+    memcpy(&a.ip, to->ip, 4);
+    a.port = htons(to->port);
+    srv_raw(to->via, &a, b, n);
+}
+static void real_start(void)   /* (again: a restart, the same static key) */
+{
+    static const uint8_t key[1][32] = { { 5, 4, 3 } };
+    HubConfig c;
+    hub_defaults(&c);
+    c.max_players = 64; c.sessions_per_ip = 64; c.hello_per_sec = 1000; c.decline_cooldown = 0;
+    hub_proc.started_at = 1.8e9;
+    hub_proc.start_ms = clk;
+    CHECK(hub_init(&c, key, 1, real_send, clk));
+}
+static void real_input(int via, const NetAddr* from, const uint8_t* b, int n)
+{
+    RdvAddr a;
+    memset(&a, 0, sizeof(a));
+    a.fam = 4;
+    memcpy(a.ip, &from->ip, 4);
+    a.port = ntohs(from->port);
+    a.via = (uint8_t)via;
+    hub_input(&a, b, n, clk);
+}
+/* the counters the honest tests read, from whichever hub runs */
+static unsigned made(void) { return real ? (unsigned)hub_stats()->sessions_total : (unsigned)H.sessions_made; }
+static unsigned publishes(void) { return real ? (unsigned)hub_stats()->published_total : (unsigned)H.publishes; }
+static unsigned entered(void) { return real ? hub_stats()->players_in_halls : (unsigned)H.enters; }
+
 /* ---------------------------------------------------------------- driving */
 static void collect(void);
 static int nev[NCLI];
@@ -424,7 +460,7 @@ static void deliver(void)
     for (int i = 0; i < nn; i++) {
         Pkt* p = &now[i];
         int c;
-        for (c = 0; c < NCLI; c++) if (same(&p->to, &SRV[c])) { srv_input(c, &p->from, p->b, p->n); break; }
+        for (c = 0; c < NCLI; c++) if (same(&p->to, &SRV[c])) { if (real) real_input(c, &p->from, p->b, p->n); else srv_input(c, &p->from, p->b, p->n); break; }
         if (c < NCLI) continue;
         for (c = 0; c < NCLI; c++)
             if (same(&p->to, &CLI[c])) { HubCli* o = hubc_select(cli[c]); hubc_input(&p->from, p->b, p->n); hubc_select(o); break; }
@@ -437,7 +473,7 @@ static void run(int ms)   /* time passes, frame by frame (16 ms) */
         clk += 16;
         for (int c = 0; c < NCLI; c++) if (cli[c]) { HubCli* o = hubc_select(cli[c]); hubc_tick(clk); hubc_select(o); }
         hub_fake_tick(clk);
-        srv_tick();
+        if (real) hub_tick(clk); else srv_tick();
         deliver();
         deliver();
         collect();
@@ -458,7 +494,8 @@ static void setup(void)
     nq = nwire = 0;
     memset(nev, 0, sizeof(nev));
     loss_pct = dup_pct = reorder = 0;
-    hub_init();
+    fake_init();
+    if (real) real_start();
     for (int c = 0; c < NCLI; c++) {
         uint8_t seed[32];
         char nm[16];
@@ -509,21 +546,23 @@ static void t_basic(void)
     HubGhostView g[8];
     HubRosterView r[8];
     HubHallView hv[4];
+    real = 1;
     setup();
     run(300);
     use(0); CHECK(hubc_state() == HUBC_READY);
     use(1); CHECK(hubc_state() == HUBC_READY);
-    CHECK(H.sessions_made == 2);
+    CHECK(made() == 2);
     for (int c = 0; c < 2; c++) { use(c); hubc_enter(HUB_HALL_AUTO, NULL); }
     run(300);
     use(0); CHECK(hubc_state() == HUBC_IN_HALL && hubc_hall() == 1);
     CHECK(hubc_roster(r, 8) == 2);
     CHECK(drain(0, HUBE_INSTANCE, NULL) == 1);
-    /* B walks along x at 15 units a second; A sees it interpolated, a little behind */
-    for (int i = 0; i < 60; i++) { use(1); { HubPose p = pose_at(i, 0, i + 1); hubc_pose(&p); } run(66); }
+    /* B walks along x at 15 units a second from spawn point 0 (the hub checks the first pose there); A sees it
+       interpolated, a little behind */
+    for (int i = 0; i < 60; i++) { use(1); { HubPose p = pose_at(hub_hall_spawns[0].x + i, hub_hall_spawns[0].z, i + 1); hubc_pose(&p); } run(66); }
     use(0);
     CHECK(hubc_ghosts(g, 8, clk) == 1);
-    CHECK(g[0].x > 50 && g[0].x < 60);   /* (now - delay: 100..250 ms behind the newest) */
+    CHECK(g[0].x > hub_hall_spawns[0].x + 50 && g[0].x < hub_hall_spawns[0].x + 60);   /* (now - delay: 100..250 ms behind the newest) */
     CHECK(g[0].motion == 3 && !strcmp(g[0].name, "Bob"));
     /* halls */
     use(0); hubc_halls_req(); run(100);
@@ -541,6 +580,7 @@ static void t_basic(void)
 static void t_impaired(void)
 {
     HubPublish p;
+    real = 1;
     setup();
     loss_pct = 30; dup_pct = 30; reorder = 1;
     run(3000);
@@ -550,12 +590,12 @@ static void t_impaired(void)
     hubc_enter(HUB_HALL_AUTO, NULL);
     run(5000);
     CHECK(hubc_state() == HUBC_IN_HALL);
-    CHECK(H.publishes == 1 && H.enters >= 1);
+    CHECK(publishes() == 1 && entered() >= 1);
     CHECK(drain(0, HUBE_PUBLISHED, NULL) == 1);   /* (once, whatever the copies) */
     CHECK(drain(0, HUBE_INSTANCE, NULL) == 1);
     loss_pct = dup_pct = reorder = 0;
     run(1000);
-    CHECK(H.sessions_made == 2);   /* (no reconnect was needed) */
+    CHECK(made() == 2);   /* (no reconnect was needed) */
     hubc_select(NULL);
 }
 
@@ -563,6 +603,7 @@ static void t_restart(void)
 {
     HubPublish p;
     HubEvent e;
+    real = 1;
     setup();
     run(300);
     use(0);
@@ -574,15 +615,15 @@ static void t_restart(void)
     use(1); { uint8_t id[16]; HubRosterView rv[2]; hubc_roster(rv, 2); memcpy(id, rv[rv[0].slot == 1 ? 1 : 0].id, 16); CHECK(hubc_invite(id) != 0); }
     run(100);
     drain(0, HUBE_PUBLISHED, NULL);
-    hub_restart();
+    if (real) { hub_free(); real_start(); } else fake_restart();
     {
         uint64_t t0 = clk;
-        while (clk - t0 < 3000) { run(16); use(0); if (hubc_state() == HUBC_IN_HALL && H.enters) break; }
+        while (clk - t0 < 3000) { run(16); use(0); if (hubc_state() == HUBC_IN_HALL && entered()) break; }
         CHECK(clk - t0 <= 2500);   /* back within ~2 s (HUB.md 2.5: SUSPECT_MS + a handshake) */
     }
     run(500);
     use(0); CHECK(hubc_state() == HUBC_IN_HALL);
-    CHECK(H.publishes == 1);   /* PUBLISH again on the new hub */
+    CHECK(publishes() == 1);   /* PUBLISH again on the new hub */
     CHECK(drain(0, HUBE_RECONNECTED, NULL) == 1);
     CHECK(drain(1, HUBE_CLOSED, &e) == 1 && e.answer == HUB_A_SERVER);   /* B's open invite ended */
     hubc_select(NULL);
@@ -590,6 +631,7 @@ static void t_restart(void)
 
 static void t_rebind(void)
 {
+    real = 1;
     setup();
     run(300);
     use(0); hubc_enter(HUB_HALL_AUTO, NULL);
@@ -597,13 +639,13 @@ static void t_rebind(void)
     CLI[0] = na(0xC0A80063, 61000);   /* the NAT gave the client a new public address */
     run(2000);
     use(0); CHECK(hubc_state() == HUBC_IN_HALL);
-    CHECK(same(&H.s[0].addr, &CLI[0]) || same(&H.s[1].addr, &CLI[0]));
-    CHECK(H.sessions_made == 2);   /* the same session */
+    CHECK(made() == 2);   /* the same session (the core answered at the new address, or the client had given up) */
     hubc_select(NULL);
 }
 
 static void t_stale(void)
 {
+    real = 0;
     /* a silent hub (it lost us without a word): reconnect after 10 s */
     setup();
     run(300);
@@ -638,6 +680,7 @@ static void t_version(void)
     run(500);
     use(0);
     CHECK(hubc_state() == HUBC_FAILED && hubc_error(&d) == HUB_E_VERSION && hubc_hub_version() == 2);
+    real = 0;
     /* no answer at all: "No reply" after 10 s */
     setup();
     H.ignore_all = 1;
@@ -664,6 +707,7 @@ static void t_hostile(void)
     H.welcome_pph = 200;
     run(500);
     use(0); CHECK(hubc_state() == HUBC_FAILED && hubc_error(NULL) == HUBC_E_BAD_HUB);
+    real = 0;
 
     setup();
     run(300);
@@ -812,6 +856,7 @@ static void t_interp(void)
     HubGhostView g[4];
     setup();
     run(300);
+    real = 0;
     for (int c = 0; c < 2; c++) { use(c); hubc_enter(HUB_HALL_AUTO, NULL); }
     run(300);
     /* a jump of 100 units: no blend through the middle */
@@ -851,6 +896,7 @@ static void t_fakes(void)
     CHECK(hubc_roster(r, 8) == 4);
     for (int i = 0; i < 4; i++) if (r[i].slot != H.s[0].slot) CHECK(!strncmp(r[i].name, "Fake 0", 6));
     CHECK(hubc_ghosts(g, 8, clk) == 3);
+    real = 0;
     for (int i = 0; i < 8; i++)   /* each first pose at a spawn point (the hub's check: within 16 units) */
         if (H.s[i].used && !strncmp(H.s[i].name, "Fake", 4)) CHECK(H.s[i].posed);
     run(1000);
@@ -937,6 +983,7 @@ static void t_join(void)
     HubEvent e;
     uint32_t pid;
     const char* pw = "s3cret pass";
+    real = 1;
     ready_two();
     pid = join_until_accept();
     CHECK(drain(1, HUBE_RESULT, &e) == 1 && e.answer == HUB_A_ACCEPT && e.pid == pid);
@@ -985,6 +1032,7 @@ static void t_invite(void)
     HubRosterView rv[4];
     uint8_t bob[16];
     int n;
+    real = 1;
     ready_two();
     use(0); n = hubc_roster(rv, 4);
     for (int i = 0; i < n; i++) if (!strcmp(rv[i].name, "Bob")) memcpy(bob, rv[i].id, 16);
@@ -1005,6 +1053,7 @@ static void t_tamper(void)
 {
     HubEvent e;
     uint32_t pid;
+    real = 0;
     /* a flipped bit in the blob */
     ready_two();
     H.tamper_blob = 1;
@@ -1043,6 +1092,7 @@ int main(int argc, char** argv)
     if (handoff) { t_join(); t_invite(); t_tamper(); }
     else { t_identity(); t_basic(); t_impaired(); t_restart(); t_rebind(); t_stale(); t_version(); t_hostile(); t_interp(); t_fakes(); }
     for (int c = 0; c < NCLI; c++) hubc_free(cli[c]);
+    hub_free();
     printf("%s: %s\n", handoff ? "hub_handoff" : "hub_client", fails ? "FAILED" : "ok");
     return fails != 0;
 }

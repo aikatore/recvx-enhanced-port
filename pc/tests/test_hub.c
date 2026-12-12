@@ -145,6 +145,16 @@ static void test_messages(void)
             }
         }
     }
+    /* a plaintext frame sealed later (a resend under a new counter and new acks) */
+    {
+        HubSeal k = { key_sc, 5, 77, 1 };
+        fill(&m, HUB_PROPOSAL_IN, 0);
+        n = hub_build(b, sizeof(b), &m, NULL);
+        CHECK(n == HUB_OVER + HUB_PROPOSAL_IN_BODY);
+        hub_seal_frame(b, n, &k, 41, 3);
+        CHECK(hub_parse(b, n, &r, &k) == HUB_PROPOSAL_IN && r.ctr == 77 && r.sid == 5 && r.rseq == 7 && r.ack == 41 && r.ack_bits == 3 &&
+              r.pid == m.pid && !strcmp(r.name, "Ann"));
+    }
     /* lists: a count beyond the maximum and a size that disagrees with the count */
     {
         HubSeal k = { key_sc, 1, 1, 1 };
@@ -437,6 +447,8 @@ static void test_fuzz(void)
     CHECK(ok < 20000);
 }
 
+int hub_server_tests(void);   /* test_hub_server.c: the server core */
+
 int main(void)
 {
     memset(key_cs, 0x11, 32);
@@ -447,6 +459,7 @@ int main(void)
     test_handoff();
     test_validators();
     test_fuzz();
+    fails += hub_server_tests();
     printf(fails ? "test_hub: %d failures\n" : "test_hub: all passed\n", fails);
     return fails != 0;
 }

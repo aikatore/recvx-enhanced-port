@@ -406,7 +406,10 @@ else went for 1 s) carries acknowledgements and the round trip: `time` u32 at 0 
 (0), `HubModel` at 4. Answer INSTANCE, then ROSTER messages with every member, then POSES; or `FAIL` `HALL_FULL`,
 `HALLS_FULL` or `RATE` (2.4). ENTER while in a hall is a **switch** (2.4): on success the client drops its ghosts and
 roster and takes the new hall's. A client that sends no POSE for 5 s after INSTANCE stays in the roster but is not in
-anyone's POSES.
+anyone's POSES. As built (M1a): ENTER with the number of a hall that is not open (<= `halls`) opens that number again
+when a new hall may open, so the players of a hall regroup in it after a hub restart (2.5); the server's ROSTER
+messages carry the current state of each slot they name (never history), so the newest reliable sequence is always
+right (the client rule of 3.11).
 
 **INSTANCE** (s -> c, 8): `hall` u16 at 0, your `slot` u8 at 2 (< `players_per_hall`), `count` u8 at 3, `hall_rev`
 u16 at 4 (the hall bounds the server checks against, section 6.4; the client compares with its own and refuses a hub
@@ -532,8 +535,10 @@ else is DECLINE.
 3. Hub: RESULT to B (with A's card on ACCEPT); a DECLINE starts the cooldown. On ACCEPT the hub waits up to
    `handoff_timeout` for A's HANDOFF.
 4. A's game (already hosting with a room code: it is in its lobby or game) seals the handoff and sends HANDOFF; the
-   hub passes it unchanged as HANDOFF_IN to B; both proposals close (CLOSED reason ACCEPT to both, after the handoff is
-   acknowledged by B).
+   hub passes it unchanged as HANDOFF_IN to B. Once B acknowledged it the proposal counts as accepted and A may
+   propose again, but it stays open for a re-handoff (below) until `handoff_timeout` after the last handoff, or until
+   either side leaves the hub (B does, to join): then CLOSED reason ACCEPT to both (as built, M1a; closing at the
+   acknowledgement would leave no `pid` for a re-handoff).
 5. B's game opens it, leaves the hub (section 5.7) and joins the room code with the password through the
    normal rendezvous path, exactly as typed into JOIN GAME.
 
@@ -634,9 +639,10 @@ marks such players ("other game version").
 <= `halls`, switches by 2.4; `HubModel`
 kind 0..3, `num` in range for the kind, key characters and length; names; build; `HubPose`: all three coordinates
 inside the hall bounds of `hall_rev` (a union of boxes, section 6.4) plus 8 units, `motion` < 512, unknown flag bits
-cleared, `emote` forced 0; speed: the distance from the last accepted pose divided by the time since
-(server clock, at least 1/30 s) at most 45 units/s (running is 31.6) with one 60-unit allowance per 5 s for stairs and
-respawn; the first pose after ENTER within 16 units of a spawn point. A pose that fails is dropped (`pose_bounds` /
+cleared, `emote` forced 0; speed: a distance budget refilled at 45 units/s of server time (running is 31.6) and
+holding at most one second of it, which each pose's distance from the last accepted one spends, with one 60-unit
+allowance per 5 s for stairs and respawn (as built, M1a: a plain distance / time with a 1/30 s floor refused normal
+running whenever two poses arrived bunched after a network hiccup); the first pose after ENTER within 16 units of a spawn point. A pose that fails is dropped (`pose_bounds` /
 `pose_speed`), the last good one stays, and 50 failures in a minute end the session (BYE `B_KICKED`). `HubSetup`
 enumerations in range, `used <= max`, `max == 2`, `state` 0..1. Proposal rules of 3.8. Unknown flag bits in client
 messages: refused (`invalid`).

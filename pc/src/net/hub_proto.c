@@ -345,12 +345,12 @@ int hub_build(uint8_t* b, int cap, const HubMsg* m0, const HubSeal* k)
         return HUB_AUTH_LEN;
     }
     }
-    if (!k || (body_size(m.type) == 0)) return 0;   /* reserved and unknown types are not built in v1 */
+    if (body_size(m.type) == 0) return 0;   /* reserved and unknown types are not built in v1 */
     {
         int want = hub_size(m.type, m.n), len;
         uint8_t nonce[24];
-        uint32_t sid = k->sid;
-        uint64_t ctr = k->ctr;
+        uint32_t sid = k ? k->sid : 0;
+        uint64_t ctr = k ? k->ctr : 0;
         Io p;
         if (!want || want > s.cap) return 0;
         io32(&s, &sid); io64(&s, &ctr);
@@ -359,10 +359,25 @@ int hub_build(uint8_t* b, int cap, const HubMsg* m0, const HubSeal* k)
         io32(&p, &m.rseq); io32(&p, &m.ack); io32(&p, &m.ack_bits);
         io_body(&p, &m);
         if (p.bad || p.n != len) return 0;
+        if (!k) { memset(b + want - HUB_TAG, 0, HUB_TAG); return want; }
         nonce_of(ctr, sid, k->dir, nonce);
         crypto_aead_lock(b + HUB_SEAL_HDR, b + HUB_SEAL_HDR + len, k->key, nonce, b, HUB_SEAL_HDR, b + HUB_SEAL_HDR, len);
         return want;
     }
+}
+
+void hub_seal_frame(uint8_t* b, int n, const HubSeal* k, uint32_t ack, uint32_t ack_bits)
+{
+    uint8_t nonce[24];
+    uint32_t sid = k->sid;
+    uint64_t ctr = k->ctr;
+    Io s = { b, 8, n, 0, 0 };
+    int len = n - HUB_SEAL_HDR - HUB_TAG;
+    io32(&s, &sid); io64(&s, &ctr);
+    s.n += 4;   /* rseq stays */
+    io32(&s, &ack); io32(&s, &ack_bits);
+    nonce_of(ctr, sid, k->dir, nonce);
+    crypto_aead_lock(b + HUB_SEAL_HDR, b + HUB_SEAL_HDR + len, k->key, nonce, b, HUB_SEAL_HDR, b + HUB_SEAL_HDR, len);
 }
 
 /* ---------------------------------------------------------------- validation */
