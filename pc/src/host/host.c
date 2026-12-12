@@ -343,8 +343,15 @@ static void home_dir(void)
        beside the program, which its updates replace; docs/USER_GUIDE.md "RecompLauncher") */
     if (data && *data) {
         SDL_CreateDirectory(data);
-        if (pc_chdir(data)) return;
+        if (pc_chdir(data)) {
+            /* the variable's later readers (biorand_dl.c set_base) get the folder by its full path: a relative one
+               would now resolve a second time from inside it (data/recvx/data/recvx/...) */
+            char* cwd = SDL_GetCurrentDirectory();
+            if (cwd) { SDL_setenv_unsafe("RECOMPLAUNCHER_DATA", cwd, 1); SDL_free(cwd); }
+            return;
+        }
         fprintf(stderr, "cannot use RECOMPLAUNCHER_DATA %s: the program's folder instead\n", data);
+        SDL_unsetenv_unsafe("RECOMPLAUNCHER_DATA");   /* BioRand's tool there too (biorand_dl.c set_base) */
     }
     if (SDL_GetPathInfo("save", NULL)) return;
     if (!(base = SDL_GetBasePath())) return;
