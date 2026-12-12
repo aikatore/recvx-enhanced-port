@@ -1,0 +1,106 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "RECVX Enhanced Port",
+  "repo": "aikatore/recvx-enhanced-port",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your disc image (.iso) of Resident Evil Code: Veronica X, the USA PlayStation 2 release, serial SLUS-20184.",
+      "help": "The game plays straight from it, so keep it where it is.",
+      "formats": [{ "type": "file", "extensions": ["iso"] }],
+      "check": { "ids": ["SLUS-20184"] }
+    }
+  ],
+  "start": {
+    "program": ["recvx.exe", "recvx"],
+    "args": ["--log", "--game={input:game}"]
+  },
+  "saves": ["{data}/save"],
+  "config": [
+    { "id": "main", "format": "ini", "file": [{ "path": "{data}/save/recvx.ini" }] }
+  ],
+  "settings": [
+    {
+      "id": "display", "label": "Display Mode", "group": "Display",
+      "help": "Windowed, borderless or exclusive fullscreen. F11 switches in the game.",
+      "choices": [
+        { "label": "Windowed", "set": { "fullscreen": "0" } },
+        { "label": "Borderless Fullscreen", "set": { "fullscreen": "1", "fullscreen_exclusive": "0" } },
+        { "label": "Exclusive Fullscreen", "set": { "fullscreen": "1", "fullscreen_exclusive": "1" } }
+      ],
+      "defaults": { "fullscreen": "0", "fullscreen_exclusive": "0" }
+    },
+    {
+      "id": "scale", "label": "Internal Resolution", "group": "Display",
+      "help": "How sharply the game is drawn. Auto follows the window size; 1x is the PlayStation 2's own 640 x 480.",
+      "choices": [
+        { "label": "Auto", "set": { "scale": "0" } },
+        { "label": "1x (640 x 480)", "set": { "scale": "1" } },
+        { "label": "2x (1280 x 960)", "set": { "scale": "2" } },
+        { "label": "3x (1920 x 1440)", "set": { "scale": "3" } },
+        { "label": "4x (2560 x 1920)", "set": { "scale": "4" } },
+        { "label": "5x (3200 x 2400)", "set": { "scale": "5" } },
+        { "label": "6x (3840 x 2880)", "set": { "scale": "6" } },
+        { "label": "7x (4480 x 3360)", "set": { "scale": "7" } },
+        { "label": "8x (5120 x 3840)", "set": { "scale": "8" } }
+      ],
+      "defaults": { "scale": "0" }
+    },
+    {
+      "id": "aspect", "label": "Aspect Ratio", "group": "Display",
+      "help": "Widescreen shows more at the sides. Menus and 2D artwork stay centered at 4:3.",
+      "choices": [
+        { "label": "Original (4:3)", "set": { "aspect": "0" } },
+        { "label": "Stretch", "set": { "aspect": "1" } },
+        { "label": "Widescreen", "set": { "aspect": "2" } }
+      ],
+      "defaults": { "aspect": "2" }
+    },
+    {
+      "id": "aa", "label": "Anti-Aliasing", "group": "Display",
+      "help": "Smooths jagged edges. SMAA looks best, FXAA costs least.",
+      "choices": [
+        { "label": "Off", "set": { "anti_aliasing": "0" } },
+        { "label": "FXAA", "set": { "anti_aliasing": "1" } },
+        { "label": "SMAA", "set": { "anti_aliasing": "2" } }
+      ],
+      "defaults": { "anti_aliasing": "0" }
+    },
+    {
+      "id": "motion", "label": "Smoother Motion", "group": "Display",
+      "help": "Frames at your display's rate, blended from the game's 30 FPS. The game's speed stays the same; adds a small input delay. Off is the original 30 FPS.",
+      "choices": [
+        { "label": "Off", "set": { "interpolate": "0" } },
+        { "label": "On", "set": { "interpolate": "1" } }
+      ],
+      "defaults": { "interpolate": "1" }
+    },
+    {
+      "id": "camera", "label": "Camera Mode", "group": "Camera",
+      "help": "The original fixed cameras, a camera over the shoulder, or first person. F5 switches in the game.",
+      "choices": [
+        { "label": "Fixed", "set": { "tps": "0" } },
+        { "label": "Over Shoulder", "set": { "tps": "1", "tps_first_person": "0" } },
+        { "label": "First Person", "set": { "tps": "1", "tps_first_person": "1" } }
+      ],
+      "defaults": { "tps": "0", "tps_first_person": "0" }
+    }
+  ],
+  "folders": {
+    "saves": [{ "path": "{data}/save" }],
+    "mods": [{ "path": "{data}/mods" }],
+    "logs": [{ "path": "{data}" }]
+  },
+  "actions": [
+    { "id": "mods", "label": "Open Mods Folder", "help": "Room mods, HD texture packs (in textures), BioRand's pack and imports.", "open": "mods" },
+    { "id": "saves", "label": "Open Save Folder", "help": "Your saves and settings (recvx.ini).", "open": "saves" }
+  ],
+  "exit_codes": {
+    "1": "The game stopped and showed why in a message box (most often: the disc image can't be read, or the graphics driver has no OpenGL 3.3). The details are in recvx.log in the game's data folder."
+  },
+  "system": {
+    "windows": { "version": "10", "graphics": { "opengl": "3.3" } },
+    "linux": { "glibc": "2.34", "graphics": { "opengl": "3.3" } }
+  }
+}
