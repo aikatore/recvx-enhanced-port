@@ -25,10 +25,11 @@ enum { TC_STICK, TC_CROSS, TC_CIRCLE, TC_SQUARE, TC_TRIANGLE, TC_L1, TC_R1, TC_L
        TC_FKEY, TC_CLOSE, TC_EDIT_N, TC_F1 = TC_EDIT_N, TC_F2, TC_F3, TC_FEDIT, TC_LOOK, TC_N };
 typedef struct TouchCtl { float x, y, w, h; } TouchCtl;   /* centre; a circle when h == 0 (w: its radius), else a w x h pill */
 /* the game's state as the pad sees it (touch_glue.c, each frame hand-off) */
-enum { TM_HIDDEN, TM_MENU, TM_PLAY, TM_LOOK, TM_CUT, TM_GMENU };   /* TM_MENU: a screen with mouse support; TM_LOOK: play with
-    the third-person camera (the look area); TM_HIDDEN: no pad (a door, an event), a tap confirms; TM_CUT: a cutscene (also a
-    movie), a tap confirms and skips; TM_GMENU: the game's own inventory, item box, files or a message's choices (a few
-    controls and CLOSE; also while a gamepad plays) */
+enum { TM_HIDDEN, TM_MENU, TM_PLAY, TM_LOOK, TM_CUT, TM_GMENU, TM_DPAD };   /* TM_MENU: a screen with mouse support; TM_LOOK:
+    play with the third-person camera (the look area); TM_HIDDEN: no pad (a door, an event), a tap confirms; TM_CUT: a
+    cutscene (also a movie), a tap confirms and skips; TM_GMENU: the game's own inventory, item box, files or a message's
+    choices (a few controls and CLOSE; also while a gamepad plays); TM_DPAD: a screen the game reads with the d-pad (a
+    terminal's keyboard, a dial, the crane): the stick is a d-pad, the face buttons, no tap confirms */
 /* the layout editor's buttons (touch_edit_ui) */
 enum { TE_SMALLER, TE_BIGGER, TE_HIDE, TE_RESET, TE_DONE, TE_N };
 
@@ -52,6 +53,7 @@ void touch_layout(TouchCtl* c, float left, float right);   /* the controls at th
                                                               the screen's edges */
 int  touch_live(int ctl);                       /* the control is shown and takes touches now */
 int  touch_state(int ctl, float* dx, float* dy);   /* held; the stick: its knob's offset (-1..1) */
+unsigned touch_dpad(void);                      /* TM_DPAD: the d-pad's directions held (1 up, 2 right, 4 down, 8 left) */
 int  touch_stick_base(float* x, float* y);      /* the floating stick's base while held */
 int  touch_fmenu(void);                         /* the F key's list is open */
 

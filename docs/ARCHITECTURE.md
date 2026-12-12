@@ -1105,7 +1105,16 @@ village, collision. The render thread (GS emulation, replays: `r_exec`, `r_inter
   game's own menus (`menu_glue.c pc_game_menu`: the status screen with the item box and files, the map,
   a message's choices) are their own mode: the stick, ✕, ○, CLOSE and F where taps work there (the menu
   mouse: taps are clicks, also with Gamepad Only on a touch screen, `menu_mouse_on`), else the whole pad
-  and CLOSE; ✕, ○ and CLOSE also while Auto hides the pad. CLOSE is a right click (the item grid closes,
+  and CLOSE; ✕, ○ and CLOSE also while Auto hides the pad. The screens the game reads with the d-pad and
+  nothing else (`touch_glue.c dpad_screen`: a terminal's keyboard `sp_evt.c` with `com_flg` 0x10, the
+  effects `bhEff133` dial, `134` crane, `137` monitor camera, `138` tanks, the Battle Game's select in
+  RM_5500 while `sp_flg` 0x4000000, the game over's Retry? question) are `TM_DPAD`: the stick, fixed, is a
+  d-pad (its 8-way direction past a third of the travel goes out as the virtual gamepad's d-pad buttons, no
+  axes, a quick tap held 70 ms as a button's: the game's own repeat), ✕ ○ □ △ and F; a tap elsewhere does
+  nothing. Before, they were play (the dial: a floating stick, only a drag turned it), a cutscene (the
+  monitor camera, the Battle Game's select; the crane's and the tanks' scripts set the cinema too: a tap
+  confirmed and skipped) or hidden (the keyboard: a tap only confirmed, typing the letter under the
+  cursor). CLOSE is a right click (the item grid closes,
   other states step back; without the menu mouse the key type's cancel bits). The layout: the default
   (`touch_layout`) keeps the stick and the face buttons above y 362 of the 2D screen and the face buttons
   in from the edge, clear of the HUD's corner (`overlay.cpp hud_draw`); the editor (`touch_edit_*`,
