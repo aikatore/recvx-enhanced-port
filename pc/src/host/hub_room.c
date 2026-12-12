@@ -22,6 +22,261 @@ const unsigned char* actor_room_file(int rm, int* len, unsigned char** scratch, 
 enum { P_ETC = 7, C_ENE = 2, C_ITM = 4, C_ETC = 7 };
 #define ATR_SIZE 0x24                   /* ATR_WORK: flg u8 at 0, type u8 at 1 */
 
+/* ---------------------------------------------------------------- the repair of the hall (pure)
+ * RM_5820 shows the hall after Alexia's fight: debris on the floor, a broken pillar, the east gallery's floor, rails and
+ * side stair broken, the main stairs closed by a wall. The hall is mirror-symmetric about x = 70, so the hub's copy is
+ * repaired from its own intact west side: the broken room-model nodes are hidden, intact west nodes are drawn again on
+ * the east (a node's model repointed, its transform mirrored: x -> 140 - x, scale -1 on x; the renderers cull by the
+ * transformed normal, so a mirror draws right), nodes with an intact west and a broken east half are split (the strips
+ * of the broken half dropped in place, the intact half's strips written as a new model into the room of a hidden
+ * node), and walls, triggers and two cut masks are changed to match (the stairs open, the debris walls gone). Only
+ * for the disc's exact file (size and FNV-1a hash): another revision gets the hall as it is.
+ * Numbers below: indices of RM_5820's room-model nodes, walls, triggers and cuts (docs/HUB.md 6.2). */
+#define REPAIR_SIZE 6516600u
+#define REPAIR_FNV 0xECEDA755u
+#define NODE_SIZE 0x34   /* NJS_CNK_OBJECT: evalflags u32, model s32, pos 3f, ang 3s32, scl 3f, child, sibling */
+
+static uint32_t fnv1a(const unsigned char* p, uint32_t n)
+{
+    uint32_t h = 0x811C9DC5u;
+    while (n--) h = (h ^ *p++) * 0x01000193u;
+    return h;
+}
+static void put32(unsigned char* p, uint32_t v) { memcpy(p, &v, 4); }   /* (little-endian hosts, as the game) */
+static void putf(unsigned char* p, float v) { memcpy(p, &v, 4); }
+static float getf(const unsigned char* p) { float v; memcpy(&v, p, 4); return v; }
+
+typedef struct { unsigned char* f; uint32_t n, top, nodes; float vx[8192][3]; unsigned char vok[8192]; } Mlb;
+
+static unsigned char* node(Mlb* m, int k) { return m->f + m->nodes + NODE_SIZE * k; }
+
+/* the world positions of model `mo`'s vertices (vertex chunk 51, as every room model), moved by t */
+static int verts(Mlb* m, uint32_t mo, const float* t)
+{
+    uint32_t p = m->top + pc_rd32(m->f + m->top + mo);
+    memset(m->vok, 0, sizeof m->vok);
+    while (pc_range_ok(p, 8, m->n) && m->f[p] != 0xFF) {
+        uint32_t words = pc_rd16(m->f + p + 2), first = pc_rd16(m->f + p + 4), cnt = pc_rd16(m->f + p + 6), k;
+        if (m->f[p] != 51 || first + cnt > 8192 || !pc_range_ok(p + 64, 32 * (uint64_t)cnt, m->n)) return 0;
+        for (k = 0; k < cnt; k++) {
+            const unsigned char* v = m->f + p + 64 + 32 * k;
+            m->vx[first + k][0] = getf(v) + t[0]; m->vx[first + k][1] = getf(v + 4) + t[1]; m->vx[first + k][2] = getf(v + 8) + t[2];
+            m->vok[first + k] = 1;
+        }
+        p += 4 + 4 * words;
+    }
+    return 1;
+}
+
+enum { K_X82, M_X60, K_FLOOR, M_FLOOR, K_WALL, M_WALL };   /* which triangles a rebuilt strip list keeps */
+static int keep(Mlb* m, int how, const unsigned short* ix)
+{
+    float lo[3] = { 1e9f, 1e9f, 1e9f }, hi[3] = { -1e9f, -1e9f, -1e9f };
+    int i, k;
+    for (i = 0; i < 3; i++) {
+        if (ix[i] >= 8192 || !m->vok[ix[i]]) return 0;
+        for (k = 0; k < 3; k++) { if (m->vx[ix[i]][k] < lo[k]) lo[k] = m->vx[ix[i]][k]; if (m->vx[ix[i]][k] > hi[k]) hi[k] = m->vx[ix[i]][k]; }
+    }
+    switch (how) {
+    case K_X82: return hi[0] <= 82.01f;                        /* the source: all but the broken east */
+    case M_X60: return hi[0] <= 60.01f && !(lo[0] >= 57.99f);  /* its mirror: the west part */
+    case K_FLOOR: return !(lo[0] >= 79.99f && hi[2] <= 60.01f);   /* the floor: the scorched east tiles out */
+    case M_FLOOR: return hi[0] <= 60.01f && hi[2] <= 60.01f;   /* ... drawn as the west's mirror */
+    case K_WALL: return !(lo[1] >= 53.9f && lo[2] >= 59.9f);   /* the east wall: its cracked upper south part out */
+    default: return lo[1] >= 53.9f && lo[2] >= 59.9f;          /* ... the west wall's same part mirrored */
+    }
+}
+
+/* the strip list (plist) at p rebuilt into out with the triangles `how` keeps (each kept run of a strip a strip of
+   its own, its winding kept); the size, 0 if the list is not what the room models have (type 66 strips, no user data) */
+static uint32_t rebuild(Mlb* m, uint32_t p, int how, unsigned char* out, uint32_t cap)
+{
+    uint32_t o = 0;
+    for (;;) {
+        unsigned t;
+        uint32_t len;
+        if (!pc_range_ok(p, 4, m->n)) return 0;
+        t = m->f[p];
+        len = t < 8 || t == 255 ? 2 : t < 16 ? 4 : 4 + 2 * (uint32_t)pc_rd16(m->f + p + 2);
+        if (!pc_range_ok(p, len, m->n) || o + len + 8 > cap) return 0;
+        if (t >= 64 && t < 76) {
+            uint32_t q = p + 6, s, ns = pc_rd16(m->f + p + 4), o0 = o, nnew = 0;
+            if (t != 66 || ns >> 14) return 0;
+            o += 6;
+            for (s = 0; s < (ns & 0x3FFF); s++) {
+                int cnt = (int16_t)pc_rd16(m->f + q), rev = cnt < 0, n = rev ? -cnt : cnt, i = 0, j, k;
+                const unsigned char* v = m->f + q + 2;
+                unsigned short ix[3];
+                q += 2 + 6 * (uint32_t)n;
+                if (q > p + len) return 0;
+                while (i < n - 2) {
+                    for (k = 0; k < 3; k++) ix[k] = pc_rd16(v + 6 * (i + k));
+                    if (!keep(m, how, ix)) { i++; continue; }
+                    for (j = i; j + 1 < n - 2; j++) {
+                        for (k = 0; k < 3; k++) ix[k] = pc_rd16(v + 6 * (j + 1 + k));
+                        if (!keep(m, how, ix)) break;
+                    }
+                    if (o + 2 + 6 * (uint32_t)(j + 3 - i) + 8 > cap) return 0;
+                    {   /* a run starting at an odd triangle turns the strip's winding */
+                        int16_t c = (int16_t)(j + 3 - i);
+                        if (rev ^ (i & 1)) c = (int16_t)-c;
+                        memcpy(out + o, &c, 2);
+                    }
+                    memcpy(out + o + 2, v + 6 * i, 6 * (size_t)(j + 3 - i));
+                    o += 2 + 6 * (uint32_t)(j + 3 - i);
+                    nnew++;
+                    i = j + 1;
+                }
+            }
+            if (!nnew) { o = o0; p += len; continue; }
+            if ((o - o0) % 4) { out[o] = out[o + 1] = 0; o += 2; }   /* (4-byte chunks, as retail pads them) */
+            out[o0] = (unsigned char)t; out[o0 + 1] = m->f[p + 1];
+            out[o0 + 2] = (unsigned char)((o - o0 - 4) / 2); out[o0 + 3] = (unsigned char)((o - o0 - 4) / 2 >> 8);
+            out[o0 + 4] = (unsigned char)nnew; out[o0 + 5] = (unsigned char)(nnew >> 8);
+        } else {
+            memcpy(out + o, m->f + p, len);
+            o += len;
+            if (t == 255) return o;
+        }
+        p += len;
+    }
+}
+
+static int repaired;   /* the last file patched was the disc's RM_5820, now repaired */
+static int hub_room_repair(unsigned char* f, uint32_t n)
+{
+    static Mlb mlb;
+    static unsigned char buf[16384];
+    static const int hide[] = { 22, 67, 75, 76, 78, 79, 92, 95, 99 };
+    static const struct { int slot, src; float scl[3], pos[3]; } mirror[] = {   /* pos: under node 66 (moved by its pos) */
+        { 93, 4, { -1, 1, 1 }, { 70, 0, 0 } }, { 86, 14, { -1, 1, 1 }, { 70, 0, 0 } }, { 80, 18, { -1, 1, 1 }, { 70, 0, 0 } },
+        { 83, 20, { -1, 1, 1 }, { 70, 0, 0 } }, { 84, 30, { -1, 1, 1 }, { 70, 0, 0 } }, { 87, 11, { -1, 1, 1 }, { 70, 0, 0 } },
+        { 85, 19, { -1, 1, 1 }, { 70, 0, 0 } },
+        { 81, 41, { 1, 1, -1 }, { -70, 0, 0 } }, { 82, 37, { 1, 1, -1 }, { -70, 0, 0 } }, { 88, 43, { 1, 1, -1 }, { -70, 0, 0 } },   /* (the arcade, turned in the room) */
+    };
+    static const struct { int slot, src, cut, keep_how, mir_how; } split[] = {   /* cut: the node whose strips lose the broken part */
+        { 91, 66, 66, K_X82, M_X60 }, { 77, 98, 98, K_X82, M_X60 }, { 70, 97, 97, K_X82, M_X60 }, { 72, 96, 96, K_X82, M_X60 },
+        { 71, 90, 90, K_X82, M_X60 }, { 73, 89, 89, K_X82, M_X60 }, { 74, 23, 23, K_X82, M_X60 }, { 69, 0, 0, K_FLOOR, M_FLOOR },
+        { 68, 47, 94, K_WALL, M_WALL },
+    };
+    Mlb* m = &mlb;
+    uint32_t h1, base, k, scr, scr_end, h0, walp, etcp, cutp;
+    float p66[3], zero[3] = { 0, 0, 0 };
+    if (n != REPAIR_SIZE || fnv1a(f, n) != REPAIR_FNV) return 0;
+    m->f = f; m->n = n;
+    h1 = pc_rd32(f + 0x14); base = pc_rd32(f + h1);   /* the room model, the model table's first entry */
+    m->top = base + pc_rd16(f + base + 4);
+    m->nodes = m->top + pc_rd32(f + base + 12);
+    for (k = 0; k < 3; k++) p66[k] = getf(node(m, 66) + 8 + 4 * k);
+    /* scratch for the new models: node 95's vertices and strips (it is hidden) */
+    {
+        uint32_t mo = (uint32_t)pc_rd32(node(m, 95) + 4);
+        scr = m->top + pc_rd32(f + m->top + mo);
+        scr_end = m->top + pc_rd32(f + m->top + mo + 4);
+        while (f[scr_end] != 0xFF) { unsigned t = f[scr_end]; scr_end += t < 8 ? 2 : t < 16 ? 4 : 4 + 2 * pc_rd16(f + scr_end + 2); }
+        scr_end += 2;
+    }
+    /* the splits first (they read the source models before anything changes them) */
+    for (k = 0; k < sizeof split / sizeof split[0]; k++) {
+        uint32_t mo = (uint32_t)pc_rd32(node(m, split[k].src) + 4), pl, len, hdr;
+        float t[3];
+        int i;
+        for (i = 0; i < 3; i++) t[i] = split[k].src == 66 ? p66[i] : 0;   /* (66 is the one placed by a pos) */
+        if (split[k].cut != split[k].src) {   /* the broken node is another than the mirror's source */
+            uint32_t mc = (uint32_t)pc_rd32(node(m, split[k].cut) + 4);
+            if (!verts(m, mc, zero) || !(len = rebuild(m, pl = m->top + pc_rd32(f + m->top + mc + 4), split[k].keep_how, buf, sizeof buf))) return -1;
+            memcpy(f + pl, buf, len);
+        } else {
+            if (!verts(m, mo, t) || !(len = rebuild(m, pl = m->top + pc_rd32(f + m->top + mo + 4), split[k].keep_how, buf, sizeof buf))) return -1;
+            memcpy(f + pl, buf, len);   /* (never longer than it was: triangles only dropped) */
+        }
+        if (!verts(m, mo, t) || !(len = rebuild(m, m->top + pc_rd32(f + m->top + mo + 4), split[k].mir_how, buf, sizeof buf))) return -1;
+        scr = (scr + 3) & ~3u;
+        hdr = scr;
+        if (scr + 24 + len > scr_end) return -1;
+        memcpy(f + hdr, f + m->top + mo, 24);   /* the source's model: its vertices, centre and radius */
+        put32(f + hdr + 4, hdr + 24 - m->top);    /* ... with the new strips */
+        memcpy(f + hdr + 24, buf, len);
+        scr = hdr + 24 + len;
+        {
+            unsigned char* o = node(m, split[k].slot);
+            put32(o, (pc_rd32(o) & 0x10) | 0x2);
+            put32(o + 4, hdr - m->top);
+            putf(o + 8, split[k].src == 66 ? 0 : 70); putf(o + 12, split[k].src == 66 ? 0 : -p66[1]); putf(o + 16, split[k].src == 66 ? 0 : -p66[2]);
+            memset(o + 20, 0, 12);
+            putf(o + 32, -1); putf(o + 36, 1); putf(o + 40, 1);
+        }
+    }
+    for (k = 0; k < sizeof hide / sizeof hide[0]; k++) {   /* hidden: no model (a cut's mask would show it again) */
+        unsigned char* o = node(m, hide[k]);
+        put32(o, pc_rd32(o) | 0x8);
+        put32(o + 4, 0xFFFFFFFFu);
+    }
+    {   /* the broken pillar: pillar 61 moved 65 to +x; the broken inner rail: rail 21 turned about (70, 47.5) */
+        unsigned char *o = node(m, 57), *s = node(m, 61);
+        put32(o, 0x14); memcpy(o + 4, s + 4, 4); putf(o + 8, getf(s + 8) + 65); memcpy(o + 12, s + 12, 20);
+        o = node(m, 16); s = node(m, 21);
+        put32(o, 0x14); memcpy(o + 4, s + 4, 4); putf(o + 8, 140); putf(o + 12, 0); putf(o + 16, 95);
+        put32(o + 20, 0); put32(o + 24, 32768); put32(o + 28, 0);
+    }
+    for (k = 0; k < sizeof mirror / sizeof mirror[0]; k++) {   /* whole west nodes mirrored onto the east */
+        unsigned char *o = node(m, mirror[k].slot), *s = node(m, mirror[k].src);
+        int i;
+        put32(o, (pc_rd32(o) & 0x10) | 0x2);
+        memcpy(o + 4, s + 4, 4);
+        for (i = 0; i < 3; i++) { putf(o + 8 + 4 * i, mirror[k].pos[i] - (i ? p66[i] : 0)); putf(o + 32 + 4 * i, mirror[k].scl[i]); }
+        memset(o + 20, 0, 12);
+    }
+    /* records: walls, triggers (ROM_WORK pointers 6 walls, 7 triggers, 0 cuts) */
+    h0 = pc_rd32(f + 0x10);
+    walp = pc_rd32(f + h0 + 4 * 6); etcp = pc_rd32(f + h0 + 4 * 7); cutp = pc_rd32(f + h0);
+#define WAL(i) (f + walp + ATR_SIZE * (i))
+#define ATR(p, fl, ty, fn, x, y, z, w, h, d) do { unsigned char* a_ = (p); memset(a_, 0, ATR_SIZE); a_[0] = (fl); a_[1] = (ty); a_[3] = (unsigned char)(fn); \
+        putf(a_ + 8, x); putf(a_ + 12, y); putf(a_ + 16, z); putf(a_ + 20, w); putf(a_ + 24, h); putf(a_ + 28, d); } while (0)
+    {
+        static const int off[] = { 71, 20, 23, 34 };   /* the stairs' blocker, a debris slope, the gallery hole's edges */
+        for (k = 0; k < 4; k++) WAL(off[k])[0] = 0;
+    }
+    ATR(WAL(22), 1, 0, 0, 59.5f, 0, 0, 21, 26, 15);    /* (debris) -> closes the niche behind the stairs */
+    ATR(WAL(16), 1, 1, 1, 82, 32, 14.5f, 6, 10, 2);    /* (debris) -> the east side stair's rails, as walls 42..44 west */
+    ATR(WAL(17), 1, 1, 1, 88, 32, 14.5f, 6, 14, 2);
+    ATR(WAL(18), 1, 1, 1, 94, 32, 14.5f, 6, 18, 2);
+    ATR(WAL(21), 1, 0, 2, 89, 44, 38.5f, 2, 12, 2);    /* (debris) -> the two gallery posts back */
+    ATR(WAL(58), 1, 0, 2, 118.5f, 44, 54.5f, 2, 12, 2);
+    putf(WAL(8) + 24, 38);                              /* the pillar whole again */
+    putf(WAL(35) + 24, 38);
+    putf(WAL(49) + 8, 49); putf(WAL(49) + 20, 92.5f);   /* the gallery's front rail closed */
+    putf(WAL(25) + 20, 100);
+    putf(WAL(48) + 8, 118.5f); putf(WAL(48) + 20, 2);
+    putf(WAL(52) + 8, 80.5f); putf(WAL(52) + 20, 40);
+    putf(WAL(50) + 8, 96); putf(WAL(50) + 20, 2); putf(WAL(50) + 16, 0); putf(WAL(50) + 28, 14.5f);   /* stair-top lips */
+    putf(WAL(53) + 8, 87); putf(WAL(53) + 20, 2); putf(WAL(53) + 16, 0); putf(WAL(53) + 28, 14.5f);
+    putf(WAL(55) + 8, 100); putf(WAL(55) + 20, 40); putf(WAL(55) + 16, 0); putf(WAL(55) + 28, 16.5f);
+    putf(WAL(54) + 20, 141);
+    putf(WAL(19) + 8, 80.5f); putf(WAL(19) + 16, 10.5f); putf(WAL(19) + 20, 8); putf(WAL(19) + 28, 5); putf(WAL(19) + 24, 30);
+#undef WAL
+    /* triggers: the east side stair's pair (up from the landing facing +x, down from the gallery facing -x; prm3 the
+       partner), the west pair's partner fixed (trigger 4's is 5) */
+    {
+        unsigned char* t = f + etcp + ATR_SIZE * 1;
+        ATR(t, 1, 1, 1, 83, 32, 2, 6, 0, 10.5f); t[32] = 0; t[33] = 1; t[34] = 6; t[35] = 6;
+        t = f + etcp + ATR_SIZE * 6;
+        ATR(t, 1, 1, 2, 96, 44, 2, 6, 0, 10.5f); t[32] = 1; t[33] = 3; t[34] = 6; t[35] = 1;
+        f[etcp + ATR_SIZE * 4 + 35] = 5;
+    }
+#undef ATR
+    {   /* cut masks: the mirrored east front rail and post hide where the west ones do (cam[0] and cam[1] hidobj word 2) */
+        static const struct { int cut; uint32_t old, now; } mask[] = { { 0, 0x00008002u, 0x00000502u }, { 2, 0x13739392u, 0x10130502u } };
+        int c, cam;
+        for (c = 0; c < 2; c++)
+            for (cam = 0; cam < 2; cam++) {
+                unsigned char* w = f + cutp + 0x2A8 * mask[c].cut + 0x20 + 0xC4 * cam + 88 + 8;
+                if (pc_rd32(w) == mask[c].old) put32(w, mask[c].now);
+            }
+    }
+    return 1;
+}
+
 int hub_room_patch(unsigned char* f, uint32_t n, unsigned char* effs, char* why, size_t whyn)
 {
     uint32_t h0, h3, h4, etcp, etc_n, ene_n, itm_n, s0, s1, end, first, i, k, need, neff;
@@ -32,6 +287,8 @@ int hub_room_patch(unsigned char* f, uint32_t n, unsigned char* effs, char* why,
     etcp = pc_rd32(f + h0 + ROM_PTR(P_ETC)); etc_n = pc_rd32(f + h0 + ROM_CNT(C_ETC));
     ene_n = pc_rd32(f + h0 + ROM_CNT(C_ENE)); itm_n = pc_rd32(f + h0 + ROM_CNT(C_ITM));
     if (etc_n > 256 || ene_n > 128 || itm_n > 32 || !pc_range_ok(etcp, (uint64_t)etc_n * ATR_SIZE, n)) { snprintf(why, whyn, "damaged records"); return -1; }
+    /* (before the trigger loop below: the repair's new stair triggers stay on) */
+    if ((repaired = hub_room_repair(f, n)) < 0) { snprintf(why, whyn, "the hall's repair did not fit this file"); return -1; }
     /* the script table at hed03: offsets from hed03, the first code offset ends it (word 0 scd0, word 1 scd1) */
     first = pc_rd32(f + h3);
     if (first < 8 || first % 4 || !pc_range_ok(h3, first, h4)) { snprintf(why, whyn, "damaged script table"); return -1; }
@@ -110,8 +367,8 @@ int hub_room_set(int on)
         if ((packed = malloc(PC_PRS_PACKED((uint32_t)len)))) packed_n = pc_prs_pack_literals(room, (uint32_t)len, packed);
         free(room);
         if (!packed) { snprintf(err, sizeof err, "out of memory"); return -1; }
-        host_log("hub: room RM_%04d made from RM_%04d (%d KB, %d story effects hidden), %.1f ms\n", HUB_ROOM_FILE, HUB_ROOM_SOURCE,
-                 len >> 10, neff, (double)(SDL_GetTicksNS() - t0) / 1e6);
+        host_log("hub: room RM_%04d made from RM_%04d (%d KB, %d story effects hidden, %s), %.1f ms\n", HUB_ROOM_FILE, HUB_ROOM_SOURCE,
+                 len >> 10, neff, repaired ? "the hall repaired" : "not the known disc file: the hall as it is", (double)(SDL_GetTicksNS() - t0) / 1e6);
     }
     active = 1;
     return 0;

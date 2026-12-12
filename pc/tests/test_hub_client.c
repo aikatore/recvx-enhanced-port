@@ -887,7 +887,7 @@ static void t_interp(void)
     for (int c = 0; c < 2; c++) { use(c); hubc_enter(HUB_HALL_AUTO, NULL); }
     run(300);
     /* a jump of 100 units: no blend through the middle */
-    for (int i = 0; i < 10; i++) { use(1); { HubPose p = pose_at(i < 5 ? 0 : 100, 0, i + 1); hubc_pose(&p); } run(66); }
+    for (int i = 0; i < 10; i++) { use(1); { HubPose p = pose_at(i < 5 ? 0 : 100, 30, i + 1); hubc_pose(&p); } run(66); }
     run(400);
     use(0); CHECK(hubc_ghosts(g, 4, clk) == 1 && (g[0].x < 1 || g[0].x > 99));
     /* frames beyond the motion's length (the game's check): 0 */
@@ -895,7 +895,7 @@ static void t_interp(void)
     CHECK(hubc_ghosts(g, 4, clk) == 1 && g[0].frame == 0);
     hubc_motion_len = NULL;
     /* lost: carried on at most 2 intervals, then held; after a second not drawn */
-    for (int i = 0; i < 10; i++) { use(1); { HubPose p = pose_at(100 + i, 0, 20 + i); hubc_pose(&p); } run(66); }
+    for (int i = 0; i < 10; i++) { use(1); { HubPose p = pose_at(100 + i, 30, 20 + i); hubc_pose(&p); } run(66); }
     H.freeze_poses = 1;
     run(150);
     use(0);
