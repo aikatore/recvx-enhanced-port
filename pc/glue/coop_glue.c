@@ -305,6 +305,7 @@ int coop_session_game(void) { return g_coop.state != COOP_OFF && sys && in_sessi
    pad 2), so both start from the same point with what each had there. EV_OWN's tid names the last game state the guest
    got: the guest's items from before a shared continue reached it are not taken as its current ones. */
 static unsigned char own_done[COOP_OWN_SIZE], retry_own[COOP_OWN_SIZE];   /* host: the guest's items now; at our continue point */
+static unsigned char own_in[COOP_OWN_SIZE];   /* host: the guest's items as its EV_OWN chunks came */
 static int own_done_ok, retry_ok;
 static int go_was, go_cont, go_want, go_seen, go_held;   /* our game over ran; it ended in CONTINUE (host); the partner's
                                                             started ours; its PF_GAME_OVER; we wait for the host's choice */
@@ -324,6 +325,7 @@ static void session_reset(void)
     defer_n = 0;
     own_live = own_sent_ok = 0;
     own_done_ok = retry_ok = go_want = go_seen = 0; cont_tid = 0;   /* a new partner session: its items come again */
+    memset(own_in, 0, sizeof(own_in));   /* (all of them first) no chunk of the last session's items ends up in this one's record */
     in_last = 0; coop_ring_reset(&ring); blob_end = 0; snaps_reset();
     if (bufs) memset(bufs->rb, 0, sizeof(bufs->rb));
     if (bufs) { coop_snaptx_reset(stx); coop_snaprx_reset(srx); }   /* (protocol 45) the bases were the old session's */
@@ -686,7 +688,6 @@ static int title_seen = 1;              /* we were at the title: the next game t
 static unsigned char id_pid[16], id_tag[16], crash_pid[16];   /* host: the partner session's player id and tag; a partner gone without a goodbye */
 static int id_ok, id_rejoin, crash_ok, rec_done;
 static char id_name[COOP_NAME_MAX];
-static unsigned char own_in[COOP_OWN_SIZE];   /* host: the guest's items as its EV_OWN chunks came */
 static unsigned char own_sent[COOP_OWN_SIZE], my_tag[16];   /* guest: what went to the host; our rejoin tag for this session */
 static unsigned int own_sent_at;
 static int items_applied = 99;          /* guest: the g_coop.items coop_items_apply used */
@@ -750,7 +751,9 @@ static void partner_gone(int bye)
 {
     if (id_ok && !bye && !zero16(id_pid)) { memcpy(crash_pid, id_pid, 16); crash_ok = 1; }
     id_ok = id_rejoin = rec_done = 0;
-    memset(own_in, 0, sizeof(own_in));   /* no chunk of this partner's items can end up in the next one's record */
+    /* own_in stays: a partner that timed out can come back in the same session (its datagrams again, the same sid: no
+       session_reset), and it sends only the chunks that change - before, they went into a cleared copy and its record
+       became the rest zeros (an empty inventory, item box, health) when the host saved. A new session clears it. */
     owned_drop();
     escrow_home();
 }

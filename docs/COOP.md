@@ -1760,7 +1760,11 @@ floor or trigger, "Yes" chosen, an item used) hold only where the player did it.
   flags, weapons, health) as changed 64-byte chunks, at most once a second, the last chunk of a
   change marked. The host keeps up to 16 records per player id and writes them to
   `saves/NNN.coop-partners.bin` / `coop-partners-nn.bin` with its save (`save_glue.c` / `mc.c` ->
-  `coop_save_written`).
+  `coop_save_written`). The host's copy the chunks go into (`own_in`) is cleared only for a new partner session (which
+  sends all its chunks first), not when the partner times out: a stalled guest (its game held 15 s, a link down one way)
+  comes back in the same session and sends only what changes. Up to 0.8.4, the time-out cleared the copy and the next
+  change made a record of that chunk and zeros: the guest joined again, or the host's save was loaded, with an empty
+  inventory, item box and status ("Restored your saved items" with nothing).
 * The host answers in its `PoseExt.rec` whether it has a record (for the lobby's ITEMS row) and puts
   the record into the first `EV_BLOB` it sends that joiner (chunks with `pad` 1).
 * **Rejoin**: `PoseExt.pid` and `PoseExt.tag` (`rdv_rejoin_tag`: BLAKE2b keyed with the secret over
@@ -2411,6 +2415,15 @@ host's "If I were equipped with a lighter..." is open; with `RECVX_BIORAND_MODS`
 START of a BioRand game. It fails unless the host sends its state in the opening, the joiner joins 0/0 with the new-game
 inventory (BioRand: the pack's start inventory once, as many items from events as the host's new game had), and neither
 side crashes (main before `blob_now`: no state in all four).
+
+`pc/tools/coop_items_check.sh OUT [PORT]` (the same needs, about three minutes): saved partner inventories over two
+sessions. In the first the guest's bag is set and the host saves (save file 1 and its partners file); the second starts
+both again with the first's save folders, the host loads save 1 with the lobby's START and the guest joins with *Saved
+with the host*. P: plain, the guest joins again in the second session; T: in the first the guest sends nothing for a while
+(`RECVX_COOP_DROP`), the host times it out and the same session comes back, then only its health changes, it joins again
+and the host saves. It fails unless the host's save holds the guest's bag (T: and the later health), the guest joins again
+with it and joins the second session with it. Main before the `own_in` fix: T's guest joined again, and the second
+session, with an empty inventory.
 
 `pc/tools/coop_gone_check.sh OUT [PORT]` (the same needs, about three minutes): a new game in 0/6 with an extra enemy
 (the host's `enemy_extra`), the joiner with `coop_follow = 0`; three pairs at once. A: the host goes to 0/7, the joiner
