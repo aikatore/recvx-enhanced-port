@@ -225,10 +225,16 @@ static int as_model(const BH_PWORK* ep, int k) { return k >= 0 && k < RECS && re
    hidden while it is drawn as the model (each piece's mesh, NJD_EVAL_HIDE, as actor_weapon_hands does for the weapons'
    hand pieces), and shown again at the next tick; a model without hands has the unarmed pieces of the character it is
    instead (actor_glue.c actor_cast_hands, cast_hands_draw). They stay where the model is the record's own character
-   (Claire's costume for Claire: the same hands) or its hands did not load. Only one-node pieces are hands alone: a piece
-   of more nodes holds a prop in the same mesh (Claire's hand with the lighter, Rodrigo's with what he hands over) and
-   stays, so the prop does not go with it; items the script links to the hand are other objects and stay too. The same
-   for the double of the character played drawn as the player's look (cast_double_parts). */
+   (Claire's costume for Claire: the same hands) or its hands did not load. A piece of one node is the hand alone; one of
+   more holds something: the hand is its root node, the prop hangs below it (as the weapon file's pieces: the gloved hand
+   around the grip, the gun its child; Steve's Lugers ids 1090 / 1095 in 2040: the hand 45 vertices, radius 0.99, the
+   gun, slide and magazine below; Alfred's rifle 1152, Rodrigo's 1131). On a model with a hand of its own only that root
+   is hidden (NJD_EVAL_HIDE hides a node's mesh, not its children: the prop stays in the model's hand); kept whole was the
+   original's gloved hand drawn over an imported model's around every gun and prop it held (cast.c cast_piece_hide). A root larger
+   than a hand (a prop in the hand's own mesh) and every piece on a model without that hand or without hands stay as
+   they were; items the script links to the hand are other objects and stay too. The same for the double of the
+   character played drawn as the player's look (cast_double_parts) and for the player drawn as an imported look
+   (cast_player_hands). */
 
 /* actor_double_tick, every tick before cast_tick: the pieces and head parts hidden last tick shown again */
 void cast_show(void)
@@ -243,6 +249,14 @@ void cast_show(void)
    this room's file bytes. Hiding it (evalflags |= 8) and showing it again wrote into them. */
 static int room_objects(void) { return !rom ? 0 : rom->obj_n < 4 ? 4 : rom->obj_n < 32 ? (int)rom->obj_n : 32; }   /* (0..3: the player's, always) */
 
+/* how a hand piece is hidden on a model with a hand there of its own (own, actor_own_hand): cast.c cast_piece_hide
+   (actor_glue.c hands_audit too) */
+int piece_hide(int own, const ML_WORK* m)
+{
+    const NJS_CNK_OBJECT* r = &m->objP[0];
+    return cast_piece_hide(own, (int)m->obj_num, r->model ? r->model->r : 0.0f, r->child != NULL);
+}
+
 extern int cast_hands;                  /* actor_glue.c: 0 (test aid RECVX_CAST_HANDS=0): the record's pieces kept */
 static void hands_hide(BH_PWORK* ep, int who, int chr)
 {
@@ -255,11 +269,11 @@ static void hands_hide(BH_PWORK* ep, int who, int chr)
             O_WRK* op = &sys->obwp[o];
             NJS_CNK_OBJECT* m = op->mlwP && op->mlwP->objP ? &op->mlwP->objP[0] : NULL;
             if (!(op->flg & 0x1) || !(op->flg & 0x80) || op->lkwkp != (unsigned char*)ep || op->lkono != node || !m) continue;
-            if (op->mlwP->obj_num != 1) {   /* (a prop in its mesh: kept) */
+            if (!piece_hide(own, op->mlwP)) {   /* (a prop in its mesh: kept) */
                 if (getenv("RECVX_CAST_TRACE") && !(hid_logged[o >> 3] & (1 << (o & 7)))) {
                     hid_logged[o >> 3] |= (unsigned char)(1 << (o & 7));
-                    host_log("cast: room %04d record %d (type %d): its hand piece (object %d, id %d, %d nodes) on node %d kept: a prop in it\n", room_file_now(),
-                             (int)(ep - ene), ep->id, o, op->id, (int)op->mlwP->obj_num, node);
+                    host_log("cast: room %04d record %d (type %d): its hand piece (object %d, id %d, %d nodes, root radius %.2f) on node %d kept: a prop in it\n",
+                             room_file_now(), (int)(ep - ene), ep->id, o, op->id, (int)op->mlwP->obj_num, m->model ? m->model->r : 0.0f, node);
                 }
                 continue;
             }
@@ -268,8 +282,8 @@ static void hands_hide(BH_PWORK* ep, int who, int chr)
             hidden[hidden_n++] = m;
             if (getenv("RECVX_CAST_TRACE") && !(hid_logged[o >> 3] & (1 << (o & 7)))) {   /* test aid: once per object and room */
                 hid_logged[o >> 3] |= (unsigned char)(1 << (o & 7));
-                host_log("cast: room %04d record %d (type %d): its hand piece (object %d, id %d) on node %d hidden: the model has %s\n", room_file_now(),
-                         (int)(ep - ene), ep->id, o, op->id, node, own == 2 ? "no such hand" : own ? "a hand of its own" : h == 0 ? "Claire's hands" : h == 1 ? "Chris's hands"
+                host_log("cast: room %04d record %d (type %d): its hand piece (object %d, id %d%s) on node %d hidden: the model has %s\n", room_file_now(),
+                         (int)(ep - ene), ep->id, o, op->id, op->mlwP->obj_num != 1 ? ", its root: the prop below kept" : "", node, own == 2 ? "no such hand" : own ? "a hand of its own" : h == 0 ? "Claire's hands" : h == 1 ? "Chris's hands"
                          : h == 2 ? "Steve's hands" : "Wesker's hands");
             }
         }
@@ -339,6 +353,14 @@ void cast_double_parts(BH_PWORK* ep, int pid)
 {
     parts_hide(ep, ACTOR_DOUBLE, pid, 3);
     hands_hide(ep, ACTOR_DOUBLE, pid);
+}
+
+/* actor_double_tick: the room's hand pieces a script links to the player itself (Claire's cutscene hands ids 1000 / 1020
+   on its hand nodes 9 / 13 in 1130's and 3060's scenes) hidden while it is drawn as an imported look, as a record's; the
+   weapon file's pieces (objects 0, 1) are actor_glue.c actor_weapon_hands' */
+void cast_player_hands(void)
+{
+    if (plp && actor_mapped(0)) hands_hide(plp, 0, sys->ply_id & 3);
 }
 
 /* A part of a creature's body is a record of its own linked to it (flg 0x80, lkwkp, lkono): Nosferatu's heart in 6040

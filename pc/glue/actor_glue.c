@@ -2143,6 +2143,8 @@ void actor_draw(int who)
     if (dg[who].model >= 0 && dg[who].posed) { skin_now(&dg[who]); bhPutModel(&dg[who].w); head_draw(&dg[who]); }
 }
 
+static void hands_audit(int who, const BH_PWORK* ep);
+
 /* game.c bhAllDrawModel, in place of bhPutModel(plp): 1 = drawn */
 int actor_put_player(void)
 {
@@ -2156,6 +2158,7 @@ int actor_put_player(void)
     skin_now(&dg[0]);
     bhPutModel(&dg[0].w);   /* (first person: drawn without its head, variant_glue.c pc_zombie_head) */
     if (!actor_fp_nohead) head_draw(&dg[0]);
+    hands_audit(0, plp);
     return 1;
 }
 
@@ -2167,6 +2170,7 @@ void cast_tick(void);
 void cast_show(void);
 void pc_voice_tick(void);               /* cast_glue.c: an enemy model's sounds in place of a line, each at its time */
 void cast_double_parts(BH_PWORK* ep, int pid);
+void cast_player_hands(void);
 static void cast_hands_draw(int who, const BH_PWORK* ep);
 static void ghost(int who, BH_PWORK* ep);
 int actor_put_enemy(BH_PWORK* ep)
@@ -2185,6 +2189,7 @@ int actor_put_enemy(BH_PWORK* ep)
     bhPutModel(&dg[ACTOR_DOUBLE].w);
     head_draw(&dg[ACTOR_DOUBLE]);
     cast_hands_draw(ACTOR_DOUBLE, ep);
+    hands_audit(ACTOR_DOUBLE, ep);
     ghost(ACTOR_DOUBLE, ep);
     return 1;
 }
@@ -2371,6 +2376,7 @@ void actor_double_tick(void)
     cast_show();   /* (the pieces and head parts hidden last tick) */
     pc_voice_tick();
     if (cast_n) cast_tick();   /* the cutscene cast, the same way */
+    cast_player_hands();   /* (the room's hand pieces on the player drawn as an imported look) */
     if (d->model < 0 || !d->rig.ok) return;
     for (i = 0; i < (int)sys->ewk_n && i < PC_ENE_SLOTS; i++) {
         BH_PWORK* ep = &ene[i];
@@ -2444,6 +2450,7 @@ int actor_put_as(int who, BH_PWORK* ep)
     bhPutModel(&d->w);
     head_draw(d);
     cast_hands_draw(who, ep);
+    hands_audit(who, ep);
     ghost(who, ep);
     return 1;
 }
@@ -2636,6 +2643,46 @@ static int piece_drawn(const O_WRK* w)
     if ((w->mdflg & 0x1) || (w->stflg & 0x1000000) || !w->mlwP || !w->mlwP->objP || (w->mlwP->objP[0].evalflags & 0x8)) return 0;
     return !(w->flg & 0x40000000) || (sys->gm_flg & 0x40) || tps_cam_active || (cam.flg & 0x46) || cam.ncut == w->hide[0] || cam.ncut == w->hide[1]
            || cam.ncut == w->hide[2] || cam.ncut == w->hide[3];
+}
+
+/* Test aid RECVX_HANDS_CHECK=1 (pc/tools/hands_check.sh): at each draw of slot who's model in ep's place (the player, the
+   cutscene double, a cast record), a hand piece of ep's the game draws in the same frame (bhDrawObjItm draws the objects
+   before the enemies and the player, with the same state) on a hand the model has of its own: the original character's
+   hand beside the model's. The weapon file's pieces (objects 0, 1: the hand with the gun as its child) by their hand
+   node; the room's pieces of one node (the hand alone) and of more whose root is the hand (cast.c cast_piece_hide: the
+   prop below it); a piece whose hand and prop are one mesh is kept by design (hands_hide).
+   Logged once per room, slot and object, with the running count of such draws. */
+int room_file_now(void);                /* enemyopt_glue.c */
+int piece_hide(int own, const ML_WORK* m);   /* cast_glue.c */
+static void hands_audit(int who, const BH_PWORK* ep)
+{
+    static int on = -1, total, room = -1;
+    static unsigned char seen[ACTOR_SLOTS][4], checked[ACTOR_SLOTS];
+    int side, node, o, n, linked = 0;
+    if (on < 0) on = getenv("RECVX_HANDS_CHECK") != NULL;
+    if (!on || !sys->obwp || !rom) return;
+    if (room != room_file_now()) { room = room_file_now(); memset(seen, 0, sizeof(seen)); memset(checked, 0, sizeof(checked)); }
+    n = (sys->cb_flg & 0x40000000) ? 4 : rom->obj_n < 32 ? (int)rom->obj_n : 32;   /* (objitm.c bhControlObjItm's draw lists) */
+    for (side = 0; side < 2; side++) {
+        if (actor_own_hand(who, side, &node) != 1) continue;
+        for (o = 0; o < n; o++) {
+            const O_WRK* w = &sys->obwp[o];
+            if ((w->flg & 0x81) != 0x81 || w->lkwkp != (const unsigned char*)ep || w->lkono != node || !w->mlwP || !w->mlwP->objP) continue;
+            if ((w->id >= 1210 && !(sys->pt_flg & 0x1)) || (o >= 4 && !piece_hide(1, w->mlwP))) continue;   /* (bhDrawObject: not
+                drawn; a prop in the hand's mesh) */
+            linked++;
+            if (!piece_drawn(w)) continue;
+            total++;
+            if (seen[who][o >> 3] & (1 << (o & 7))) continue;
+            seen[who][o >> 3] |= (unsigned char)(1 << (o & 7));
+            host_log("hands: room %04d frame %d: slot %d (model %d) drawn with the original's hand piece over its own: object %d (id %d, %d nodes) "
+                     "on source node %d (%d such draws)\n", room, (int)gs_frame_count(), who, dg[who].model, o, w->id, (int)w->mlwP->obj_num, node, total);
+        }
+    }
+    if (linked && !checked[who]) {   /* (what was looked at: the check's runs need some) */
+        checked[who] = 1;
+        host_log("hands: room %04d frame %d: slot %d (model %d) checked: %d hand pieces on its hands\n", room, (int)gs_frame_count(), who, dg[who].model, linked);
+    }
 }
 
 /* actor_put_as, actor_put_enemy: slot who's own hands where its model has none and record ep shows no piece on that hand */

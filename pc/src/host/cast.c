@@ -71,6 +71,12 @@ int cast_role(int c, int ply, int pending, int partner)
     return c < 4 && (c == ply || c == pending || c == partner) ? CAST_OWN : CAST_PICK;
 }
 
+int cast_piece_hide(int own, int nodes, float root_r, int root_child)
+{
+    if (nodes == 1) return 1;
+    return own == 1 && nodes > 1 && root_child && root_r > 0 && root_r < 1.25f ? 2 : 0;   /* (the pieces' hands: radius 0.92..0.99) */
+}
+
 static int listed(void) { return __atomic_load_n(&actor_import_n, __ATOMIC_ACQUIRE); }   /* (the main thread appends) */
 static int imports_n(int imports) { return imports > 0 && imports <= listed() ? imports : 0; }
 /* a hidden source's models out of a pool (actors.h g_import_hidden; after "Custom"'s bits, which keep their positions) */

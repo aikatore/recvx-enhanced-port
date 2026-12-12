@@ -35,6 +35,13 @@ const char* cast_name(int c);
    everyone else is cast (CAST_PICK), the creatures too. */
 enum { CAST_OWN, CAST_LOOK, CAST_PICK };
 int cast_role(int c, int ply, int pending, int partner);
+/* A hand piece the room script links to a record's (or the player's) hand node, of `nodes` nodes, its root node with a
+   mesh of radius root_r (0: none) and children or not, on a model whose hand there is (own, actor_glue.c
+   actor_own_hand) 1 its own, 2 missing, 0 none (a cutscene model: the unarmed pieces of another character): hidden while
+   the record is drawn as the model (cast_glue.c hands_hide)? 1: every node of a one-node piece (the hand alone); 2: the
+   root alone (the hand: the prop below it stays in the model's hand); 0: kept (a prop in the hand's own mesh, a root
+   larger than a hand, or a model without that hand of its own: the hand holds the prop) */
+int cast_piece_hide(int own, int nodes, float root_r, int root_child);
 /* the models a character may be drawn as (all: 0 "Cutscene models", 1 "All models", 2 "Custom": the "All models"
    entries whose bit in off is clear; imports: the imported models 0..imports-1 too), as actor indices (catalogue
    entries, ACTOR_PART + 4 Claire's second costume (the other player files have no face mask: their characters' cutscene
