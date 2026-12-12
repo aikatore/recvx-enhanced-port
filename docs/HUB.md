@@ -881,10 +881,10 @@ strings where they exist).
 **RM_1900: a copy of the retail Antarctic mansion hall RM_5820** (stage 5, room 82, case 0: the hall of the Ashford
 residence in the Antarctic base where Alexia's first form is fought; its enemy records are Alexia's first form, id
 12, and two scene actors), made at each hub entry from the player's own disc and served as stage 1, room 90 (user,
-after M0: the hub uses this retail room; our own recreation of the RPD hall is parked, 6.8). The hub is its ground
-floor: 140 x 120 units of marble floor with the main staircase in the middle, the broken balustrade and debris of the
-fight on the east side; the stairs to the landing and the gallery are closed by the room's own collision at this
-point of the story (as on the disc), so nobody walks upstairs. Two props stand against the side walls: the **terminal**
+after M0: the hub uses this retail room; our own recreation of the RPD hall is parked, 6.8), **repaired** to an intact
+hall (6.2a): 140 x 120 units of marble floor, the main staircase in the middle up to a landing (y 32), side stairs on
+both sides up to the gallery (y 44: the wings and the bridge across the hall), all usable both ways. Two props stand
+against the side walls of the ground floor: the **terminal**
 (the HUB TERMINAL, 5.6) and the **locker** (the look select). The room's own lights, fog, cameras (9 fixed cuts) and
 lasting effects stay as they are; the save room theme plays.
 
@@ -911,6 +911,7 @@ lasting effects stay as they are; the save room theme plays.
   * its enemies marked dead at set-up (`stflg 0x1000000`, as a killed enemy on revisit), so neither drawn nor run.
   Then wrapped as an all-literal PRS stream (`pc_prs_pack_literals`) and given to the loader for `RM_1900.RDX` by
   `adx.c` from memory. A disc whose RM_5820 cannot be read or changed: the hub does not open (`hub_room_error`).
+* **The repair** (6.2a) runs first, then the changes above.
 * The copy is served only while the hub is on (`hub_room_set`, M2 calls it at hub entry and with 0 at its exit); a
   user's `mods/RM_1900.RDX` is never shadowed outside hub mode and never used by it. Test aid until M2:
   `RECVX_HUB_ROOM=1` serves it when the game asks (teleport `1:1:90:0`).
@@ -918,6 +919,35 @@ lasting effects stay as they are; the save room theme plays.
   `BgmOn2` **track 3** (the save room theme) from the replaced entry script. No ambient sound effects of our own.
 * Entry positions: the room's own five (0: 70, 110 facing -z). The hub places each player on a spawn point (6.4) after
   the room is in (M2: as `RECVX_WARP` / `cheat_put_player`).
+
+### 6.2a The repair of the hall
+
+RM_5820 shows the hall after the fight (no intact variant exists: RM_9320/9321 have the same room model and masks):
+debris on the floor, a broken pillar, the east gallery's floor, rails and side stair broken, the main stairs closed by
+a wall. The hall is mirror-symmetric about x = 70, so the copy is repaired from its intact west side (user's choice),
+in place, for the disc's exact file only (size 6,516,600 and its FNV-1a hash; another file keeps the hall as it is and
+the hub still opens; `hub_room.c hub_room_repair`, the indices are RM_5820's):
+
+* hidden (model -1, evalflags 0x8, so no cut mask shows them again): room-model nodes 22, 67, 75, 76, 78, 79, 92, 95,
+  99 (debris, rubble, broken rails);
+* drawn again from intact west nodes, mirrored (the node's model repointed, scale -1 on x; the renderers cull by the
+  transformed normal, so a mirror draws right, checked in game in the native and the emulated renderer): the east side
+  stair (93 <- 4), north balustrade (86 <- 14), handrail (80 <- 18), front rail (83 <- 20), inner rail (84 <- 30), post
+  (87 <- 11), balusters (85 <- 19), the arcade wall (81, 82, 88 <- 41, 37, 43);
+* the broken pillar (57) is pillar 61 moved to its place, the broken inner bridge rail (16) rail 21 turned 180 degrees;
+* nodes with an intact west and a broken east half (66, 98, 97, 96, 90, 89, 23; the floor tiles of node 0 scorched in
+  the east; the cracked upper wall of 94) lose the broken strips in place, and the intact half's strips, mirrored, are
+  written as new models into the room of hidden node 95 (about 1.8 of its 38.5 KB);
+* walls: the wall closing the main stairs (71), a debris slope (20) and the gallery hole's edges (23, 34) off; debris
+  walls reused as the east side stair's rails (16, 17, 18), the two gallery posts (21, 58) and the niche behind the
+  stairs (22); the pillar's and the gallery rails' walls (8, 35, 48, 49, 50, 52, 53, 54, 55, 19, 25) made whole;
+* triggers: the east side stair's pair (1 up from the landing facing +x, 6 down from the gallery facing -x), the west
+  pair's partner fixed (trigger 4's `prm3` 5);
+* cut masks: cuts 0 and 2 hide the mirrored east front rail and post where they hide the west ones.
+
+Left as they are: hairline cracks painted into wall textures the west shares (pixel edits), the dark arched doors (as
+on the disc: the hub's and the retail room's frames at the same camera are pixel-identical). Cut 3 only shows a pocket
+in the south-east corner the player cannot reach (walking there stops at z 19); it is outside the hall bounds.
 
 ### 6.3 Performance budget
 
@@ -928,9 +958,11 @@ measures it. The ghost budget of 5.4 is unchanged.
 
 ### 6.4 Hall bounds and spawn points
 
-`pc/src/net/hub_hall.h` (shared by the server and the game): `HUB_HALL_REV` **2** (1 was the parked recreation), the
-walkable area as 3 ground-floor boxes (y 0): the open hall in front of the stairs (x 0..140, z 66..120), west and
-east of the stairs (x 0..58 / 82..140, z 0..66); **32 spawn points** on the open floor in front of the stairs (8 x 4,
+`pc/src/net/hub_hall.h` (shared by the server and the game; the layout M1a/M1b use: `HubBox`, `HubSpawn`,
+`hub_hall_boxes` + `HUB_HALL_NBOX`, `hub_hall_spawns` + `HUB_HALL_NSPAWN`): `HUB_HALL_REV` **3** (1 the parked
+recreation, 2 the unrepaired ground floor), the walkable area as 12 boxes: the ground floor in front of, west and east
+of the stairs, the main stairs (y 0..32), the landing (y 32), both side stairs (y 32..44), the gallery's corners, wings
+and bridge (y 44); **32 spawn points** on the open floor in front of the stairs (8 x 4,
 12 x 10 units apart, facing the stairs), each clear of the room's walls and the props (`pc/tools/test_hub_room.py`
 with the disc) and 8 units or more from the next. The server checks poses against the boxes plus `HUB_HALL_MARGIN`
 (8) (3.11); the client draws ghosts only inside them. A change of the walkable area raises `HUB_HALL_REV`.
@@ -966,7 +998,25 @@ the hall's perimeter and standing at the terminal:
   p50 and p99 frame times at most 10 % above the reference's, and no frame over 33.3 ms in a 5-minute run, with 0 and
   (M2) 16 drawn ghosts of mixed models. The RTX 4090 run is recorded but not a gate.
 
-M1c results (0 ghosts): PERF_RESULTS
+M1c results (0 ghosts; the repaired hall; i686 RelWithDebInfo, 1280x960 offscreen, Over Shoulder, `--profile` CSV after
+the room is in, about 4.5 minutes per case; walk = warps round the hall's perimeter every 5 s, walking on; stand = at
+the terminal; `gpu` = the `perf:` lines' GPU ms per executed frame, mean and the worst 10-second window):
+
+| Case | GPU (`gl:` line) | frame interval p50 / p99 / max ms | game thread p50 / p99 ms | render thread p50 / p99 ms | GPU ms mean / worst 10 s |
+|---|---|---|---|---|---|
+| hub, walk | AMD iGPU: `AMD Ryzen 7 9800X3D 8-Core Processor (radeonsi, raphael_mendocino, ACO, DRM 3.64, 7.3.8-1-cachyos) / 4.6 (Core Profile) Mesa 26.2.4-arch1.1` | 33.37 / 33.41 / 33.60 | 0.54 / 1.09 | 0.22 / 0.56 | 4.88 / 12.07 |
+| RM_2030, walk | same | 33.37 / 33.41 / 33.43 | 0.83 / 1.76 | 0.35 / 1.12 | 7.41 / 17.70 |
+| hub, stand | same | 33.37 / 33.41 / 33.80 | 0.48 / 0.74 | 0.19 / 0.35 | 1.39 / 2.30 |
+| RM_2030, stand | same | 33.37 / 33.41 / 33.45 | 1.06 / 1.50 | 0.45 / 0.81 | 15.87 / 18.47 |
+| hub, walk | RTX 4090: `NVIDIA GeForce RTX 4090/PCIe/SSE2 / 3.3.0 NVIDIA 620.85.02` | 33.37 / 33.41 / 33.45 | 0.65 / 1.31 | 0.55 / 1.14 | 8.20 / 10.43 |
+| RM_2030, walk | same | 33.37 / 33.41 / 33.43 | 0.80 / 1.72 | 0.64 / 1.81 | 8.21 / 11.47 |
+| hub, stand | same | 33.37 / 33.41 / 33.43 | 0.44 / 0.67 | 0.39 / 0.67 | 8.37 / 11.23 |
+| RM_2030, stand | same | 33.37 / 33.41 / 33.47 | 1.00 / 1.40 | 0.76 / 1.26 | 8.21 / 11.28 |
+
+Gate passed on the AMD iGPU: every hub figure at or below the reference's, no missed 30 Hz frame (interval at most
+33.8 ms) in either room. (Before the repair the iGPU's hub stand had one interval of 35.2 ms, a late vblank, not a
+missed frame; the repaired runs have none.) The tablet run belongs to M2/M5 (with ghosts). Raw: `--profile` CSVs and
+logs of the runs, not kept in the repository.
 
 ### 6.8 Parked: our own recreation of the RPD main hall
 
