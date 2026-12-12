@@ -41,6 +41,9 @@ int cdvd_open_image(const char* path)
     return 1;
 }
 
+int cdvd_is_chd(void) { return pc_disc_is_chd(iso); }
+const char* cdvd_path(void) { return iso_path; }
+
 int cdvd_read_sectors(uint32_t lsn, uint32_t count, void* dst)
 {
     if (!iso) return 0;

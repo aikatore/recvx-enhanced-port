@@ -8,7 +8,8 @@
   carries its `recomplauncher.json`); started from it, the game keeps its data in the launcher's data folder and leaves
   updates to the launcher.
 - **CHD disc images**: the game plays from a `.chd` of the disc as well as from an `.iso` (on every platform); the
-  language and Outbreak imports read CHDs too. BioRand still needs the `.iso`.
+  language and Outbreak imports read CHDs too. BioRand still needs the `.iso`. The game offers once to convert a
+  `.chd` to an `.iso` (faster loading, and BioRand works with it); SETTINGS > GAMEPLAY can do it any time.
 
 ### Fixes
 

@@ -2,7 +2,7 @@
 """ctest "menu_tr": every text the new menu (docs/MENUS.md) shows is translated into every language of
 src/host/tr_table.inc. The texts: menu_layout.c's category names, headings, labels, value names and help; the string
 literals the new menu's screens pass to tr(), ui_hint(), the text functions and the dialogs (ui_rows.c, setup_glue.c,
-pause_glue.c, text_grid.c, import_menu.c, lobby_glue.c: the MULTIPLAYER screens and the lobby, give_list.c; menu_glue.c: the Redesigned overlay), with
+pause_glue.c, text_grid.c, import_menu.c, lobby_glue.c: the MULTIPLAYER screens and the lobby, give_list.c, chd_menu.c: the CHD question; menu_glue.c: the Redesigned overlay), with
 their static string arrays an element of which goes to tr(), the literals their functions return (row_help, cast_list.c's
 game names), settings.c's value lists, and IMPORT's texts from src/import (import.c's sources: help and refusal; the
 rvz_open_id refusals). A text without a row, or
@@ -22,7 +22,7 @@ KEEP = {'EU', 'US', 'Claire', 'Chris', 'Steve', 'Wesker', 'BioRand', 'BIORAND', 
         " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.!?'",
         '0123456789.:abcdefghijklmnopqrstuvwxyz-#ABCDEFGHJKLMNPQRSTUVWXYZ'}   # (character sets)
 SCREENS = ['glue/ui_rows.c', 'glue/setup_glue.c', 'glue/pause_glue.c', 'glue/text_grid.c', 'glue/import_menu.c', 'glue/lobby_glue.c', 'glue/give_list.c', 'glue/whatsnew_menu.c', 'glue/enemymdl_list.c',
-           'glue/menu_glue.c', 'glue/cast_list.c']
+           'glue/menu_glue.c', 'glue/cast_list.c', 'glue/chd_menu.c']
 IMPORTS = ['src/import/import.c', 'src/import/dsc.c', 'src/import/uc.c', 'src/import/ob2.c', 'src/import/dc.c', 'src/import/lang.c']
 CALLS = r'\b(?:tr|ui_hint|text|text_c|text_m|text_fit|line_at|say|ui_rows_say|pc_ui_text\w*|pc_ui_dialog\w*|nm_text)\('
 

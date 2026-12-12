@@ -2,6 +2,7 @@
    functions would take the ANSI code page instead), and saving by replace-on-rename. */
 #pragma once
 #include <stdio.h>
+#include <stdint.h>
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -17,6 +18,9 @@ int pc_save_file(const char* utf8_path, const char* mode, int (*fill)(FILE* f, v
    leaves path as it was (-1) */
 FILE* pc_open_temp(const char* utf8_path, const char* mode, char* tmp, size_t n);
 int   pc_replace_file(FILE* f, int ok, const char* tmp, const char* utf8_path);
+/* the bytes a non-administrator may still write in the folder dir (statvfs's f_bavail; Windows: GetDiskFreeSpaceEx's
+   caller-available bytes, quotas counted); -1 unknown */
+int64_t pc_disk_free(const char* utf8_dir);
 /* main()'s arguments as UTF-8 (Windows: from the wide command line; elsewhere argv itself) */
 char** pc_utf8_argv(int argc, char** argv);
 

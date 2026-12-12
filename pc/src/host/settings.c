@@ -22,6 +22,7 @@
 #include "touch.h"
 #include "prof.h"
 #include "../net/update.h"
+#include "../import/chd.h"
 #include "../audio/audio.h"
 #include <SDL3/SDL.h>
 #include <stdio.h>
@@ -287,6 +288,10 @@ static void claire_set(int v) { g_appear_own[0] = appear_at(v); pc_biorand_appea
 static void chris_set(int v) { g_appear_own[1] = appear_at(v); pc_biorand_appear_drop(); }
 /* saves: the memory card's copied into the native folder (as the first native start does) */
 static void import_card(void) { save_import_card(); }
+/* "Convert Disc Image to ISO": the game's disc a CHD (cdvd.c); the title opens the conversion (glue/chd_menu.c) */
+static void chd_convert(void) { __atomic_store_n(&g_chd_iso.request, 1, __ATOMIC_RELEASE); }
+static int chd_shown(void) { return cdvd_is_chd(); }
+static const char* chd_locked(void) { return pc_in_game() ? "Only at the title screen." : g_coop.state != COOP_OFF ? "Not during a co-op session." : NULL; }
 static const char* in_session(void) { return g_coop.state != COOP_OFF ? "Not during a co-op session." : NULL; }
 /* at the title and in the lobby until the game starts; then enemies may run in either game (Shared Enemy Control) */
 static const char* in_session_game(void) { return coop_session_game() ? "Not during a co-op session." : NULL; }
@@ -477,6 +482,8 @@ const Setting g_settings[] = {
     { SP_GAMEPLAY, "Zombie Decapitation", V(g_config.head_blowoff), 0, 1, 1, .help = "Allow zombie heads to burst." },
     { SP_GAMEPLAY, "Stack Rifle Ammo", V(g_config.rifle_stack), 0, 1, 1, .locked = rifle_locked,
       .help = "Combine rifle and assault rifle ammo in your inventory. Off keeps each pickup separate." },
+    { SP_GAMEPLAY, "Convert Disc Image to ISO", NULL, .flags = SET_ACTION, .apply = chd_convert, .shown = chd_shown, .locked = chd_locked,
+      .group = "DISC IMAGE", .help = "Write the CHD disc image as an ISO into the game's data folder and play from the ISO from the next start. Loading from a CHD is slower and can lead to reading issues." },
     { SP_GAMEPLAY, "Save System", V(g_config.save_system), 0, 1, 1, save_systems,
       .help = "Separate Files allows unlimited saves; Memory Card uses the original 15 saves. Applies next time you save.", .group = "SAVES" },
     { SP_GAMEPLAY, "Import Memory Card Saves", NULL, .flags = SET_ACTION, .apply = import_card,

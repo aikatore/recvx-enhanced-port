@@ -415,12 +415,16 @@ add_test(NAME import COMMAND test_import ${CMAKE_CURRENT_BINARY_DIR})
 
 # CHD images as the game's disc (src/import/chd.c): chdman's DVD and CD codecs on synthetic discs; chd_disc: every sector
 # of RECVX_CHD against RECVX_ISO, and their read speed (skipped without them)
-add_executable(test_chd tests/test_chd.c src/import/chd.c src/host/fileio.c)
+add_executable(test_chd tests/test_chd.c src/import/chd.c src/import/chd_iso.c src/host/fileio.c)
 target_compile_options(test_chd PRIVATE -std=gnu11 -Wall)
-target_link_libraries(test_chd PRIVATE zstd_dec)
+target_include_directories(test_chd PRIVATE ${xxhash_SOURCE_DIR})
+target_link_libraries(test_chd PRIVATE SDL3::SDL3 zstd_dec)
 add_test(NAME chd COMMAND test_chd ${CMAKE_CURRENT_BINARY_DIR})
 add_test(NAME chd_disc COMMAND test_chd ${CMAKE_CURRENT_BINARY_DIR} disc)
 set_tests_properties(chd_disc PROPERTIES SKIP_RETURN_CODE 77 LABELS disc TIMEOUT 1200)
+# chd_iso_disc: RECVX_CHD converted to an ISO (src/import/chd_iso.c) is RECVX_ISO byte for byte (a folder of its own, deleted after)
+add_test(NAME chd_iso_disc COMMAND test_chd ${CMAKE_CURRENT_BINARY_DIR} iso)
+set_tests_properties(chd_iso_disc PROPERTIES SKIP_RETURN_CODE 77 LABELS disc TIMEOUT 1200)
 
 # our translations (src/host/tr_table.inc) against their languages' game fonts (src/host/glyphs.c): no missing letter
 # ... and tr() reads them from the executable as the game does (src/host/tr.c: the same rows)

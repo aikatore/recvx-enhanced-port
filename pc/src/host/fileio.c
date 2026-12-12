@@ -8,6 +8,7 @@
 #include <process.h>
 #else
 #include <unistd.h>
+#include <sys/statvfs.h>
 #endif
 
 #ifdef _WIN32
@@ -112,6 +113,20 @@ int pc_save_file(const char* path, const char* mode, int (*fill)(FILE*, void*), 
     snprintf(tmp, sizeof(tmp), "%s.%d.tmp", path, pid());
     if (!(f = pc_fopen(tmp, mode))) return -1;
     return pc_replace_file(f, fill(f, ud) == 0, tmp, path);
+}
+
+int64_t pc_disk_free(const char* dir)
+{
+#ifdef _WIN32
+    ULARGE_INTEGER avail;
+    wchar_t* w = wide(dir);
+    int ok = w && GetDiskFreeSpaceExW(w, &avail, NULL, NULL);
+    free(w);
+    return ok ? (int64_t)avail.QuadPart : -1;
+#else
+    struct statvfs st;   /* (Android too: the app's folder on the shared storage is a path) */
+    return statvfs(dir, &st) ? -1 : (int64_t)st.f_bavail * (int64_t)st.f_frsize;
+#endif
 }
 
 char** pc_utf8_argv(int argc, char** argv)

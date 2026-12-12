@@ -63,6 +63,7 @@ const MenuRow menu_rows[] = {
     { MC_GAMEPLAY, "SAVES", ML_SET, "Save System" },
     { MC_GAMEPLAY, NULL, ML_SHORTCUT, "Import Memory Card Saves", MC_IMPORT_SAVES,
       .help = "Copy memory card saves to separate files. Shortcut: EXTRA > IMPORT > MEMORY CARD SAVES." },
+    { MC_GAMEPLAY, "DISC IMAGE", ML_SET, "Convert Disc Image to ISO" },   /* (a CHD only: glue/chd_menu.c) */
     { MC_GAMEPLAY, "STARTUP AND UNLOCKS", ML_SET, "Skip Intro" },
     { MC_GAMEPLAY, NULL, ML_SET, "Check For Updates", .label = "Check for Game Updates" },
     { MC_GAMEPLAY, NULL, ML_SET, "Battle Game Unlocked", .label = "Unlock Battle Game" },

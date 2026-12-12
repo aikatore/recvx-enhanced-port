@@ -813,6 +813,17 @@ int pc_disc_read(FILE* f, int64_t off, void* dst, size_t n)
 
 int pc_disc_is_chd(FILE* f) { return disc_find(f, NULL) != NULL; }
 
+int64_t pc_disc_size(FILE* f)
+{
+    DiscChd* d = disc_find(f, NULL);
+    int64_t n;
+    if (d) return (int64_t)d->nsec * 2048;
+    if (!f || fseeko(f, 0, SEEK_END)) return -1;
+    n = (int64_t)ftello(f);
+    rewind(f);
+    return n;
+}
+
 void pc_disc_close(FILE* f)
 {
     int i;

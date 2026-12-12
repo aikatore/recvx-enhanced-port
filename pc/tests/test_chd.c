@@ -1,9 +1,11 @@
 /* CHD images as the game's disc (src/import/chd.c): chdman's DVD and CD codecs on synthetic discs (chd_samples.h), read
    through pc_disc_open / pc_disc_read as the game (cdvd.c) and the importers do; every sector, parts of sectors, reads
-   past the end.
+   past the end; each written out as an ISO (chd_iso.c chd_to_iso: the same bytes; cancelled: no file left).
    usage: test_chd <scratch dir>          the samples
           test_chd <scratch dir> disc     RECVX_CHD (a CHD of the game's disc) against RECVX_ISO (the disc as an ISO):
-                                          every sector equal, and the read speed of both (77 without them) */
+                                          every sector equal, and the read speed of both (77 without them)
+          test_chd <scratch dir> iso      RECVX_CHD converted (chd_to_iso) into a new folder in the scratch dir: the file is
+                                          RECVX_ISO byte for byte; the time it took; the folder deleted after (77 without them) */
 #include "../src/import/chd.h"
 #include "chd_samples.h"
 #include <stdint.h>
@@ -11,6 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>
 
 #define CHECK(x) do { if (!(x)) { printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #x); return 1; } } while (0)
 
@@ -73,11 +76,55 @@ static int disc(void)
     return 0;
 }
 
+/* the file at path is n bytes, those of want */
+static int file_is(const char* path, const uint8_t* want, size_t n)
+{
+    static uint8_t b[64 << 10];
+    FILE* f = fopen(path, "rb");
+    size_t k = f ? fread(b, 1, sizeof b, f) : 0;
+    if (f) fclose(f);
+    return f && k == n && !memcmp(b, want, n);
+}
+
+static int gone(const char* path) { FILE* f = fopen(path, "rb"); if (f) fclose(f); return !f; }
+
+static int iso(const char* dir)
+{
+    const char *cp = getenv("RECVX_CHD"), *ip = getenv("RECVX_ISO");
+    char tmpl[700], out[800], err[300];
+    static uint8_t a[1 << 20], b[1 << 20];
+    ChdIsoJob j = { 0 };
+    FILE *f, *g;
+    double t;
+    int rc, same = 1;
+    size_t n;
+    if (!cp || !ip) { printf("RECVX_CHD and RECVX_ISO not set: skipped\n"); return 77; }
+    snprintf(tmpl, sizeof tmpl, "%s/chd_iso.XXXXXX", dir);
+    CHECK(mkdtemp(tmpl));
+    snprintf(out, sizeof out, "%s/disc.iso", tmpl);
+    t = now();
+    rc = chd_to_iso(cp, out, &j, err, sizeof err);
+    t = now() - t;
+    printf("chd_to_iso: %d (%s), %.1f s, %.0f MB/s\n", rc, err, t, j.total / 2 / 1e6 / t);
+    if (rc == CHD_ISO_OK) {
+        CHECK((f = fopen(out, "rb")) && (g = fopen(ip, "rb")));
+        while ((n = fread(a, 1, sizeof a, g)) > 0) same &= fread(b, 1, n, f) == n && !memcmp(a, b, n);
+        same &= fread(b, 1, 1, f) == 0;   /* (no longer) */
+        fclose(f); fclose(g);
+        printf("the ISO written is %s RECVX_ISO\n", same ? "byte-identical to" : "NOT");
+    }
+    remove(out);
+    rmdir(tmpl);
+    CHECK(rc == CHD_ISO_OK && same && gone(tmpl));
+    return 0;
+}
+
 int main(int argc, char** argv)
 {
     char path[700], err[160];
     uint8_t want[16 * 2048], got[16 * 2048];
     if (argc > 2 && !strcmp(argv[2], "disc")) return disc();
+    if (argc > 2 && !strcmp(argv[2], "iso")) return iso(argc > 1 ? argv[1] : ".");
     snprintf(path, sizeof path, "%s/test_chd.chd", argc > 1 ? argv[1] : ".");
     for (size_t k = 0; k < sizeof chd_samples / sizeof chd_samples[0]; k++) {
         FILE* f = fopen(path, "wb");
@@ -91,6 +138,17 @@ int main(int argc, char** argv)
         CHECK(pc_disc_read(f, 2048 * 3 - 100, got, 300) && !memcmp(want + 2048 * 3 - 100, got, 300));   /* (across sectors) */
         CHECK(!pc_disc_read(f, 16 * 2048 - 100, got, 200) && !pc_disc_read(f, 16 * 2048, got, 1) && !pc_disc_read(f, -2048, got, 1));
         pc_disc_close(f);
+        {   /* written out as an ISO: its sectors; cancelled: nothing there, not even the .part */
+            char iso[800], part[810];
+            ChdIsoJob j = { 0 };
+            snprintf(iso, sizeof iso, "%s/test_chd.iso", argc > 1 ? argv[1] : ".");
+            snprintf(part, sizeof part, "%s.part", iso);
+            CHECK(chd_to_iso(path, iso, &j, err, sizeof err) == CHD_ISO_OK || (printf("%s: %s\n", chd_samples[k].name, err), 0));
+            CHECK(file_is(iso, want, sizeof want) && gone(part) && j.done == 2 * (int64_t)sizeof want && j.total == j.done);
+            remove(iso);
+            j.cancel = 1;
+            CHECK(chd_to_iso(path, iso, &j, err, sizeof err) == CHD_ISO_CANCELLED && gone(iso) && gone(part));
+        }
         printf("%s: ok\n", chd_samples[k].name);
     }
     {   /* an ISO: read as it is */
@@ -101,6 +159,12 @@ int main(int argc, char** argv)
         CHECK((f = pc_disc_open(path, err, sizeof err)) && pc_disc_read(f, 2048, got, 4096) && !memcmp(want + 2048, got, 4096));
         CHECK(!pc_disc_read(f, sizeof want - 10, got, 20));
         pc_disc_close(f);
+        {   /* not a CHD: refused */
+            ChdIsoJob j = { 0 };
+            char iso[800];
+            snprintf(iso, sizeof iso, "%s/test_chd.iso", argc > 1 ? argv[1] : ".");
+            CHECK(chd_to_iso(path, iso, &j, err, sizeof err) == CHD_ISO_FAIL && gone(iso));
+        }
     }
     {   /* refused: a damaged header, another codec, a CD image without a data track */
         static const struct { size_t at; uint8_t v; const char* why; } bad[] = {
