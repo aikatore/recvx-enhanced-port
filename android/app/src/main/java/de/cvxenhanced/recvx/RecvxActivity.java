@@ -26,6 +26,8 @@ public class RecvxActivity extends SDLActivity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        // Opened by RecompLauncher (its extra RECOMPLAUNCHER "1"): it installs the updates, so no update check (update.c)
+        if (!mBrokenLibraries && getIntent() != null && "1".equals(getIntent().getStringExtra("RECOMPLAUNCHER"))) nativeSetenv("RECOMPLAUNCHER", "1");
         String env = getIntent() != null ? getIntent().getStringExtra("recvx_env") : null;
         if (env == null || mBrokenLibraries || (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) == 0) return;
         for (String kv : env.split(";")) {

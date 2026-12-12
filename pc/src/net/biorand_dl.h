@@ -3,7 +3,7 @@
    child process, else wget), checks its size and SHA-256 against the API's digest, unpacks it with the
    system's tar (no shell) and puts biorand-cli[.exe] and biorand-cli.LICENSE next to the game's
    executable. Everything runs on one background thread; the UI polls biorand_cli_status().
-   It writes only into the game's folder (SDL_GetBasePath): the two files, and the temporary folder
+   It writes only into the game's folder (SDL_GetBasePath; started by RecompLauncher: its RECOMPLAUNCHER_DATA): the two files, and the temporary folder
    biorand-dl/ (the API answer, the archive, the unpacked files), which it deletes afterwards.
    The pure parts below are checked by pc/tests/test_biorand_dl.c.
    Test aids: RECVX_BIORAND_API_TEST replaces the API URL; a file:// URL there also allows file://

@@ -1403,7 +1403,9 @@ What the options do in detail, beyond [USER_GUIDE.md](USER_GUIDE.md#settings):
   limit's 403/429 JSON, anything that is not a release list); then the same with our server
   (`RECVX_UPDATE_URL`, a plain HTTP GET with `User-Agent: recvx-enhanced-port/<version>`), whose
   answer is only a version: the title line shows it, nothing is offered. The log says which source
-  answered. Nothing is cached; Off sends nothing.
+  answered. Nothing is cached; Off sends nothing. Started by RecompLauncher (`RECOMPLAUNCHER=1`,
+  `update_launcher`; Android: the intent's extra of that name, `RecvxActivity`) nothing of this runs, not even the
+  start's clean-up of `recvx-update/`: the title and the locked setting say the launcher keeps the game up to date.
 - **Update install** (`pc/glue/update_menu.c`, `update_install`): Ask to Install, a newer release
   with an archive and not `update_skip` open a dialog once per run at the title menu (mode 30, as the
   BIORAND screen; not during a co-op session). INSTALL starts a thread: everything happens in
@@ -1777,8 +1779,8 @@ called by the game thread.
 
 | Option | Effect |
 |---|---|
-| `PATH.iso` (also `RECVX_ISO`, or the ISO dropped onto the exe) | the disc image; wins over `iso` in `recvx.ini` |
-| `--save-dir DIR` | where saves and `recvx.ini` go (default `save/` in the current directory if it exists, else next to the program) |
+| `PATH.iso`, `--game PATH.iso`, `--game=PATH.iso` (also `RECVX_ISO`, or the ISO dropped onto the exe) | the disc image; wins over `iso` in `recvx.ini` |
+| `--save-dir DIR` | where saves and `recvx.ini` go (default `save/` in the current directory if it exists, else next to the program; with `RECOMPLAUNCHER_DATA` set, RecompLauncher's data folder holds `save/`, `mods/` and the logs: USER_GUIDE.md "RecompLauncher") |
 | `--size WxH` | window size (default 1280x960) |
 | `--fullscreen` | start in fullscreen, of the kind chosen in Display Mode (borderless unless exclusive was chosen) |
 | `--borderless`, `--exclusive`, `--windowed` | start in that display mode |

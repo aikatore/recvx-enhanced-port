@@ -61,6 +61,9 @@ extern char g_update_skip[32];              /* ini update_skip: SKIP THIS VERSIO
 void update_start(void);                    /* main thread: at start, and the setting's applier (one check per run) */
 int  update_newest(char* out, int cap);     /* any thread: UPD_*; UPD_KNOWN fills out ("v0.7.0") */
 const char* update_installed(void);         /* "v0.6.9": RECVX_VERSION's release part (test aid: RECVX_UPDATE_FAKE_VERSION) */
+/* 1 when RecompLauncher started the game (RECOMPLAUNCHER=1; docs/USER_GUIDE.md "RecompLauncher"): it installs and
+   updates the game itself, so no check, no offer, no install (UPD_OFF) and the setting is locked */
+int  update_launcher(void);
 /* game thread, at the title menu: 1 once per run when the dialog should ask (Ask to Install, a newer release on
    GitHub with this build's archive, not skipped; Android: a newer version, the dialog only says where its APK is);
    its version in ver */

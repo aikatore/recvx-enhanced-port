@@ -1042,11 +1042,13 @@ static float ver_text(float x, float y, const char* s, float sc, unsigned int ar
 
 /* Installed and newest version (net/update.h) below the copyright, right-aligned in the 4:3
    picture's corner: labels and versions each in a column. The installed one is red when a newer
-   one is out; the newest "..." (asking), "unknown" (no answer) or "off" in grey. */
+   one is out; the newest "..." (asking), "unknown" (no answer) or "off" in grey. Started by RecompLauncher (no update
+   check, net/update.h update_launcher): below the installed one only that RecompLauncher keeps it up to date. */
 #define VER_SC 0.5f
 static void title_version(void)
 {
-    static const char* const label[2] = { "Game Version:", "Latest Version:" };
+    const int rl = update_launcher();
+    const char* const label[2] = { "Game Version:", rl ? "" : "Latest Version:" };
     ADV_WORK* ap = &AdvWork;
     unsigned int a = PM_FTOU(255.0f * (1.0f - ap->FadeRate) * (1.0f - ap->SaverRate)) << 24;   /* under the title's fade and screen saver */
     char newest[32];
@@ -1058,7 +1060,7 @@ static void title_version(void)
     title_font();
     st = update_newest(newest, sizeof(newest));
     val[0] = update_installed();
-    val[1] = st == UPD_KNOWN ? newest : st == UPD_OFF ? tr("off") : st == UPD_CHECKING ? "..." : tr("unknown");
+    val[1] = rl ? tr("RecompLauncher keeps this up to date.") : st == UPD_KNOWN ? newest : st == UPD_OFF ? tr("off") : st == UPD_CHECKING ? "..." : tr("unknown");
     col[0] = st == UPD_KNOWN && upd_newer(newest, val[0]) ? 0xE04040 : 0x60D060;
     col[1] = st == UPD_KNOWN ? 0x60D060 : 0xA0A0A0;
     lw = text_w(label[0], VER_SC);   /* the longer label (in another language either), then the versions' column */

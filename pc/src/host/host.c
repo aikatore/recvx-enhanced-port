@@ -269,8 +269,10 @@ static void usage(void)
     fprintf(stderr,
         "recvx-enhanced-port " RECVX_VERSION "\n"
         "usage: recvx [options] <game disc image (.iso)>\n"
+        "  --game <image>     the game disc image (the same as giving it alone; also --game=<image>)\n"
         "  --save-dir <dir>   settings and memory card directory (default: ./save if it exists,\n"
-        "                     else save/ next to the program, which also holds mods/ and logs)\n"
+        "                     else save/ next to the program, which also holds mods/ and logs;\n"
+        "                     RECOMPLAUNCHER_DATA set: save/, mods/ and the logs in that folder)\n"
         "  --size WxH         window size (default 1280x960)\n"
         "  --fullscreen       start in fullscreen (borderless, or exclusive if chosen in the settings)\n"
         "  --borderless / --exclusive / --windowed   start in that display mode\n"
@@ -335,8 +337,16 @@ static void home_dir(void)
     }
     return;
 #endif
-    const char* base;
-    if (save_given || SDL_GetPathInfo("save", NULL)) return;
+    const char* base, *data = SDL_getenv("RECOMPLAUNCHER_DATA");
+    if (save_given) return;
+    /* started by RecompLauncher: its data folder holds everything the game writes (save/, mods/, the logs; nothing
+       beside the program, which its updates replace; docs/USER_GUIDE.md "RecompLauncher") */
+    if (data && *data) {
+        SDL_CreateDirectory(data);
+        if (pc_chdir(data)) return;
+        fprintf(stderr, "cannot use RECOMPLAUNCHER_DATA %s: the program's folder instead\n", data);
+    }
+    if (SDL_GetPathInfo("save", NULL)) return;
     if (!(base = SDL_GetBasePath())) return;
     pc_chdir(base);
 }
@@ -348,6 +358,8 @@ static void parse_args(int argc, char** argv)
     SDL_strlcpy(g_config.save_dir, save_default, sizeof(g_config.save_dir));
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--save-dir") && i + 1 < argc) { SDL_strlcpy(g_config.save_dir, argv[++i], sizeof(g_config.save_dir)); save_given = 1; }
+        else if (!strcmp(argv[i], "--game") && i + 1 < argc) iso_from(argv[++i]);   /* (the image, as launchers pass it) */
+        else if (!strncmp(argv[i], "--game=", 7)) iso_from(argv[i] + 7);
         else if (!strcmp(argv[i], "--size") && i + 1 < argc) sscanf(argv[++i], "%dx%d", &g_config.window_w, &g_config.window_h);
         else if (!strcmp(argv[i], "--fullscreen")) g_config.fullscreen = 1;   /* the kind of recvx.ini (borderless by default) */
         else if (!strcmp(argv[i], "--borderless")) { g_config.fullscreen = 1; g_config.fullscreen_exclusive = 0; }

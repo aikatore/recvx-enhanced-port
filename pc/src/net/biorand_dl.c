@@ -57,7 +57,8 @@ static int set_base(void)
 {
     const char* b = SDL_getenv("RECVX_BIORAND_CLI_DIR_TEST");
     size_t n;
-    if (!b) b = SDL_GetBasePath();   /* the executable's folder, never the current directory */
+    if (!b) b = SDL_getenv("RECOMPLAUNCHER_DATA");   /* RecompLauncher's data folder: nothing beside the program (host.c home_dir) */
+    if (!b || !*b) b = SDL_GetBasePath();   /* the executable's folder, never the current directory */
     if (!b || !(n = strlen(b)) || n > sizeof(base) - 64) return 0;
     SDL_snprintf(base, sizeof(base), "%s%s", b, b[n - 1] == '/' || b[n - 1] == '\\' ? "" : "/");
     return 1;

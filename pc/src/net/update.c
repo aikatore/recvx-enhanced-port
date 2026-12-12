@@ -32,7 +32,8 @@ const char* update_installed(void)
     return s;
 }
 
-static int env_off(void) { const char* e = SDL_getenv("RECVX_UPDATE_CHECK"); return e && !strcmp(e, "0"); }
+int update_launcher(void) { const char* e = SDL_getenv("RECOMPLAUNCHER"); return e && !strcmp(e, "1"); }
+static int env_off(void) { const char* e = SDL_getenv("RECVX_UPDATE_CHECK"); return (e && !strcmp(e, "0")) || update_launcher(); }
 
 /* one request to GitHub's API: 1 and newest (and asset) from its release list */
 static int ask_github(void)
@@ -141,6 +142,10 @@ void update_start(void)
 {
     static int once;
     SDL_Thread* t;
+    if (update_launcher()) {   /* nothing of ours runs, nothing is written beside the program */
+        if (!once++) host_log("update: started by RecompLauncher, which keeps the game up to date: no update check\n");
+        return;
+    }
     /* the last install's folder: its old files (Windows: the old executable, which ran then).
        ponytail: a second copy of the game started from the same folder during an install would delete it under it;
        a lock file if two copies in one folder ever install at once. */
@@ -158,6 +163,7 @@ int update_newest(char* out, int cap)
 {
     const char* fake = SDL_getenv("RECVX_UPDATE_FAKE");
     int s;
+    if (update_launcher()) return UPD_OFF;
     if (fake) { SDL_strlcpy(out, fake, cap); return UPD_KNOWN; }
     if (!g_config.update_check || env_off()) return UPD_OFF;
     if ((s = SDL_GetAtomicInt(&state)) == UPD_KNOWN) SDL_strlcpy(out, newest, cap);   /* (SDL's atomics are full barriers) */
