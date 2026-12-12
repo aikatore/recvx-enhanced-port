@@ -1846,6 +1846,7 @@ called by the game thread.
 | `--dev` | developer tools: the object placer in the F2 window ([DEV_PLACEMENTS.md](DEV_PLACEMENTS.md)) and the cutscene log at the top left, F6 its window ([DEV_TOOLS.md](DEV_TOOLS.md)); nothing else changes (BioRand and the importers are shown without it) |
 | `--spoof-version V` | the running build counts as version V for the update check (as `RECVX_UPDATE_FAKE_VERSION`): the title shows it and a newer release is offered; the restart after an install drops it |
 | `--coop-host PORT`, `--coop-join HOST:PORT#CODE` or `ROOM`, `--coop-server ADDR`, `--coop-conn auto\|direct\|server`, `--coop-pw PASSWORD` | online co-op ([COOP.md](COOP.md#command-line)) |
+| `--hub [HOST:PORT]` | enter the co-op hub at the title (default: the Co-op Server's host on UDP 48400; [HUB.md](HUB.md) 5.1). M2's entry until MULTIPLAYER > HUB (M3) |
 | `--log[=FILE]` | copy all output to a log file (default `recvx.log`), with a backtrace on a crash |
 | `--profile[=FILE]`, `--profile-samples=FILE` | performance measurements ([Profiling and logging](#profiling-and-logging)) |
 | `--quiet` | less console output |
@@ -1965,7 +1966,12 @@ and game frames for game-state aids, as noted. Co-op test aids (`RECVX_COOP_*`,
 | `RECVX_TEST_EVENT="f:level:ev,..."` | start the room script's event ev at that task level at game frame f, as its `EvtOn` (a cutscene without walking to its trigger; entries of one frame start together) |
 | `RECVX_ENEMY_KILL=n[:r\|:x]` | from n game frames into each room, the room's enemies (`:r` only its records, `:x` only its extra enemies) take heavy hits until they die; logs the living ones and deaths ([ENEMIES.md](ENEMIES.md#tools)) |
 | `RECVX_HEADSHOT=n` | n game frames into each room, every walking zombie takes one head hit that bursts its head; logs its head state ([ENEMIES.md](ENEMIES.md#head-blow-offs)) |
-| `RECVX_HUB_FAKE=n` | the hub test aid: n fake players (at most 32, throwaway identities) join the same hub as the game when it connects to it and walk circles from the spawn points ([HUB.md](HUB.md) 7.1; `pc/src/net/hub_client.c` `hub_fake_start`) |
+| `RECVX_HUB_FAKE=n` | the hub test aid: n fake players (at most 32, throwaway identities) join the same hub as the game when it connects to it and walk circles from the spawn points, wearing a spread of looks in turn (Claire, the player looks, a catalogue entry, an import nobody has) ([HUB.md](HUB.md) 7.1; `pc/src/net/hub_client.c` `hub_fake_start`) |
+| `RECVX_HUB=host[:port]` | as `--hub host:port`: the title starts the co-op hub's game at once, connected to that hub (tests: a local `recvx-hub` under `unshare -rn`; [HUB.md](HUB.md) 5.1) |
+| `RECVX_HUB_TEST=1` | a test run in the hub: the test aids of `cheat_glue.c` (`RECVX_TELEPORT`, `RECVX_WARP`, `RECVX_EQUIP`, ...) act there (a player's hub ignores them), and `RECVX_HUB_TRY` / `RECVX_HUB_LEAVE` work; "test: hub state" lines every 30 hub frames, "test: hub ghosts" every 5 s ([HUB.md](HUB.md) 5.2b) |
+| `RECVX_HUB_STATE=1` | the "test: hub state" lines alone, without the test aids (`hub_sandbox_check.sh`: the aids are inert) |
+| `RECVX_HUB_TRY="f:what,..."` | (with `RECVX_HUB_TEST`) at hub frame f do what a tool or the game would: `give`, `spawn`, `teleport`, `save`, `box`, `load` (the F2 window's requests), `noclip`, `unlock` (its switches), `f2`, `f3` (the windows), `hurt`, `poison`, `dead`, `map`, `status`, `typewriter`, `computer`; the sandbox must refuse each (`pc/tools/hub_sandbox_check.sh`) |
+| `RECVX_HUB_LEAVE="f:title\|game"` | (with `RECVX_HUB_TEST`) leave the hub at hub frame f: for the title, or for a plain new game as if the hub's lobby had started it (`hub_return`: its end comes back into the hub) |
 | `RECVX_SHOVE_TRACE=1` | "Break Free Pushes Enemies": logs our player's grabs (frames since the last break free), the grabber's release, the push ("broke free"), the player standing again ("player free"), and the enemies within 60 units every 5 frames for 150 frames after a break free ([ENEMIES.md](ENEMIES.md#breaking-free)) |
 | `RECVX_ENEMY_FLOORS=n` | n game frames into each room, logs every enemy with its floor and the ground under it ([ENEMIES.md](ENEMIES.md#tools)) |
 | `RECVX_ENEMY_TRACE=dist` | one line per step of every enemy within dist units of a player |
