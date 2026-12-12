@@ -9,7 +9,8 @@ and [modding/BUILDING_ROOMS.md](modding/BUILDING_ROOMS.md) (rooms and budgets), 
 
 ## 1. Overview
 
-The hub is a public 3D lobby: a recreation of the Raccoon Police Department's main hall where up to 32 players per
+The hub is a public 3D lobby: the Antarctic mansion hall of the game (a copy of the retail room made from the player's
+disc at runtime, section 6; first planned as a recreation of the RPD main hall, now parked) where up to 32 players per
 **hall instance** walk around and see each other. A PC in the hall creates and finds games; a second object picks the
 player's look. Instead of passing room codes around, a player **asks to join** a listed game or **invites** another
 player; on acceptance the two games hand the room code (and password) to each other and join through the existing
@@ -696,17 +697,31 @@ wiped after use (`crypto_wipe`).
 
 | Rule | How |
 |---|---|
-| No enemies | The room has no enemy records; spawner, extra enemies, randomizer and co-op are off in hub mode. |
-| No items | No item records; the item and status screens do not open (the button does nothing). |
-| No saves | No typewriter; the save screen cannot open. |
-| No map | The map screen does not open (a new room has no map data; ROOM_FORMAT.md). |
+| No enemies | The hub room (RM_1900, section 6) has its enemy records hidden by its entry script and marked dead at set-up (as a killed enemy on revisit, M1c: `extras_glue.c extras_room`); spawner, extra enemies, randomizer, cast swaps and co-op are off in hub mode. |
+| No items | Item records hidden, pickup triggers off (M1c, `hub_room_patch`); the item and status screens do not open (5.2a). |
+| No saves | No typewriter, no save screen, no save read or written (5.2a). |
+| No map | The map screen does not open: RM_1900 has no map data, and the game's lookup for stage 1 room 90 is unsafe (`map.c MapGetFloorNo`: key 19000 + floor, -1 when nothing matches, then floor 0xFFFF indexes `MapCncGet` out of bounds). Hook: the map request in `system.c bhCheckSubTask` / the pause menu's MAP. |
 | No damage | `pc_hub_on()` short-cuts the player's damage and death paths; there is nothing to hurt it anyway. |
-| No doors out | No type-0 triggers in the room; teleport, F2 tools and cheats that change rooms are off in hub mode. |
-| No weapons | Claire without weapons (no aiming, no shots); the third-person camera works as usual. |
+| No doors out | The room's door, examine and pickup triggers are off (only the hub's props work); teleport, F2 tools and cheats that change rooms are off in hub mode. |
+| No weapons | Claire without weapons (no aiming, no shots, no quick knife: `knife_glue.c` off); the third-person camera works as usual. |
 | Ghosts without collision | Ghosts are drawn only: no walls, no hit capsules, no pushing. Nobody can block a doorway or the PC. |
-| No cutscenes | No events but the room's `scd0`/`scd1` (BGM, lights). |
+| No cutscenes | The room's own events never start: its entry script is replaced (section 6.2), its frame script ends at once. |
 | Play time and records | Not counted. |
 | Pause | Does not stop the hub (others keep moving), as co-op. |
+
+### 5.2a No save, no inventory (user, binding for M2)
+
+The hub runs on a **throwaway player state**; nothing of it reaches a save or the game started from the hub.
+
+| Rule | How (hook) | Feasibility |
+|---|---|---|
+| Entering the hub loads and touches no save | The hub starts through the title's NEW GAME path (5.1), not LOAD GAME: `SYS_WORK` is initialised as for a new game (no story flags, the game's start inventory), then cleared to an empty inventory (`sys->itm[]` zero, nothing equipped) before the hub room is entered. No save file is opened. | Clean: the new-game initialisation already builds a fresh state; the inventory clear is a memset at hub entry. |
+| Nothing written to the save directory | Saves are written only by the save screen (`save_glue.c` `savestore_write`), which opens only from the typewriter's question or the save prompt (`cb_flg 0x200000` in `system.c bhCheckSubTask`). The hub room has no typewriter and no save trigger (its triggers are off, section 6.2), and M2 also refuses `cb_flg 0x200000` in hub mode (belt and braces). No autosave exists. Co-op's partner-inventory files are not written (co-op is off in the hub). | Clean. One exception by design: `recvx.ini` (in the save directory) is written when a setting changes, e.g. the look chosen at the locker (5.6: the hub uses the normal Character Model setting). That is a setting, not a save; if even that must not happen, the locker's choice is kept in memory until the hub is left. |
+| No inventory screen, no item or weapon use | `system.c bhCheckSubTask` opens the item/status screen on the status button (`pad_ps 0x4000`) or `cb_flg 0x64010`: in hub mode that branch opens the HUB TERMINAL (5.6) instead. With nothing in the inventory no weapon can be equipped, aimed or fired; the port's quick knife (`knife_glue.c`) and the weapon cheats are off in hub mode. No pickups exist (6.2). | Clean: one guarded branch in `bhCheckSubTask` (decomp, `#ifdef TARGET_PC`), plus the knife's own switch. |
+| No save prompts | None of the hub room's scripts runs (section 6.2), so nothing asks; the game-over and ending screens cannot happen (no damage). | Clean. |
+| The save is loaded only when the lobby starts the game | Leaving the hub for a game goes through the title (5.7): the host picks NEW GAME or a save in the existing title/lobby flow, the guest gets the host's state as today. Both replace the whole `SYS_WORK` (new-game initialisation or the save's load), so health, flags, inventory and position of the hub cannot leak. | Clean for the game state. To check in M2: port-side state kept across `bhReturnTitle` (cheat toggles, the extras' and hub props' records, `hub_room_active()` itself, which must be switched off when the hub is left) is reset on leaving; the identity and sweep proofs of M2 cover the started game. |
+
+The hub room itself forces none of this: its entry script is replaced as a whole (no item given, no flag set, no `RoomCaseNo`, no event), its pickups and examine triggers are off, its enemies hidden (section 6.2; RM_5820's own entry script sets story flags, starts two events and a cutscene: none of it runs).
 
 ### 5.3 Ghosts
 
@@ -752,7 +767,7 @@ Setting "Name Tags" (On / Nearby / Off). Hidden players (local) have neither gho
 Two retail-style triggers (type 3, attr 0, facing direction bits, as the extras' typewriter in `extras_glue.c`) whose
 use is caught in `pc_extras_scd1`'s place (a hub branch of the same hook in `event.c bhControlEvent` before `scd1`):
 
-* **The PC** (the reception desk): opens the **HUB TERMINAL** as a pause takeover in the spoiler log's way
+* **The terminal** (the monitor bank, `HUB_PROP_TERMINAL`, 6.5): opens the **HUB TERMINAL** as a pause takeover in the spoiler log's way
   (`bhSysCallEvent` pause, drawn in PAUSE's place; but the network keeps running and the hub does not stop):
 
 | Row | Content |
@@ -765,7 +780,7 @@ use is caught in `pc_extras_scd1`'s place (a hub branch of the same hook in `eve
 | SETTINGS | CO-OP (the ui_rows CO-OP page, as PAUSE > SETTINGS > CO-OP), HUB (Players Drawn; Name Tags; Muted and hidden players), GAME SETUP and BIORAND: these work only from the title flow today (the lobby's Edit Game Setup), so they say "Opens with Create Game." and go there. |
 | BACK | |
 
-* **The locker** (the model select): opens "Character Model" (the lobby's 3D model page, GAME SETUP > CHARACTERS's
+* **The locker** (`HUB_PROP_LOCKER`, 6.5; the model select): opens "Character Model" (the lobby's 3D model page, GAME SETUP > CHARACTERS's
   picker) as a takeover; a change applies at once to our player and sends MODEL. The hub uses the normal Character Model
   setting (`coop_char` / `appear_*`): what you are in the hub is what you are in your next game.
 * **A ghost**: action button facing a ghost within 12 units: a small menu INVITE / MUTE / HIDE / CANCEL.
@@ -837,84 +852,107 @@ strings where they exist).
 
 ### 6.1 What it is
 
-A recreation of the RPD main hall (the hall Outbreak File #2 shows): ground floor with the statue, the reception desk
-(the PC), the side passages as dead ends, the stairs to the balcony and the balcony itself, no doors that open. **Our
-own geometry**, modelled for this budget (D1: "really optimized, no RE4-map repeat"), shipped with the port. Textures:
-native Code: Veronica TIM2s taken from the player's disc (donors by `room:list:texture`, as `re4_materials.json`) until
-our own textures exist (M5). When an Outbreak File 2 disc is configured (`import_outbreak2_iso`), the original hall
-geometry may be imported at runtime and drawn instead (6.6).
+**RM_1900: a copy of the retail Antarctic mansion hall RM_5820** (stage 5, room 82, case 0: the hall of the Ashford
+residence in the Antarctic base where Alexia's first form is fought; its enemy records are Alexia's first form, id
+12, and two scene actors), made at each hub entry from the player's own disc and served as stage 1, room 90 (user,
+after M0: the hub uses this retail room; our own recreation of the RPD hall is parked, 6.8). The hub is its ground
+floor: 140 x 120 units of marble floor with the main staircase in the middle, the broken balustrade and debris of the
+fight on the east side; the stairs to the landing and the gallery are closed by the room's own collision at this
+point of the story (as on the disc), so nobody walks upstairs. Two props stand against the side walls: the **terminal**
+(the HUB TERMINAL, 5.6) and the **locker** (the look select). The room's own lights, fog, cameras (9 fixed cuts) and
+lasting effects stay as they are; the save room theme plays.
 
-### 6.2 Room id, sound, music
+### 6.2 Room id, the copy, sound, music
 
-* **RM_1900** (stage 1, room 90, case 0): stage 1's free range (ROOM_FORMAT.md: 1150..1990), away from the RE4 rooms
-  (1260..1310) and the test rooms (1280, 1290). M1c checks that no code path special-cases stage 1 room 90 and that a
-  missing map, view clip and background table entry give the defaults (ROOM_FORMAT.md "Per-room data").
-* The hub room is served only in hub mode by the port's room-file hook (as mods are asked first) from memory; a
-  `mods/RM_1900.RDX` of the user is never shadowed outside hub mode and never used by it.
-* Sound bank: SPQ key **1080** (RM_1080's: the save room's sounds), as the `RM_xxxx.SPQ.key` alias. Music: `scd0`
-  `BgmOn2` with **track 3** (the save room theme). No ambient sound effects of our own.
+* **Why a copy under its own number** (and not the retail room 5/82 with hub hooks): the story's RM_5820 is never
+  touched (the copy is served only in hub mode, from memory), and nothing the game or the port keys by stage 5 room
+  82 sees the hub: saves and co-op (room checks, partner inventories), the cast swaps and voices, the enemy options'
+  rooms, BioRand packs (a pack's RM_5820 is not used either: the copy is made from the disc's file), the HD census.
+  The audit of stage 1 room 90 (M1c, 7.3) found no special case: the per-room tables (view clip, clip volume,
+  background colour) have no entry for room 90 and none for 5/82 outside event cameras, so the copy draws as the
+  retail room does; the one 5/82 special case in the C code (`effsub1b.c` effect 136, Alexia's afterimage) belongs to
+  the fight. The map is unsafe for 1/90 (5.2: no map in the hub). RM_1900 is free on the disc (stage 1 uses 1000..1140);
+  the RPD-hall recreation of M1c (6.8) also used it, the parked tools still do.
+* **The copy** (`pc/src/host/hub_room.c`, at hub entry, about 20 ms; `hub_room_set(1)`): the disc's RM_5820 is read and
+  expanded (`actor_room_file`: the disc's files, never the mods folder's), copied and changed in place (record and
+  script bytes only, no section moves; `hub_room_patch`, ctest `hub_room`):
+  * entry script `scd0` replaced: `BgmOn2 3`, `InitModelSet` hiding every enemy and item record, `End` (the room's
+    own sets story flags, starts events 11 and 14 and a cutscene: none of it runs);
+  * frame script `scd1`: `End`;
+  * every trigger but stairs and steps off (the room's examine texts, events and its pickup);
+  * the effects any of the room's scripts switch (`EffDispSet`: the fight's blood and debris, 91 of 195 records) are
+    hidden at the room's set-up; the ones no script touches (its lasting look) stay;
+  * its enemies marked dead at set-up (`stflg 0x1000000`, as a killed enemy on revisit), so neither drawn nor run.
+  Then wrapped as an all-literal PRS stream (`pc_prs_pack_literals`) and given to the loader for `RM_1900.RDX` by
+  `adx.c` from memory. A disc whose RM_5820 cannot be read or changed: the hub does not open (`hub_room_error`).
+* The copy is served only while the hub is on (`hub_room_set`, M2 calls it at hub entry and with 0 at its exit); a
+  user's `mods/RM_1900.RDX` is never shadowed outside hub mode and never used by it. Test aid until M2:
+  `RECVX_HUB_ROOM=1` serves it when the game asks (teleport `1:1:90:0`).
+* Sound bank: SPQ key **1080** (RM_1080's: the save room's sounds; key 1900 is aliased while the hub is on). Music:
+  `BgmOn2` **track 3** (the save room theme) from the replaced entry script. No ambient sound effects of our own.
+* Entry positions: the room's own five (0: 70, 110 facing -z). The hub places each player on a spawn point (6.4) after
+  the room is in (M2: as `RECVX_WARP` / `cheat_put_player`).
 
 ### 6.3 Performance budget
 
-The whole hall must fit, because Over Shoulder sees all of it; the RE4 village (130k triangles, 217 nodes, 18 MB
-expanded) is the lesson of what not to do.
-
-| Item | Budget | Why |
-|---|---|---|
-| Room-model triangles | **<= 12,000** total (target 9,000) | a retail room's P90 is 7,629, max 13,639; the whole hall is visible at once in OTS |
-| Nodes | <= 96, each spatially compact (<= ~150 units across), all below index 512 (hideable), <= 2,729 triangles each | culling by bounding sphere; hide masks per fixed cut |
-| Chunks | one material + strip chunk per texture per node; vertices shared within a node | draw calls and vertex work |
-| Textures | <= 64 TIM2, 256x256 or smaller, 8-bit or 4-bit, own CLUT (no shared PLI banks), <= 4.5 MB | 64 x 66,560 bytes; one texture per material, repeated |
-| Alpha | <= 4 alpha textures, <= 300 alpha triangles, no large alpha planes | ordering table and blending cost; 32 ghosts need the OT |
-| Lights | <= 3 point lights per frame (the engine's), 4 ambient slots, fog, flicker and pulse via `light.c` types 1-4 and 10-12; lights 4.. hidden per cut | no new light code |
-| Cameras | fixed cuts <= 10, inside the shell, pitched down, hide masks for what is behind them; OTS / first person use the whole-hall budget | |
-| Collision | <= 120 wall boxes; flat floors; 2 floor levels (ground, balcony); stairs as the retail stair triggers (no slopes) | cheap and proven |
-| Triggers | PC, locker, 2 stairs, no doors | |
-| Effects, enemies, items, objects | none (M5 may add dust) | |
-| Expanded file | <= 3 MB | |
-| Ghosts | 16 drawn (default), <= 40,000 ghost triangles (5.4) | measured in M2 |
+The room is a retail one: 6,151 room-model triangles in 100 nodes (the census' heaviest retail room, RM_2030, has
+13,639), 9 fixed cuts, 27 lights, 73 walls, 6.2 MB expanded; plus the two props (two room-model pieces, 2 + 3 textures,
+59 KB of the placer's model memory). Over Shoulder sees the whole hall: it is drawn as in the story, and the gate (6.7)
+measures it. The ghost budget of 5.4 is unchanged.
 
 ### 6.4 Hall bounds and spawn points
 
-`pc/src/net/hub_hall.h` (shared by the server and the game): `HUB_HALL_REV` (u16), the walkable area as up to 16 boxes
-(x0, z0, x1, z1, y0, y1 in units), 8 spawn points around the statue. The room's entry positions are the spawn points;
-the server checks poses against the boxes (3.11); the client draws ghosts only inside them. A change of the walkable area
-raises `HUB_HALL_REV` (old games then get `HUB_E_HALL`).
+`pc/src/net/hub_hall.h` (shared by the server and the game): `HUB_HALL_REV` **2** (1 was the parked recreation), the
+walkable area as 3 ground-floor boxes (y 0): the open hall in front of the stairs (x 0..140, z 66..120), west and
+east of the stairs (x 0..58 / 82..140, z 0..66); **32 spawn points** on the open floor in front of the stairs (8 x 4,
+12 x 10 units apart, facing the stairs), each clear of the room's walls and the props (`pc/tools/test_hub_room.py`
+with the disc) and 8 units or more from the next. The server checks poses against the boxes plus `HUB_HALL_MARGIN`
+(8) (3.11); the client draws ghosts only inside them. A change of the walkable area raises `HUB_HALL_REV`.
 
-### 6.5 Packaging (no game data in the repository)
+### 6.5 Props and their triggers
 
-* Tracked: the hall's own geometry source (`pc/hub/room/` or `pc/tools/hub/`: OBJ + `room.json` for `rdxbuild.py`, the
-  material table naming donor textures by `room:list:texture`, cameras, walls, triggers, lights, `scd0`), and the
-  build step that compiles it at build time into `hub_room.bin`: the room file **without textures**, with a donor
-  table in place of the texture section. Installed next to the game data (all packages, Android assets). It contains
-  nothing from any disc.
-* At each hub entry (`pc/src/host/hub_room.c`), in memory: read the donor TIM2s from the player's disc room files
-  (`actor_room_file`, the native payloads as they are; `Gindex` renumbered into a range no retail texture uses, so
-  nothing is shared by accident), splice them into the texture section, and give the loader the file in the form it
-  expects: wrapped in an all-literal LZ stream (every descriptor bit 1: `Expand` copies 8 literal bytes per descriptor;
-  12.5 % larger, no compressor needed). Milliseconds; no cache file, no import question. A donor that cannot be read
-  (another disc revision): the hub does not open ("The hub room could not be built from your disc.").
-* The OB2 variant (6.6) is an import of the user's own disc into the import folder, like the character imports.
+The props are made at the room's set-up as the "Extra Item Boxes and Herbs" are (`pc/glue/extras_glue.c`, the extras'
+placements and shapes in `pc/src/host/extras.c`: `hub_lines`, shapes with `hub` = 1 + `HUB_PROP_*`): each a collision
+box (`sys->mwalp`) and a type 3 examine trigger with direction bits (`sys->metcp`, after the room's records:
+`sys->etc_idx` = `rom->etc_n` + its index), only in the hub's room, drawn by the placer's loader from the disc:
+
+| `HUB_PROP_*` | Prop | Model (disc, at runtime) | Where | Used |
+|---|---|---|---|---|
+| `TERMINAL` (0) | bank of six monitors, 8 x 25 x 16 | RM_3190 room-model piece 48 (`monitor_bank`) | east wall, x 135.2, z 92, screens to the hall | from x ~125 facing +x |
+| `LOCKER` (1) | locker door beside a control panel, 6 x 20 x 20 | RM_9140 room-model piece 12 (`control_locker`) | west wall, x 3.5, z 92 | from x ~13 facing -x |
+
+Their use calls `hub_prop_used(prop)` in `extras_glue.c` (M1c: logged `hub: the terminal used`; M3 opens the HUB
+TERMINAL and the look select there). The placer's model memory grew to 320 KB for them (`placer_glue.c KEEP`).
+No game data in the repository: the room, the models and their textures are the player's disc's, read at runtime.
 
 ### 6.6 Optional: the original Outbreak File #2 geometry
 
-An IMPORT source "Outbreak File #2: RPD hall" (`pc/src/import/ob2.c` reading the scenario archive's room `.nbd` and
-`.sld`, converted to the room-model chunk format with its own textures) writes `outbreak2/hub/hall_ob2.bin` with a
-version in `import_versions[]`. HUB settings then offer "Hall: Recreation / Outbreak File #2". Only the room model is
-replaced: collision, cameras, triggers, lights and bounds stay ours (the import records the transform that aligns it;
-M1c fits it). It must pass the same gate (6.7) or be marked "may be slow" in the setting; it is also the development
-reference to compare the recreation against (looks and frame time).
+Unchanged as a later option (and for the parked recreation, 6.8): an IMPORT source "Outbreak File #2: RPD hall"
+(`pc/src/import/ob2.c`) writing `outbreak2/hub/hall_ob2.bin`; HUB settings would then offer a hall choice. Not built.
 
 ### 6.7 Performance gate (M1c, again in M2 with ghosts)
 
 Measured with `RECVX_PERF_LOG=1`, the `gl:` line stated with every number, 5 minutes per case, Over Shoulder walking
-the hall's perimeter and standing at the PC:
+the hall's perimeter and standing at the terminal:
 
-* **Reference**: the retail room with the most strip triangles (the census maximum, 13,639; M1c names it) with the same
-  camera and duration.
+* **Reference**: the retail room with the most strip triangles, **RM_2030** (13,639), with the same camera and duration.
 * **Gate**: on the AMD iGPU (radeonsi, `__EGL_VENDOR_LIBRARY_FILENAMES=.../50_mesa.json`) and on the tablet, the hub's
   p50 and p99 frame times at most 10 % above the reference's, and no frame over 33.3 ms in a 5-minute run, with 0 and
   (M2) 16 drawn ghosts of mixed models. The RTX 4090 run is recorded but not a gate.
+
+M1c results (0 ghosts): PERF_RESULTS
+
+### 6.8 Parked: our own recreation of the RPD main hall
+
+M1c first built the RPD hall as our own geometry (commits up to `b27c422` on the M1c branch; tools kept in
+`pc/tools/hub/`: `build_hub.py` generates the room from numbers, `hub_hall_recreation.h` its bounds, its checks in
+`pc/tools/test_hub_room.py`). State when parked: loads textured in game (15 donor textures from the disc resolved at
+runtime, the shipped file without disc bytes), ~1,800 triangles in 42 nodes, 10 fixed cuts covering the walk area
+(occlusion-checked), retail stair triggers fitted to the climb animation (3 units forward per 2-unit step), lights
+with flicker / pulse / blink types, fog, BGM 3; lighting pass and detail not done. Lessons: a cut camera's `flg` bit
+0x8 turns the cut's fog on (retail 0x108); materials need head bits 0x25 (fixed in `rdxbuild.py`: 0 hangs the game in
+"ALPHA ERROR" once an alpha strip draws). To resume: build the room into the game again (as at `b27c422`: a CMake step
+and `hub_room.c`'s donor splice), serve it under its own room number.
 
 ## 7. Milestones
 
@@ -923,9 +961,9 @@ the hall's perimeter and standing at the PC:
 | Interface | Owner | Users | Content |
 |---|---|---|---|
 | `pc/src/net/hub_proto.h/.c` | M1a (first deliverable, within its first commit) | M1b, fuzz | constants, `HUB_*_LEN`, `HubMsg` parse/build (`hub_parse`, `hub_build`), seal/open, handshake derivations, card make/check, handoff seal/open, ID and `#XXXX`; byte layouts of section 3 exactly |
-| `pc/src/net/hub_hall.h` | M1c | M1a, M2 | `HUB_HALL_REV`, bounds boxes, spawn points (a provisional rectangle from this spec until M1c measures) |
+| `pc/src/net/hub_hall.h` | M1c | M1a, M2 | `HUB_HALL_REV` (2), bounds boxes, 32 spawn points of the hub room (6.4) |
 | `pc/src/net/hub_client.h` | M1b | M2, M3, M4 | below |
-| room file + `hub_room.c` | M1c | M2 | `hub_room_build()`, trigger numbers of PC, locker, stairs; cuts |
+| `pc/src/host/hub_room.h/.c`, the props in `extras.c` / `extras_glue.c` | M1c | M2, M3 | `hub_room_set(on)` (make and serve RM_1900, 6.2), `hub_room_active()`, `hub_room_here(stg, rom)`, `HUB_ROOM_*`; the props `HUB_PROP_TERMINAL` / `HUB_PROP_LOCKER` and their use in `hub_prop_used(prop)` (6.5); entry positions 0..4 (the room's), spawn points from `hub_hall.h` |
 | `pc/glue/hub_glue.c` (`pc_hub_on`, enter/leave, sandbox hooks), `hub_ghost.c` | M2 | M3, M4 | `hub_ghost_draw()`, `hub_enter()`, `hub_leave_for(action)` |
 
 `hub_client.h` (game thread; no blocking calls; DNS on the existing background resolver):
@@ -957,7 +995,7 @@ so M2 and M3 work without real players.
 |---|---|---|
 | **M1a** server | `hub_proto.*` first, then `pc/hub/` (core, main, config, client), halls (`halls`, `players_per_hall`, automatic placement, switching, full handling), interest management, roster, list, proposals, handoff relay, moderation and ban file, rate limits and budgets, metrics, STATUS/OPER, systemd unit, Dockerfile, example config, server manager integration as 2.7 (hub service, Edit page fields, Hub config page with Halls per server and Players per hall, per-hall status, moderation buttons; Portainer tar rebuilt; may move to M5) | ctest `hub` (`test_hub.c`: every message round trip and exact-size refusal, handshake incl. bad signature/cookie/replay, amplification invariant over every reply, ID and suffix, cards, handoff seal/open and tampering, proposals state machine incl. every timeout and cooldown, list filtering, roster, halls (automatic placement and `hall_fill`, all full -> HALLS_FULL, switch ok / full / rate / cooldown, new hall, a reload raising and lowering `halls` and `players_per_hall`, per-hall metrics), bounds and speed checks, budgets, config parser equals the example, log privacy, ban file round trip); ctest `hub_fuzz` (both directions, ASan + UBSan, 300,000 inputs, libFuzzer-ready); `hub_load` (`pc/hub/test_load.sh` under `unshare -rn`: 200 fake clients at 15 Hz in 7 instances for 5 minutes: no session lost, server CPU < 10 % of a core, RSS < 32 MB, POSES p99 age < 100 ms, drops only where the test provokes them) |
 | **M1b** client net + identity | `hub_client.c` (handshake, reliability, interpolation buffer, validation of 3.11, proposals and handoff), identity key in `config.c` (`hub_identity`, `hub_mute`, `hub_hide`, hub settings), the fake-player test aid | ctest `hub_client` (against the server core on a fake network and clock, as `rdv_client`: loss, reorder, duplicate, restart of the hub, NAT rebinding, stale session, version mismatch, hostile server values); ctest `hub_handoff` (two clients and a core: request and invite flows end to end, a tampering hub cannot read or alter the blob); crossplay of the wire: the same test built i686, x86_64, arm64 (qemu), Windows build only |
-| **M1c** room v0 | geometry source (graybox), `room.json`, build step, `hub_room.c`, `hub_hall.h`, cameras, lights/fog/flicker, SPQ 1080, BGM 3; optional OB2 import (6.6) as a stretch | offline validation of `rdxbuild` (budgets of 6.3, entries clear, cameras cover the walk area); in game: every cut both ways, the perimeter with collision, stairs both ways, PC and locker triggers, 10 minutes idle; perf gate 6.7 with 0 ghosts; disc-free test that the shipped file contains no donor bytes |
+| **M1c** room v0 | (changed by the user after M0: a retail room) `hub_room.c` (RM_1900 from the disc's RM_5820, 6.2), the props and their triggers (6.5), `hub_hall.h` (6.4), SPQ 1080, BGM 3, HUB.md 5.2a and 6; the parked recreation (6.8) | ctest `hub_room` (the copy's changes on a synthetic room, disc-free), `test_hub_room.py` (bounds, spawns clear with the disc); in game: every cut with the player, the perimeter and props with collision, both prop triggers, 10 minutes idle, no Alexia / event / enemy / pickup; `identity_check.sh` native and `RECVX_NATIVE3D=0` against main's build (the normal game unchanged); perf gate 6.7 with 0 ghosts |
 | **M2** game mode + ghosts | `hub_glue.c` (entry/exit, sandbox rules, hub pause), `hub_ghost.c` (pool, cache, budgets, fallback), name tags, RETURN TO LOBBY plumbing (`hub_return`) | `identity_check.sh` native and `RECVX_NATIVE3D=0`, i686 vs x86_64 (the normal game is unchanged: every hook behind `pc_hub_on()`); the all-scenes sweep (vanilla, cast + imports, extra enemies) on i686 and x86_64; 30 minutes crash-free with 16 fake players (`RECVX_HUB_FAKE=16`) and 32 in the instance on i686, x86_64 and the tablet; the measured draw budget N (frame time vs ghosts drawn on the iGPU and the tablet) written into 6.3; perf gate 6.7 with 16 ghosts |
 | **M3** interactables + screens | HUB TERMINAL, locker, ghost menu, prompts, MULTIPLAYER > HUB, Listing row, PAUSE > CO-OP > REQUESTS, translations | `test_menu_tr`; `layout_check.sh` and `screens_check.sh` with the new screens (all languages, Arabic); touch and gamepad on the tablet; legacy menu unchanged (screens check) |
 | **M4** join/invite end to end | title pending actions (host lobby with Listing, guest join with handed-off code), publish/unpublish from the lobby and in game, prompts wired, return to the hub after games and lobbies | `pc/tools/hub_check.sh` (two game instances and a local `recvx-hub` + `recvx-server` under `unshare -rn`, `--coop-conn auto`: request accepted -> co-op session up; declined; timeout; invite with Create Game; re-handoff after a server room loss; return to hub after LEAVE); `coop_crossplay_check.sh` variant through the hub (i686 vs x86_64, arm64 qemu); Windows builds only; existing `coop_*_check.sh` unchanged results |
@@ -969,7 +1007,12 @@ so M2 and M3 work without real players.
   the budget of 5.4 may fall to 3-4 heavy models; the fallback keeps it safe, M2 measures.
 * **The ordering table** with 32 ghosts plus alpha (4,096 entries reserved for actors and effects in the RE4 room):
   measure OT use with ghosts; the alpha budget is tight on purpose.
-* **Stage 1 room 90 special cases** in C code that tests `stg_no`/`rom_no` (ROOM_FORMAT.md list): M1c audits them.
+* **Stage 1 room 90 special cases** in C code that tests `stg_no`/`rom_no` (ROOM_FORMAT.md list): audited in M1c: none
+  matches 1/90 and no table indexed by the room goes out of bounds (view clip, clip volume, background colour, teleport
+  lists, enemy options, co-op room checks: defaults or misses). Unsafe: the map screen (`map.c MapGetFloorNo` for key
+  19000 + floor; a miss gives floor 0xFFFF, which indexes `MapCncGet` out of bounds): blocked in hub mode (5.2). Also:
+  `coop_glue.c room_exists` refuses 1/90 (no co-op and no saves in the hub), and `adxwrap.c` hangs on `RM_1900.RDX`
+  outside hub mode (nothing goes there but the test teleport without `RECVX_HUB_ROOM`).
 * **The title-flow round trip** (hub -> title lobby -> game -> hub) touches `bhReturnTitle`, the title task and the
   lobby: the identity proofs must show the normal title flow unchanged.
 * **Hosting while answering** in game: a toast is easy to miss; requests time out after 60 s by design.
