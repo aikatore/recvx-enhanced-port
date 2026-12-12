@@ -7,7 +7,6 @@
 - **RecompLauncher**: the game can be installed, updated and started through RecompLauncher (each release
   carries its `recomplauncher.json`); started from it, the game keeps its data in the launcher's data folder and leaves
   updates to the launcher.
-
 - **CHD disc images**: the game plays from a `.chd` of the disc as well as from an `.iso` (on every platform); the
   language and Outbreak imports read CHDs too. BioRand still needs the `.iso`.
 
