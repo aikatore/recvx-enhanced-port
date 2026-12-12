@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Changes
+
+- **RecompLauncher**: the game can be installed, updated and started through RecompLauncher (each release
+  carries its `recomplauncher.json`); started from it, the game keeps its data in the launcher's data folder and leaves
+  updates to the launcher.
+
 ## 0.8.4 (2026-12-10)
 
 ### Changes
