@@ -550,7 +550,7 @@ more):
 | `changelog` | WHAT'S NEW's lines: a made-up changelog and the real one, nothing the game's font cannot draw; the CMake version's section (`## VER`) has text, as a release needs |
 | `appear` | the "You appear as" model list |
 | `variants`, `emodel` | enemy variants (the built-in table, `mods/enemies.ini`); "Enemy Models": categories, choices, picks, ini keys |
-| `cast` | the cutscene cast randomizer's picks and the voice lines |
+| `cast` | the cutscene cast randomizer's picks and the voice lines; which hand pieces of the original character are hidden on a model drawn in its place (`cast_piece_hide`) |
 | `voice_curation` | `pc/tools/voice_curation.py` on a made-up file |
 | `voice_plan`, `voice_plan_game` | `recvx --voice-plan`: refused without a disc; with it the plan's shape, and a few scenes run headless against it (disc) |
 | `placer`, `devcine` | the `--dev` object placer's file; the `--dev` cutscene log |
@@ -575,6 +575,12 @@ more):
 | `licenses` | every dependency CMake fetches has its licence text in the build's `licenses/` (which `package.sh` ships), every text is listed in `THIRD_PARTY_NOTICES.md` |
 | `sdl_java` | `android/`'s copy of SDL's Java matches the fetched SDL's version and keeps our `recvx:` lines (the Android build stops on a mismatch, see [Android](#android)) |
 | `tools_py`, `tools_re4` | the map tools' own Python tests (`pc/tools`, `pc/tools/re4`, no disc); `tools_re4` needs numpy and Pillow and is left out without them |
+
+Not ctests (they need the disc image, a GPU and more): `pc/tools/hands_check.sh OUT` (with a Darkside Chronicles import,
+`DSC_IMPORT`, or its disc, `DSC_DISC`; `RECVX_BIN` for the x86_64 build) plays the player, the cutscene double and the
+cutscene cast as imported models with hands of their own and fails when an original character's hand piece is drawn
+with them (the test aid `RECVX_HANDS_CHECK`); the other `pc/tools/*_check.sh` are described on the pages of their
+features.
 
 `ctest -E 'rdv_paths|rdv_nat|rdv_handover'` leaves out the timing-sensitive server tests (CI runs them in its
 `server` job only). Determinism and rendering comparisons that need the disc image and a GPU are described in

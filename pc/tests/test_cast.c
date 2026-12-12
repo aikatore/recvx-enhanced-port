@@ -876,6 +876,16 @@ int main(void)
         CHECK(off_n == 2 && !strcmp(off_lines[0], "import:umbrella/PCR1") && !strcmp(off_lines[1], "import:darkside/PCR1"));
         actor_import_n = 0; actor_import_file[0] = actor_import_file[1] = NULL; actor_import_src[0] = actor_import_src[1] = 0;
     }
+    {   /* the hand pieces hidden on a model drawn in a record's (or the player's) place (cast_glue.c hands_hide): the room
+           pieces as measured (Steve's Lugers in 2040, 1090 / 1095: 4 nodes, the hand root 0.99; Alfred's rifle 1152: 3, 0.92; Rodrigo's
+           1131: 3, 0.99; the cutscene hands 1000 / 1020: one node). An imported model has hands of its own (own 1): the
+           original's hand goes, a held prop stays; once the multi-node pieces were kept whole and the original's gloved
+           hand showed around every gun the model held */
+        CHECK(cast_piece_hide(1, 1, 0.97f, 0) == 1 && cast_piece_hide(2, 1, 0.97f, 0) == 1 && cast_piece_hide(0, 1, 0.97f, 0) == 1);
+        CHECK(cast_piece_hide(1, 4, 0.99f, 1) == 2 && cast_piece_hide(1, 3, 0.92f, 1) == 2 && cast_piece_hide(1, 2, 0.96f, 1) == 2);
+        CHECK(!cast_piece_hide(2, 4, 0.99f, 1) && !cast_piece_hide(0, 4, 0.99f, 1));   /* (no such hand / no hands: the original's holds the prop) */
+        CHECK(!cast_piece_hide(1, 3, 2.5f, 1) && !cast_piece_hide(1, 3, 0, 1) && !cast_piece_hide(1, 3, 0.99f, 0));   /* (a prop in the root's mesh) */
+    }
     printf("cast: ok\n");
     return 0;
 }

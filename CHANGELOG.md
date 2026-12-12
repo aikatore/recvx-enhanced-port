@@ -16,6 +16,8 @@
 
 ### Fixes
 
+- **Imported models** (e.g. The Darkside Chronicles' characters) in cutscenes no longer show the original
+  character's hands as well when holding something, such as Steve's guns.
 - **Co-op**: a partner whose game or connection stalled for more than 15 seconds no longer comes back with an empty
   inventory (the host kept, and saved, an empty copy of its items). Only the host needs this update.
 - **Android**: the computer terminals (e.g. the 1971 and VERONICA passwords), the temperature dial, the monitor
