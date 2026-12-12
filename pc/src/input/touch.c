@@ -10,8 +10,11 @@
  * a menu stays a click (also with Input Devices "Gamepad Only": touch is the screen, not the mouse); in a menu a finger
  * on the stick drives it only once it moves, a tap there is a click too (a row under the stick). In a cutscene, a
  * movie or another screen without the pad a tap presses the key type's confirm (and, in a cutscene or movie, skip)
- * buttons. A real gamepad's press makes it the gamepad read (Auto also hides the pad, but for the game's menus' CROSS,
- * CIRCLE and CLOSE); a touch makes the pad the one read again (and shows it).
+ * buttons. On a screen the game reads with the d-pad (TM_DPAD, touch_glue.c dpad_screen) the stick is a d-pad: its
+ * 8-way direction from the ring's centre goes out as the gamepad's d-pad buttons (no axes), a quick tap held as a
+ * button's, so the game's own repeat applies; a tap off the pad does nothing there. A real gamepad's press makes it the
+ * gamepad read (Auto also hides the pad, but for the game's menus' CROSS, CIRCLE and CLOSE); a touch makes the pad the
+ * one read again (and shows it).
  * The layout editor: a finger on a control selects and drags it, a second finger pinches its size; the buttons resize,
  * hide, reset and close. Positions are kept as parts of the screen's width and height (touch_pos_ lines in recvx.ini).
  * Test aid (desktop): RECVX_TOUCH_SIM=1 makes it available (the mouse's left button is a finger in the editor);
@@ -61,6 +64,7 @@ static Finger fingers[10];
 static int held[TC_N];
 static Uint64 hold_until[TC_N];       /* a quick tap stays down this long (ms), so a game frame sees it */
 static float stick_bx, stick_by, stick_dx, stick_dy;   /* the stick's base (2D) and its knob (-1..1) */
+static unsigned dpad_dir;             /* TM_DPAD: the stick's 8-way direction (touch_dpad bits), kept past a quick tap's lift */
 static int stick_floating, fmenu;
 static int twin_pad, twin_seen, twin_held;   /* the mouse twin: of a finger on the pad; the last touch's pointer */
 static float twin_x, twin_y;
@@ -193,6 +197,7 @@ static int live_as(int i, int m, int full)
     if (i < TC_EDIT_N && pos[i].set && pos[i].hide) return 0;
     if (!full) return g && pad_game_input_enabled() && (i == TC_CROSS || i == TC_CIRCLE || i == TC_CLOSE);
     if (!pad_game_input_enabled()) return i == TC_FKEY || (fmenu && i >= TC_F1 && i <= TC_FEDIT);
+    if (m == TM_DPAD) return i == TC_STICK || (i >= TC_CROSS && i <= TC_TRIANGLE) || i == TC_FKEY || (fmenu && i >= TC_F1 && i <= TC_FEDIT);
     if (m != TM_MENU && m != TM_PLAY && m != TM_LOOK && !g) return 0;
     if (i >= TC_F1 && i <= TC_FEDIT) return fmenu;
     if (i == TC_CLOSE) return g;
@@ -219,7 +224,7 @@ static int hit_as(float x, float y, int full)
         if (dx * dx + dy * dy <= r * r) return TC_STICK;
         /* floating, in play: anywhere on the stick's side (45% of the width), below the top row */
         left = c[TC_STICK].x < (edge_l() + edge_r()) / 2;
-        if (!g_touch.stick && m != TM_MENU && m != TM_GMENU && y > 60 * g_touch.size / 100.0f &&
+        if (!g_touch.stick && m != TM_MENU && m != TM_GMENU && m != TM_DPAD && y > 60 * g_touch.size / 100.0f &&
             (left ? x < edge_l() + (edge_r() - edge_l()) * 0.45f : x > edge_r() - (edge_r() - edge_l()) * 0.45f)) return TC_STICK;
     }
     if (live_as(TC_LOOK, m, full) && inside(&c[TC_LOOK], x, y, 0)) return TC_LOOK;
@@ -236,6 +241,8 @@ static void stick_to(float x, float y)
     len = sqrtf(dx * dx + dy * dy);
     if (len > 1) dx /= len, dy /= len;
     stick_dx = dx; stick_dy = dy;
+    /* the d-pad's: 8 sectors of 45 degrees past a third of the travel (a tap on an arm) */
+    dpad_dir = len < 0.35f ? 0 : (dy < -0.383f * len) | (dx > 0.383f * len) << 1 | (dy > 0.383f * len) << 2 | (dx < -0.383f * len) << 3;
 }
 
 /* the gamepad's state from the controls held (a quick tap held a little longer) */
@@ -247,9 +254,18 @@ static void apply(void)
                                    [TC_START] = 1 + SDL_GAMEPAD_BUTTON_START, [TC_SELECT] = 1 + SDL_GAMEPAD_BUTTON_BACK };
     static int was[TC_N];
     static Sint16 was_x, was_y;
+    static unsigned was_dir;
     Uint64 now = SDL_GetTicks();
-    Sint16 sx = (Sint16)(stick_dx * 32767), sy = (Sint16)(stick_dy * 32767);
+    int dpad = cur_mode() == TM_DPAD;   /* (the stick is the d-pad: digital directions, as the screen reads them, no axes) */
+    Sint16 sx = dpad ? 0 : (Sint16)(stick_dx * 32767), sy = dpad ? 0 : (Sint16)(stick_dy * 32767);
+    unsigned dir = touch_dpad();
     if (!vjoy) return;
+    if (dir != was_dir) {
+        static const int b[4] = { SDL_GAMEPAD_BUTTON_DPAD_UP, SDL_GAMEPAD_BUTTON_DPAD_RIGHT, SDL_GAMEPAD_BUTTON_DPAD_DOWN, SDL_GAMEPAD_BUTTON_DPAD_LEFT };
+        for (int k = 0; k < 4; k++) if ((dir ^ was_dir) >> k & 1) SDL_SetJoystickVirtualButton(vjoy, b[k], dir >> k & 1);
+        was_dir = dir;
+        if (sim) host_log("touch: frame %llu d-pad %x\n", (unsigned long long)gs_frame_count(), dir);
+    }
     for (int i = TC_CROSS; i <= TC_SELECT; i++) {
         int down = held[i] > 0 || now < hold_until[i];
         if (down == was[i]) continue;
@@ -297,7 +313,7 @@ static void finger_down(SDL_FingerID id, float x, float y)
     if (!f) return;
     f->id = id; f->x = x; f->y = y;
     c = f->ctl = hit_as(x, y, 1);
-    if (c < 0 && m != TM_MENU && m != TM_PLAY && m != TM_LOOK && m != TM_GMENU && pad_game_input_enabled()) {   /* no pad: a tap confirms or skips */
+    if (c < 0 && m != TM_MENU && m != TM_PLAY && m != TM_LOOK && m != TM_GMENU && m != TM_DPAD && pad_game_input_enabled()) {   /* no pad: a tap confirms or skips */
         f->ctl = -2;
         press_bits(confirm_bits | (m == TM_CUT ? skip_bits : 0));
         if (sim) host_log("touch: frame %llu tap, buttons %04x\n", (unsigned long long)gs_frame_count(), tap_bits);
@@ -314,7 +330,7 @@ static void finger_down(SDL_FingerID id, float x, float y)
     if (c == TC_STICK) {
         TouchCtl l[TC_N];
         touch_layout(l, edge_l(), edge_r());
-        stick_floating = !g_touch.stick && m != TM_MENU && m != TM_GMENU;
+        stick_floating = !g_touch.stick && m != TM_MENU && m != TM_GMENU && m != TM_DPAD;
         stick_bx = stick_floating ? x : l[TC_STICK].x;
         stick_by = stick_floating ? y : l[TC_STICK].y;
         stick_to(x, y);
@@ -697,7 +713,7 @@ int touch_visible(int* mode)
     if (editing) return 1;
     if (!touch_available() || !g_touch.mode) return 0;
     if (!shown()) return m == TM_GMENU && pad_game_input_enabled();   /* (Auto, a gamepad plays: the menus' CROSS, CIRCLE, CLOSE) */
-    return m == TM_MENU || m == TM_PLAY || m == TM_LOOK || m == TM_GMENU || !pad_game_input_enabled();
+    return m == TM_MENU || m == TM_PLAY || m == TM_LOOK || m == TM_GMENU || m == TM_DPAD || !pad_game_input_enabled();
 }
 
 int touch_live(int ctl) { return live(ctl, cur_mode()); }
@@ -707,6 +723,8 @@ int touch_state(int ctl, float* dx, float* dy)
     if (ctl == TC_STICK) { *dx = stick_dx; *dy = stick_dy; }
     return held[ctl] > 0;
 }
+
+unsigned touch_dpad(void) { return cur_mode() == TM_DPAD && (held[TC_STICK] > 0 || SDL_GetTicks() < hold_until[TC_STICK]) ? dpad_dir : 0; }
 
 int touch_stick_base(float* x, float* y)
 {

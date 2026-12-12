@@ -44,12 +44,30 @@ static void tex_restore(void)
 
 static unsigned col(float a, unsigned rgb) { return (unsigned)(a * alpha * 255.0f) << 24 | (rgb & 0xFFFFFF); }
 
+/* a screen the game reads with the d-pad (its other modes: hidden or a cutscene, where a tap only confirms; the dial: play,
+   where a tap on the floating stick has no direction): a terminal's keyboard (sp_evt.c bhControlComEvtKeyboard: the
+   passwords VERONICA, NTC0394, 1971), the dial (effsub1b.c bhEff133, 7/05), the crane (bhEff134, 4/02), the monitor
+   camera (bhEff137, 3/14), the tanks (bhEff138, 8/00), the Battle Game's character and view select (RM_5500's script,
+   while it takes the d-pad: sp_flg 0x4000000) and the game over's Retry? Yes / No (gameover.c bhMainGameOver, its task
+   running) */
+static int dpad_screen(void)
+{
+    if ((sys->cb_flg & 0x400000) && (sys->com_flg & 0x10)) return 1;
+    if (sys->st_flg & 0x40000000) return 1;
+    if ((sys->tk_flg & 0x4000) && !(sys->ts_flg & 0x4000) && sys->gov_md0 == 2 && sys->gov_md1 == 2) return 1;
+    if (sys->stg_no == 5 && sys->rom_no == 50 && (sys->sp_flg & 0x4000000)) return 1;
+    for (int i = 0; i < 512; i++)
+        if ((eff[i].flg & 0x1) && eff[i].mode1 && (eff[i].id == 134 || eff[i].id == 137 || eff[i].id == 138)) return 1;
+    return 0;
+}
+
 /* what the game does, for the input side: the pad in play and on screens with mouse support, else a tap confirms
    (in a cutscene also skips) */
 static int game_mode(void)
 {
     int play;
     if (!sys) return TM_HIDDEN;
+    if (pc_in_game() && dpad_screen()) return TM_DPAD;
     if (sys->cb_flg & 0x4) return TM_CUT;
     if (pc_game_menu()) return TM_GMENU;   /* the inventory, the item box, the files, the map, a message's choices */
     if (g_menu_mouse.active && !g_menu_mouse.play) return TM_MENU;
@@ -127,6 +145,18 @@ static void draw_ctl(int i, const TouchCtl* c, int down, float dx, float dy, int
     switch (i) {
     case TC_STICK: {
         float bx = c->x, by = c->y, rad = c->w, idle = !down && !g_touch.stick && mode != TM_MENU && mode != TM_GMENU;
+        if (mode == TM_DPAD) {   /* the d-pad: four arrows, the held ones lit */
+            static const float ax[4] = { 0, 1, 0, -1 }, ay[4] = { -1, 0, 1, 0 };
+            unsigned held = touch_dpad();
+            pc_ui_disc(bx, by, rad, col(0.7f, 0xC8C8C8), Z);
+            pc_ui_disc(bx, by, rad - 1.5f, col(0.35f, 0x202020), Z + ZD);
+            for (int k = 0; k < 4; k++) {   /* a triangle pointing out, its tip at 0.85 of the radius */
+                float tx = bx + ax[k] * rad * 0.85f, ty = by + ay[k] * rad * 0.85f, mx = bx + ax[k] * rad * 0.45f, my = by + ay[k] * rad * 0.45f;
+                float p[6] = { tx, ty, mx - ay[k] * rad * 0.3f, my + ax[k] * rad * 0.3f, mx + ay[k] * rad * 0.3f, my - ax[k] * rad * 0.3f };
+                pc_ui_poly(p, 3, col(held >> k & 1 ? 1.0f : 0.6f, held >> k & 1 ? 0xFFFFFF : 0xC8C8C8), Z + 2 * ZD);
+            }
+            break;
+        }
         touch_stick_base(&bx, &by);
         if (!down) bx = c->x, by = c->y;
         pc_ui_disc(bx, by, rad, col(idle ? 0.35f : 0.7f, 0xC8C8C8), Z);

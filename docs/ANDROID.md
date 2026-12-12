@@ -85,6 +85,11 @@ PlayStation controller does (with the game's KEY CONFIG type A and the default b
 - In the game's own menus (inventory, item box, files, map, a question's answers) the pad shrinks to the
   stick, ✕, ○ and CLOSE: tap the items; CLOSE leaves. The stick stays for what taps cannot do there
   (turning a file's pages).
+- On the screens the game drives with the d-pad (a terminal's keyboard: the passwords, the ID; the
+  temperature dial, the crane, the monitor camera, the tanks; the Battle Game's player and view select;
+  the game over's Retry? Yes / No) the stick becomes a d-pad with ✕ ○ □ △ beside it: a tap on an arrow is
+  one press, holding it repeats as a controller's d-pad does, a diagonal between two arrows moves both
+  ways. A tap elsewhere does nothing there (no letter typed by mistake).
 - The pad hides in cutscenes, movies, doors and events; there a tap confirms, and in a cutscene or movie
   skips it.
 - A short vibration answers each button press (Vibration on Press). The game's own vibration (OPTION >
