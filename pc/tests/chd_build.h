@@ -1,4 +1,4 @@
-/* A small CHD v5 ("cdlz") built in memory for the tests (test_import.c, fuzz_parsers.c), as import/gdrom.c reads it:
+/* A small CHD v5 ("cdlz") built in memory for the tests (test_import.c, fuzz_parsers.c), as import/gdrom.c (chd.c) reads it:
    hunks of 8 frames, one MODE1_RAW track (CHT2), the hunk map Huffman-coded with every symbol 4 bits long.
    type[i] (n of them): a map type (4: uncompressed, 5: a copy of hunk ref[i], 7: the type before it (not a 7) ref[i] + 3
    times in all, other: written as given); the k-th uncompressed hunk holds 8k + f at frame f's first user byte. Returns the size

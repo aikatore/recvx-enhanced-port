@@ -73,7 +73,7 @@ FetchContent_Declare(libnatpmp URL https://github.com/miniupnp/libnatpmp/archive
                      URL_HASH SHA256=be1864ed4e54a122590fd2de3824b085386b6e4aa9a91738c277c280ab8bf188 EXCLUDE_FROM_ALL)
 FetchContent_MakeAvailable(miniupnpc libnatpmp)
 
-# zstd (BSD-3-Clause): only its decompressor, for Wii disc images in Dolphin's RVZ format (src/import/rvz.c)
+# zstd (BSD-3-Clause): only its decompressor, for Wii disc images in Dolphin's RVZ format (src/import/rvz.c) and CHD images (src/import/chd.c)
 FetchContent_Declare(zstd URL https://github.com/facebook/zstd/archive/f8745da6ff1ad1e7bab384bd1f9d742439278e99.tar.gz   # v1.5.7
                     URL_HASH SHA256=4b0bd1f0cfb25e61b9103c35f27395530ff5b4c0d2513a00fd745849e85ea52c SOURCE_SUBDIR none)
 FetchContent_MakeAvailable(zstd)
@@ -404,9 +404,18 @@ add_executable(test_appear tests/test_appear.c src/host/actors.c)
 add_test(NAME appear COMMAND test_appear)
 
 # imports (src/import): SLD, TIM2, the glTF and .cvxm writers on a synthetic model
-add_executable(test_import tests/test_import.c src/import/impmodel.c src/import/gdrom.c src/import/dc.c src/import/ob2.c src/import/uc.c src/import/uc_voice.c src/import/dsc.c src/import/dsc_voice.c src/import/rvz.c src/import/import.c src/import/lang.c src/host/glyphs.c src/host/actors.c src/host/fileio.c src/host/parse.c src/host/pc_math.c)
+add_executable(test_import tests/test_import.c src/import/impmodel.c src/import/gdrom.c src/import/chd.c src/import/dc.c src/import/ob2.c src/import/uc.c src/import/uc_voice.c src/import/dsc.c src/import/dsc_voice.c src/import/rvz.c src/import/import.c src/import/lang.c src/host/glyphs.c src/host/actors.c src/host/fileio.c src/host/parse.c src/host/pc_math.c)
 target_link_libraries(test_import PRIVATE SDL3::SDL3 zstd_dec m)
 add_test(NAME import COMMAND test_import ${CMAKE_CURRENT_BINARY_DIR})
+
+# CHD images as the game's disc (src/import/chd.c): chdman's DVD and CD codecs on synthetic discs; chd_disc: every sector
+# of RECVX_CHD against RECVX_ISO, and their read speed (skipped without them)
+add_executable(test_chd tests/test_chd.c src/import/chd.c src/host/fileio.c)
+target_compile_options(test_chd PRIVATE -std=gnu11 -Wall)
+target_link_libraries(test_chd PRIVATE zstd_dec)
+add_test(NAME chd COMMAND test_chd ${CMAKE_CURRENT_BINARY_DIR})
+add_test(NAME chd_disc COMMAND test_chd ${CMAKE_CURRENT_BINARY_DIR} disc)
+set_tests_properties(chd_disc PROPERTIES SKIP_RETURN_CODE 77 LABELS disc TIMEOUT 1200)
 
 # our translations (src/host/tr_table.inc) against their languages' game fonts (src/host/glyphs.c): no missing letter
 # ... and tr() reads them from the executable as the game does (src/host/tr.c: the same rows)
@@ -475,9 +484,9 @@ target_compile_options(test_biorand_dl PRIVATE -std=gnu11 -Wall)
 target_link_libraries(test_biorand_dl PRIVATE SDL3::SDL3 $<$<BOOL:${WIN32}>:winhttp>)
 add_test(NAME biorand_dl COMMAND test_biorand_dl)
 # a BioRand pack from a ZIP (pc/src/host/biorand_zip.c, Android's Import BioRand Pack): made-up ZIPs imported and refused
-add_executable(test_biorand_zip tests/test_biorand_zip.c src/host/biorand_zip.c src/import/gdrom.c src/host/fileio.c src/net/biorand_dl.c src/net/sha256.c)
+add_executable(test_biorand_zip tests/test_biorand_zip.c src/host/biorand_zip.c src/import/chd.c src/host/fileio.c src/net/biorand_dl.c src/net/sha256.c)
 target_compile_options(test_biorand_zip PRIVATE -std=gnu11 -Wall)
-target_link_libraries(test_biorand_zip PRIVATE SDL3::SDL3 $<$<BOOL:${WIN32}>:winhttp>)
+target_link_libraries(test_biorand_zip PRIVATE SDL3::SDL3 zstd_dec $<$<BOOL:${WIN32}>:winhttp>)
 add_test(NAME biorand_zip COMMAND test_biorand_zip ${CMAKE_CURRENT_BINARY_DIR}/biorand_zip_test)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_test(NAME biorand_dl_install COMMAND test_biorand_dl ${CMAKE_CURRENT_BINARY_DIR}/biorand_dl_test)
@@ -578,14 +587,14 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_compile_options(test_ps2_bounds PRIVATE ${PARSE_CFLAGS} -g ${PARSE_SAN})
     target_link_options(test_ps2_bounds PRIVATE ${PARSE_SAN})
     add_test(NAME ps2_bounds COMMAND test_ps2_bounds)
-    add_executable(fuzz_parsers tests/fuzz_parsers.c src/import/impmodel.c src/import/gdrom.c src/import/dc.c src/import/ob2.c
+    add_executable(fuzz_parsers tests/fuzz_parsers.c src/import/impmodel.c src/import/gdrom.c src/import/chd.c src/import/dc.c src/import/ob2.c
                    src/import/uc.c src/import/dsc.c src/import/dsc_voice.c src/import/rvz.c src/import/import.c src/import/lang.c
                    src/host/glyphs.c src/host/actors.c src/host/fileio.c src/host/parse.c src/host/pc_math.c src/host/biorand_zip.c
                    src/net/biorand_dl.c src/net/sha256.c)   # (uc_voice.c: #included, its BRSTM reader is static)
     target_compile_options(fuzz_parsers PRIVATE ${PARSE_CFLAGS} -O1 -g ${PARSE_SAN})
     target_link_options(fuzz_parsers PRIVATE ${PARSE_SAN})
     target_link_libraries(fuzz_parsers PRIVATE SDL3::SDL3 zstd_dec m)
-    foreach(t chd:20000 inflate:200000 brstm:200000 cvxm:200000 zip:20000)
+    foreach(t chd:20000 chddisc:20000 inflate:200000 brstm:200000 cvxm:200000 zip:20000)
         string(REPLACE ":" ";" t ${t})
         list(GET t 0 name)
         list(GET t 1 iters)

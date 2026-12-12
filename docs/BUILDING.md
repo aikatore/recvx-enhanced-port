@@ -317,8 +317,8 @@ objects are unchanged; `pc/src/host/android.c` is only built there):
   `ACTION_OPEN_DOCUMENT`); `RecvxActivity` takes its persistable read permission, `recvx.ini` keeps
   the URI. `pc_fopen` opens such a URI through `android.c`: one descriptor per URI
   (`ContentResolver.openFileDescriptor`, through SDL), each `FILE*` with its own position
-  (`funopen64` over `pread`), so the disc, the audio streams and the movie player read at once as
-  from a path.
+  (`funopen64` over `pread`), so the disc (an ISO or a CHD, `import/chd.c`), the audio streams and the movie
+  player read at once as from a path.
 - **Log and crashes.** The log is always on (`recvx.log`) and goes to logcat (tag `recvx`); a crash
   writes `recvx-crash.log` with the frame chain as `libmain.so+offset`, then the system's handler
   writes its tombstone.

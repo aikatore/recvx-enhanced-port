@@ -40,7 +40,8 @@ Korean font's cells read and checked in the text, `kotext.txt` the Korean text d
 briefs; `imp.sh`, `refuse.sh`, `title.sh`, `menus.sh`, `ingame.sh`, `extra.sh`, `impl.sh`, `sw/`, `pickup/`, `icons/`,
 `shots/`), outside the repository. Headless import: `RECVX_MODS=<out>
 RECVX_IMPORT=sles50306|slus20184ru|slpm65022|sles50306tr|slus20184pt|sles50306ar|slpm65022ko|sles50306it RECVX_IMPORT_ISO=<image>
-build/pc/recvx "<US image>" --save-dir <tmp>` (exit status 0: every language imported). Then `language = de` (or `fr`,
+build/pc/recvx "<US image>" --save-dir <tmp>` (exit status 0: every language imported; the images `.iso` or `.chd`, ARCHITECTURE.md
+"Disc images"). Then `language = de` (or `fr`,
 `es`, `ja`, `ru`, `tr`, `pt-BR`, `ar`, `ko`, `it`) and `subtitles = 0` (Off) / `2 + LANG_*` in recvx.ini.
 
 ## The European disc (SLES-50306)

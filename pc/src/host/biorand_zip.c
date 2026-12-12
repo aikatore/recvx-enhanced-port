@@ -2,7 +2,7 @@
    The ZIP holds a pack as BioRand writes it into <mods>/biorand (docs/BIORAND_INGAME.md "Pack"): RM_*.RDX, SYSTEM.AFS/<n>,
    ADV.AFS/<n>, log_pl0.txt, graph_pl0.dgml - at its top, or in one folder (a zipped mods/biorand). Only those names are
    written, under names of our own spelling: a path is never taken from the ZIP. An entry with "..", an absolute path or a
-   drive refuses the whole ZIP; other files (__MACOSX/, a readme) are skipped. Stored or deflated (gdrom.c gd_inflate), each
+   drive refuses the whole ZIP; other files (__MACOSX/, a readme) are skipped. Stored or deflated (import/chd.c gd_inflate), each
    CRC-32 checked; no ZIP64, encryption or split archives. The files go into <mods>/biorand.tmp-import, which then takes
    the place of <mods>/biorand (the old one renamed to biorand.bak-import first, back again if that fails, deleted after).
    pc/tests/test_biorand_zip.c checks it. */

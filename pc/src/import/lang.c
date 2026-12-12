@@ -22,6 +22,7 @@
    US engine writes them (digits, times), drawn with the Japanese font's look-alikes; so are the Korean. The Arabic text's are moved up
    the same way (LANG_AR_BASE): the codes below are the US font's (its Latin letters; the Arabic font has none). */
 #include "import.h"
+#include "chd.h"
 #include "../host/lang.h"
 #include "../host/fileio.h"
 #include "../../include/pc_parse.h"
@@ -1044,7 +1045,7 @@ int lang_extract(int src, const char* iso, const char* outdir)
 {
     const LangSource* s = NULL;
     FILE *f, *uf;
-    char cnf[128] = { 0 };
+    char cnf[128] = { 0 }, why[160];
     unsigned char *exe = NULL, *usd = NULL, w[162];
     uint32_t nexe = 0, nus = 0, ncnf;
     int64_t cnf_off;
@@ -1052,10 +1053,10 @@ int lang_extract(int src, const char* iso, const char* outdir)
     Ald* us = NULL;   /* (heap: the address window) */
     for (size_t i = 0; i < sizeof(lang_discs) / sizeof(lang_discs[0]); i++) if (lang_discs[i].src == src) s = &lang_discs[i];
     if (!s) return -1;
-    if (!(f = pc_fopen(iso, "rb"))) { snprintf(pg->phase, sizeof(pg->phase), tr("Cannot open the disc image: %s"), iso); return -1; }
+    if (!(f = pc_disc_open(iso, why, sizeof(why)))) { host_log("lang: %s: %s\n", iso, why); snprintf(pg->phase, sizeof(pg->phase), tr("Cannot open the disc image: %s"), iso); return -1; }
     if (!imp_iso_find(f, "SYSTEM.CNF", &cnf_off, &ncnf) || !imp_read_at(f, cnf_off, cnf, ncnf < 127 ? ncnf : 127) || !strstr(cnf, s->exe)) {
         snprintf(pg->phase, sizeof(pg->phase), tr(s->refuse), import_sources[src].serial);
-        fclose(f);
+        pc_disc_close(f);
         return -1;
     }
     exe = read_file(f, s->exe, 32u << 20, &nexe);
@@ -1064,34 +1065,34 @@ int lang_extract(int src, const char* iso, const char* outdir)
         if (p <= 0) {
             if (p) snprintf(pg->phase, sizeof(pg->phase), tr(s->refuse), import_sources[src].serial);
             else snprintf(pg->phase, sizeof(pg->phase), "%s", tr(s->clean));
-            free(exe); fclose(f);
+            free(exe); pc_disc_close(f);
             return -1;
         }
     } else if (exe && s->kind == LS_EU && fan_patched(f, &lang_discs[LD_TR], exe, nexe) == 1) {   /* (its Spanish is Turkish) */
         snprintf(pg->phase, sizeof(pg->phase), "%s", tr("This disc has the Turkish translation: import it with its own entry."));
-        free(exe); fclose(f);
+        free(exe); pc_disc_close(f);
         return -1;
     } else if (exe && s->kind == LS_EU && fan_patched(f, &lang_discs[LD_AR], exe, nexe) == 1) {   /* (its Spanish is Arabic) */
         snprintf(pg->phase, sizeof(pg->phase), "%s", tr("This disc has the Arabic translation: import it with its own entry."));
-        free(exe); fclose(f);
+        free(exe); pc_disc_close(f);
         return -1;
     } else if (exe && s->kind == LS_EU && fan_patched(f, &lang_discs[LD_IT], exe, nexe) == 1) {   /* (its French is Italian) */
         snprintf(pg->phase, sizeof(pg->phase), "%s", tr("This disc has the Italian translation: import it with its own entry."));
-        free(exe); fclose(f);
+        free(exe); pc_disc_close(f);
         return -1;
     } else if (exe && s->kind == LS_JA && fan_patched(f, &lang_discs[LD_KO], exe, nexe) == 1) {   /* (its Japanese is Korean) */
         snprintf(pg->phase, sizeof(pg->phase), "%s", tr("This disc has the Korean translation: import it with its own entry."));
-        free(exe); fclose(f);
+        free(exe); pc_disc_close(f);
         return -1;
     }
-    uf = pc_fopen(g_lang_us_iso, "rb");
+    uf = pc_disc_open(g_lang_us_iso, why, sizeof(why));
     us = malloc(sizeof(Ald));
     usd = uf ? read_file(uf, "SYSMES.ALD", 1u << 20, &nus) : NULL;
-    if (s->kind == LS_EU && uf) { fclose(uf); uf = NULL; }
+    if (s->kind == LS_EU && uf) { pc_disc_close(uf); uf = NULL; }
     if (!exe || (s->kind == LS_EU && !(nw = exe_widths(exe, nexe, w))) || !usd || !us || !ald_read(usd, nus, us)) {
         snprintf(pg->phase, sizeof(pg->phase), "%s", !usd || !us ? tr("The US disc image could not be read.") : tr("Required game data not found. Check the selected disc image."));
-        free(exe); free(usd); free(us); fclose(f);
-        if (uf) fclose(uf);
+        free(exe); free(usd); free(us); pc_disc_close(f);
+        if (uf) pc_disc_close(uf);
         return -1;
     }
     pg->total = s->n * STEPS;
@@ -1101,8 +1102,8 @@ int lang_extract(int src, const char* iso, const char* outdir)
         fails += !ok;
         pg->done = (i + 1) * STEPS;
     }
-    free(exe); free(usd); free(us); fclose(f);
-    if (uf) fclose(uf);
+    free(exe); free(usd); free(us); pc_disc_close(f);
+    if (uf) pc_disc_close(uf);
     snprintf(pg->phase, sizeof(pg->phase), tr("%d of %d languages imported."), s->n - fails, s->n);
     return fails;
 }

@@ -13,7 +13,7 @@ as every build does. It plays with the on-screen touch controls or a controller.
   `GL_EXT_color_buffer_half_float` or `GL_EXT_color_buffer_float` (nearly every arm64 device; the game says
   so at start where it is missing)
 - your own disc image of Resident Evil Code: Veronica X, the US PS2 release (SLUS-20184), as a `.iso`
-  file on the device (internal storage, an SD card, or any app that offers files to the system's file
+  or `.chd` file on the device (internal storage, an SD card, or any app that offers files to the system's file
   picker); about 2 GB free for it, plus room for saves and mods
 - optional: a Bluetooth or USB gamepad (Xbox, PlayStation, Switch Pro and most others)
 
@@ -33,7 +33,7 @@ uninstalled first, which deletes its folder (copy `save/` away before, see below
 
 ## First start
 
-1. A note asks for the disc image; then the system's file picker opens. Choose the `.iso`.
+1. A note asks for the disc image; then the system's file picker opens. Choose the `.iso` (or `.chd`).
 2. The app checks that it is the US disc (SLUS-20184). Another file, or a disc image of another
    release, asks again; backing out of the picker closes the app.
 3. The game starts. The app remembers the image (and keeps the permission to read it): the next start
@@ -182,8 +182,8 @@ Copying the folder by hand into `Android/data/de.cvxenhanced.recvx/files/mods/bi
   downloads and installs nothing itself: install the new APK over the app (that keeps your files when
   it is signed with the same key).
 - The BioRand generator does not run on Android: see [BioRand](#biorand).
-- Imports (EXTRA > IMPORT): single-file images work (Outbreak File 2 `.iso`, Umbrella Chronicles
-  `.rvz`, Dreamcast `.chd`); Dreamcast `.gdi`/`.cue` sheets do not (their track files are separate
+- Imports (EXTRA > IMPORT): single-file images work (Outbreak File 2 and the language discs as `.iso` or
+  `.chd`, Umbrella Chronicles `.rvz`, Dreamcast `.chd`); Dreamcast `.gdi`/`.cue` sheets do not (their track files are separate
   files the picker does not give).
 - The window settings (display mode, resolution, window size) do nothing: the app is always fullscreen,
   in landscape.

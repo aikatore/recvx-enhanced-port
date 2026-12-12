@@ -255,7 +255,7 @@ static void gen_start(void)
         bm.state = BS_WORK;
         if (bm.host) coop_biorand_reply(1);   /* (the host's lobby shows it) */
         host_log("biorand menu: generating %s%s\n", bm.str, bm.host ? " (the co-op host's)" : "");
-    } else result(r < 0 ? "Cannot save BioRand settings. Check that your save folder is writable." : "Download is finishing. Try again shortly.", 1);
+    } else result(r == -2 ? "BioRand needs the disc image as an .iso file: it cannot read a .chd." : r < 0 ? "Cannot save BioRand settings. Check that your save folder is writable." : "Download is finishing. Try again shortly.", 1);
 }
 
 /* the generation's end: the pack looked at again; done, BioRand on. The host's seed: back to the lobby (1), which

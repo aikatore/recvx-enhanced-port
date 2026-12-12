@@ -10,6 +10,7 @@
 #include "../ps2_platform.h"
 #include "../audio/audio.h"
 #include "../host/fileio.h"
+#include "../import/chd.h"
 #include "movie.h"
 #include "mpeg2.h"
 #include "pss.h"
@@ -112,7 +113,7 @@ static void demux(void)
 {
     static uint8_t chunk[CHUNK];
     uint32_t n = mv.size - mv.off < CHUNK ? mv.size - mv.off : CHUNK;
-    if (fseeko(mv.f, (off_t)mv.lsn * 2048 + mv.off, SEEK_SET) != 0 || fread(chunk, 1, n, mv.f) != n) { mv.off = mv.size; return; }
+    if (!pc_disc_read(mv.f, (int64_t)mv.lsn * 2048 + mv.off, chunk, n)) { mv.off = mv.size; return; }   /* (an ISO, a CHD or a mods file) */
     mv.off += n;
     if (!pss_feed(mv.pss, chunk, n)) mv.off = mv.size;
 }
@@ -160,6 +161,7 @@ static int SDLCALL run(void* user)
 int movie_open(FILE* f, uint32_t lsn, uint32_t size)
 {
     PssSink sink = { on_video, on_audio, NULL };
+    char err[160];
     movie_close();
     if (!mv.m) mv.m = SDL_CreateMutex();
     SDL_LockMutex(mv.m);   /* the previous movie's frames (the render thread may be reading one) */
@@ -168,7 +170,7 @@ int movie_open(FILE* f, uint32_t lsn, uint32_t size)
     mv.dec_ns = mv.dec_max_ns = 0; mv.late = 0;
     mv.paused = 1;   /* until the game plays it (movie_glue.c readMpeg) */
     SDL_UnlockMutex(mv.m);
-    mv.f = f ? f : pc_fopen(g_config.iso_path, "rb");
+    mv.f = f ? f : pc_disc_open(g_config.iso_path, err, sizeof(err));
     if (!mv.f) return 0;
     mv.lsn = lsn; mv.size = size;
     mv.pss = pss_create(&sink);
@@ -187,7 +189,7 @@ void movie_close(void)
 {
     if (mv.th) { SDL_SetAtomicInt(&mv.quit, 1); SDL_WaitThread(mv.th, NULL); mv.th = NULL; }
     SDL_SetAtomicInt(&mv.quit, 0);
-    if (mv.f) fclose(mv.f);
+    pc_disc_close(mv.f);
     if (mv.audio_open) audio_movie_close();
     mpeg2_destroy(mv.dec);
     pss_destroy(mv.pss);

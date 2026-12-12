@@ -8,6 +8,7 @@
  */
 #include "hdcensus.h"
 #include "gs.h"
+#include "../import/chd.h"
 #include <string.h>
 #define XXH_INLINE_ALL
 #include <xxhash.h>
@@ -168,10 +169,10 @@ static int iso_find(FILE* iso, const char* name, uint32_t* lsn, uint32_t* size)
     uint8_t s[2048], *d;
     uint32_t rl, rs, nl = (uint32_t)strlen(name);
     int ok = 0;
-    if (fseeko(iso, 16 * 2048, SEEK_SET) || fread(s, 1, 2048, iso) != 2048 || memcmp(s + 1, "CD001", 5)) return 0;
+    if (!pc_disc_read(iso, 16 * 2048, s, 2048) || memcmp(s + 1, "CD001", 5)) return 0;
     rl = rd32(s + 158); rs = rd32(s + 166);
     if (rs > (1u << 20) || !(d = malloc(rs))) return 0;
-    if (!fseeko(iso, (off_t)rl * 2048, SEEK_SET) && fread(d, 1, rs, iso) == rs)
+    if (pc_disc_read(iso, (int64_t)rl * 2048, d, rs))
         for (uint32_t p = 0; p + 33 < rs && !ok;) {
             uint8_t len = d[p];
             if (!len) { p = (p / 2048 + 1) * 2048; continue; }
@@ -189,11 +190,11 @@ static void disc_open(FILE* iso, int src, Disc* g)
     memset(g, 0, sizeof(*g));
     if (!iso || !iso_find(iso, gfile[src], &g->lsn, &g->size)) return;
     if (src != G_SYSTEM) { g->n = 1; g->len[0] = g->size; return; }
-    if (fseeko(iso, (off_t)g->lsn * 2048, SEEK_SET) || fread(h, 1, 8, iso) != 8 || memcmp(h, "AFS", 3)) return;
+    if (!pc_disc_read(iso, (int64_t)g->lsn * 2048, h, 8) || memcmp(h, "AFS", 3)) return;
     g->n = rd32(h + 4) < 512 ? rd32(h + 4) : 512;
     for (uint32_t i = 0; i < g->n; i++) {
         uint8_t e[8];
-        if (fread(e, 1, 8, iso) != 8) { g->n = i; break; }
+        if (!pc_disc_read(iso, (int64_t)g->lsn * 2048 + 8 + 8 * i, e, 8)) { g->n = i; break; }
         g->ofs[i] = rd32(e); g->len[i] = rd32(e + 4);
         if (g->ofs[i] > g->size || g->len[i] > g->size - g->ofs[i]) g->len[i] = 0;
     }
@@ -216,7 +217,7 @@ static uint8_t* global_read(FILE* iso, int br, int src, const Disc* g, uint32_t 
     *n = 0;
     if (global_path(br, src, i, path, sizeof(path))) return SDL_LoadFile(path, n);
     if (i >= g->n || !g->len[i] || !(d = SDL_malloc(g->len[i]))) return NULL;
-    if (fseeko(iso, (off_t)g->lsn * 2048 + g->ofs[i], SEEK_SET) || fread(d, 1, g->len[i], iso) != g->len[i]) { SDL_free(d); return NULL; }
+    if (!pc_disc_read(iso, (int64_t)g->lsn * 2048 + g->ofs[i], d, g->len[i])) { SDL_free(d); return NULL; }
     *n = g->len[i];
     return d;
 }
@@ -386,12 +387,13 @@ static int cache_load(int br, unsigned key, Build* b)
 static void census(int br)
 {
     uint64_t t0 = SDL_GetTicksNS();
-    FILE* iso = pc_fopen(g_config.iso_path, "rb");
+    char why[160];
+    FILE* iso = pc_disc_open(g_config.iso_path, why, sizeof(why));
     Build b = { 0 };
     unsigned key = iso ? global_key(iso, br, room_set_key(br, 0x811C9DC5u ^ CENSUS_VERSION)) : 0;
     int cached = key && cache_load(br, key, &b), files = 0;
     Set* s;
-    if (!key) { host_log("hd census: cannot read the disc image\n"); if (iso) fclose(iso); return; }
+    if (!key) { host_log("hd census: cannot read the disc image%s%s\n", iso ? "" : ": ", iso ? "" : why); pc_disc_close(iso); return; }
     if (!cached) {
         files = room_each_of(br, -1, census_room, &b, 0);
         census_global(iso, br, &b);
@@ -402,7 +404,7 @@ static void census(int br)
             if (pc_save_file(path, "wb", cache_fill, &c)) host_log("hd census: cannot write %s\n", path);
         }
     }
-    fclose(iso);
+    pc_disc_close(iso);
     if (!(s = build(&b, br))) { host_log("hd census: out of memory\n"); return; }
     SDL_SetAtomicPointer(&set_, s);
     host_log("hd census: %d pictures (%d keys) in %d rooms, %d global pictures (%d keys)%s%s (%u ms, %u KB)\n", s->nt, s->nrk, s->nr, s->ng, s->ngk,
@@ -457,14 +459,15 @@ static void serve(const Set* s, Req* r)
             Disc g;
             size_t n;
             uint8_t* d;
-            if (!iso && !(iso = pc_fopen(g_config.iso_path, "rb"))) continue;
+            char why[160];
+            if (!iso && !(iso = pc_disc_open(g_config.iso_path, why, sizeof(why)))) continue;
             disc_open(iso, f, &g);
             if (!(d = global_read(iso, s->br, f, &g, (uint32_t)entry, &n))) continue;
             v.d = d; v.n = n;
             for (int k = 0; k < s->ng; k++) if (s->g[k].src == f && s->g[k].entry == entry) serve_pic(&v, s->g[k].ofs);
             SDL_free(d);
         }
-    if (iso) fclose(iso);
+    pc_disc_close(iso);
     free(v.sent); free(src);
 }
 

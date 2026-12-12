@@ -51,11 +51,10 @@ product number at 0x40, area `U`); other discs and releases are refused. Read in
 * **CUE + BIN** (Redump): one BIN per track; a file's first sector is the next address of its area, 0 or, after
   `REM HIGH-DENSITY AREA`, 45000. MODE1/2352 (user data at 16), MODE2/2352 (24), MODE1/2048.
 * **GDI** (TOSEC, emulators): each track's address, type (4 data), sector size and file.
-* **CHD** version 5 (MAME `chdman createcd`). TOSEC's `.CD1` files are CHDs renamed ("MComprHD" at 0). The hunk map
-  (Huffman-coded types, run lengths, then lengths and offsets; copies of other hunks), the codecs `cdlz` (raw LZMA,
-  lc 3 lp 0 pb 2) and `cdzl` (raw deflate) for the sector data; the subcode and ECC are not decoded (not needed).
-  Tracks: the `CHGD` metadata, consecutive in the image, each padded to 4 frames; track 3 starts at address 45000.
-  Not read: `cdfl` (FLAC, which chdman picks for audio tracks only), parent CHDs, versions before 5.
+* **CHD** version 5 (MAME `chdman createcd`), read by `chd.c` (ARCHITECTURE.md "Disc images": the codecs `cdlz`,
+  `cdzl`, `cdzs`, `cdfl`; the subcode and ECC are not decoded, not needed). TOSEC's `.CD1` files are CHDs renamed
+  ("MComprHD" at 0). Tracks: the `CHGD` metadata, consecutive in the image, each padded to 4 frames; track 3 starts at
+  address 45000. Not read: parent CHDs, versions before 5.
 
 Then ISO 9660 of the high-density area (the volume descriptor at 45016). Both images of the test disc give the same
 output file byte for byte (0.06 s from the CUE, 0.2 s from the CHD).

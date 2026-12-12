@@ -10,6 +10,7 @@
 #include "import.h"
 #include "../host/lang.h"
 #include "impmodel.h"
+#include "chd.h"
 #include "../host/fileio.h"
 #include "../../include/pc_parse.h"
 #include <SDL3/SDL.h>
@@ -19,16 +20,14 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+void host_log(const char* fmt, ...);   /* (host/log.c) */
 
 #define SECTOR 2048
 #define NBD_VERTS (1 << 20)      /* a model's vertices and strip indices, at most (far above Outbreak's) */
 #define NBD_INDICES (1 << 24)
 
-int64_t imp_read_at(FILE* f, int64_t off, void* buf, size_t n)
-{
-    if (fseeko(f, (off_t)off, SEEK_SET) != 0) return 0;
-    return fread(buf, 1, n, f) == n;
-}
+/* (an ISO, or a CHD that pc_disc_open opened: chd.c) */
+int64_t imp_read_at(FILE* f, int64_t off, void* buf, size_t n) { return pc_disc_read(f, off, buf, n); }
 static uint32_t le32(const unsigned char* p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
 
 /* ---------------------------------------------------------------- ISO 9660
@@ -687,24 +686,25 @@ static const char* ob2_id(const char* name, char id[16])
 
 int ob2_extract(const char* isopath, const char* outdir, int what, ImportItem* items, int max, int* count)
 {
-    FILE* f = pc_fopen(isopath, "rb");
+    char why[160];
+    FILE* f = pc_disc_open(isopath, why, sizeof(why));
     int64_t off, cnf_off;
     uint32_t size, cnf_size;
     int nfiles = 0, nrom = 0, fails = 0;
     char cnf[128] = { 0 };
     ImportProgress* pg = &g_import_progress;
     *count = 0;
-    if (!f) { snprintf(pg->phase, sizeof(pg->phase), tr("Cannot open disc image: %s"), isopath); return -1; }
+    if (!f) { host_log("outbreak2: %s: %s\n", isopath, why); snprintf(pg->phase, sizeof(pg->phase), tr("Cannot open disc image: %s"), isopath); return -1; }
     if (!imp_iso_find(f, "SYSTEM.CNF", &cnf_off, &cnf_size) || !imp_read_at(f, cnf_off, cnf, cnf_size < 127 ? cnf_size : 127) || !strstr(cnf, "SLUS_209.84")) {
         snprintf(pg->phase, sizeof(pg->phase), tr("Use a US Resident Evil Outbreak File #2 disc (SLUS-20984)."));
-        fclose(f);
+        pc_disc_close(f);
         return -1;
     }
     AfsFile *top = imp_iso_find(f, "NETBIO00.DAT", &off, &size) ? imp_afs_list(f, off, size, &nfiles) : NULL, *rom = NULL;
     for (int i = 0; top && i < nfiles && !rom; i++)
         if (!SDL_strcasecmp(top[i].name, "romdata_usa.afs")) rom = imp_afs_list(f, top[i].off, top[i].size, &nrom);
     free(top);
-    if (!rom) { snprintf(pg->phase, sizeof(pg->phase), tr("Required game data not found. Check the selected disc image.")); fclose(f); return -1; }
+    if (!rom) { snprintf(pg->phase, sizeof(pg->phase), tr("Required game data not found. Check the selected disc image.")); pc_disc_close(f); return -1; }
 
     /* what to extract (all character models are in romdata_usa.afs; the scenario archives hold rooms,
        objects and effects only): the players (P<chr>_<costume>.nbd), their cutscene (EP) and high-detail
@@ -805,6 +805,6 @@ int ob2_extract(const char* isopath, const char* outdir, int what, ImportItem* i
     }
     free(list);
     free(rom);
-    fclose(f);
+    pc_disc_close(f);
     return fails;
 }

@@ -7,7 +7,8 @@ How to start the game, play it and change its settings, alone or in co-op. Docum
 ## Requirements
 
 - Your own disc image of *Resident Evil Code: Veronica X*, PS2, US release (**SLUS-20184**), as an
-  `.iso` file. Other regions are not supported. The image is read in place, nothing is copied.
+  `.iso` file or a `.chd` (MAME's compressed format, as `chdman createcd` or `createdvd` makes it; about 1.6 GB
+  instead of 1.9). Other regions are not supported. The image is read in place, nothing is copied.
 - **Windows** 10 or later, or **Linux** with glibc 2.34 or newer and the 32-bit (multilib) OpenGL,
   X11/Wayland and audio libraries (the 64-bit Linux build needs the 64-bit ones; see
   [Which build](#which-build)).
@@ -30,9 +31,12 @@ one does not, please report it with its `recvx.log`.
 ## First start
 
 1. Unpack the download and run `recvx.exe` (Windows) or `./recvx` (Linux).
-2. A file selector asks for the disc image. Pick your `.iso`; the game remembers it.
+2. A file selector asks for the disc image. Pick your `.iso` or `.chd`; the game remembers it.
 
 You can also pass the image on the command line (`recvx game.iso`) or drop it onto `recvx.exe`.
+A `.chd` plays the same game; the game unpacks what it reads as it goes, so a room loads a little
+later than from an `.iso` (a few hundredths of a second). The BioRand generator (BIORAND, NEW SEED)
+reads the disc itself and needs an `.iso`.
 On Windows a console window next to the game shows the log.
 
 ### Where your files are
@@ -57,7 +61,7 @@ the game with different save folders keep separate settings and saves. Started f
 
 | Option | Effect |
 |---|---|
-| `recvx PATH.iso`, `--game PATH.iso` | use this disc image |
+| `recvx PATH.iso`, `--game PATH.iso` | use this disc image (`.iso` or `.chd`) |
 | `--save-dir DIR` | where saves and `recvx.ini` go |
 | `--windowed`, `--borderless`, `--exclusive`, `--fullscreen` | start in that display mode |
 | `--size WxH` | window size (default 1280x960) |
@@ -711,7 +715,7 @@ opened from RecompLauncher on Android, only leaves out its update notice.
 
 | Problem | What to try |
 |---|---|
-| "cannot open game disc image" | check the path; only SLUS-20184 images work |
+| "cannot open game disc image" | check the path; only SLUS-20184 images work (`.iso`, or a `.chd` of version 5 without a parent image; `recvx.log` says why one is refused) |
 | "Cannot reserve game memory" | another program (an overlay or antivirus) takes the game's memory: close it or restart the computer. The log's `scratchpad at ...` line only says the game used another place, which is fine |
 | No file selector (Linux) | install the desktop portal or `zenity`, or pass the image on the command line |
 | Linux: "GLIBC_2.xx not found" | glibc 2.34 or newer needed, or build it yourself (BUILDING.md) |

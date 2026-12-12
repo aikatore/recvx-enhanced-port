@@ -12,6 +12,7 @@
    the name tag in its header (usrname, when it is not the tools' or retail's own tag). */
 #include "../ps2_platform.h"
 #include "../audio/audio.h"
+#include "../import/chd.h"
 #include "cheat.h"
 #include "biorand.h"
 #include "cast.h"
@@ -272,9 +273,9 @@ static long room_read(const File* f, FILE* iso, unsigned char** in, long* pcap, 
         char path[1100];
         mod_path(f, path, sizeof(path));
         if ((h = pc_fopen(path, "rb"))) { fseek(h, 0, SEEK_END); size = (uint32_t)ftell(h); fseek(h, 0, SEEK_SET); }
-    } else if (adx_afs_locate(17, f->disc, &lsn, &size) && !fseeko(iso, (off_t)lsn * 2048, SEEK_SET)) h = iso;
+    } else if (adx_afs_locate(17, f->disc, &lsn, &size)) h = iso;   /* (the disc: an ISO or a CHD, chd.h) */
     if (h && size > (uint32_t)*pcap) { unsigned char* p = realloc(*in, size); if (p) { *in = p; *pcap = size; } }
-    if (h && size <= (uint32_t)*pcap && fread(*in, 1, size, h) == size) n = size;
+    if (h && size <= (uint32_t)*pcap && (h == iso ? pc_disc_read(iso, (int64_t)lsn * 2048, *in, size) : fread(*in, 1, size, h) == size)) n = size;
     if (h && h != iso) fclose(h);
     if (n >= 0 && head && *cap >= 0x400 && pc_prs_decode_head(*in, (uint32_t)n, *out, 0x400) >= 0x24) {
         uint32_t e = pc_rd32(*out + 0x20);
@@ -290,15 +291,16 @@ static int SDLCALL scan(void* ud)
 {
     Uint64 t0 = SDL_GetTicks();
     File* f = calloc(MAX_FILES, sizeof(File));
-    FILE* iso = pc_fopen(g_config.iso_path, "rb");
+    char why[160];
+    FILE* iso = pc_disc_open(g_config.iso_path, why, sizeof(why));
     int nf = 0, nmod = 0, ent = 0, named = 0, bad = 0, i, key;
     long cap = 16 << 20, pcap = 4 << 20;
     unsigned char *out = malloc(cap), *in = malloc(pcap);
     (void)ud;
     if (!f || !out || !in || !iso || !(rows = calloc(1000, sizeof(Row)))) {
-        host_log("teleport: cannot read the room list (%s)\n", iso ? "out of memory" : "disc image");
+        host_log("teleport: cannot read the room list (%s)\n", iso ? "out of memory" : why);
         __atomic_store_n(&state, 3, __ATOMIC_RELEASE);
-        if (iso) fclose(iso);
+        pc_disc_close(iso);
         free(f); free(out); free(in);
         return 0;
     }
@@ -335,7 +337,7 @@ static int SDLCALL scan(void* ud)
                  "%d numbered; %d entries, %d labelled with the door they come from (%u ms)\n", nrows, 205, nmod, bad, named, own, custom,
                  nrows - named - own - custom, npos, ent, (unsigned)(SDL_GetTicks() - t0));
     }
-    fclose(iso);
+    pc_disc_close(iso);
     free(f); free(out); free(in);
     if (g_dev_tools) devcat_scan_done();
     __atomic_store_n(&state, 2, __ATOMIC_RELEASE);
@@ -405,7 +407,8 @@ static void voices_log(const char* how, Uint64 t0)
 int room_each_of(int br, int only, void (*fn)(int room, const unsigned char* d, int n, void* ud), void* ud, int head)
 {
     File* f = calloc(MAX_FILES, sizeof(File));
-    FILE* iso = pc_fopen(g_config.iso_path, "rb");
+    char why[160];
+    FILE* iso = pc_disc_open(g_config.iso_path, why, sizeof(why));
     long cap = 16 << 20, pcap = 4 << 20, m;
     unsigned char *out = malloc(cap), *in = malloc(pcap);
     int nf, nmod, i, n = -1;
@@ -415,7 +418,7 @@ int room_each_of(int br, int only, void (*fn)(int room, const unsigned char* d, 
                 fn(atoi(f[i].name + 3), out, (int)m, ud);
                 n++;
             }
-    if (iso) fclose(iso);
+    pc_disc_close(iso);
     free(f); free(out); free(in);
     return n;
 }
@@ -425,7 +428,8 @@ static int SDLCALL vscan(void* ud)
 {
     Uint64 t0 = SDL_GetTicks();
     File* f = calloc(MAX_FILES, sizeof(File));
-    FILE* iso = pc_fopen(g_config.iso_path, "rb");
+    char why[160];
+    FILE* iso = pc_disc_open(g_config.iso_path, why, sizeof(why));
     long cap = 16 << 20, pcap = 4 << 20, m;
     unsigned char *out = malloc(cap), *in = malloc(pcap);
     unsigned key = (unsigned)(uintptr_t)ud;
@@ -447,10 +451,10 @@ static int SDLCALL vscan(void* ud)
             free(d);
         }
     } else {
-        host_log("voices: cannot read the room files (%s)\n", iso ? "out of memory" : "disc image");
+        host_log("voices: cannot read the room files (%s)\n", iso ? "out of memory" : why);
         vkey = 0;
     }
-    if (iso) fclose(iso);
+    pc_disc_close(iso);
     free(f); free(out); free(in);
     __atomic_store_n(&vbusy, 0, __ATOMIC_RELEASE);
     return 0;

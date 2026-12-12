@@ -1,9 +1,10 @@
 /*
- * libcdvd on the host: reads the player's game disc image (ISO9660) in place.
+ * libcdvd on the host: reads the player's game disc image (ISO9660) in place: an ISO, or a CHD of one (import/chd.c).
  * Sector reads complete synchronously; the async API (sceCdRead + sceCdSync)
  * therefore always reports "done".
  */
 #include "ps2_platform.h"
+#include "../import/chd.h"
 #include <SDL3/SDL.h>
 #include <stdio.h>
 #include <string.h>
@@ -15,14 +16,24 @@
 static FILE* iso;
 static int cd_error;
 
+/* A big read of a CHD (a room's files) is decoded on PAR threads, each its part through a reader of its own (the image
+   opened again: chd.c shares the hunk map); an ISO is read as it is */
+#define PAR 4
+#define PAR_MIN 64   /* sectors */
+static FILE* par_f[PAR];   /* ([0]: iso) */
+static char iso_path[1024];
+typedef struct { FILE* f; int64_t off; size_t n; void* dst; int ok; } Part;
+static int SDLCALL part_read(void* p) { Part* q = p; q->ok = pc_disc_read(q->f, q->off, q->dst, q->n); return 0; }
+
 int cdvd_open_image(const char* path)
 {
-    char pvd[SECTOR];
-    if (iso) fclose(iso);
-    iso = pc_fopen(path, "rb");
-    if (!iso) return 0;
+    char pvd[SECTOR], err[160];
+    pc_disc_close(iso);
+    for (int k = 1; k < PAR; k++) { pc_disc_close(par_f[k]); par_f[k] = NULL; }
+    SDL_strlcpy(iso_path, path, sizeof(iso_path));
+    if (!(iso = pc_disc_open(path, err, sizeof(err)))) { host_log("cdvd: %s: %s\n", path, err); return 0; }
     if (cdvd_read_sectors(16, 1, pvd) != 1 || memcmp(pvd + 1, "CD001", 5) != 0) {
-        fclose(iso); iso = NULL;
+        pc_disc_close(iso); iso = NULL;
         return 0;
     }
     return 1;
@@ -31,9 +42,29 @@ int cdvd_open_image(const char* path)
 int cdvd_read_sectors(uint32_t lsn, uint32_t count, void* dst)
 {
     if (!iso) return 0;
-    if (fseeko(iso, (off_t)lsn * SECTOR, SEEK_SET) != 0) return 0;
     { extern void pc_tex_invalidate(const void*, unsigned int); pc_tex_invalidate(dst, count * SECTOR); }   /* native textures */
-    return (int)(fread(dst, SECTOR, count, iso) == count ? count : 0);
+    if (count >= PAR_MIN && pc_disc_is_chd(iso)) {
+        Part q[PAR];
+        SDL_Thread* t[PAR] = { NULL };
+        uint32_t per = (count + PAR - 1) / PAR;
+        int ok = 1;
+        char err[160];
+        par_f[0] = iso;
+        for (int k = 0; k < PAR; k++) {
+            uint32_t a = (uint32_t)k * per, b = a + per < count ? a + per : count;
+            if (!par_f[k] && !(par_f[k] = pc_disc_open(iso_path, err, sizeof(err)))) host_log("cdvd: %s: %s\n", iso_path, err);
+            q[k] = (Part){ par_f[k] ? par_f[k] : iso, (int64_t)(lsn + a) * SECTOR, (size_t)(b - a) * SECTOR, (uint8_t*)dst + (size_t)a * SECTOR, 0 };
+            if (k && par_f[k]) t[k] = SDL_CreateThread(part_read, "cdvd", &q[k]);
+        }
+        part_read(&q[0]);
+        for (int k = 1; k < PAR; k++) {
+            if (t[k]) SDL_WaitThread(t[k], NULL);
+            else part_read(&q[k]);   /* (no reader or thread: here, after the others) */
+            ok &= q[k].ok;
+        }
+        return ok && q[0].ok ? (int)count : 0;
+    }
+    return pc_disc_read(iso, (int64_t)lsn * SECTOR, dst, (size_t)count * SECTOR) ? (int)count : 0;
 }
 
 static uint32_t le32(const uint8_t* p) { return p[0] | (p[1] << 8) | (p[2] << 16) | ((uint32_t)p[3] << 24); }
@@ -68,7 +99,7 @@ static int find_in_dir(uint32_t dir_lsn, uint32_t dir_size, const char* name, ui
 /* path like "\\PS2_DATA\\MODULES\\PADMAN.IRX;1" or "cdrom0:\\SYSTEM.AFS;1" */
 int cdvd_find_file(const char* path, uint32_t* lsn, uint32_t* size)
 {
-    uint8_t pvd[SECTOR];
+    uint8_t pvd[SECTOR] = { 0 };   /* (pc_tex_invalidate sees it before the read) */
     char comp[256];
     uint32_t cur_lsn, cur_size;
     int is_dir = 1;

@@ -10,6 +10,7 @@
 #include "../ps2_platform.h"
 #include "audio.h"
 #include "snd.h"
+#include "../import/chd.h"
 #include <SDL3/SDL.h>
 #include <math.h>
 #include "../../include/pc_math.h"   /* non-x86: the reference build's float results (docs/ARCHITECTURE.md) */
@@ -200,7 +201,7 @@ static int decode_frames(AdxVoice* v, int16_t* out)
     if (v->loop && v->decoded >= v->loop_end_sample) { v->pos_byte = v->loop_start_byte; v->decoded = v->loop_start_sample; }
     if (!v->loop && v->decoded >= v->total) return 0;
     if (v->pos_byte + n > v->size) return 0;
-    if (fseeko(v->f, (off_t)(v->base + v->pos_byte), SEEK_SET) != 0 || fread(buf, 1, n, v->f) != n) return 0;
+    if (!pc_disc_read(v->f, (int64_t)(v->base + v->pos_byte), buf, n)) return 0;   /* (an ISO, a CHD or a mods file) */
     v->pos_byte += n;
     for (uint32_t ch = 0; ch < v->channels; ch++) {
         const uint8_t* fr = buf + ch * v->frame_bytes;
@@ -249,9 +250,10 @@ static void SDLCALL feed(void* userdata, SDL_AudioStream* stream, int additional
 static int adx_open(AdxVoice* v, FILE* f, uint64_t base, uint32_t size)
 {
     uint8_t hdr[SECTOR] = { 0 };
+    uint32_t hn = size < SECTOR ? size : SECTOR;
     memset(v, 0, sizeof(*v));
     v->f = f; v->base = base; v->size = size;
-    if (fseeko(v->f, (off_t)v->base, SEEK_SET) != 0 || fread(hdr, 1, SECTOR, v->f) < 0x34 || hdr[0] != 0x80) return 0;
+    if (hn < 0x34 || !pc_disc_read(v->f, (int64_t)v->base, hdr, hn) || hdr[0] != 0x80) return 0;
     v->data_ofs = be16(hdr + 2) + 4;
     v->frame_bytes = hdr[5] ? hdr[5] : 18;
     v->channels = hdr[7] ? hdr[7] : 1;
@@ -287,9 +289,10 @@ int audio_adx_levels(const char* path, uint64_t base, uint32_t size, unsigned ch
     int16_t pcm[64];
     int n = 0, got, k, per;
     uint64_t sum = 0, cnt = 0;
-    FILE* f = pc_fopen(path, "rb");
+    char err[160];
+    FILE* f = pc_disc_open(path, err, sizeof(err));
     if (!f) return -1;
-    if (!adx_open(&v, f, base, size) || v.loop || v.rate < 30) { fclose(f); return -1; }
+    if (!adx_open(&v, f, base, size) || v.loop || v.rate < 30) { pc_disc_close(f); return -1; }
     per = (int)(v.rate / 30);
     while (n < max && (got = decode_frames(&v, pcm)) > 0)
         for (k = 0; k < got; k++) {
@@ -300,7 +303,7 @@ int audio_adx_levels(const char* path, uint64_t base, uint32_t size, unsigned ch
                 sum = cnt = 0;
             }
         }
-    fclose(f);
+    pc_disc_close(f);
     return n;
 }
 
@@ -308,17 +311,18 @@ int audio_stream_start_adx(const char* path, uint64_t base, uint32_t size, int v
 {
     AdxVoice* v = NULL;
     FILE* f;
+    char err[160];
     int id = -1;
     for (int i = 0; i < MAX_VOICES; i++) if (!voices[i].used) { v = &voices[i]; id = i; break; }
     if (!v || !dev) return -1;
-    if (!(f = pc_fopen(path, "rb"))) return -1;
-    if (!adx_open(v, f, base, size)) { fclose(f); return -1; }
+    if (!(f = pc_disc_open(path, err, sizeof(err)))) return -1;
+    if (!adx_open(v, f, base, size)) { pc_disc_close(f); return -1; }
     {
         SDL_AudioSpec src = { SDL_AUDIO_S16, 2, (int)v->rate };
         SDL_AudioSpec dst = { SDL_AUDIO_S16, 2, 48000 };
         v->stream = SDL_CreateAudioStream(&src, &dst);
     }
-    if (!v->stream) { fclose(v->f); return -1; }
+    if (!v->stream) { pc_disc_close(v->f); return -1; }
     v->vol_cdb = vol_cdb;
     SDL_SetAudioStreamGetCallback(v->stream, feed, v);
     SDL_LockMutex(lock);
@@ -338,7 +342,7 @@ void audio_stream_stop(int id)
     SDL_UnlockMutex(lock);
     audio_unbind(v->stream);
     SDL_DestroyAudioStream(v->stream);
-    fclose(v->f);
+    pc_disc_close(v->f);
 }
 
 void audio_stream_pause(int id, int paused) { (void)id; (void)paused; /* ADXT_Pause is empty on the retail build */ }
