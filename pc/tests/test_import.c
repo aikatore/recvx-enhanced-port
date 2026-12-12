@@ -586,7 +586,7 @@ int main(int argc, char** argv)
 #undef WHO
     }
 
-    {   /* Dreamcast (gdrom.c, dc.c): the CHD codecs' LZMA and deflate (streams made with Python's lzma and zlib), a GD-ROM's
+    {   /* Dreamcast (gdrom.c, chd.c, dc.c): the CHD codecs' LZMA and deflate (streams made with Python's lzma and zlib), a GD-ROM's
            ISO 9660 through a GDI and a CUE sheet (a synthetic high-density track: IP.BIN, the volume descriptor, the root, a
            file), PVR twiddled and VQ textures */
         static const unsigned char lz[] = { 0x00, 0x21, 0x9b, 0xc8, 0x86, 0x6d, 0x7d, 0xf4, 0xc8, 0xf2, 0xeb, 0xf9, 0xea, 0xc2, 0x56, 0x38, 0x35, 0xdd,
@@ -664,7 +664,7 @@ int main(int argc, char** argv)
         CHECK(import_id_ok("P0_00") && import_id_ok("HE01_56") && import_id_ok("PCR1") && !import_id_ok(""));
         CHECK(!import_id_ok("P0/../../X") && !import_id_ok("P0\\..") && !import_id_ok("C:X") && !import_id_ok("..") && !import_id_ok("P0 X"));
 
-        {   /* CHD (gdrom.c chd_hunk): copies of copies, run-length types, a parent's type, targets outside the map */
+        {   /* CHD (chd.c chd_hunk, through gdrom.c): copies of copies, run-length types, a parent's type, targets outside the map */
             static uint8_t chd[8 * CHDB_HUNK];
             static const struct { int n, type[10]; uint32_t ref[10]; int sb, opens; uint32_t lba; int want; } c[] = {
                 { 8, { 5, 5, 5, 5, 5, 5, 5, 5 }, { 1, 2, 3, 4, 5, 6, 7, 0x10000000 }, 32, 1, 0, -1 },   /* the 8th hop leaves the map */

@@ -1,7 +1,9 @@
 /* Import and pack file parsers under AddressSanitizer + UBSan (review 8 batch B; ctest -L fuzz): a target's hand-built
    regressions, then random mutations of synthetic seeds (no game data).
-     chd      gdrom.c: CHD v5 headers, the Huffman-coded hunk map, hunk copies, the track metadata, reads (chd_build.h)
-     inflate  gdrom.c gd_inflate / gd_lzma (the CHD codecs) on test_import's streams
+     chd      gdrom.c, chd.c: CHD v5 headers, the Huffman-coded hunk map, hunk copies, the track metadata, reads (chd_build.h)
+     chddisc  chd.c pc_disc_open / pc_disc_read (a CHD as the game's disc): chdman's DVD and CD images of every codec
+              (lzma, zlib, zstd, huff, flac, cdlz, cdzl, cdzs, cdfl; chd_samples.h)
+     inflate  chd.c gd_inflate / gd_lzma (the CHD codecs) on test_import's streams
      brstm    uc_voice.c brstm_pcm (the Wii voice import's streams)
      cvxm     parse.c pc_cvxm_check, then what actor_glue reads of an accepted model (cvxm_build.h)
      zip      biorand_zip.c brzip_check (BioRand packs from a ZIP)
@@ -29,6 +31,8 @@ void settings_save_later(void) {}
 static void put32(uint8_t* p, uint32_t v) { memcpy(p, &v, 4); }
 static void put16(uint8_t* p, uint16_t v) { memcpy(p, &v, 2); }
 #include "chd_build.h"
+#include "chd_samples.h"
+#include "../src/import/chd.h"
 #include "cvxm_build.h"
 
 #define CHECK(x) do { if (!(x)) { printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #x); return 1; } } while (0)
@@ -64,6 +68,18 @@ static void run_chd(const uint8_t* b, size_t n)
     if (!(d = gd_open(tmp, err, sizeof err))) return;
     for (uint32_t lba = 0; lba < 48; lba += 1 + rnd() % 9) gd_read(d, lba, sec);
     gd_close(d);
+}
+
+static void run_chddisc(const uint8_t* b, size_t n)
+{
+    char err[160];
+    static unsigned char sec[8 * 2048];
+    FILE* f;
+    put_file(tmp, b, n);
+    if (!(f = pc_disc_open(tmp, err, sizeof err))) return;
+    for (int s = 0; s < 20; s++) pc_disc_read(f, s * 2048, sec, 2048);
+    pc_disc_read(f, (int64_t)(rnd() % 64) * 1000, sec, rnd() % sizeof sec);
+    pc_disc_close(f);
 }
 
 static const unsigned char lz[] = { 0x00, 0x21, 0x9b, 0xc8, 0x86, 0x6d, 0x7d, 0xf4, 0xc8, 0xf2, 0xeb, 0xf9, 0xea, 0xc2, 0x56, 0x38, 0x35, 0xdd,
@@ -156,8 +172,8 @@ static void run_zip(const uint8_t* b, size_t n)
 
 int main(int argc, char** argv)
 {
-    static uint8_t seed[4][1 << 17], b[1 << 18];
-    size_t sn[4] = { 0 };
+    static uint8_t seed[12][1 << 17], b[1 << 18];
+    size_t sn[12] = { 0 };
     int ns = 0;
     const char* t = argc > 1 ? argv[1] : "";
     long iters = argc > 2 ? atol(argv[2]) : 1000;
@@ -181,6 +197,18 @@ int main(int argc, char** argv)
         }
         run_chd(seed[1], sn[1]);   /* (the regression: a SEGV before) */
         run = run_chd;
+    } else if (!strcmp(t, "chddisc")) {
+        for (size_t i = 0; i < sizeof chd_samples / sizeof chd_samples[0]; i++) { memcpy(seed[ns], chd_samples[i].d, chd_samples[i].n); sn[ns++] = chd_samples[i].n; }
+        memcpy(seed[ns], chd_dvd_lzma, sizeof chd_dvd_lzma); memset(seed[ns] + 16, 0, 16); sn[ns++] = sizeof chd_dvd_lzma;   /* (no codec: the map of offsets) */
+        {   /* the samples read */
+            FILE* f;
+            char err[160];
+            unsigned char sec[2048];
+            CHECK(put_file(tmp, seed[0], sn[0]) && (f = pc_disc_open(tmp, err, sizeof err)));
+            CHECK(pc_disc_read(f, 14 * 2048, sec, 2048) && !memcmp(sec, "the quick", 9) && !pc_disc_read(f, 16 * 2048, sec, 1));
+            pc_disc_close(f);
+        }
+        run = run_chddisc;
     } else if (!strcmp(t, "inflate")) {
         memcpy(seed[0], lz, sizeof lz); sn[0] = sizeof lz;
         memcpy(seed[1], dy, sizeof dy); sn[1] = sizeof dy;
@@ -209,7 +237,7 @@ int main(int argc, char** argv)
         { const char* w = (put_file(tmp, seed[0], sn[0]), brzip_check(tmp, &inf)); if (w) printf("zip: %s\n", w); CHECK(!w && inf.entries == 2); }
         run = run_zip;
     }
-    if (!run) { printf("usage: fuzz_parsers chd|inflate|brstm|cvxm|zip <iterations> [scratch dir]\n"); return 2; }
+    if (!run) { printf("usage: fuzz_parsers chd|chddisc|inflate|brstm|cvxm|zip <iterations> [scratch dir]\n"); return 2; }
     for (long it = 0; it < iters; it++) {
         int s = (int)(rnd() % (unsigned)ns);
         size_t n = sn[s];
