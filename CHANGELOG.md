@@ -8,6 +8,12 @@
   carries its `recomplauncher.json`); started from it, the game keeps its data in the launcher's data folder and leaves
   updates to the launcher.
 
+### Fixes
+
+- **Android**: the computer terminals (e.g. the 1971 and VERONICA passwords), the temperature dial, the monitor
+  camera, the crane, the tanks, the Battle Game's character select and the game over question can be controlled
+  with the touch controls: the stick works as a d-pad on these screens.
+
 ## 0.8.4 (2026-12-10)
 
 ### Changes
