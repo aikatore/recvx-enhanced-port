@@ -88,6 +88,8 @@ target_compile_definitions(zstd_dec PRIVATE ZSTD_DISABLE_ASM ZSTD_LEGACY_SUPPORT
 # Co-op server (pc/server: recvx-server) and Monocypher, which the game shares for the
 # end-to-end encryption of server sessions (src/net/rdv_proto.c)
 add_subdirectory(server)
+# Co-op hub server (pc/hub: recvx-hub) and the hub protocol it shares with the game (src/net/hub_proto.c)
+add_subdirectory(hub)
 
 # everything from here on (the game, the platform layer, the tests): RECVX_FP_FLAGS
 add_compile_options(${RECVX_FP_FLAGS})

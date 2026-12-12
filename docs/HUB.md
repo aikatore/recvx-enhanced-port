@@ -237,7 +237,7 @@ possible because the handoff carries only the room code: a future HANDOFF kind c
 | Type | Name | Dir | Body bytes | Frame | Reliable |
 |---|---|---|---|---|---|
 | 1 | HELLO | c->s | 120 (zero) | clear, 128 total | |
-| 2 | CHALLENGE | s->c | 56 | clear, 64 | |
+| 2 | CHALLENGE | s->c | 88 | clear, 96 | |
 | 3 | AUTH | c->s | see 3.3 | 308 | |
 | 4 | WELCOME | s->c | 36 | sealed | |
 | 5 | ERROR | s->c | 16 | clear, 24 | |
@@ -286,7 +286,7 @@ fresh ephemeral X25519 key per hub session. Crypto is Monocypher 4.0.2 as linked
 
 1. **HELLO** (c -> s, 128 bytes): header, `client_nonce` u32 at 8, zeros to 128. Padded so no reply to an unverified
    address is larger than its request (amplification <= 1).
-2. **CHALLENGE** (s -> c, 64 bytes), or ERROR (24 bytes):
+2. **CHALLENGE** (s -> c, 96 bytes: still smaller than the 128-byte HELLO, so amplification stays <= 1), or ERROR (24 bytes):
 
 | Off | Size | Field |
 |---|---|---|
@@ -295,6 +295,7 @@ fresh ephemeral X25519 key per hub session. Crypto is Monocypher 4.0.2 as linked
 | 28 | 32 | server ephemeral public key of this minute |
 | 60 | 1 | static key index (0 or 1) |
 | 61 | 3 | zero |
+| 64 | 32 | the server's static public key of that index (the client needs it for `es` and K). The game compares it with its pinned key for that index when one is pinned (non-zero) and aborts on a mismatch; a Custom (unpinned) hub's key is taken as offered (trust on first use) |
 
 3. Both derive, with `es = X25519(c_eph, s_static)` and `ee = X25519(c_eph, s_eph)` (a zero result: abort),
    `K = BLAKE2b-512("recvx hub v1" | es | ee | c_eph_pk | s_eph_pk | s_static_pk | cookie)`: `k_cs` = K[0..32),
@@ -656,7 +657,7 @@ passwords it brokers, the players' games (memory safety), the hub's availability
 | Threat | Mitigation |
 |---|---|
 | Spoofed identity (acting as another ID) | The ID is the hash of the identity key, AUTH is signed over the cookie and both handshake keys (no replay to another session), cards are signed; clients re-check every card. The display suffix is not an identity: lists remember full IDs (3.4). |
-| Spoofed source address, amplification | HELLO padded to 128, CHALLENGE 64, ERROR 24: no reply to an unverified address is larger than its request; everything after needs the address-bound cookie; per-address and global pre-session buckets; no state is created before a valid AUTH. |
+| Spoofed source address, amplification | HELLO padded to 128, CHALLENGE 96, ERROR 24: no reply to an unverified address is larger than its request; everything after needs the address-bound cookie; per-address and global pre-session buckets; no state is created before a valid AUTH. |
 | Flooding with sessions | `sessions_per_ip`, `max_players`, `hello_per_sec`; AUTH costs the server two X25519 and two signature checks (well under a millisecond): bounded by `hello_total_per_sec` and processed only with a valid cookie. |
 | Spam requests and invites | One open proposal per proposer, `proposals_per_min`, `pending_per_target`, `decline_cooldown`, local mute (silent decline), global hide. Prompts never stack: one at a time, the rest queued (section 5.8). |
 | Position teleport, garbage poses | Server bounds, speed and spawn checks (3.11); the client bounds-checks again and interpolates, so even a lying hub cannot place a ghost outside the hall or make the game index out of range. Ghosts have no collision and no effect on anyone's game. |
