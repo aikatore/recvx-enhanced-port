@@ -82,6 +82,22 @@ share its decoded hunk map (1.4 MB for the US disc as a CD image, decoding it ab
   29 ms from the DVD image, 19 ms from the ISO (one thread: 133 and 98 ms). Movies (their own thread) and ADX streams
   (the audio thread) decode where they read; the language import reads a CHD about 9 times slower than an ISO (66 s).
 * Not read as a CHD: the BioRand generator (an external program: the menu says it needs an `.iso`).
+* **CHD to ISO** (`import/chd_iso.c`, the title's dialog `glue/chd_menu.c`): when the disc open is a CHD
+  (`cdvd_is_chd`), the title asks once per run (as the question about older imports; DON'T ASK AGAIN: ini
+  `chd_iso_noask`), and SETTINGS > GAMEPLAY "Convert Disc Image to ISO" (title only, not in co-op) sets
+  `g_chd_iso.request`, which the title menu turns into the conversion. `chd_iso_begin` runs `chd_to_iso` on a thread of
+  its own: the folder's free space first (`pc_disk_free`: statvfs, Windows GetDiskFreeSpaceEx; the ISO's size plus
+  16 MB), then 8 MB chunks, each decoded by up to 8 threads (logical cores minus 2, readers of their own) and written to
+  `<iso>.part` and hashed (XXH3); then the file is read back and every chunk's hash compared, flushed to the disk and
+  renamed to `<data folder>/disc/<chd name>.iso` (`pc_replace_file`); a failure or a cancel deletes the `.part`.
+  The US CD image: 1.88 GB in 9 s (i686, 14 threads). An ISO made is remembered in recvx.ini (`chd_iso_from = <size>
+  <mtime> <chd path>`, `chd_iso_to = <size> <iso path>`); at start (`host.c`, before the disc opens) a disc path that
+  is that CHD, with the same size and modification time (a content:// URI: the size), is replaced by the ISO while it
+  has its size (`g_chd_iso.active`: recvx.ini's `iso` keeps naming the CHD), so everything that reads
+  `g_config.iso_path` (the game, the imports, BioRand) reads the ISO. The data folder is the working directory
+  (`home_dir`: the program's folder, `RECOMPLAUNCHER_DATA`, Android's app folder), so nothing is written beside the
+  program under RecompLauncher. Test aid `RECVX_CHD_ASK`; ctest `chd` converts the synthetic discs (byte for byte;
+  cancelled: no file), `chd_iso_disc` converts `RECVX_CHD` and compares the result with `RECVX_ISO`.
 
 ## Data model and memory
 
@@ -1907,6 +1923,7 @@ and game frames for game-state aids, as noted. Co-op test aids (`RECVX_COOP_*`,
 | `RECVX_MENU_MOUSE="f:x:y[:act],..."` | scripted mouse in menus (window pixels; act `l`/`r` click, `L`/`U` left down/up, `w`/`s` wheel) |
 | `RECVX_TPS_MOUSE="frame:dx:dy,..."` | scripted third-person mouse motion |
 | `RECVX_IMPORT_ASK=0\|1` | the title's question about older imports ([Import versions](#import-versions)): 0 never, 1 also in a scripted run (`RECVX_INPUT` skips it otherwise) |
+| `RECVX_CHD_ASK=0\|1` | the title's question about converting a CHD disc image to an ISO ([Disc images](#disc-images)): 0 never, 1 also in a scripted run (`RECVX_INPUT` skips it otherwise) |
 | `RECVX_UNFOCUS="f:1,f:0"` | hide the window at frame f (focus loss), `0` shows it again |
 | `RECVX_TOUCH_SIM=1`, `RECVX_TOUCH_SCRIPT="f:down:id:x:y,f:move:id:x:y,f:up:id,..."` | the Android touch controls on the desktop (and their settings rows); the script sends finger events at presented frames (x, y 0..1 of the window), with SDL's mouse twin for the first finger; `touch:` log lines say what the pad did (controls, stick, twins, taps, vibration) |
 

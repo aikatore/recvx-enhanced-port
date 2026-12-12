@@ -69,6 +69,9 @@ void pc_import_menu_close(void);
 int  pc_import_update_offer(void);      /* import_menu.c: the question about older imports, once per run; 1 to open it */
 int  pc_import_update(void);            /* ... once per frame: 1 back to the title menu, 2 the IMPORT screen */
 void pc_import_update_close(void);
+int  pc_chd_menu_offer(void);           /* chd_menu.c: the question about a CHD disc image (once per run, or the setting); 1 to open it */
+int  pc_chd_menu(void);                 /* ... once per frame: 1 back to the title menu */
+void pc_chd_menu_close(void);
 void host_quit(void);                   /* host.c: as the window's close button */
 void pc_whatsnew_button(float fade);    /* whatsnew_menu.c: WHAT'S NEW's corner button on the title menu */
 int  pc_whatsnew_title(const MouseTake* m, unsigned int press);   /* ... its hover and click, Triangle: 1 open it */
@@ -401,6 +404,7 @@ static int gs_screen;                   /* ... GAME SETUP (setup_glue.c, the new
 static int im_screen;                   /* ... the IMPORT screen (import_menu.c) */
 static int up_screen;                   /* ... the update dialog (update_menu.c) */
 static int iu_screen;                   /* ... the question about older imports (import_menu.c pc_import_update) */
+static int cv_screen;                   /* ... the question about a CHD disc image and its conversion (chd_menu.c) */
 static int qt_screen;                   /* ... EXIT's question (quit_menu) */
 static int wn_screen;                   /* ... WHAT'S NEW (whatsnew_menu.c), from the corner button */
 static struct { int sel, going; } qt;   /* EXIT's question: the answer chosen (0 YES, 1 NO); YES given */
@@ -582,6 +586,10 @@ void pc_title_mouse(int level, int flag)
     }
     if (level == 0 && !ex.on && g_coop.state == COOP_OFF && pc_update_menu_offer()) {   /* a newer release to install (net/update.h) */
         to_screen(&up_screen);
+        return;
+    }
+    if (level == 0 && !ex.on && g_coop.state == COOP_OFF && pc_chd_menu_offer()) {   /* the disc a CHD: an ISO offered (import/chd.h) */
+        to_screen(&cv_screen);
         return;
     }
     if (level == 0 && !ex.on && g_coop.state == COOP_OFF && pc_import_update_offer()) {   /* imports older than import_versions (import.h) */
@@ -2162,8 +2170,9 @@ void pc_lobby_close(void)
     if (im_screen) pc_import_menu_close();
     if (up_screen) pc_update_menu_close();
     if (iu_screen) pc_import_update_close();
+    if (cv_screen) pc_chd_menu_close();
     if (wn_screen) pc_whatsnew_close();
-    br_screen = gs_screen = im_screen = up_screen = iu_screen = qt_screen = wn_screen = 0;
+    br_screen = gs_screen = im_screen = up_screen = iu_screen = cv_screen = qt_screen = wn_screen = 0;
     lobby_close(0);
 }
 
@@ -2923,6 +2932,11 @@ int pc_lobby(void)
     if (up_screen) {   /* the update dialog (update_menu.c): 1 back to the menu */
         title_font();
         if ((r = pc_update_menu())) up_screen = 0;
+        return r;
+    }
+    if (cv_screen) {   /* the CHD question and its conversion (chd_menu.c): 1 back to the menu */
+        title_font();
+        if ((r = pc_chd_menu())) cv_screen = 0;
         return r;
     }
     if (iu_screen) {   /* the question about older imports (import_menu.c): 1 back to the menu, 2 the IMPORT screen */

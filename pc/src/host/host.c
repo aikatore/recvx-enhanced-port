@@ -15,6 +15,7 @@
 #include "biorand.h"
 #include "enemies.h"
 #include "../import/import.h"
+#include "../import/chd.h"
 #include "lang.h"
 #include "cast.h"
 #include "touch.h"
@@ -420,6 +421,7 @@ static void pick_iso(void)
     SDL_PropertiesID props = SDL_CreateProperties();
     SDL_SetAtomicInt(&done, 0);   /* (Android asks again after a wrong image) */
     g_config.iso_path[0] = 0;
+    g_chd_iso.active = 0;   /* (the one chosen now is played as it is) */
     SDL_SetPointerProperty(props, SDL_PROP_FILE_DIALOG_FILTERS_POINTER, (void*)filters);
     SDL_SetNumberProperty(props, SDL_PROP_FILE_DIALOG_NFILTERS_NUMBER, SDL_arraysize(filters));
     SDL_SetStringProperty(props, SDL_PROP_FILE_DIALOG_TITLE_STRING, "Select the Resident Evil Code: Veronica X disc image (SLUS-20184)");
@@ -489,6 +491,15 @@ int main(int argc, char** argv)
 #endif
     config_load();
     parse_args(argc, argv);   /* command line overrides the saved settings */
+    {   /* a CHD converted to an ISO before (import/chd.h, glue/chd_menu.c): the ISO played while both are as they were (a
+           launcher keeps passing the CHD); recvx.ini's iso keeps naming the CHD */
+        const char* iso = chd_iso_mapped(g_config.iso_path);
+        if (iso) {
+            host_log("disc: %s was converted: playing %s\n", g_config.iso_path, iso);
+            SDL_strlcpy(g_config.iso_path, iso, sizeof(g_config.iso_path));
+            g_chd_iso.active = 1;
+        }
+    }
 #ifdef __ANDROID__
     g_config.fullscreen = 1, g_config.fullscreen_exclusive = 0;   /* the whole screen, immersive (SDL) */
 #endif

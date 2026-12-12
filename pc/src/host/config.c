@@ -15,6 +15,7 @@
 #include "biorand_opts.h"
 #include "biorand.h"
 #include "../import/import.h"
+#include "../import/chd.h"
 #include "lang.h"
 #include "weapons.h"
 #include "devcine.h"
@@ -280,6 +281,7 @@ void config_load(void)
 {
     char p[1100], line[1100], k[64], val[128];
     int v;
+    long long ll[2];   /* (chd_iso_*) */
     int combined_seen = 0, server_seen = 0, choice = -1, had_off = 0, migrate, enemy = g_enemy_opts.cast_enemy;
     FILE* f;
     appear_in_use = look_in_use;
@@ -308,6 +310,9 @@ void config_load(void)
         else if (!strncmp(line, "coop_server =", 13)) { if (sscanf(line + 13, " %127s", g_coop.server) != 1) g_coop.server[0] = 0; continue; }   /* empty: no server (before coop_server_version: the default, below) */
         else if (sscanf(line, " coop_name = %15[^\r\n]", g_coop.name) == 1) continue;
         else if (sscanf(line, " iso = %1023[^\r\n]", g_config.iso_path) == 1) continue;
+        else if (sscanf(line, " chd_iso_from = %lld %lld %1023[^\r\n]", &ll[0], &ll[1], g_chd_iso.chd) == 3) { g_chd_iso.chd_size = ll[0]; g_chd_iso.chd_mtime = ll[1]; continue; }   /* a CHD converted (chd.h) */
+        else if (sscanf(line, " chd_iso_to = %lld %1023[^\r\n]", &ll[0], g_chd_iso.iso) == 2) { g_chd_iso.iso_size = ll[0]; continue; }
+        else if (sscanf(line, " chd_iso_noask = %d", &g_chd_iso.noask) == 1) continue;
         else if (sscanf(line, " hd_textures_dir = %1023[^\r\n]", ini_hd_dir) == 1) { SDL_strlcpy(g_config.hd_textures_dir, ini_hd_dir, sizeof(ini_hd_dir)); continue; }
         else if (sscanf(line, " import_dir = %1023[^\r\n]", g_import.dir) == 1) continue;
         else if (sscanf(line, " import_shown_version = %d", &import_shown_version) == 1) continue;   /* F9 imports (pc/src/import) */
@@ -415,7 +420,13 @@ static int write_ini(FILE* f, void* ud)
         fprintf(f, "\ncoop_player_key = "); hex(f, g_coop.pkey, 32);
         fprintf(f, "\n");
     }
-    if (g_config.iso_path[0]) fprintf(f, "iso = %s\n", g_config.iso_path);
+    if (g_chd_iso.active) fprintf(f, "iso = %s\n", g_chd_iso.chd);   /* (the CHD chosen, played from its ISO this run: host.c) */
+    else if (g_config.iso_path[0]) fprintf(f, "iso = %s\n", g_config.iso_path);
+    if (g_chd_iso.chd[0] && g_chd_iso.iso[0]) {
+        fprintf(f, "chd_iso_from = %lld %lld %s\n", (long long)g_chd_iso.chd_size, (long long)g_chd_iso.chd_mtime, g_chd_iso.chd);
+        fprintf(f, "chd_iso_to = %lld %s\n", (long long)g_chd_iso.iso_size, g_chd_iso.iso);
+    }
+    if (g_chd_iso.noask) fprintf(f, "chd_iso_noask = %d\n", g_chd_iso.noask);
     if (ini_hd_dir[0]) fprintf(f, "hd_textures_dir = %s\n", ini_hd_dir);   /* not --hd-textures */
     if (g_import.dir[0]) fprintf(f, "import_dir = %s\n", g_import.dir);
     for (int s = 0; s < IMPORT_SOURCES; s++) if (g_import.iso[s][0]) fprintf(f, "import_%s_iso = %s\n", import_sources[s].key, g_import.iso[s]);

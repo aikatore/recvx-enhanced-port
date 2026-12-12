@@ -37,6 +37,18 @@ You can also pass the image on the command line (`recvx game.iso`) or drop it on
 A `.chd` plays the same game; the game unpacks what it reads as it goes, so a room loads a little
 later than from an `.iso` (a few hundredths of a second). The BioRand generator (BIORAND, NEW SEED)
 reads the disc itself and needs an `.iso`.
+
+**Converting a CHD to an ISO.** Loading from a CHD is slower and can lead to reading issues, so the title screen
+offers to convert it once (CONVERT NOW, LATER: asked again at the next start, DON'T ASK AGAIN). SETTINGS > GAMEPLAY >
+Convert Disc Image to ISO (shown while the disc is a `.chd`, at the title screen) does it any time. The ISO goes into
+the `disc` folder of the game's data folder (next to `save/`; under RecompLauncher its data folder, on Android the
+app's folder), named after the `.chd`; it needs about 1.9 GB free there, and the game says so when it does not fit.
+It takes about 10 seconds on a desktop PC; CANCEL stops it. Every part is checked against the CHD before the file
+gets its name, so a cancel or a crash never leaves a broken ISO (a crash may leave a `.part` file, which the next
+conversion overwrites; delete it if you do not convert again). The `.chd` stays as it is.
+From the next start the game plays from the ISO whenever it is given that `.chd` (picked, `--game`, or by
+RecompLauncher, which keeps passing the `.chd`), as long as both files are unchanged; the imports and BioRand use the
+ISO too. If the ISO is deleted or moved, the game plays the `.chd` again and offers the conversion again.
 On Windows a console window next to the game shows the log.
 
 ### Where your files are
