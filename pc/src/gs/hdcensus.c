@@ -186,16 +186,15 @@ static int iso_find(FILE* iso, const char* name, uint32_t* lsn, uint32_t* size)
 }
 static void disc_open(FILE* iso, int src, Disc* g)
 {
-    uint8_t h[8];
+    uint8_t h[8], e[8 * 512];
     memset(g, 0, sizeof(*g));
     if (!iso || !iso_find(iso, gfile[src], &g->lsn, &g->size)) return;
     if (src != G_SYSTEM) { g->n = 1; g->len[0] = g->size; return; }
     if (!pc_disc_read(iso, (int64_t)g->lsn * 2048, h, 8) || memcmp(h, "AFS", 3)) return;
     g->n = rd32(h + 4) < 512 ? rd32(h + 4) : 512;
+    if (!pc_disc_read(iso, (int64_t)g->lsn * 2048 + 8, e, 8 * g->n)) { g->n = 0; return; }   /* (the table in one read: a CHD's hunk once) */
     for (uint32_t i = 0; i < g->n; i++) {
-        uint8_t e[8];
-        if (!pc_disc_read(iso, (int64_t)g->lsn * 2048 + 8 + 8 * i, e, 8)) { g->n = i; break; }
-        g->ofs[i] = rd32(e); g->len[i] = rd32(e + 4);
+        g->ofs[i] = rd32(e + 8 * i); g->len[i] = rd32(e + 8 * i + 4);
         if (g->ofs[i] > g->size || g->len[i] > g->size - g->ofs[i]) g->len[i] = 0;
     }
 }
