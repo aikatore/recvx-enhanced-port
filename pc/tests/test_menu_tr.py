@@ -22,9 +22,9 @@ KEEP = {'EU', 'US', 'Claire', 'Chris', 'Steve', 'Wesker', 'BioRand', 'BIORAND', 
         " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.!?'",
         '0123456789.:abcdefghijklmnopqrstuvwxyz-#ABCDEFGHJKLMNPQRSTUVWXYZ'}   # (character sets)
 SCREENS = ['glue/ui_rows.c', 'glue/setup_glue.c', 'glue/pause_glue.c', 'glue/text_grid.c', 'glue/import_menu.c', 'glue/lobby_glue.c', 'glue/give_list.c', 'glue/whatsnew_menu.c', 'glue/enemymdl_list.c',
-           'glue/menu_glue.c', 'glue/cast_list.c', 'glue/chd_menu.c']
+           'glue/menu_glue.c', 'glue/cast_list.c', 'glue/chd_menu.c', 'glue/hub_menu.c', 'glue/hub_glue.c']
 IMPORTS = ['src/import/import.c', 'src/import/dsc.c', 'src/import/uc.c', 'src/import/ob2.c', 'src/import/dc.c', 'src/import/lang.c']
-CALLS = r'\b(?:tr|ui_hint|text|text_c|text_m|text_fit|line_at|say|ui_rows_say|pc_ui_text\w*|pc_ui_dialog\w*|nm_text)\('
+CALLS = r'\b(?:tr|hm_row|hm_lock|ui_hint|text|text_c|text_m|text_fit|line_at|say|ui_rows_say|pc_ui_text\w*|pc_ui_dialog\w*|nm_text)\('
 
 
 def joined(src):

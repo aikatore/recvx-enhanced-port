@@ -100,7 +100,7 @@ for w in give spawn teleport save box load noclip unlock f2 f3 hurt poison dead 
     grep -q "test: hub try $w " "$tmp/tries/log.txt" || check 0 "tries: $w was not tried"
 done
 check "$(grep -q 'cheat: request .* refused: not in the co-op hub' "$tmp/tries/log.txt" && echo 1)" "tries: the F2 requests refused"
-check "$(grep -q 'hub: the hub menu' "$tmp/tries/log.txt" && echo 1)" "tries: the status button opens the hub's menu (stub), not the status screen"
+check "$(grep -q 'hub: the status button: the HUB TERMINAL' "$tmp/tries/log.txt" && grep -q 'hub menu: HUB TERMINAL' "$tmp/tries/log.txt" && echo 1)" "tries: the status button opens the HUB TERMINAL, not the status screen"
 check "$(grep -q 'test: hub state' "$tmp/tries/log.txt" && ! grep -q 'test: warp\|teleporting' "$tmp/tries/log.txt" && echo 1)" "tries: no warp"
 
 run aids 30 RECVX_HUB_STATE=1 RECVX_TELEPORT="400:0:6:0" RECVX_WARP="1:90:30:2:2:0" RECVX_SPAWN="90:1" RECVX_EQUIP="90:3:10" RECVX_INF_AMMO=1

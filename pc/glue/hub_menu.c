@@ -162,7 +162,9 @@ static void look_text(const HubModel* m, char* o, int n)
 }
 
 /* ---------------------------------------------------------------- the pages' rows */
-static Row* add(int id, int arg, const char* label, const char* help)
+/* (hm_row and hm_lock: their English texts are found by ctest menu_tr, which checks they have their translations) */
+static const char* hm_lock(const char* s) { return s; }
+static Row* hm_row(int id, int arg, const char* label, const char* help)
 {
     Row* r;
     if (n_rows >= ROWS_MAX) return &rows[ROWS_MAX - 1];
@@ -192,39 +194,39 @@ static void build(void)
     n_rows = 0;
     switch (hm.page) {
     case HP_MAIN:
-        r = add(R_GO, HP_CREATE, "CREATE GAME", "Host a game: set it up in your lobby (GAME SETUP, BIORAND), then start it. Leaves the hub."); r->opens = 1;
-        r = add(R_GO, HP_GAMES, "PUBLIC GAMES", "Games other players host for anyone: ask to join one."); r->opens = 1;
-        r = add(R_GO, HP_INVITES, "INVITES", "Invites and join requests to you, and your own request."); r->opens = 1;
+        r = hm_row(R_GO, HP_CREATE, "CREATE GAME", "Host a game: set it up in your lobby (GAME SETUP, BIORAND), then start it. Leaves the hub."); r->opens = 1;
+        r = hm_row(R_GO, HP_GAMES, "PUBLIC GAMES", "Games other players host for anyone: ask to join one."); r->opens = 1;
+        r = hm_row(R_GO, HP_INVITES, "INVITES", "Invites and join requests to you, and your own request."); r->opens = 1;
         {   const HubAsk* a; int k = hub_asks(&a); if (k) tr_snprintf(r->value, sizeof(r->value), "%d", k); }
-        r = add(R_GO, HP_HALLS, "HALLS", "The hub's halls and their players: change to another hall."); r->opens = 1;
+        r = hm_row(R_GO, HP_HALLS, "HALLS", "The hub's halls and their players: change to another hall."); r->opens = 1;
         if (hubc_hall()) tr_snprintf(r->value, sizeof(r->value), tr("Hall %d"), hubc_hall());
-        r = add(R_GO, HP_PLAYERS, "PLAYERS", "The players in this hall: invite, mute or hide one."); r->opens = 1;
-        r = add(R_GO, HP_SETTINGS, "SETTINGS", "Co-op settings, how many players are drawn, name tags, muted and hidden players."); r->opens = 1;
-        add(R_BACK, 0, hm.from_pause ? "BACK" : "CLOSE", hm.from_pause ? "Back to the pause menu." : "Back to the hub.");
+        r = hm_row(R_GO, HP_PLAYERS, "PLAYERS", "The players in this hall: invite, mute or hide one."); r->opens = 1;
+        r = hm_row(R_GO, HP_SETTINGS, "SETTINGS", "Co-op settings, how many players are drawn, name tags, muted and hidden players."); r->opens = 1;
+        hm_row(R_BACK, 0, hm.from_pause ? "BACK" : "CLOSE", hm.from_pause ? "Back to the pause menu." : "Back to the hub.");
         break;
     case HP_CREATE:
-        r = add(R_LISTING, 0, "Listing", "Public: listed under PUBLIC GAMES for anyone to ask to join. Private: only players you invite or who have the room code.");
+        r = hm_row(R_LISTING, 0, "Listing", "Public: listed under PUBLIC GAMES for anyone to ask to join. Private: only players you invite or who have the room code.");
         r->steps = 1;
         tr_snprintf(r->value, sizeof(r->value), "%s", tr(hub_listing(-1) ? "Public" : "Private"));
-        add(R_CREATE, 0, "CREATE", "Leave the hub for your lobby as its host: GAME SETUP and BIORAND are set up there, then START GAME. After the game you come back to the hub.");
-        add(R_BACK, 0, "BACK", "Back to the hub terminal.");
+        hm_row(R_CREATE, 0, "CREATE", "Leave the hub for your lobby as its host: GAME SETUP and BIORAND are set up there, then START GAME. After the game you come back to the hub.");
+        hm_row(R_BACK, 0, "BACK", "Back to the hub terminal.");
         break;
     case HP_GAMES: {
         int caps = coop_hub_caps();
-        r = add(R_GPAGE, 0, NULL, "Left/right: the previous or next page. The list refreshes by itself.");
+        r = hm_row(R_GPAGE, 0, NULL, "Left/right: the previous or next page. The list refreshes by itself.");
         r->steps = 1;
         tr_snprintf(r->text, sizeof(r->text), tr("Page %d/%d"), hm.gpage + 1, hm.gpages > 0 ? hm.gpages : 1);
         n_games = hubc_games(games, HUB_LIST_MAX, &hm.gpages);
         for (i = 0; i < n_games; i++) {
             if (hub_marks(games[i].host)) continue;   /* (muted or hidden hosts' games: not listed, HUB.md 3.10) */
-            r = add(R_GAME, i, NULL, "Ask the host to join this game.");
+            r = hm_row(R_GAME, i, NULL, "Ask the host to join this game.");
             hub_who(games[i].name, games[i].host, r->text, sizeof(r->text));
             setup_text(&games[i].setup, r->value, sizeof(r->value));
-            if (games[i].setup.game_type == 1 && !(caps & COOP_CAP_BIORAND_GEN)) r->lock = "Needs a PC to generate this BioRand game.";
-            if (games[i].coop_ver != COOP_VERSION) r->lock = "other game version";
+            if (games[i].setup.game_type == 1 && !(caps & COOP_CAP_BIORAND_GEN)) r->lock = hm_lock("Needs a PC to generate this BioRand game.");
+            if (games[i].coop_ver != COOP_VERSION) r->lock = hm_lock("other game version");
         }
-        if (n_rows == 1) add(R_INFO, 0, hubc_state() == HUBC_IN_HALL ? "No public games right now." : "Connecting to the hub...", "");
-        add(R_BACK, 0, "BACK", "Back to the hub terminal.");
+        if (n_rows == 1) hm_row(R_INFO, 0, hubc_state() == HUBC_IN_HALL ? "No public games right now." : "Connecting to the hub...", "");
+        hm_row(R_BACK, 0, "BACK", "Back to the hub terminal.");
         break;
     }
     case HP_INVITES: {
@@ -232,33 +234,33 @@ static void build(void)
         int k = hub_asks(&a), st = hub_out(who, sizeof(who));
         uint64_t now = net_ms();
         for (i = 0; i < k; i++) {
-            r = add(R_ASK, i, NULL, a[i].kind == HUB_K_JOIN ? "Asks to join your game: accept or decline." : "Invites you to a game: accept or decline.");
+            r = hm_row(R_ASK, i, NULL, a[i].kind == HUB_K_JOIN ? "Asks to join your game: accept or decline." : "Invites you to a game: accept or decline.");
             hub_who(a[i].name, a[i].id, r->text, sizeof(r->text));
             if (a[i].has_setup) setup_text(&a[i].setup, t, sizeof(t)); else t[0] = 0;
             tr_snprintf(r->value, sizeof(r->value), tr(a[i].kind == HUB_K_JOIN ? "Join request, %d s left" : "Invite, %d s left"),
                         a[i].until > now ? (int)((a[i].until - now) / 1000) : 0);
         }
         if (st) {
-            r = add(R_OUT, 0, NULL, st == HUB_OUT_WAIT ? "Your request: cancel it." : "Accepted: the game is being set up.");
+            r = hm_row(R_OUT, 0, NULL, st == HUB_OUT_WAIT ? "Your request: cancel it." : "Accepted: the game is being set up.");
             tr_snprintf(r->text, sizeof(r->text), "%s", who);
             tr_snprintf(r->value, sizeof(r->value), tr(st == HUB_OUT_WAIT ? "Waiting for %s..." : "Waiting for %s's game..."), who);
         }
-        if (!n_rows) add(R_INFO, 0, "No invites or requests.", "");
-        add(R_BACK, 0, "BACK", "Back.");
+        if (!n_rows) hm_row(R_INFO, 0, "No invites or requests.", "");
+        hm_row(R_BACK, 0, "BACK", "Back.");
         break;
     }
     case HP_HALLS: {
         HubHallView h[HUB_HALLS_MAX];
         int can_new = 0, cap = hubc_halls_cap(&can_new), k = hubc_halls(h, HUB_HALLS_MAX), here = hubc_hall();
         for (i = 0; i < k && n_rows < ROWS_MAX - 3; i++) {
-            r = add(R_HALL, h[i].hall, NULL, h[i].hall == here ? "The hall you are in." : "Change to this hall: you appear at its entrance.");
+            r = hm_row(R_HALL, h[i].hall, NULL, h[i].hall == here ? "The hall you are in." : "Change to this hall: you appear at its entrance.");
             tr_snprintf(r->text, sizeof(r->text), tr("Hall %d: %d/%d"), h[i].hall, h[i].count, cap);
             if (h[i].hall == here) tr_snprintf(r->value, sizeof(r->value), "%s", tr("You are here"));
-            else if (h[i].full || h[i].closing) { tr_snprintf(r->value, sizeof(r->value), "%s", tr("Full")); r->lock = "This hall is full."; }
+            else if (h[i].full || h[i].closing) { tr_snprintf(r->value, sizeof(r->value), "%s", tr("Full")); r->lock = hm_lock("This hall is full."); }
         }
-        if (can_new) add(R_NEWHALL, 0, "NEW HALL", "Open a new, empty hall and change to it.");
-        if (!k) add(R_INFO, 0, "Connecting to the hub...", "");
-        add(R_BACK, 0, "BACK", "Back to the hub terminal.");
+        if (can_new) hm_row(R_NEWHALL, 0, "NEW HALL", "Open a new, empty hall and change to it.");
+        if (!k) hm_row(R_INFO, 0, "Connecting to the hub...", "");
+        hm_row(R_BACK, 0, "BACK", "Back to the hub terminal.");
         break;
     }
     case HP_PLAYERS:
@@ -266,7 +268,7 @@ static void build(void)
         for (i = 0; i < n_roster; i++) {
             int mk = roster[i].marks;
             if (me(roster[i].id)) continue;
-            r = add(R_PLAYER, i, NULL, "Invite, mute or hide this player.");
+            r = hm_row(R_PLAYER, i, NULL, "Invite, mute or hide this player.");
             hub_who(roster[i].name, roster[i].id, r->text, sizeof(r->text));
             r->opens = 1;
             look_text(&roster[i].model, r->value, sizeof(r->value));
@@ -274,31 +276,31 @@ static void build(void)
             if (roster[i].coop_ver != COOP_VERSION) part(r->value, sizeof(r->value), ", ", tr("other game version"));
             if (mk) part(r->value, sizeof(r->value), ", ", tr(mk & HUB_MARK_HIDE ? "Hidden" : "Muted"));
         }
-        if (!n_rows) add(R_INFO, 0, "Nobody else is in this hall.", "");
-        add(R_BACK, 0, "BACK", "Back to the hub terminal.");
+        if (!n_rows) hm_row(R_INFO, 0, "Nobody else is in this hall.", "");
+        hm_row(R_BACK, 0, "BACK", "Back to the hub terminal.");
         break;
     case HP_PLAYER: {
         int mk = hub_marks(hm.who);
         n_roster = hubc_roster(roster, 32);
-        add(R_INVITE, 0, "INVITE", "Invite this player to a game you host. When they accept, your lobby opens.");
-        add(R_MUTE, 0, mk & HUB_MARK_MUTE ? "UNMUTE" : "MUTE", "Muted: no invites or requests from this player, and its games are not listed. Only on this device.");
-        add(R_HIDE, 0, mk & HUB_MARK_HIDE ? "UNHIDE" : "HIDE", "Hidden: muted, and neither the player nor its name is shown to you. Only on this device.");
-        add(R_BACK, 0, hm.ghost ? "CANCEL" : "BACK", hm.ghost ? "Back to the hub." : "Back to the players.");
+        hm_row(R_INVITE, 0, "INVITE", "Invite this player to a game you host. When they accept, your lobby opens.");
+        hm_row(R_MUTE, 0, mk & HUB_MARK_MUTE ? "UNMUTE" : "MUTE", "Muted: no invites or requests from this player, and its games are not listed. Only on this device.");
+        hm_row(R_HIDE, 0, mk & HUB_MARK_HIDE ? "UNHIDE" : "HIDE", "Hidden: muted, and neither the player nor its name is shown to you. Only on this device.");
+        hm_row(R_BACK, 0, hm.ghost ? "CANCEL" : "BACK", hm.ghost ? "Back to the hub." : "Back to the players.");
         break;
     }
     case HP_SETTINGS:
-        r = add(R_COOPSET, 0, "CO-OP", "Player name, name tag, connection, co-op server and hosting options (as SETTINGS, CO-OP)."); r->opens = 1;
-        r = add(R_DRAWN, 0, "Players Drawn", "How many other players are drawn at most, the nearest first. Fewer: faster on weak devices.");
+        r = hm_row(R_COOPSET, 0, "CO-OP", "Player name, name tag, connection, co-op server and hosting options (as SETTINGS, CO-OP)."); r->opens = 1;
+        r = hm_row(R_DRAWN, 0, "Players Drawn", "How many other players are drawn at most, the nearest first. Fewer: faster on weak devices.");
         r->steps = 1;
         tr_snprintf(r->value, sizeof(r->value), "%d", g_hub.drawn > 0 ? g_hub.drawn : 16);
-        r = add(R_TAGS, 0, "Name Tags", "Names above the other players: all, only the nearest four, or none.");
+        r = hm_row(R_TAGS, 0, "Name Tags", "Names above the other players: all, only the nearest four, or none.");
         r->steps = 1;
         tr_snprintf(r->value, sizeof(r->value), "%s", tr(g_hub.nametags == HUB_TAGS_NEARBY ? "Nearby" : g_hub.nametags == HUB_TAGS_OFF ? "Off" : "On"));
-        r = add(R_GO, HP_MARKS, "Muted and hidden players", "The players you muted or hid: unmute or unhide them."); r->opens = 1;
+        r = hm_row(R_GO, HP_MARKS, "Muted and hidden players", "The players you muted or hid: unmute or unhide them."); r->opens = 1;
         tr_snprintf(r->value, sizeof(r->value), "%d", g_hub.n_mute + g_hub.n_hide);
-        r = add(R_TITLE_ONLY, 0, "GAME SETUP", "Opens with Create Game."); r->opens = 1;
-        r = add(R_TITLE_ONLY, 1, "BIORAND", "Opens with Create Game."); r->opens = 1;
-        add(R_BACK, 0, "BACK", "Back to the hub terminal.");
+        r = hm_row(R_TITLE_ONLY, 0, "GAME SETUP", "Opens with Create Game."); r->opens = 1;
+        r = hm_row(R_TITLE_ONLY, 1, "BIORAND", "Opens with Create Game."); r->opens = 1;
+        hm_row(R_BACK, 0, "BACK", "Back to the hub terminal.");
         break;
     case HP_MARKS:
         n_roster = hubc_roster(roster, 32);
@@ -309,19 +311,19 @@ static void build(void)
             for (j = 0; j < i && j < g_hub.n_mute; j++) dup |= i >= g_hub.n_mute && !memcmp(g_hub.mute[j], id, 16);
             if (dup) continue;   /* (muted and hidden: one row) */
             for (j = 0; j < n_roster; j++) if (!memcmp(roster[j].id, id, 16)) nm = roster[j].name;
-            r = add(R_MARK, i, NULL, "Unmute and unhide this player.");
+            r = hm_row(R_MARK, i, NULL, "Unmute and unhide this player.");
             hub_who(nm[0] ? nm : "?", id, r->text, sizeof(r->text));
             tr_snprintf(r->value, sizeof(r->value), "%s", tr(hub_marks(id) & HUB_MARK_HIDE ? "Hidden" : "Muted"));
         }
-        if (!n_rows) add(R_INFO, 0, "Nobody is muted or hidden.", "");
-        add(R_BACK, 0, "BACK", "Back to the settings.");
+        if (!n_rows) hm_row(R_INFO, 0, "Nobody is muted or hidden.", "");
+        hm_row(R_BACK, 0, "BACK", "Back to the settings.");
         break;
     case HP_LOOK: {
         const Setting* s = look_setting();
-        r = add(R_LOOK, 0, "Your Look", "Your look here and in your next games. Other players see it when their game has it (an import of yours they lack shows as Claire).");
+        r = hm_row(R_LOOK, 0, "Your Look", "Your look here and in your next games. Other players see it when their game has it (an import of yours they lack shows as Claire).");
         r->steps = 1;
         if (s) settings_value(s, r->value, sizeof(r->value));
-        add(R_BACK, 0, "CLOSE", "Back to the hub.");
+        hm_row(R_BACK, 0, "CLOSE", "Back to the hub.");
         break;
     }
     }
