@@ -345,16 +345,20 @@ static int pause_input(int port)
     unsigned int ok = (sys->keytype & 3) < 3 ? AdvGetOkButton() : 0xC0, cancel = (sys->keytype & 3) < 3 ? AdvGetCancelButton() : 0x20;
     int esc = esc_edge(), hit;
     float x;
+    {   /* the co-op hub: a prompt or a screen asked for while the pause is up opens here; its pages take the input (and
+           the mouse's presses, which a take here would have used up: hub_menu.c) */
+        uint8_t id[16];
+        int hp = hub_menu_take(id);
+        if (hp) { coop_page = 0; hub_menu_open(hp, id, !hub_menu_up()); }
+        if (hub_menu_up()) {
+            if (options_button()) { CallSystemSe(0, 0); AdvWork.OptFadeType = 0; return -1; }
+            return hub_menu_input(port, esc);
+        }
+    }
     menu_mouse_take(&mt);
     x = mx(mt.x, 0);
     ui_device(press, mt.moved || mt.left || mt.right || esc);
     if (options_button()) { CallSystemSe(0, 0); AdvWork.OptFadeType = 0; return -1; }
-    {   /* the co-op hub: a prompt or a screen asked for while the pause is up opens here (hub_menu.c) */
-        uint8_t id[16];
-        int hp = hub_menu_take(id);
-        if (hp) { coop_page = 0; hub_menu_open(hp, id, !hub_menu_up()); }
-    }
-    if (hub_menu_up()) return hub_menu_input(port, esc);
     if (coop_page && !coop_on) coop_page = 0;   /* (the session ended meanwhile) */
     if (!item_shown(pause_sel)) move(1);        /* (... with the cursor on CO-OP) */
     if (coop_page) return coop_input(press, rept, ok, cancel, esc, x);
