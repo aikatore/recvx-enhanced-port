@@ -131,6 +131,11 @@ Auto goes up to 2x (1280x1024, about 1080p; a 1600-pixel-high screen would ask 4
 90 or 120 Hz screen gets one in-between image of Smoother Motion per game frame instead of three. A
 `recvx.ini` from an earlier start keeps its values.
 
+The game thread runs on the faster cores only (on a phone or tablet with fast and slow cores, at least
+four fast ones; `recvx.log`: "game thread on the 4 faster cores of 8"): left to the scheduler it was put
+on a slow core for about a tenth of the frames on a Snapdragon 7s Gen 2 tablet, and the slowest frames took
+longer than a game frame (`android.c android_big_cores`; `RECVX_BIG_CORES=0` turns it off for a test).
+
 For a report of a slow game, `perf_log = 5` in `recvx.ini` (off by default: it costs a few percent)
 writes two `perf:` lines to `recvx.log` every 5 seconds: the game's frame rate and how long the game
 waited for the renderer, the frame rate shown, the renderer's milliseconds per game frame and per

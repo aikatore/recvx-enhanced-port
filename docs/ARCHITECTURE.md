@@ -2081,6 +2081,7 @@ and game frames for game-state aids, as noted. Co-op test aids (`RECVX_COOP_*`,
 | `RECVX_ITEM_TRACE=1` | the bag (equipped slot, lighter slot, slots), the item box's first 16 entries (`sys->itm[64]`) and the metal detector's security boxes (`sys->itm[192]`, `[224]`) whenever a word changes, with the box screen's cursors, by presented frame; in 0/9 also the detector's floor zone (`sys->flr_idx`), its "metal carried" flag (`rm_flg` bit 2) and whether it went off (`ev_flg` bit 53) |
 | `RECVX_PROFILE=file` | sampling profiler (as `--profile-samples`) |
 | `RECVX_PROFILE_CSV=file` | the per-frame CSV, as `--profile=file` (Android: through the debug app's `recvx_env` intent extra, [ANDROID.md](ANDROID.md)) |
+| `RECVX_BIG_CORES=0` | Android: the game thread is not kept on the faster cores (`android.c android_big_cores`; the debug app's `recvx_env`) |
 | `RECVX_CPUTIME=1` | with `--profile`: each category's thread CPU time (`*_cpu_ms` columns) besides its wall time |
 | `--profile` + `RECVX_PERF_LOG=s` | the CSV's appended columns ([Profiling and logging](#profiling-and-logging)): the game's steps (Linux), the render side with GPU times and texture uploads, the room, camera cut, enemies and effects per game frame |
 
