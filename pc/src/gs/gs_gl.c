@@ -1247,6 +1247,7 @@ static struct {
 } gt;
 int gs_perf_timing;   /* the perf log's GPU times (render.c): the timestamps on */
 static double perf_gpu[2]; static int perf_gpu_n[2];   /* executed frames, presented images: GPU ms since gs_perf_info */
+static double smo_gpu[3]; static int smo_gpu_n[3];     /* executed frames, in-between images, other images: GPU ms since gs_gpu_times */
 static int drs_wanted(void);
 static void drs_reset(void);
 static void drs_sample(int exec, double ms);
@@ -1271,7 +1272,7 @@ static void gt_init(void)
         gt.ok = gt.counter && gt.get64 && gt.geti && gt.gen;
         if (gt.ok) for (int i = 0; i < GT_RING; i++) gt.gen(GT_N, gt.q[i]);
     }
-    gt.on = gt.ok && (gt.log || drs_wanted() || gs_perf_timing);
+    gt.on = gt.ok && (gt.log || drs_wanted() || gs_perf_timing || (g_config.interpolate && g_config.interp_adaptive));   /* (Adaptive Smoother Motion: gs_gpu_times) */
     if (!drs_wanted()) drs_reset();   /* (drs_update does not run while gt.on is off) */
 }
 #define GL_TIMESTAMP 0x8E28
@@ -1378,6 +1379,8 @@ static void gt_collect(int s, int wait)
                  perf_gpu[0] += (t[GT_EXEC1] - t[GT_EXEC0]) / 1e6; perf_gpu_n[0]++; gs_prof_stat[GSP_GPU_MS] = (float)((t[GT_EXEC1] - t[GT_EXEC0]) / 1e6); }
     perf_gpu[1] += (t[GT_PRES1] - t[GT_PRES0]) / 1e6; perf_gpu_n[1]++; gs_prof_stat[GSP_GPU_IMG_MS] = (float)((t[GT_PRES1] - t[GT_PRES0]) / 1e6);
     gt.sum_gpu[k & 3] += (t[GT_PRES1] - t[GT_PRES0]) / 1e6; gt.n_gpu[k & 3]++;
+    if (k & 4) { smo_gpu[0] += (t[GT_EXEC1] - t[GT_EXEC0]) / 1e6; smo_gpu_n[0]++; }
+    smo_gpu[k & 3] += (t[GT_PRES1] - t[GT_PRES0]) / 1e6; smo_gpu_n[k & 3]++;
     drs_sample(0, (t[GT_PRES1] - t[GT_PRES0]) / 1e6);
     gt.kind[s] = 0;
 }
@@ -2907,6 +2910,14 @@ int gs_gpu_ready(uint64_t wait_ns)
     return 1;
 }
 
+/* Adaptive Smoother Motion (render.c smo_update): the mean GPU ms of an executed frame, an in-between image and any
+   other image (the frame's own, a held one) since the last call, -1 where none was measured (no timer queries, or
+   none of that kind) */
+void gs_gpu_times(double ms[3])
+{
+    for (int i = 0; i < 3; i++) { ms[i] = smo_gpu_n[i] ? smo_gpu[i] / smo_gpu_n[i] : -1.0; smo_gpu[i] = 0; smo_gpu_n[i] = 0; }
+}
+
 /* a game frame was executed: keep its image; with interpolation, snapshot the render
    targets so in-between replays can be undone */
 void gs_frame_executed(int interpolate)
@@ -2995,35 +3006,21 @@ int gs_perf_info(char* out, int cap)
     return n;
 }
 
-/* show the frame at position t between the previous and the executed frame (t >= 1 or no
-   replay: the frame itself); returns how long the buffer swap blocked (ns) */
-uint64_t gs_present(const struct Frame* cur, float t)
+/* the image presented last (gs_present_again): the texture it was drawn from, and whether that was an in-between
+   image's (then a replay target, after the replay a shadow[] one: kept until the next replay) or the frame's own
+   (img[]: kept until the next executed frame) */
+static struct { GLuint tex; int vw, vh, dith, inb; uint64_t frame; unsigned gen; } shown_img;
+
+/* the fence and the swap after an image and its overlay (gs_present, gs_present_again); returns how long the swap
+   blocked (ns) */
+static uint64_t present_swap(int kind)   /* gpu_fence_set_kind's; 3 a held image: no fence */
 {
     uint64_t swap;
-    int inbetween = cur && snapshot_valid && t < 1.0f;
-    prof_push(PROF_PRESENT);
-    gt_present_begin();
-    gp.phase = inbetween ? 1 : 2;
-    if (inbetween) {
-        RenderTarget* rt;
-        stream_replay(cur, t);
-        gt_mark(GT_RD);
-        rt = rt_find(gs.disp_fbp, gs.disp_fbw ? gs.disp_fbw : 10);
-        draw_display(rt ? rt->tex : 0, rt ? rt->vw : 640, rt ? rt->vh : 512, scene_dith);
-        gp_mark(GP_OVERLAY);
-        overlay_render();
-        if (!interp_dumped) { dump_frame(1); interp_dumped = 1; }
-        gt_mark(GT_DD);
-        rt_restore();
-    } else {
-        draw_display(final_vw ? img[fin].tex : 0, final_vw ? final_vw : 640, final_vw ? final_vh : 512, final_vw && img[fin].dith);
-        gp_mark(GP_OVERLAY);
-        overlay_render();
-        if (!final_dumped) { dump_frame(0); final_dumped = 1; }
-        dump_window();
-    }
-    gt_present_end(inbetween);
-    gpu_fence_set_kind(inbetween ? 1 : 2);   /* before the swap: the image's own work, not the presentation queue */
+    gt_present_end(kind == 1);
+    /* before the swap: the image's own work, not the presentation queue. A held image's pass is not counted: with
+       it in the pair gs_gpu_ready waited for the executed frame before it, not for the image before that (120 Hz at
+       a 60 FPS rate, 2x on the iGPU: a quarter of the in-between images refused) */
+    if (kind != 3) gpu_fence_set_kind(kind);
     if (g_gles && es_invalidate) {   /* the window's depth and stencil (never used) are not stored: bandwidth on a tiled GPU */
         static const GLenum ds[2] = { 0x1801 /* GL_DEPTH */, 0x1802 /* GL_STENCIL */ };
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
@@ -3034,6 +3031,63 @@ uint64_t gs_present(const struct Frame* cur, float t)
     swap = SDL_GetTicksNS() - swap;
     prof_pop();
     return swap;
+}
+
+/* show the frame at position t between the previous and the executed frame (t >= 1 or no
+   replay: the frame itself); returns how long the buffer swap blocked (ns) */
+uint64_t gs_present(const struct Frame* cur, float t)
+{
+    int inbetween = cur && snapshot_valid && t < 1.0f;
+    prof_push(PROF_PRESENT);
+    gt_present_begin();
+    gp.phase = inbetween ? 1 : 2;
+    if (inbetween) {
+        RenderTarget* rt;
+        stream_replay(cur, t);
+        gt_mark(GT_RD);
+        rt = rt_find(gs.disp_fbp, gs.disp_fbw ? gs.disp_fbw : 10);
+        draw_display(rt ? rt->tex : 0, rt ? rt->vw : 640, rt ? rt->vh : 512, scene_dith);
+        shown_img.tex = rt ? rt->tex : 0; shown_img.vw = rt ? rt->vw : 640; shown_img.vh = rt ? rt->vh : 512; shown_img.dith = scene_dith; shown_img.inb = 1;
+        gp_mark(GP_OVERLAY);
+        overlay_render();
+        if (!interp_dumped) { dump_frame(1); interp_dumped = 1; }
+        gt_mark(GT_DD);
+        rt_restore();
+    } else {
+        draw_display(final_vw ? img[fin].tex : 0, final_vw ? final_vw : 640, final_vw ? final_vh : 512, final_vw && img[fin].dith);
+        shown_img.tex = final_vw ? img[fin].tex : 0; shown_img.vw = final_vw; shown_img.vh = final_vh; shown_img.dith = final_vw && img[fin].dith; shown_img.inb = 0;
+        gp_mark(GP_OVERLAY);
+        overlay_render();
+        if (!final_dumped) { dump_frame(0); final_dumped = 1; }
+        dump_window();
+    }
+    shown_img.frame = frame_no; shown_img.gen = gl_gen;
+    return present_swap(inbetween ? 1 : 2);
+}
+
+/* Smoother Motion Rate / Adaptive Smoother Motion (render.c): the image presented last, once more, for a refresh
+   that gets no new one. Swapped every refresh, so the images stay on the display's own beat (a refresh skipped by
+   time instead could land a vblank early or late). Only the present shader's pass and the overlay as it was drawn
+   (no new overlay frame): far less GPU than an in-between image. 0 and nothing done when that image is gone: an
+   in-between image's target taken by a later replay or resized, the frame's own image replaced by the next
+   executed frame (img[] are reused), a lost context. */
+int gs_present_again(uint64_t* swap)
+{
+    int ok = shown_img.tex && shown_img.gen == gl_gen;
+    if (ok && shown_img.inb) {
+        ok = 0;
+        for (int i = 0; i < MAX_RT; i++) if (shadow[i].tex == shown_img.tex) ok = 1;
+    } else if (ok)   /* (the frame before's own image: kept as the start image of this frame's replays, gs_frame_begin) */
+        ok = shown_img.frame == frame_no || (shown_img.frame + 1 == frame_no && start_valid && sti != fin && img[sti].tex == shown_img.tex);
+    if (!ok) return 0;
+    prof_push(PROF_PRESENT);
+    gt_present_begin();
+    gp.phase = 2;
+    draw_display(shown_img.tex, shown_img.vw, shown_img.vh, shown_img.dith);
+    gp_mark(GP_OVERLAY);
+    overlay_render_again();
+    *swap = present_swap(3);
+    return 1;
 }
 
 /* ---------------- a lost GL context (Android: the app in the background) ----------------

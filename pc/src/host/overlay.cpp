@@ -1547,8 +1547,10 @@ static void devcine_window(const DevCine* l, int n, int open)
     ImGui::End();
 }
 
+static bool drawn;   /* overlay_frame drew this time (overlay_render_again) */
 static void overlay_frame(void)
 {
+    drawn = false;
     if (!ready) return;
     lang_fonts();
     coop_status_get(&cs);
@@ -1652,6 +1654,7 @@ static void overlay_frame(void)
     }
     ImGui::Render();
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+    drawn = true;
 }
 
 void overlay_render(void)
@@ -1659,4 +1662,12 @@ void overlay_render(void)
     tr_overlay(1);   /* our windows in English unless Translate Overlay Windows is on (lang.h) */
     overlay_frame();
     tr_overlay(0);
+}
+
+/* a refresh that shows the image before again (Smoother Motion Rate, gs_present_again): the same overlay over it, from
+   the draw data ImGui keeps until its next frame. No new frame: the overlay's windows, its input and the frame rate
+   it shows go at the rate of new images, as without the holds. */
+void overlay_render_again(void)
+{
+    if (ready && drawn) ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 }

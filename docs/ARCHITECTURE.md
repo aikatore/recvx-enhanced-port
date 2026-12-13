@@ -598,6 +598,29 @@ them to `THREAD_PRIORITY_HIGHEST` on Windows, which can starve the graphics driv
 rate limit (`fps_limit`: 30/60/90/120/144) caps presents per second below the display refresh
 (`render.c present_hz`); the game itself stays at 30.
 
+**Smoother Motion Rate and Adaptive Smoother Motion** (`interpolate_rate`, `interpolate_adaptive`; `render.c smo_*`).
+Each in-between image costs about as much GPU as an executed frame (perf catalogue: 2.4 ms at 2x, 9.4 ms at 4x with
+SMAA on the Ryzen iGPU), so at 120/144 Hz Smoother Motion made 4-5 of them per game frame. The renderer now makes a
+new image every k-th refresh (the image step) and shows the one before again on the refreshes between
+(`gs_gl.c gs_present_again`: the present shader's pass from the texture the last image was drawn from, and the
+overlay's last ImGui draw data, `overlay_render_again`: no replay, no new overlay frame). Swapping every refresh keeps
+every image on the display's own beat: each is shown for exactly k refreshes. (Skipping refreshes by time instead, as
+the Frame Rate Limit does, can land a swap a vblank early or late.) t counts the new images: stepped by them when
+hz / k is a whole multiple of 30, otherwise by time. A held image is not fenced for `gs_gpu_ready` (with it in the
+pair the check waited for the executed frame before it: a quarter of the in-between images refused at 120 Hz).
+- 60 FPS (the default; also for an ini without the key): k = round(refresh / 60). 60 and 75 Hz: 1 (as before);
+  90 Hz 2 (45 a second); 120 Hz 2 (60); 144 Hz 2 (72: as near the cap as 48, smoother, and even; a steady 60 on
+  144 Hz holds images for 2 and 3 refreshes in turn); 165 Hz 3 (55); 240 Hz 4 (60). Display Rate: k = 1.
+- Adaptive (off by default): k goes up by one after two seconds in a row in which `gs_gpu_ready` refused at least
+  2 % of the in-between images, and down again after 5 calm seconds when the GPU timestamps (`gs_gpu_times`: an
+  executed frame 30 times a second, the in-between images hz / k - 30 times, the other images the rest) say the
+  smaller step needs under 80 % of the GPU (without timer queries: after the calm seconds alone). A step down within
+  10 s of a step up doubles the calm seconds needed (up to 80), so a GPU on the edge does not flip every few seconds.
+  Below 31 images a second (60 Hz: k = 2) no in-between images are made: each frame's own image, as Smoother Motion
+  off. Without adaptive, an overloaded GPU thins the in-between images out unevenly as before (`gs_gpu_ready`).
+- Not affected: frames without in-between images (cuts, menus without Smooth Menus, movies, Smoother Motion off) are
+  presented every refresh as before; `RECVX_INTERP_T` runs (identity_check) keep k = 1; a 60 Hz display is k = 1.
+
 The game reads the pad at the start of its frame and draws the frame at once, but
 `ps2_NaSystem.c Ps2SwapDBuff` hands it over (`PS2_swap`, `sceGsSwapDBuffDc` -> `stream_submit`)
 only after waiting for the second VBLANK since the last swap, as the PS2 did: a picture appeared a
@@ -1341,6 +1364,7 @@ options: [ENEMIES.md](ENEMIES.md#enemy-options); bindings: [Binding ini format](
 | (no row, prototype) Auto's dynamic resolution | `dyn_res` (with `scale` 0: lowered while images go missing, `gs_gl.c drs_update`) |
 | Aspect Ratio, Internal Resolution | `aspect` (0 4:3, 1 stretch, 2 widescreen), `scale` (0 Auto, 1-8) |
 | Smoother Motion, Smooth Menus, Motion Trails | `interpolate`, `smooth_menus`, `frame_blend` (-1 Auto, 0 Off, 1 On) |
+| Smoother Motion Rate, Adaptive Smoother Motion | `interpolate_rate` (0 60 FPS, the default also without the key; 1 Display Rate), `interpolate_adaptive` (0 Off, the default; 1 On); see "Smoother Motion Rate and Adaptive" |
 | Cutscene Bars, Camera Vignette, Screen Effects | `cinema_bars`, `screen_filter`, `screen_effects` (0 Original, 1 Stretch, 2 Off) |
 | Movie Zoom, Fog Intensity | `movie_zoom`, `fog_intensity` (0-100) |
 | Brightness, Contrast, Gamma | `brightness` (-50-50), `contrast` (50-150), `gamma` (tenths, 5-20) |
@@ -2003,8 +2027,8 @@ and game frames for game-state aids, as noted. Co-op test aids (`RECVX_COOP_*`,
 | `RECVX_AA_TRACE=1` | with Anti-Aliasing on: per executed frame where the filter runs (`stream.c aa_split`), or why not, and how many 3D draws came after the first 2D |
 | `RECVX_REPLAY_CHECK=1` (or `=n`), `RECVX_REPLAY_CHECK_DIR=dir` | replay each interpolated frame at t = 1, which must reproduce it; log and save differing frames |
 | `RECVX_REPLAY_RTSTART=0` | in-between images start from the executed frame's display image (old behaviour) |
-| `RECVX_DISPLAY_HZ=n` | assume an n Hz display (e.g. 1000 with vsync off: present as fast as possible) |
-| `RECVX_TRACE_PRESENT=file` | one line per present: frame, t, start time, swap duration, executed frames so far; every 300 presents a `#` line: images, refreshes skipped (next frame queued, GPU behind), the frame's own image instead, time in the GPU check |
+| `RECVX_DISPLAY_HZ=n` | assume an n Hz display (e.g. 1000 with vsync off: present as fast as possible; 120 or 144 with vsync on: Smoother Motion Rate's and Adaptive's pacing headless, on the time grid) |
+| `RECVX_TRACE_PRESENT=file` | one line per present: frame, t (-1: the image before held for a refresh, Smoother Motion Rate), start time, swap duration, executed frames so far; every 300 presents a `#` line: images, held, refreshes skipped (next frame queued, GPU behind), the frame's own image instead, time in the GPU check, the image step |
 | `RECVX_TEST_GPU=exec:replay` | a slow-GPU model for the pacing: `gs_gpu_ready` asks a virtual GPU that takes exec ms per executed frame and replay ms per in-between image |
 | `RECVX_PACE_FALLBACK=0`, `RECVX_PACE_GAP=n` | no own image of a frame for a GPU behind (by time); game-frame periods without an image before a frame whose successor is already waiting shows its own (default 1.5, 0 always) |
 | `RECVX_FAST_CLEAR=0` | clears drawn as sprites (as before) |
