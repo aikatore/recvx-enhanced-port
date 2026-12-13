@@ -33,6 +33,7 @@ void host_log(const char* fmt, ...) { (void)fmt; }
 void crash_thread_init(void) {}
 FILE* pc_fopen(const char* p, const char* m) { return fopen(p, m); }
 void gs_tex_delete(unsigned int t) { (void)t; }
+int gs_why;
 void hdcensus_start(void) {}
 const HdcKey* hdcensus_room(int room, int* n, int* nh) { (void)room; (void)n; (void)nh; return NULL; }
 const HdcKey* hdcensus_global(int* n) { (void)n; return NULL; }
