@@ -111,16 +111,17 @@ l="$tmp/lobby/log.txt"
 check "$(grep -q 'hub: a new game from the hub' "$l" && echo 1)" "lobby: a plain game started from the hub"
 check "$(grep -q 'hub: the game from the hub ended: back into the hub' "$l" && [ "$(grep -c 'hub: in hall' "$l")" -ge 2 ] && echo 1)" "lobby: back into the hub after it"
 
-# ghosts touch nothing (5.2b): the same walk through the crowd at the east spawn points to the terminal, and its use,
+# ghosts touch nothing (5.2b): the same walk through the crowd at the east spawn points to the terminal, and its use
+# (the action button facing it opens the HUB TERMINAL, not a ghost's menu: the prop wins),
 # alone and among 31 fake players: every position the same, the terminal used both times
-walk="RECVX_WARP=1:90:30:96:92:49152 RECVX_INPUT=520:up,580:-,620:cross,624:-,640:cross,644:-,660:cross,664:-"
+walk="RECVX_WARP=1:90:30:96:92:49152 RECVX_INPUT=520:up,580:-,620:cross,624:-,700:select,704:-"   # (the terminal: its HUB TERMINAL opens, Select closes it)
 run alone 40 RECVX_HUB_TEST=1 RECVX_HUB_FAKE=0 $walk
 run crowd 40 RECVX_HUB_TEST=1 RECVX_HUB_FAKE=31 $walk
 # (from hub frame 60 on: before the warp each run stands on a spawn point of its own)
 pos() { grep -v "state frame [0-5][0-9] " "$1" | sed -n 's/.*test: hub state frame \([0-9]*\) room [^ ]* pos \([^ ]* [^ ]* [^ ]*\) .*/\1 \2/p'; }
 pos "$tmp/alone/log.txt" > "$tmp/alone.pos"; pos "$tmp/crowd/log.txt" > "$tmp/crowd.pos"
 check "$([ "$(wc -l < "$tmp/alone.pos")" -ge 15 ] && cmp -s "$tmp/alone.pos" "$tmp/crowd.pos" && echo 1)" "ghosts: the walk among 31 ghosts as alone (no collision)" || diff "$tmp/alone.pos" "$tmp/crowd.pos" | head
-check "$(grep -q 'hub: the terminal used' "$tmp/alone/log.txt" && grep -q 'hub: the terminal used' "$tmp/crowd/log.txt" && grep -q 'test: hub ghosts 31 in the hall, [1-9]' "$tmp/crowd/log.txt" && echo 1)" "ghosts: the terminal used among them"
+check "$(grep -q 'hub menu: HUB TERMINAL' "$tmp/alone/log.txt" && grep -q 'hub menu: HUB TERMINAL' "$tmp/crowd/log.txt" && grep -q 'test: hub ghosts 31 in the hall, [1-9]' "$tmp/crowd/log.txt" && echo 1)" "ghosts: the terminal used among them"
 
 # out of the hall and back (5.2b): put outside its boxes again and again (a test warp into the pocket south-east of the
 # hall, which a walk never reaches), the player comes back on a spawn

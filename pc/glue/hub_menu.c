@@ -73,7 +73,7 @@ typedef struct Row {
     int id, arg;
     const char* label;                  /* English (translated when drawn), or NULL: text */
     char text[48];                      /* a name, a hall: drawn as it is */
-    char value[96];                     /* translated */
+    char value[256];                    /* translated (an Arabic line's presentation forms: 3 bytes a letter) */
     const char* help;                   /* English */
     const char* lock;                   /* English: greyed, the reason */
     int opens, steps;                   /* an arrow (another page), left / right change it */
@@ -379,6 +379,8 @@ static int back(void)
 
 static const char* const prompt_btn[3] = { "ACCEPT", "DECLINE", "MUTE" };
 static const char* const yes_no[2] = { "YES", "NO" };
+static const char* btn_tr[3];           /* the dialog's buttons translated (it draws them raw, with the names) */
+static const char* const* buttons(const char* const* b, int n) { for (int i = 0; i < n; i++) btn_tr[i] = tr(b[i]); return btn_tr; }
 
 static void change(Row* r, int dir)
 {
@@ -521,7 +523,7 @@ static int dialog_texts(char* l1, char* l2, int n, const char* const** b)
     if (hm.dlg == D_JOIN) {
         tr_snprintf(l1, (size_t)n, tr("Do you really want to join %s's lobby?"), hub_who(hm.dname, hm.dhost, who, sizeof(who)));
         l2[0] = 0;
-        *b = yes_no;
+        *b = buttons(yes_no, 2);
         return 2;
     }
     for (i = 0; i < k && a[i].pid != hm.dpid; i++) {}
@@ -534,7 +536,7 @@ static int dialog_texts(char* l1, char* l2, int n, const char* const** b)
     part(l2, n, ". ", t);
     if (k > 1) { tr_snprintf(t, sizeof(t), tr("+%d more"), k - 1); part(l2, n, "  ", t); }
     part(l1, n, " ", l2);   /* (one text, wrapped: the dialog's l2; a long name or translation does not fit its fixed title line) */
-    *b = prompt_btn;
+    *b = buttons(prompt_btn, 3);
     return 3;
 }
 

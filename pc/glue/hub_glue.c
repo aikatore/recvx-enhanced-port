@@ -257,6 +257,10 @@ static void own_pose(void)
     hubc_pose(&p);
 }
 
+/* M3: a screen asked for (hub_menu_request, hub_pad); the action button facing a ghost */
+static struct { int page, age; uint8_t id[16]; } want_menu;
+static struct { int frames; uint8_t id[16]; } faced;   /* the action button facing a ghost: its menu unless a prop takes the press */
+
 /* ---------------------------------------------------------------- M3: proposals, notes (HUB.md 5.8) */
 static HubAsk asks[HUB_ASKS];           /* incoming, oldest first */
 static int n_asks;
@@ -586,6 +590,10 @@ void hub_frame(void)
     /* out of the hall (a fall, a slip past a wall): back on a spawn point (5.2b) */
     if (!in_hall(plp->px, plp->py, plp->pz, HUB_HALL_MARGIN)) { if (++hub.out > 15) put_on_spawn(); }
     else hub.out = 0;
+    if (faced.frames && !--faced.frames && !want_menu.page) {   /* (no prop took the press: the ghost's menu) */
+        host_log("hub: a ghost's menu\n");
+        hub_menu_request(HM_PLAYER, faced.id);
+    }
     own_look();
     if (!hub.out) own_pose();   /* (outside the hall: none, the hub would refuse it; back on a spawn point it goes on) */
     hub_ghost_frame();   /* the ghosts of the next frame (hub_ghost.c) */
@@ -601,7 +609,6 @@ static int ghost_motion_len(int m) { return coop_ghost_motion_len(m); }
    The pause menu (OPTION in a game, pause_glue.c) hosts them: hub_menu_request remembers the page, hub_pad presses the
    game's OPTION button (pad bit 0x8000, Select: system.c bhCheckSubTask opens OPTION on its press) until OPTION opened and
    pc_new_menu_entry took the page (hub_menu_take). Only with the new menu (Menu Style Legacy has no hub screens). */
-static struct { int page, age; uint8_t id[16]; } want_menu;
 
 void hub_menu_request(int page, const uint8_t id[16])
 {
@@ -636,7 +643,7 @@ static int ghost_faced(uint8_t id[16])
 }
 
 /* extras_glue.c: a hub prop used (the action button facing it) */
-void hub_prop_open(int prop) { hub_menu_request(prop == 1 ? HM_LOCKER : HM_TERMINAL, NULL); }
+void hub_prop_open(int prop) { faced.frames = 0; hub_menu_request(prop == 1 ? HM_LOCKER : HM_TERMINAL, NULL); }
 
 /* weapon_glue.c wpn_pad (the last of pad.c's PC input steps): in the hub no aiming (and so no shot), no status screen,
    no map; the status button opens the HUB TERMINAL, the action button facing a ghost its menu, and a screen asked for
@@ -653,10 +660,10 @@ unsigned int hub_pad(unsigned int pad)
     else if (sys && plp && (sys->sp_flg & 0x2) && hub_room_here(sys->stg_no, sys->rom_no)) {   /* (in play in the hub's room) */
         uint8_t id[16];
         if (edge & 0x4000) { host_log("hub: the status button: the HUB TERMINAL\n"); hub_menu_request(HM_TERMINAL, NULL); }
-        else if ((edge & 0x100) && !(pad & 0x10) && ghost_faced(id)) {
-            host_log("hub: a ghost's menu\n");
-            hub_menu_request(HM_PLAYER, id);
-            pad &= ~0x100u;   /* (not also the room's action) */
+        else if ((edge & 0x100) && !(pad & 0x10) && ghost_faced(id)) {   /* (the press goes on to the room: a prop in
+                                                    front wins, hub_prop_open; else the ghost's menu at the hand-off, hub_frame) */
+            memcpy(faced.id, id, 16);
+            faced.frames = 3;
         }
     }
     pad &= ~(0x10u | 0x2000u | 0x4000u);   /* (0x100 stays: without aiming it is the action button, the props' use) */
