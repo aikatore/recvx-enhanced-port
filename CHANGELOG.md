@@ -17,6 +17,8 @@
   draw calls (the Antarctic Base's pipe corridor: about 1,100 -> 150 a frame, in-between images 3,200 -> 470).
 - **Android**: much faster rendering in heavy rooms (e.g. the exhibition hall, the tiger statue elevator, the
   guillotine room: from 15-20 to 50-60 fps on a Snapdragon 7s Gen 2 tablet).
+- **Android**: fewer hitches on phones and tablets with fast and slow processor cores: the game now runs on the fast
+  ones (a Snapdragon 7s Gen 2 tablet's slowest game frames: from 25-40 ms to 10-16 ms).
 - **Smoother Motion at 60 FPS**: on displays faster than 60 Hz (e.g. 120 Hz tablets and monitors) Smoother Motion now
   shows a new image about 60 times a second, evenly spaced, for about half the graphics load. The new setting
   "Smoother Motion Rate" (GRAPHICS) brings back a new image at every refresh (Display Rate).

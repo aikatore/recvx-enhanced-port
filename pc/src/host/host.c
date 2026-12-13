@@ -451,6 +451,9 @@ static int SDLCALL game_thread(void* ud)
 #endif
     prof_thread(PROF_LOGIC);
     { extern void profile_thread(char); profile_thread('g'); }   /* RECVX_PROFILE */
+#ifdef __ANDROID__
+    { extern void android_big_cores(void); android_big_cores(); }   /* off the little cores (android.c) */
+#endif
     exit(recvx_game_main(1, game_argv));
 }
 

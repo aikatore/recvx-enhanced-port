@@ -72,7 +72,12 @@ static uint32_t check_of(const TIM2_PICTUREHEADER* ph)
     uint32_t h = 0x811C9DC5u, n;
     for (n = 0; n < 6; n++) h = mix(h, w[n]);   /* TotalSize..ImageHeight; Set_GsTex rewrites the GS fields after them */
     for (n = 0; n < ph->ClutSize / 4u; n++) h = mix(h, clut[n]);
-    for (n = 0; n < ph->ImageSize / 4u; n += 61) h = mix(h, img[n]);
+    /* the samples are 244 bytes apart: a cache line each, and the room's textures are megabytes
+       (a frame samples ~20k lines of ~50 TIM2s), so the loop waits for memory. Prefetching 16
+       samples ahead keeps that many misses in flight: on the tablet's Cortex-A78 the loop was 3/4
+       of this function's time (5 % of the game thread), prefetched the function takes a fifth
+       fewer cycles. Only a hint: the hash, and so the identities, are the same */
+    for (n = 0; n < ph->ImageSize / 4u; n += 61) { __builtin_prefetch(img + n + 61 * 16); h = mix(h, img[n]); }
     return h;
 }
 

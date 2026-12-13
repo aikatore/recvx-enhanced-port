@@ -22,6 +22,7 @@
 #include "settings.h"
 #include <SDL3/SDL.h>
 #include <android/log.h>
+#include <sys/syscall.h>
 #include <errno.h>
 #include <jni.h>
 #include <pthread.h>
@@ -181,10 +182,52 @@ void android_init(void)
 /* main(), after SDL_Init */
 void android_start(void) { SDL_AddEventWatch(watch, NULL); }
 
+/* game thread, at its start: kept off the slowest cores (a mask of the others; not a priority, that stays normal). On the
+   tablet (Snapdragon 7s Gen 2: 4 Cortex-A78 + 4 Cortex-A55) the scheduler, seeing a thread busy ~9 ms of each 33 ms game
+   frame, put it on a little core for 7-13 % of the frames, where a frame's work takes ~3 times as long: the slowest 1 %
+   of the frames took 23-43 ms (the worst 42-63), over the game frame; kept on the big cores 11-16 ms (the worst 13-17),
+   the mean a little lower. Only where the other cores are at least four (the measured case; a phone with two big cores
+   keeps the scheduler's choice) and the cores differ at all; the capacities are the kernel's (cpu_capacity, else the
+   highest clock). Set again after the background (android_pause_gate): moving the app between the system's core sets
+   resets a thread's mask on older kernels. RECVX_BIG_CORES=0 (test aid): not done. */
+static unsigned long big_mask;   /* 0: none (not worked out yet, or not done) */
+static long cpu_value(int cpu, const char* file)
+{
+    char p[96], b[32];
+    long v = -1;
+    FILE* f;
+    SDL_snprintf(p, sizeof(p), "/sys/devices/system/cpu/cpu%d/%s", cpu, file);
+    if ((f = fopen(p, "r"))) { if (fgets(b, sizeof(b), f)) v = atol(b); fclose(f); }
+    return v;
+}
+void android_big_cores(void)
+{
+    enum { MAXCPU = 64 };
+    long cap[MAXCPU], lo = -1, hi = -1;
+    const long n = sysconf(_SC_NPROCESSORS_CONF);
+    int k = 0;
+    if (SDL_getenv("RECVX_BIG_CORES") && !SDL_atoi(SDL_getenv("RECVX_BIG_CORES"))) return;
+    if (n < 2 || n > MAXCPU || n > (long)sizeof(big_mask) * 8) return;
+    for (int i = 0; i < n; i++) {
+        if ((cap[i] = cpu_value(i, "cpu_capacity")) <= 0 && (cap[i] = cpu_value(i, "cpufreq/cpuinfo_max_freq")) <= 0) {
+            host_log("android: cpu%d's capacity unknown: the game thread may run on any core\n", i);
+            return;
+        }
+        if (lo < 0 || cap[i] < lo) lo = cap[i];
+        if (cap[i] > hi) hi = cap[i];
+    }
+    for (int i = 0; i < n; i++) if (cap[i] > lo) { big_mask |= 1ul << i; k++; }
+    if (lo == hi || k < 4) { big_mask = 0; host_log("android: %d faster cores of %ld: the game thread may run on any core\n", k, n); return; }
+    if (syscall(__NR_sched_setaffinity, 0, sizeof(big_mask), &big_mask)) { host_log("android: game thread core mask %#lx refused (%d)\n", big_mask, errno); big_mask = 0; }
+    else host_log("android: game thread on the %d faster cores of %ld (mask %#lx)\n", k, n, big_mask);
+}
+
 /* game thread, at each vblank wait (kernel.c): held while the app is in the background */
 void android_pause_gate(void)
 {
+    if (!SDL_GetAtomicInt(&in_background)) return;
     while (SDL_GetAtomicInt(&in_background)) SDL_Delay(20);   /* ponytail: polled; a condition variable if 20 ms of wake-up ever matter */
+    if (big_mask) syscall(__NR_sched_setaffinity, 0, sizeof(big_mask), &big_mask);   /* (android_big_cores) */
 }
 
 /* game thread (pad.c): the DS2 bits the back button and the corner tap hold: Select for two game frames from a press (by
