@@ -32,6 +32,8 @@ typedef struct {
     int  sfx_volume;         /* 0-100 */
     int  rumble;             /* gamepad vibration strength 0-100 % (input/pad.c scePadSetActDirect) */
     int  interpolate;        /* enhanced mode: display-rate in-between frames of the 30 FPS game */
+    int  interp_rate;        /* Smoother Motion Rate: 0 a new image every round(refresh / 60)-th refresh (60 FPS, the default), 1 every refresh (render.c) */
+    int  interp_adaptive;    /* Adaptive Smoother Motion: fewer in-between images while the GPU cannot make them in time (render.c smo_*) */
     int  menu_smooth;        /* menus' 2D tagged for in-between frames too (view_glue.c pc_menu_tag) */
     int  frame_blend;        /* PS2_swap's 25% previous-frame blend (motion trail): 1 on, 0 off, -1 auto (off in enhanced) */
     int  screen_filter;      /* camera filter (vignette): 0 original 4:3, 1 stretched to the view, 2 off */
@@ -83,6 +85,7 @@ extern int g_config_readonly;   /* 1: config_save writes nothing (recvx --voice-
 void overlay_init(void* window, void* gl_context);
 int  overlay_event(const void* sdl_event);   /* 1 if the overlay consumed it */
 void overlay_render(void);
+void overlay_render_again(void);   /* the overlay as overlay_render last drew it (gs_present_again) */
 void overlay_point(int flags, float x, float y);   /* render thread, before overlay_render: the shown frame's stream_point */
 struct TpsHud;
 void overlay_hud(const struct TpsHud* hud, float t);   /* ... and its HUD (stream_hud), the image at t (1: the frame's own) */

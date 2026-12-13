@@ -574,6 +574,15 @@ shows in-between images at the display rate:
   strips gets the static vertices copied in and stays one draw.
 - Replays load no CLUT, skip unchanged batch state, set uniforms only when they change, and
   same-value register writes do not end a batch (except inside a two-pass alpha-test batch).
+- A two-pass alpha-test batch (a fail mode that still writes) is drawn group by group (a group: the
+  strips between two same-value rewrites), the passing fragments and then the failing ones. Consecutive
+  groups share their two draws where no group's fail pass can land on a later group's pixels: the two
+  are apart on screen, or the earlier group cannot fail (its vertices' alpha and the smallest alpha of
+  the 8x8 texel blocks its texture coordinates reach, from an alpha map kept per decoded texture, pass
+  the test; a texture the HD pack replaces, a render target or a capture has no map, its groups keep
+  their own passes); a run without a group that can fail has no fail draw. The pipe corridor 9/10's pipes are
+  ~330 such groups of one atlas with a few clear texels: ~1,080 -> ~150 GL draws a frame
+  (`RECVX_BATCH_CENSUS` counts why batches end; `RECVX_AB` bit 256 turns this off).
 
 ### Presentation and frame rate limit
 
@@ -597,6 +606,29 @@ one is t = 1 anyway. The game and render threads run at normal priority on every
 them to `THREAD_PRIORITY_HIGHEST` on Windows, which can starve the graphics driver's own worker threads). The frame
 rate limit (`fps_limit`: 30/60/90/120/144) caps presents per second below the display refresh
 (`render.c present_hz`); the game itself stays at 30.
+
+**Smoother Motion Rate and Adaptive Smoother Motion** (`interpolate_rate`, `interpolate_adaptive`; `render.c smo_*`).
+Each in-between image costs about as much GPU as an executed frame (perf catalogue: 2.4 ms at 2x, 9.4 ms at 4x with
+SMAA on the Ryzen iGPU), so at 120/144 Hz Smoother Motion made 4-5 of them per game frame. The renderer now makes a
+new image every k-th refresh (the image step) and shows the one before again on the refreshes between
+(`gs_gl.c gs_present_again`: the present shader's pass from the texture the last image was drawn from, and the
+overlay's last ImGui draw data, `overlay_render_again`: no replay, no new overlay frame). Swapping every refresh keeps
+every image on the display's own beat: each is shown for exactly k refreshes. (Skipping refreshes by time instead, as
+the Frame Rate Limit does, can land a swap a vblank early or late.) t counts the new images: stepped by them when
+hz / k is a whole multiple of 30, otherwise by time. A held image is not fenced for `gs_gpu_ready` (with it in the
+pair the check waited for the executed frame before it: a quarter of the in-between images refused at 120 Hz).
+- 60 FPS (the default; also for an ini without the key): k = round(refresh / 60). 60 and 75 Hz: 1 (as before);
+  90 Hz 2 (45 a second); 120 Hz 2 (60); 144 Hz 2 (72: as near the cap as 48, smoother, and even; a steady 60 on
+  144 Hz holds images for 2 and 3 refreshes in turn); 165 Hz 3 (55); 240 Hz 4 (60). Display Rate: k = 1.
+- Adaptive (off by default): k goes up by one after two seconds in a row in which `gs_gpu_ready` refused at least
+  10 % of the in-between images, and down again after 5 calm seconds when the GPU timestamps (`gs_gpu_times`: an
+  executed frame 30 times a second, the in-between images hz / k - 30 times, the other images the rest) say the
+  smaller step needs under 80 % of the GPU (without timer queries: after the calm seconds alone). A step down within
+  10 s of a step up doubles the calm seconds needed (up to 80, until the setting is turned off and on), so a GPU on the edge does not flip every few seconds.
+  Below 31 images a second (60 Hz: k = 2) no in-between images are made: each frame's own image, as Smoother Motion
+  off. Without adaptive, an overloaded GPU thins the in-between images out unevenly as before (`gs_gpu_ready`).
+- Not affected: frames without in-between images (cuts, menus without Smooth Menus, movies, Smoother Motion off) are
+  presented every refresh as before; `RECVX_INTERP_T` runs (identity_check) keep k = 1; a 60 Hz display is k = 1.
 
 The game reads the pad at the start of its frame and draws the frame at once, but
 `ps2_NaSystem.c Ps2SwapDBuff` hands it over (`PS2_swap`, `sceGsSwapDBuffDc` -> `stream_submit`)
@@ -728,7 +760,7 @@ shaders, and the desktop path compiles and runs exactly the shaders and calls it
   resolution is capped so that the widest target fits `GL_MAX_TEXTURE_SIZE` (ES 3.0 promises 2048,
   older Android GPUs have 4096: 4x widescreen would not fit).
 - Not used anywhere, so nothing to port: `glPolygonMode`, `GL_CLAMP_TO_BORDER`, 1D and rectangle
-  textures, `glMapBuffer` (`glMapBufferRange` only for ES's vertex stream), `glDrawBuffer`/`glReadBuffer`, `glCopyImageSubData`, dual-source blending,
+  textures, `glMapBuffer` (`glMapBufferRange` only to map ES's vertex stream once), `glDrawBuffer`/`glReadBuffer`, `glCopyImageSubData`, dual-source blending,
   `gl_FragDepth`, BGRA or `8_8_8_8_REV` readbacks, `glGetTexImage`, PBOs, integer textures. ES 3.0 has
   everything else the renderer uses: `glBlitFramebuffer` (colour and depth), `texelFetch`, sync
   objects, `DEPTH_COMPONENT32F`, `GL_R8`/`GL_RG8`, texture swizzle, `glInvalidateFramebuffer`.
@@ -749,17 +781,19 @@ shaders, and the desktop path compiles and runs exactly the shaders and calls it
   depth and stencil before the swap so they are not stored. A 16F target is 8 bytes a pixel: at 2x
   (1280 x 1024 for the 640-wide draw buffer, more with widescreen margins) 10.5 MB, twice an RGBA8
   one; with Smoother Motion each in-between image adds a few whole-target copies.
-- Per draw, nothing that may wait for the GPU (ES only, desktop GL unchanged): the vertex stream's
-  batches go in through `glMapBufferRange` with `GL_MAP_UNSYNCHRONIZED_BIT` (`gs_gl.c vbo_put`; the
-  part written is one no draw has used since the buffer was last orphaned), not `glBufferSubData`
-  into a buffer the GPU is still drawing from, which a driver may serve by waiting for the GPU or
-  copying the buffer; and `gs_flush` binds its target only when it is not bound already (a tiled
-  GPU's driver may end its render pass at a bind). Both once per batch: the title menu has ~250 a
-  frame, SETTINGS ~1,000 (each letter of the game's font loads its CLUT through a PSMT8 `TEX0` and
-  draws with PSMT4, two `TEX0` changes a letter). An Adreno 710 (Snapdragon 7s Gen 2) ran the title
-  at 6-12 game frames a second and SETTINGS at 1-2 at 1x, about 0.5-0.8 ms per batch by its log's frame
-  times (desktop GPUs and llvmpipe: microseconds); which of the two calls it was the next log's perf
-  lines say (`RECVX_PERF_LOG` or the ini's `perf_log`: these calls counted and timed per game frame).
+- Per draw, nothing that may wait for the GPU (ES only, desktop GL unchanged). The vertex stream: with
+  `GL_EXT_buffer_storage` (Adreno, Mali, Mesa, NVIDIA) it is mapped once for good (persistent, coherent) and each
+  batch is a `memcpy` into it (`gs_gl.c es_ring_take`): a ring of 4 sections, a fence put behind a section's draws
+  when the stream leaves it and waited for before it is written again (the GPU would have to be several frames
+  behind). Before, each batch was a `glBufferData` with its vertices (a fresh store; a mapped range per batch,
+  tried first, cost an Adreno 710 ~0.75 ms each): 200-430 a frame in the heavy rooms, 30-140 us each on the Adreno
+  (the driver waited for the GPU to rename the buffer: 12-48 ms of the render thread, 85-95 % of its GL time;
+  Mesa: < 1 ms in all). Without the extension (or `RECVX_GLES_NOEXT=GL_EXT_buffer_storage`) that fresh store per
+  batch is still the path; the log's `gl: OpenGL ES: vertex stream` line says which. And `gs_flush` binds its target
+  only when it is not bound already (a tiled GPU's driver may end its render pass at a bind). Both once per batch:
+  the title menu has ~250 a frame, SETTINGS ~1,000 (each letter of the game's font loads its CLUT through a PSMT8
+  `TEX0` and draws with PSMT4, two `TEX0` changes a letter). The perf log (`RECVX_PERF_LOG` or the ini's
+  `perf_log`) counts and times the calls that can wait (vertex uploads, fence waits, ...) per executed frame.
 - **A lost context** (Android may drop the GL context while the app is in the background; SDL then
   makes a new one current and sends `SDL_EVENT_RENDER_DEVICE_RESET`): `gs_gl_context_lost()` forgets
   every GL name without a GL call (the objects are gone, and the new context may already be current;
@@ -1339,6 +1373,7 @@ options: [ENEMIES.md](ENEMIES.md#enemy-options); bindings: [Binding ini format](
 | (no row, prototype) Auto's dynamic resolution | `dyn_res` (with `scale` 0: lowered while images go missing, `gs_gl.c drs_update`) |
 | Aspect Ratio, Internal Resolution | `aspect` (0 4:3, 1 stretch, 2 widescreen), `scale` (0 Auto, 1-8) |
 | Smoother Motion, Smooth Menus, Motion Trails | `interpolate`, `smooth_menus`, `frame_blend` (-1 Auto, 0 Off, 1 On) |
+| Smoother Motion Rate, Adaptive Smoother Motion | `interpolate_rate` (0 60 FPS, the default also without the key; 1 Display Rate), `interpolate_adaptive` (0 Off, the default; 1 On); see "Smoother Motion Rate and Adaptive" |
 | Cutscene Bars, Camera Vignette, Screen Effects | `cinema_bars`, `screen_filter`, `screen_effects` (0 Original, 1 Stretch, 2 Off) |
 | Movie Zoom, Fog Intensity | `movie_zoom`, `fog_intensity` (0-100) |
 | Brightness, Contrast, Gamma | `brightness` (-50-50), `contrast` (50-150), `gamma` (tenths, 5-20) |
@@ -1691,7 +1726,8 @@ It needs the disc image and a GPU, so it is not a ctest.
 `pc/tools/identity_check.sh BIN_A BIN_B OUT [ISO]` runs scripted scenarios in both binaries (the new
 game's opening cutscene with its voices and music; layout_check's run in 0/6 with shots and zombies;
 the door from 0/6 to 0/7; the rain and fire of the courtyard 0/3 with a full-screen distortion; on request
-(`SCENARIOS`) also the opening movie played, the water room 1/13 (VU0 `WAVE`), a tour of rooms and
+(`SCENARIOS`) also the opening movie played, the water room 1/13 (VU0 `WAVE`), the pipe corridor 9/10 (`pipes`: its
+four cameras, alpha-tested blended pipes drawn in runs of groups), a tour of rooms and
 `spawn`, enemies of four types spawned in 0/6 across six room changes, whose room arrivals' texture
 entries and heap free are compared too) and compares three records per scenario: the frame stream's hash per game frame (`RECVX_STREAM_HASH`, all
 the render thread gets: events, pool, camera; mesh and strip tags by order of appearance, so it does
@@ -1871,7 +1907,16 @@ Command-line options override the saved settings for that run.
   threads each have an alternate signal stack (`crash_thread_init`), so a stack overflow is reported too.
 - `--profile[=file]` writes one CSV line per game frame: total frame time and exclusive time in
   game logic, VU0, VU1, GS emulation + GL submission, interpolation, presentation and idle wait.
-  F1 -> Performance shows the same live. The native VU0 programs (`CALCPOINT` single calls and
+  F1 -> Performance shows the same live. Appended columns (the CSV only): on Linux and Android the game's per-frame steps, wrapped
+  at link time (`pc/glue/game_prof.c`, `-Wl,--wrap`): `scene` (`bhMainSequence`; what its steps leave is the room's
+  and the player's draw), `enemy`, `player`, `effect`, `objitm`, `camera`, `cutchk`, `light`, `event` (AI and
+  scripts) and `d_enemy`, `d_eneobj`, `d_effect`, `d_objitm`, `d_water` (draws), each without the VU0/VU1/GIF time
+  inside it (`logic` is what they leave); then the last executed frame's render side (`r_draws`, GS-path
+  `r_sprites` and `r_prims`, native `r_tris`, `r_cpu_ms`, `gpu_ms`, `texup`, `texup_mb`, the last image's
+  `gpu_img_ms`, `images` presented since the previous game frame: GPU times and uploads need `RECVX_PERF_LOG`) and
+  the game's state (`room` file, fixed camera `cut`, `tps` camera, player position, running enemy slots and those
+  within 6 m, live effects, the room's lights, enemy objects). A per-room / per-camera catalogue is built from them
+  (benchmark: vsync off, `RECVX_DISPLAY_HZ=1000`). The native VU0 programs (`CALCPOINT` single calls and
   runs, `CALC_COLOR`, `CLIP_VIEW_VOLUME_ALL`, ...) are not timed separately (two clock reads cost
   as much as the program) and count as game logic; VU0 is the other microprograms.
 - `--profile-samples=file` (Linux, same as `RECVX_PROFILE=file`) samples each thread at 1 kHz of
@@ -1936,7 +1981,7 @@ and game frames for game-state aids, as noted. Co-op test aids (`RECVX_COOP_*`,
 | `RECVX_TELEPORT="f:stg:rom:pos[:case],..."` | teleport at game frame f (into that room case; else ours as it is) |
 | `RECVX_TP_NAME="f:entry:room name,..."` | the teleport lists' room of that name (as the menus show it, e.g. `60:1:Prison: Obs. R`), then their Teleport; frames as `RECVX_TELEPORT`. `RECVX_TP_LIST=1` logs every listed room with its entries (`pc/src/host/teleport.c`) |
 | `RECVX_PLAYER=n`, `RECVX_PLAYER=n:k` | the first (the k-th) teleport switches the played character to `ply_id` n (as the script op `bhPlayerChangeSet`) |
-| `RECVX_WARP="stg:rom:f:x:z:angle,..."` | move the player to x/z f frames after entering that room |
+| `RECVX_WARP="stg:rom:f:x:z:angle[:y:floor],..."` | move the player to x/z f frames after entering that room; with y and floor also to that height and floor number (`flr_no`: a camera area on another floor) |
 | `RECVX_HUB_ROOM=1` | serve the co-op hub's room RM_1900 (made from the disc's RM_5820 when the game first asks for it; [HUB.md](HUB.md#6-the-hub-room)) outside the hub mode, so a teleport `1:1:90:0` (entries 0..4, RM_5820's) reaches it; its terminal and locker log their use (`hub:`) |
 | `RECVX_EQUIP="f:item:count[;f:item:count]"` | equip a weapon at game frame f (again later after `;`), once the player is in play with the weapon down (as the inventory) |
 | `RECVX_BAG="f:eq:item:count,item:count,..."` | at game frame f, the bag from slot 2 on as given and the equipped slot `eq` (after `RECVX_EQUIP` put the weapon in the hand: e.g. the manual glitch's manual, card, bow gun, arrows); after a `;` another `f:eq:...` bag later; `pN` for f: presented frame N (the first game frame after it: one bag per inventory screen) |
@@ -1998,8 +2043,8 @@ and game frames for game-state aids, as noted. Co-op test aids (`RECVX_COOP_*`,
 | `RECVX_AA_TRACE=1` | with Anti-Aliasing on: per executed frame where the filter runs (`stream.c aa_split`), or why not, and how many 3D draws came after the first 2D |
 | `RECVX_REPLAY_CHECK=1` (or `=n`), `RECVX_REPLAY_CHECK_DIR=dir` | replay each interpolated frame at t = 1, which must reproduce it; log and save differing frames |
 | `RECVX_REPLAY_RTSTART=0` | in-between images start from the executed frame's display image (old behaviour) |
-| `RECVX_DISPLAY_HZ=n` | assume an n Hz display (e.g. 1000 with vsync off: present as fast as possible) |
-| `RECVX_TRACE_PRESENT=file` | one line per present: frame, t, start time, swap duration, executed frames so far; every 300 presents a `#` line: images, refreshes skipped (next frame queued, GPU behind), the frame's own image instead, time in the GPU check |
+| `RECVX_DISPLAY_HZ=n` | assume an n Hz display (e.g. 1000 with vsync off: present as fast as possible; 120 or 144 with vsync on: Smoother Motion Rate's and Adaptive's pacing headless, on the time grid) |
+| `RECVX_TRACE_PRESENT=file` | one line per present: frame, t (-1: the image before held for a refresh, Smoother Motion Rate), start time, swap duration, executed frames so far; every 300 presents a `#` line: images, held, refreshes skipped (next frame queued, GPU behind), the frame's own image instead, time in the GPU check, the image step |
 | `RECVX_TEST_GPU=exec:replay` | a slow-GPU model for the pacing: `gs_gpu_ready` asks a virtual GPU that takes exec ms per executed frame and replay ms per in-between image |
 | `RECVX_PACE_FALLBACK=0`, `RECVX_PACE_GAP=n` | no own image of a frame for a GPU behind (by time); game-frame periods without an image before a frame whose successor is already waiting shows its own (default 1.5, 0 always) |
 | `RECVX_FAST_CLEAR=0` | clears drawn as sprites (as before) |
@@ -2007,7 +2052,8 @@ and game frames for game-state aids, as noted. Co-op test aids (`RECVX_COOP_*`,
 | `RECVX_GLES_NOEXT=GL_EXT_...,...` | OpenGL ES: these extensions count as missing, to run the fallbacks on a GPU that has them (clip distances, S3TC/BPTC, timer queries) |
 | `RECVX_TEST_CONTEXT_LOSS=n` | every n executed frames the GL context is destroyed and a new one made, then `gs_gl_context_lost` / `_restored` (Android's lost context) |
 | `RECVX_ZROW_CHECK=1` (or `=2`) | before each whole-target clear and after a replay puts back a reload, read back the rows a target's (and its depth's) `zrow` say are 0 and log any that is not (`zrow: ... not 0`). `=2` also reloads the draw target from GS memory at the draw after each executed frame's whole-target clear (other pictures), so replays go through clear, reload put back, clear: `RECVX_ZROW_CHECK=2 MODES=enhanced pc/tools/layout_check.sh build/pc/recvx build/pc/recvx scratch/zrow` and `grep -c 'zrow: ' scratch/zrow/*/log.txt` must find none |
-| `RECVX_AB=mask` | with `RECVX_GPU_TIME`: the optimizations in mask (1 clear, 8 whole-target clear, 16 capture pool, 128 two-pass groups apart on screen in shared draws) off in every other 2-second interval (`gputime: ab 0/1`) |
+| `RECVX_AB=mask` | with `RECVX_GPU_TIME`: the optimizations in mask (1 clear, 8 whole-target clear, 16 capture pool, 128 two-pass groups apart on screen in shared draws, 256 two-pass groups whose texels all pass the alpha test in shared draws) off in every other 2-second interval (`gputime: ab 0/1`) |
+| `RECVX_BATCH_CENSUS=n` | why the executed frames' batches (GL draw state runs) end: one `batches:` line per scene (stage, room, camera cut) every n executed frames and at a cut change, per frame the batches (native 3D among them), GL draws, the batches drawn in alpha-test passes and their draws, triangles, distinct draw states (texture epoch left out: the fewest batches any reordering could reach), then each reason's batches (native 3D in brackets), most first: a draw-state register written with a new value (`TEST_1`, `ALPHA_2`, `FRAME_2`, ...), the next primitive's state (`tex` texture address/format/size, `tex-func`, `tex0-clut`, `prim-bits`, `prim-type`, `xyoffset`, `epoch`, `full`), `texbind` / `texbind-same` (a native texture bound to a slot; the slot held it already), `clut-change`, `clut-slot`, `upload`, `readback`, `scene` (AA, scene start), `movie`, `frame-end`. Off: a test per flush and draw |
 | `RECVX_MOVIE_TRACE=file` | one line per game frame of a movie: time, vblanks, frame shown, game-thread time, sound position and queue, sound minus picture (ms); at the end decode times and frames shown before they were decoded; when the movie opens, starts and ends a `#` line with its sound (open, rate, seconds queued, paused, gain, RMS at that gain) and the room's (BGM, background SE, playing MIDI ports) |
 | `RECVX_PERF_LOG=s` | every s seconds (also `perf_log = s` in `recvx.ini`; off by default, the census's wrappers and the GPU timestamps only then) two `perf:` lines: game frames and shown images a second, the game thread's wait for the render thread (`blocked`, a frame in flight or a download) and how late its vblank sleeps woke, the render thread's ms per executed frame, per image and in the swap, its event handling, the GPU's ms (timestamps), the internal resolution; then per executed frame the GL calls that can wait for the GPU, copy or compile (draws, vertex uploads, texture uploads, framebuffer binds and rebinds of the bound one, blits, clears, readbacks, fence waits, glFinish, glGetError, compiles): count, ms, MB, worst call (`gl_loader.h` census) |
 | `RECVX_GL_DEBUG=1` | (also `gl_debug = 1` in `recvx.ini`; off by default) a debug context, and the driver's KHR_debug messages in the log as `gl debug:` lines with the time and game frame: errors, performance warnings (e.g. a shader recompiled for a new GL state, which some drivers report), portability and other remarks; `2` also the notifications; at most 2000 lines (`gs_gl.c` `gl_debug_setup`) |
@@ -2022,6 +2068,7 @@ and game frames for game-state aids, as noted. Co-op test aids (`RECVX_COOP_*`,
 | `RECVX_VU_AVX=0` | the CALCPOINT run kernel in SSE2 instead of AVX |
 | `RECVX_DUMP_CALCPOINT=n`, `RECVX_DUMP_VU1=n` | dump VU0/VU1 state at the n-th call |
 | `RECVX_EFF_TRACE=1` | log live effects each frame |
+| `RECVX_TPS=0/1` | third person off / on for the run, as `--third-person` (Android: the debug app's `recvx_env`) |
 | `RECVX_TPS_TRACE=1/2`, `RECVX_TPS_AIM_AT=f`, `RECVX_TPS_ORBIT=deg`, `RECVX_ATMOS_TRACE=1` | third person: log free aim (`=2`: aim at the locked enemy, `f` along its hit capsule); turn the view about the player; log light and fog ([THIRDPERSON.md](THIRDPERSON.md)) |
 
 ### Other traces
@@ -2039,7 +2086,9 @@ and game frames for game-state aids, as noted. Co-op test aids (`RECVX_COOP_*`,
 | `RECVX_MOUSE_TRACE=1` | who has the mouse, on each change: captured (third person), OS cursor shown, a menu screen up, the player in control, overlay, focus; and the look motion each game frame takes (`mouse: frame N look dx dy`) |
 | `RECVX_ITEM_TRACE=1` | the bag (equipped slot, lighter slot, slots), the item box's first 16 entries (`sys->itm[64]`) and the metal detector's security boxes (`sys->itm[192]`, `[224]`) whenever a word changes, with the box screen's cursors, by presented frame; in 0/9 also the detector's floor zone (`sys->flr_idx`), its "metal carried" flag (`rm_flg` bit 2) and whether it went off (`ev_flg` bit 53) |
 | `RECVX_PROFILE=file` | sampling profiler (as `--profile-samples`) |
+| `RECVX_PROFILE_CSV=file` | the per-frame CSV, as `--profile=file` (Android: through the debug app's `recvx_env` intent extra, [ANDROID.md](ANDROID.md)) |
 | `RECVX_CPUTIME=1` | with `--profile`: each category's thread CPU time (`*_cpu_ms` columns) besides its wall time |
+| `--profile` + `RECVX_PERF_LOG=s` | the CSV's appended columns ([Profiling and logging](#profiling-and-logging)): the game's steps (Linux), the render side with GPU times and texture uploads, the room, camera cut, enemies and effects per game frame |
 
 ## Tools
 

@@ -125,3 +125,89 @@ a camera pan as a room is entered, a lever, a close-up (many of the 600 cinema e
   started, `test: scene timeout`; decide is pressed every 40 frames while a scene runs, for its messages, and
   decide/cancel while a screen it opened is up).
 * `RECVX_SCENE_LIST=path`: the list written there once read (with the save menu's room names).
+
+# Performance benchmark (`pc/tools/perf_bench.py`)
+
+Measures the same rooms, cameras and settings on one or two builds and compares them, so a version can be checked for
+performance regressions (Linux, Python 3 standard library only; needs the disc image and a GPU; not a ctest). It is
+the performance catalogue's method made repeatable: one process per room (a new game, `RECVX_TELEPORT` into the room,
+`RECVX_WARP` with height and floor to a point inside each camera's area), the per-frame `--profile` CSV
+([ARCHITECTURE.md](ARCHITECTURE.md#profiling-and-logging)), benchmark mode (vsync off, `RECVX_DISPLAY_HZ=1000`:
+images as fast as the render thread and GPU allow), `unshare -rn` (no network), a fresh save and mods folder per run.
+The camera points are read from the player's own disc at run time (`pc/tools/rdx.py`); the plan is kept in the run
+folder, nothing of the disc is in the repo.
+
+## Benchmarking two versions
+
+```sh
+export RECVX_ISO="$PWD/ISO/SLUS-20184 ROM.iso"
+# both builds, interleaved room by room (A B, B A, ...: machine drift cancels), then the comparison:
+pc/tools/perf_bench.py bench quick old/recvx build64/pc/recvx --out /tmp/bench-0.8.5
+# or one run per version, compared later (a run folder is resumed when the command is given again):
+pc/tools/perf_bench.py run quick build64/pc/recvx --out runs/v0.8.5 --configs default,heavy
+pc/tools/perf_bench.py run quick build64/pc/recvx --out runs/v0.8.5-again --configs default,heavy
+pc/tools/perf_bench.py compare runs/v0.8.4 runs/v0.8.5 --noise runs/v0.8.5-again --confirm 1   # (flagged rooms re-run on both)
+```
+
+`compare` (and `bench`) print a markdown report, write `compare.md` and `compare.csv` (into B's folder or the bench
+folder) and exit with 1 when something regressed.
+
+* **Suites**: `quick` (about 10 minutes a config: the catalogue's pilot rooms and its worst rooms and cameras; fixed
+  cameras of 10 rooms, third person in 3), `full` (every room file: every camera, then third person at 2 points x 8
+  facings; hours; resumable), `android` (below). `--modes fixed|ots`, `--rooms RM_6090,...` narrow a suite.
+* **Configs** (`--configs`, comma list): `default` (the defaults: Auto resolution, Smoother Motion, no AA), `heavy`
+  (4x, SMAA, Smoother Motion, the HD pack from `--hd-pack` or the repo's `mods/textures` if there, read only), `user`
+  (a filtered copy of `--user-ini`: no co-op, disc paths, window, fps caps). `name+key=value` sets more ini keys or
+  `RECVX_` variables (`default+interpolate=0`, `default+RECVX_NATIVE3D=0`).
+* **Device**: `--gpu igpu` (default) uses Mesa's EGL vendor file (on the development machine the AMD iGPU), `--gpu
+  default` the EGL default device. `--size` the window (1280x720).
+* **Per sample**: fixed cameras 30 settle frames (their worst frame and texture uploads kept as `switch_*`), then 75
+  measured game frames; third person 12 + 28 frames a facing. Frames outside play are dropped.
+* **Run folder**: `meta.json` (git describe when the binary sits in a checkout, the version line of its log, the
+  binary's sha256, the `gl:` line, the EGL vendor file, size, settings, load at start and end), `plan.json`,
+  `state.json` (resume; a room that failed twice is skipped), `raw/<config>/<mode>/<room>.r<rep>/` (`prof.csv`,
+  `log.txt`, `recvx.ini`, `meta.json` with the load average sampled every 2 s), `segments.csv` (one row per camera or
+  facing: frame time p50/p95/p99, game thread mean/p50/p95/p99, render thread mean/p95, GPU ms per executed frame and
+  per image, images per second, draws, triangles, texture uploads, load, noisy) and `summary.md` (per room the worst
+  camera).
+
+## Thresholds and noise
+
+A metric regresses when B is worse than A by more than `--rel` (10 %) **and** more than its absolute step: `--abs-ms`
+(0.5 ms) for the times, 10 draws, 200 triangles, 0.5 MB uploads, 2 MB switch uploads. Images a second are listed but
+not judged (they also follow other programs on the GPU; the GPU's own ms do not). Fixed cameras are compared one by
+one; third person per room (the mean over its facings: the follow camera eases and enemies move, so a facing never
+shows quite the same picture twice).
+
+Each side counts with its best try of a camera (repeats and confirmation runs): background work only ever adds time.
+Repeats raise the relative threshold to the measured noise (the 90th percentile of the relative differences between
+repeats 0 and 1 of the same camera): `--repeat 2` in a run or bench, or `compare --noise RUN` with a second run of A.
+**Confirmation** (`--confirm N`; `bench` 1, `compare` 0): the rooms with a regression run once more on both binaries
+(interleaved, as `<room>.r100`, ...; `compare` takes the binaries named in the run folders), then the comparison is
+made again. This is what keeps short spikes out: other programs on the GPU are invisible to the load average, and a
+single camera of a single run can take twice its GPU time.
+
+## Machine load
+
+The load average is sampled every 2 s. Before each room the tool waits while load1 is above `--max-load` (default
+the larger of 4 and a quarter of the CPU threads; at most `--max-wait` s, then it runs anyway); rooms whose mean load
+was above it are marked noisy, run again at the end (`--reruns` times, 1 by default), and the quieter try is kept.
+Regressions found only on noisy samples are listed but do not fail the comparison. On a shared machine set
+`--max-load` to what it idles at (the 16-thread development machine with other agents' builds: 10) rather than letting
+every room wait. State the `gl:` line and the load with every number.
+
+## Android (`android` suite, the tablet)
+
+```sh
+pc/tools/perf_bench.py run android installed --out runs/tablet-0.8.5 --serial SERIAL [--install recvx-debug.apk] [--dry-run]
+```
+
+The debug app's `recvx_env` intent extra ([ANDROID.md](ANDROID.md)) carries the test aids (`RECVX_PROFILE_CSV` into
+the app's folder, `RECVX_TPS`); one app start per room, the CSV and the log pulled, the CSV removed. The device keeps
+its own settings. The rules are built in: the app's `save/recvx.ini`, `recvx.log` and `recvx-crash.log` are pulled
+first and pushed back at the end (a file that was missing is removed again), and the sha256 list of every file in the
+app's folder must be identical afterwards (exit 2 otherwise); `adb install -r` only, and only with `--install` (never
+an uninstall or a data clear); a lock screen stops the run at once; `adb kill-server` at the end. `adb` needs the
+sandbox off. `--dry-run` prints every adb command and touches nothing.
+
+ctest `tools_py` runs `pc/tools/test_perf_bench.py`: the comparison and the segment split on synthetic run folders.

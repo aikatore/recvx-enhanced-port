@@ -485,9 +485,9 @@ static int teleport_refused(void)
    in the first slot and equips it with the inventory's WeaponSet; the item may carry its ammo
    kind, e.g. 4102 = 0x1006 grenade launcher with acid rounds; further entries fill the next
    slots; after a ';' another "frame:item:count" equips again later: a weapon switch).
-   RECVX_WARP="stage:room:frame:x:z:angle,..." puts the player at x/z facing `angle` once it has
+   RECVX_WARP="stage:room:frame:x:z:angle[:y:floor],..." puts the player at x/z facing `angle` once it has
    been `frame` game frames in that room (independent of how the room was reached, e.g. a
-   co-op join).
+   co-op join); with y and floor also at that height on that floor (flr_no: a camera area on another floor).
    RECVX_INF_AMMO=1 turns the infinite ammo cheat on, RECVX_UNLOCK=1 "Unlock all" (RECVX_UNLOCK="frame:0/1,..." switches
    it at those game frames); RECVX_NOCLIP="frame:mode,..." sets the
    noclip mode (0/1/2) at that game frame; it also logs the position every 15 game frames and any jump
@@ -545,8 +545,17 @@ static void scripted(unsigned int* inv)
     }
     if (wp && sscanf(wp, "%d:%d:%d:%f:%f:%d%n", &a, &b, &f, &x, &z, &c, &n) == 6 && sys->stg_no == a && sys->rom_no == b &&
         in_room >= f && !(sys->gm_flg & 0x9) && !(sys->cb_flg & 0x1)) {
+        float y;
+        int flr, m = 0;
         printf("test: warp to (%.1f %.1f) in %d/%d\n", x, z, a, b);
         cheat_put_player(x, z, c);
+        if (sscanf(wp + n, ":%f:%d%n", &y, &flr, &m) == 2) {   /* ":y:floor": on another floor (a camera area there) */
+            EXP_WORK* e = (EXP_WORK*)plp->exp0;
+            float dy = y - plp->py;
+            plp->py += dy; plp->pyb += dy; plp->flr_no = (char)flr; plp->flr_nob = (char)flr;
+            if (e) { e->fpy += dy; e->bpy += dy; e->bpyb += dy; e->spy += dy; e->ply += dy; }
+            n += m;
+        }
         wp = wp[n] == ',' ? wp + n + 1 : NULL;
     }
     {

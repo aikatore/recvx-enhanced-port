@@ -24,6 +24,8 @@ void gs_exec_reg(int reg, uint64_t v) { (void)reg; (void)v; }
 void gs_exec_upload(const uint8_t* src, uint32_t bytes) { (void)bytes; if (nwrote < 63) wrote[nwrote++] = (char)src[0]; wrote[nwrote] = 0; }
 void gs_flush(void) {}
 void gs_tex_delete(unsigned int t) { (void)t; }
+void gs_alpha_note(unsigned int t, const uint32_t* px, int w, int h) { (void)t; (void)px; (void)w; (void)h; }
+int gs_why;
 void gs_mem_scratch_begin(void) {}
 void gs_mem_scratch_end(void) {}
 void gs_decode_texture(uint64_t tex0, uint64_t texa, uint32_t w, uint32_t h, uint32_t* out) { (void)tex0; (void)texa; (void)w; (void)h; (void)out; }

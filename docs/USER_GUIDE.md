@@ -339,6 +339,8 @@ widescreen, no intro or door animations, fast loading); turn them off for a PS2-
 | Anti-Aliasing | Off | smooths the jagged edges of the 3D scene. SMAA keeps textures sharper, FXAA smooths more (also fine texture detail). Text, menus, the inventory, map and movies are never touched. Needs Hardware 3D Rendering. Costs more the higher the Internal Resolution; well above the window it is hardly needed |
 | Dithering | Off | reduces colour banding (visible steps in smooth gradients: dark fog, light falling off on walls, glows), which a CRT hid on the PS2. On keeps the 3D scene finer than the 256 levels a screen shows and spreads the in-between shades as a fine, fixed pattern. Deband also smooths the wider steps baked into some textures, softening faint texture detail a little. Text and other 2D are not dithered; menus, the inventory, map and movies stay exactly as with Off. With On, rooms show up to one level brighter than Off, as bright as on the PS2 (Off loses a level when the finished picture is copied). Needs Hardware 3D Rendering. On costs next to nothing; Deband costs about as much as FXAA (more the higher the Internal Resolution) |
 | Smoother Motion | On | smooth in-between frames up to your monitor's rate; gameplay stays at 30 FPS. Off: "vanilla" |
+| Smoother Motion Rate | 60 FPS | 60 FPS: a new image about 60 times a second, evenly spaced (every second refresh at 120 Hz: 60 a second; at 144 Hz: 72), for about half the graphics load on fast displays such as 120 Hz tablets. At 60 Hz nothing changes. Display Rate: one every refresh |
+| Adaptive Smoother Motion | Off | while the graphics card cannot make the in-between images in time, fewer of them, still evenly spaced (down to none), and more again when it can |
 | Smooth Menus | On | menus at the display rate too, quicker to react |
 | Motion Trails | Off | the PS2's motion trail. Auto: only in vanilla |
 | Cutscene Bars, Camera Vignette, Screen Effects | Full Width | in widescreen: Original (4:3), Full Width or Off |
@@ -737,7 +739,7 @@ opened from RecompLauncher on Android, only leaves out its update notice.
 | Linux: "GLIBC_2.xx not found" | glibc 2.34 or newer needed, or build it yourself (BUILDING.md) |
 | Linux: no window or sound, "cannot open shared object" | install the 32-bit OpenGL, X11/Wayland and audio libraries |
 | Linux: the mouse camera stops at the screen's edge | the log's `mouse: look by` line says how the mouse turns the camera. "No relative mode" on X11 means libXi is missing: install it (32-bit build: the 32-bit one, e.g. `lib32-libxi`, `libxi6:i386`) or use the 64-bit build |
-| Low frame rate | lower Internal Resolution, set a Frame Rate Limit or turn off Smoother Motion; F1 -> Performance |
+| Low frame rate | lower Internal Resolution, turn on Adaptive Smoother Motion, set a Frame Rate Limit or turn off Smoother Motion; F1 -> Performance |
 | Too dark | Brightness, Gamma or Fog Intensity |
 | No vibration | turn on OPTION -> VIBRATION with the gamepad connected |
 | Gamepad dead in the second window | Input Devices: Gamepad Only, pick the pad number; check Steam Input |

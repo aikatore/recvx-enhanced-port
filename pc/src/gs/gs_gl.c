@@ -63,7 +63,8 @@ enum { GP_OTHER, GP_3D_OPAQUE, GP_3D_BLEND, GP_GS_RTREAD, GP_GS_TEX, GP_GS_FLAT,
 void gp_mark(int cat);
 /* RECVX_AB=mask (test aid, with RECVX_GPU_TIME): the optimizations in mask (1 fast clear, 8 the
    whole-target clear, 16 the capture pool, 32 same-value rewrites kept in the batch, 64 FB_ONLY
-   alpha-test batches in two draws, 128 two-pass groups apart on screen sharing their draws) are off in
+   alpha-test batches in two draws, 128 two-pass groups apart on screen sharing their draws, 256 two-pass groups
+   whose texels all pass the alpha test sharing their draws) are off in
    every other 2-second log interval ("gputime: ab 0" on, "ab 1" off), so one run compares both
    under the same load */
 static int ab_mask = -1, ab_phase;
@@ -83,7 +84,7 @@ typedef struct {
     uint32_t clut_hash;
     uint32_t page0, page1;
     uint64_t content;   /* hash of the GS pages the texture spans */
-    int w, h, amax;     /* amax: the largest alpha byte */
+    int w, h, amax, amin;   /* the largest and smallest alpha byte */
     GLuint tex;
     uint64_t last_use;
 } TexEntry;
@@ -139,6 +140,62 @@ extern int g_gles;   /* (below: the context is OpenGL ES) */
 static void vbo_put(int at, const GlVertex* v, int n)
 {
     glBufferSubData(GL_ARRAY_BUFFER, (GLintptr)at * (GLintptr)sizeof(GlVertex), (GLsizeiptr)n * (GLsizeiptr)sizeof(GlVertex), v);
+}
+/* OpenGL ES with GL_EXT_buffer_storage (Adreno, Mali, Mesa): the stream is mapped once for good (persistent, coherent) and
+   each batch is a memcpy into it. A glBufferData per batch cost the Adreno 710 ~30-140 us each (200-430 a frame: 12-48 ms
+   of the render thread, 85-95 % of its GL time; a buffer rename that waits for the GPU), a map per batch ~0.75 ms. The
+   stream is a ring of ES_RING_SECTIONS sections; leaving a section puts a fence behind its draws, and writing into a
+   section again first waits for that fence (the GPU is done with what it held): a wait only when the GPU is that many
+   sections (several frames) behind. Without the extension: a fresh store per batch (gs_flush). */
+#define ES_RING_SECTIONS 4
+_Static_assert(VBO_VERTS / ES_RING_SECTIONS >= MAX_VERTS, "a batch fits in a ring section");
+static GlVertex* es_ring;   /* the mapping (NULL: no ring) */
+static GLsync es_ring_fence[ES_RING_SECTIONS];
+static int es_ring_next;
+static int es_ring_take(int n)   /* the first vertex of n in the ring */
+{
+    const int sec = VBO_VERTS / ES_RING_SECTIONS;
+    int s = es_ring_next / sec, at;
+    if (es_ring_next + n > (s + 1) * sec) {   /* into the next section */
+        es_ring_fence[s] = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+        s = (s + 1) % ES_RING_SECTIONS;
+        es_ring_next = s * sec;
+        if (es_ring_fence[s]) {
+            while (glClientWaitSync(es_ring_fence[s], GL_SYNC_FLUSH_COMMANDS_BIT, 1000000000) == GL_TIMEOUT_EXPIRED) {}
+            glDeleteSync(es_ring_fence[s]);
+            es_ring_fence[s] = NULL;
+        }
+    }
+    at = es_ring_next;
+    es_ring_next += n;
+    return at;
+}
+/* gl_objects, the stream bound: the ring where the driver has the extension (RECVX_GLES_NOEXT=GL_EXT_buffer_storage: the
+   fallback); a store made but not mapped: a new buffer *b in its place, for the fallback */
+static void es_ring_init(GLuint* b)
+{
+    typedef void (GLAPIENTRY *PFN_BufferStorage)(GLenum target, GLsizeiptr size, const void* data, GLbitfield flags);
+    typedef void* (GLAPIENTRY *PFN_MapBufferRange)(GLenum target, GLintptr offset, GLsizeiptr length, GLbitfield access);
+    const GLbitfield f = 0x0002 /* GL_MAP_WRITE_BIT */ | 0x0040 /* GL_MAP_PERSISTENT_BIT_EXT */ | 0x0080 /* GL_MAP_COHERENT_BIT_EXT */;
+    PFN_BufferStorage storage;
+    PFN_MapBufferRange map;
+    es_ring = NULL;
+    es_ring_next = 0;
+    memset(es_ring_fence, 0, sizeof(es_ring_fence));   /* (a lost context took them along) */
+    if (!gs_gl_has_ext("GL_EXT_buffer_storage")) return;
+    storage = (PFN_BufferStorage)SDL_GL_GetProcAddress("glBufferStorageEXT");
+    map = (PFN_MapBufferRange)SDL_GL_GetProcAddress("glMapBufferRange");
+    if (!storage || !map) return;
+    storage(GL_ARRAY_BUFFER, VBO_VERTS * sizeof(GlVertex), NULL, f);
+    es_ring = map(GL_ARRAY_BUFFER, 0, VBO_VERTS * sizeof(GlVertex), f);
+    if (!es_ring) {   /* (an immutable store takes no glBufferData) */
+        void (GLAPIENTRY *del)(GLsizei n, const GLuint* bufs) = (void (GLAPIENTRY *)(GLsizei, const GLuint*))SDL_GL_GetProcAddress("glDeleteBuffers");
+        glBindBuffer(GL_ARRAY_BUFFER, 0);   /* (gl_loader's bind tracking: the new name may be the old one) */
+        if (del) del(1, b);
+        glGenBuffers(1, b);
+        glBindBuffer(GL_ARRAY_BUFFER, *b);
+    }
+    host_log("gl: OpenGL ES: vertex stream %s\n", es_ring ? "mapped for good (GL_EXT_buffer_storage)" : "NOT mapped: a store per batch");
 }
 static int batch_full_cover; /* batch is a single opaque sprite covering x 0..fbw*64, y 0..>=448 */
 static int batch_sprite_first; /* batch starts with a sprite, no alpha test, no FBMSK (rt_first_draw) */
@@ -568,7 +625,8 @@ static void gl_objects(void)
     for (int i = 0; i < 2; i++) {   /* the vertex stream, the executed frame's native strips */
         glBindVertexArray(i ? svao : vao);
         glBindBuffer(GL_ARRAY_BUFFER, i ? svbo : vbo);
-        if (!i) glBufferData(GL_ARRAY_BUFFER, VBO_VERTS * sizeof(GlVertex), NULL, GL_STREAM_DRAW);
+        if (!i && g_gles) es_ring_init(&vbo);
+        if (!i && !es_ring) glBufferData(GL_ARRAY_BUFFER, VBO_VERTS * sizeof(GlVertex), NULL, GL_STREAM_DRAW);
         glEnableVertexAttribArray(0); glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, sizeof(GlVertex), (void*)offsetof(GlVertex, x));
         glEnableVertexAttribArray(1); glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(GlVertex), (void*)offsetof(GlVertex, s));
         glEnableVertexAttribArray(2); glVertexAttribPointer(2, 4, GL_FLOAT, GL_FALSE, sizeof(GlVertex), (void*)offsetof(GlVertex, r));
@@ -974,18 +1032,54 @@ static uint32_t clut_hash(uint64_t tex0)
     return h;
 }
 
+/* The smallest alpha byte of each 8x8 texel block of a decoded texture, by its GL name: a two-pass batch's group whose
+   texture coordinates reach only blocks that pass the alpha test has no fail pass (gs_flush, group_passes). Noted where
+   textures are decoded (tex_get, textures.c decode), forgotten when the name is deleted (gs_frame_begin) or the
+   context is lost; a texture without one (render targets, captures, movies, HD replacements) is not known. */
+typedef struct AlphaMap { struct AlphaMap* next; GLuint tex; int w, h, bw; uint8_t m[]; } AlphaMap;
+static AlphaMap* amap_tab[1024];
+static void amap_forget(GLuint tex)
+{
+    for (AlphaMap** p = &amap_tab[tex & 1023]; *p; p = &(*p)->next)
+        if ((*p)->tex == tex) { AlphaMap* d = *p; *p = d->next; free(d); return; }
+}
+static const AlphaMap* amap_find(GLuint tex)
+{
+    for (const AlphaMap* a = amap_tab[tex & 1023]; a; a = a->next) if (a->tex == tex) return a;
+    return NULL;
+}
+static void amap_clear(void)
+{
+    for (int i = 0; i < 1024; i++) while (amap_tab[i]) { AlphaMap* d = amap_tab[i]; amap_tab[i] = d->next; free(d); }
+}
+void gs_alpha_note(unsigned int gl_tex, const uint32_t* px, int w, int h)
+{
+    int bw = (w + 7) / 8, bh = (h + 7) / 8;
+    AlphaMap* a;
+    amap_forget(gl_tex);
+    if (w <= 0 || h <= 0 || !(a = malloc(sizeof(AlphaMap) + (size_t)bw * bh))) return;   /* (none: not known) */
+    a->tex = gl_tex; a->w = w; a->h = h; a->bw = bw;
+    memset(a->m, 255, (size_t)bw * bh);
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) {
+            uint8_t v = (uint8_t)(px[(size_t)y * w + x] >> 24), *b = &a->m[(y / 8) * bw + x / 8];
+            if (v < *b) *b = v;
+        }
+    a->next = amap_tab[gl_tex & 1023]; amap_tab[gl_tex & 1023] = a;
+}
+
 static uint32_t mv_tbp = UINT32_MAX;   /* gs_movie_bind */
 static GLuint mv_rgb;
 
-/* the GL texture for TEX0 (its size, alpha scale and largest alpha byte; 255: not known) */
-static GLuint tex_get(uint64_t tex0, uint64_t texa, int* out_w, int* out_h, float* ascale, int* amax)
+/* the GL texture for TEX0 (its size, alpha scale and largest and smallest alpha byte; 255 and 0: not known) */
+static GLuint tex_get(uint64_t tex0, uint64_t texa, int* out_w, int* out_h, float* ascale, int* amax, int* amin)
 {
     *ascale = 255.0f;
-    *amax = 255;
+    *amax = 255; *amin = 0;
     if ((tex0 & 0x3FFF) == mv_tbp && mv_rgb) { *out_w = *out_h = 512; return mv_rgb; }   /* the movie frame */
     {   /* native texture bound to this slot (textures.c) */
         unsigned int nt;
-        int r = ntex_lookup(tex0, texa, &nt, out_w, out_h, amax);
+        int r = ntex_lookup(tex0, texa, &nt, out_w, out_h, amax, amin);
         if (r == 2) *ascale = 128.0f;   /* a capture: render-target alpha (A/128) */
         if (r) return nt;
     }
@@ -1006,7 +1100,7 @@ static GLuint tex_get(uint64_t tex0, uint64_t texa, int* out_w, int* out_h, floa
     for (int i = 0; i < MAX_TEX; i++) {
         TexEntry* t = &texcache[i];
         if (t->used && t->tex0_key == key && t->content == content && t->clut_hash == ch && (psm != PSMCT16 && psm != PSMCT24 ? 1 : t->texa == texa)) {
-            t->last_use = frame_no; *out_w = t->w; *out_h = t->h; *amax = t->amax; return t->tex;
+            t->last_use = frame_no; *out_w = t->w; *out_h = t->h; *amax = t->amax; *amin = t->amin; return t->tex;
         }
     }
     {
@@ -1037,14 +1131,19 @@ static GLuint tex_get(uint64_t tex0, uint64_t texa, int* out_w, int* out_h, floa
         glBindTexture(GL_TEXTURE_2D, e->tex);
         glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, (GLsizei)w, (GLsizei)h, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
-        e->amax = 0;
-        for (size_t i = 0; i < (size_t)w * h; i++) if ((int)(px[i] >> 24) > e->amax) e->amax = (int)(px[i] >> 24);
+        gs_alpha_note(e->tex, px, (int)w, (int)h);
+        e->amax = 0; e->amin = 255;
+        for (size_t i = 0; i < (size_t)w * h; i++) {
+            int a = (int)(px[i] >> 24);
+            if (a > e->amax) e->amax = a;
+            if (a < e->amin) e->amin = a;
+        }
         free(px);
         hdpack_note(e->tex, tex0, texa, 0);   /* (only native textures carry tags) */
     }
     e->used = 1; e->tex0_key = key; e->texa = texa; e->clut_hash = ch; e->page0 = page0; e->page1 = page1;
     e->content = content; e->w = (int)w; e->h = (int)h; e->last_use = frame_no;
-    *out_w = e->w; *out_h = e->h; *amax = e->amax;
+    *out_w = e->w; *out_h = e->h; *amax = e->amax; *amin = e->amin;
     return e->tex;
 }
 
@@ -1127,15 +1226,108 @@ static void uni4i(GLint l, int a, int b, int c, int d) { int v[4] = { a, b, c, d
 /* the pending batch is drawn in two passes (alpha test with a fail mode that still writes) */
 static int two_pass(uint64_t test) { return (test & 1) && ((test >> 12) & 3) != 0 && ((test >> 1) & 7) != 1; }
 
+/* RECVX_BATCH_CENSUS=n (test aid): why the executed frames' batches ended (gs_why), logged per scene (stage, room,
+   camera cut) every n executed frames and when the scene changes ("batches:" lines): batches, GL draws, triangles and
+   the distinct draw states (texture epoch left out: the fewest batches any reordering could reach) per frame, then
+   each reason's batches per frame (in brackets those of native 3D batches). Off: one test per flush and draw. */
+int gs_why = GS_WHY_OTHER;
+uint64_t gs_census_scene;
+static int census_on = -1;
+static struct { uint64_t scene; uint32_t frames, batches, nbatches, draws, verts, distinct, why[2][GS_WHY_N], tp_batches, tp_draws, same, texonly;
+                DrawState prev; GLenum prev_mode;
+                uint64_t seen[4096]; uint16_t gen[4096], cur; } cs;
+static void census_log(void);
+static void census_batch(int why, int native)
+{
+    DrawState k = batch_state;
+    uint64_t h = 1469598103934665603ull;
+    const uint8_t* p = (const uint8_t*)&k;
+    if (gs_replaying) return;
+    if (cs.frames && cs.scene != gs_census_scene) census_log();   /* (the frame's batches belong to its scene) */
+    k.epoch = 0;
+    if (batch_mode == cs.prev_mode) {   /* the batch before: the same state (a split by bookkeeping), or all but the texture */
+        DrawState a = k, b = cs.prev;
+        if (!memcmp(&a, &b, sizeof(a))) cs.same++;
+        else { a.ctx.tex0 = b.ctx.tex0 = 0; if (!memcmp(&a, &b, sizeof(a))) cs.texonly++; }
+    }
+    cs.prev = k; cs.prev_mode = batch_mode;
+    for (size_t i = 0; i < sizeof(k); i++) h = (h ^ p[i]) * 1099511628211ull;
+    h = h * 2 + (uint64_t)native;   /* (batch_mode is not in DrawState: a point/line batch of the same state counts once) */
+    for (uint32_t i = (uint32_t)h & 4095, n = 0; n < 4096; i = (i + 1) & 4095, n++) {
+        if (cs.gen[i] != cs.cur) { cs.gen[i] = cs.cur; cs.seen[i] = h; cs.distinct++; break; }
+        if (cs.seen[i] == h) break;
+    }
+    cs.batches++; cs.nbatches += (uint32_t)native; cs.verts += (uint32_t)vcount;
+    cs.why[native][why < GS_WHY_N ? why : GS_WHY_OTHER]++;
+}
+static const char* why_name(int w, char* buf)
+{
+    static const char* named[] = { "other", "frame-end", "texbind", "texbind-same", "clut-change", "clut-slot", "upload", "readback", "scene", "movie",
+                                   "group", "full", "prim-type", "tex", "tex-func", "tex0-clut", "epoch", "prim-bits", "xyoffset",
+                                   "ctx-other", "texa/fog/pabe" };
+    static const struct { int reg, pair; const char* n; } regs[] = { { 0x06, 1, "TEX0" }, { 0x08, 1, "CLAMP" }, { 0x14, 1, "TEX1" },
+        { 0x16, 1, "TEX2" }, { 0x3b, 0, "TEXA" }, { 0x3d, 0, "FOGCOL" }, { 0x40, 1, "SCISSOR" }, { 0x42, 1, "ALPHA" },
+        { 0x46, 0, "COLCLAMP" }, { 0x47, 1, "TEST" }, { 0x49, 0, "PABE" }, { 0x4a, 1, "FBA" }, { 0x4c, 1, "FRAME" },
+        { 0x4e, 1, "ZBUF" } };
+    if (w >= GS_WHY_OTHER) return named[w - GS_WHY_OTHER];
+    for (size_t i = 0; i < sizeof(regs) / sizeof(regs[0]); i++)
+        if (w == regs[i].reg || (regs[i].pair && w == regs[i].reg + 1)) {
+            SDL_snprintf(buf, 16, regs[i].pair ? "%s_%d" : "%s", regs[i].n, w - regs[i].reg + 1);
+            return buf;
+        }
+    SDL_snprintf(buf, 16, "reg%02x", w);
+    return buf;
+}
+static void census_log(void)
+{
+    char line[2048], nb[16];
+    int at, done[GS_WHY_N] = { 0 };
+    double f = cs.frames;
+    if (!cs.frames) return;
+    at = SDL_snprintf(line, sizeof(line), "batches: game frame %llu scene %04x cut %d: %u frames: %.1f batches (%.1f native 3D), %.1f GL draws (%.1f batches in two passes: %.1f draws), %.0f triangles, %.1f distinct states, %.1f the same as the batch before, %.1f all but the texture; ended by",
+                      (unsigned long long)stream_game_frames(), (unsigned)(cs.scene >> 32), (int)(cs.scene & 0xFF), cs.frames, cs.batches / f, cs.nbatches / f,
+                      cs.draws / f, cs.tp_batches / f, cs.tp_draws / f, cs.verts / 3 / f, cs.distinct / f, cs.same / f, cs.texonly / f);
+    for (;;) {   /* the reasons, most batches first */
+        int best = -1;
+        for (int w = 0; w < GS_WHY_N; w++)
+            if (!done[w] && cs.why[0][w] + cs.why[1][w] && (best < 0 || cs.why[0][w] + cs.why[1][w] > cs.why[0][best] + cs.why[1][best])) best = w;
+        if (best < 0 || at >= (int)sizeof(line) - 64) break;
+        done[best] = 1;
+        at += SDL_snprintf(line + at, sizeof(line) - (size_t)at, " %s %.1f (%.1f)", why_name(best, nb), (cs.why[0][best] + cs.why[1][best]) / f, cs.why[1][best] / f);
+    }
+    host_log("%s\n", line);
+    cs.frames = cs.batches = cs.nbatches = cs.draws = cs.verts = cs.distinct = cs.tp_batches = cs.tp_draws = cs.same = cs.texonly = 0;
+    memset(cs.why, 0, sizeof(cs.why));
+}
+/* an executed frame ended (gs_frame_executed) */
+static void census_frame(void)
+{
+    static int every;
+    if (census_on < 0) {
+        const char* e = SDL_getenv("RECVX_BATCH_CENSUS");
+        census_on = e && SDL_atoi(e) > 0;
+        every = census_on ? SDL_atoi(e) : 0;
+    }
+    if (!census_on) return;
+    if (cs.frames && cs.scene != gs_census_scene) census_log();
+    cs.scene = gs_census_scene;
+    cs.prev_mode = (GLenum)-1;   /* (no batch before the frame's first) */
+    cs.frames++;
+    cs.cur++;
+    if (!cs.cur) { memset(cs.gen, 0, sizeof(cs.gen)); cs.cur = 1; }
+    if (cs.frames >= (uint32_t)every) census_log();
+}
+
 /* the batch: vbuf's vertices from vbo_first on, with the static runs in their places (one draw
    call each part, in order: the same primitives in the same order as one call) */
-static uint32_t gt_cnt[4];   /* RECVX_GPU_TIME: GL draws (at most), GS-path sprites, other GS-path primitives, native triangles */
+static uint32_t gt_cnt[4];  /* RECVX_GPU_TIME: GL draws (at most), GS-path sprites, other GS-path primitives, native triangles */
 /* batch positions v0..v1-1 (whole primitives): the uploaded parts and the static runs among them */
 static void draw_batch(int afail_pass, int v0, int v1)
 {
     int at = v0;
     uni1i(pcur->afail_pass, afail_pass);
     gt_cnt[0] += 1 + 2 * (uint32_t)nsruns;
+    if (census_on > 0 && !gs_replaying) cs.draws++;
     if (!nsruns) { glBindVertexArray(vao); glDrawArrays(batch_mode, vbo_first + v0, v1 - v0); return; }
     for (int r = 0; r <= nsruns && at < v1; r++) {
         int end = r < nsruns && sruns[r].start < v1 ? sruns[r].start : v1, s0, s1;
@@ -1156,7 +1348,7 @@ static void draw_batch(int afail_pass, int v0, int v1)
 void gs_batch_rewrite(void)
 {
     if (!batch_valid || !vcount || !two_pass(batch_state.ctx.test)) return;
-    if (ab_off(32)) { gs_flush(); return; }
+    if (ab_off(32)) { gs_why = GS_WHY_GROUP; gs_flush(); return; }
     if (npgrp && pgrp[npgrp - 1] == vcount) return;
     GROW_TO(pgrp, (size_t)npgrp + 1, cpgrp);
     pgrp[npgrp++] = vcount;
@@ -1186,9 +1378,11 @@ static struct {
     double cnt[2][4];                /* gt_cnt summed: executed frames, in-between images */
     int n_cpu[3], n_gpu[3];
     uint64_t last_log;
+    GlCensus texup0;            /* the texture uploads before this executed frame (gs_prof_stat) */
 } gt;
 int gs_perf_timing;   /* the perf log's GPU times (render.c): the timestamps on */
 static double perf_gpu[2]; static int perf_gpu_n[2];   /* executed frames, presented images: GPU ms since gs_perf_info */
+static double smo_gpu[3]; static int smo_gpu_n[3];     /* executed frames, in-between images, other images: GPU ms since gs_gpu_times */
 static int drs_wanted(void);
 static void drs_reset(void);
 static void drs_sample(int exec, double ms);
@@ -1213,7 +1407,7 @@ static void gt_init(void)
         gt.ok = gt.counter && gt.get64 && gt.geti && gt.gen;
         if (gt.ok) for (int i = 0; i < GT_RING; i++) gt.gen(GT_N, gt.q[i]);
     }
-    gt.on = gt.ok && (gt.log || drs_wanted() || gs_perf_timing);
+    gt.on = gt.ok && (gt.log || drs_wanted() || gs_perf_timing || (g_config.interpolate && g_config.interp_adaptive));   /* (Adaptive Smoother Motion: gs_gpu_times) */
     if (!drs_wanted()) drs_reset();   /* (drs_update does not run while gt.on is off) */
 }
 #define GL_TIMESTAMP 0x8E28
@@ -1317,9 +1511,11 @@ static void gt_collect(int s, int wait)
         ((k & 4) && (t[GT_EXEC1] < t[GT_EXEC0] || t[GT_EXEC1] - t[GT_EXEC0] > 1000000000u))) { gt.kind[s] = 0; return; }
     if ((k & 3) == 1) for (int i = 0; i < 4; i++) gt.part[i] += (t[GT_RB + i] - t[GT_PRES0 + i]) / 1e6;
     if (k & 4) { gt.sum_gpu[0] += (t[GT_EXEC1] - t[GT_EXEC0]) / 1e6; gt.n_gpu[0]++; drs_sample(1, (t[GT_EXEC1] - t[GT_EXEC0]) / 1e6);
-                 perf_gpu[0] += (t[GT_EXEC1] - t[GT_EXEC0]) / 1e6; perf_gpu_n[0]++; }
-    perf_gpu[1] += (t[GT_PRES1] - t[GT_PRES0]) / 1e6; perf_gpu_n[1]++;
+                 perf_gpu[0] += (t[GT_EXEC1] - t[GT_EXEC0]) / 1e6; perf_gpu_n[0]++; gs_prof_stat[GSP_GPU_MS] = (float)((t[GT_EXEC1] - t[GT_EXEC0]) / 1e6); }
+    perf_gpu[1] += (t[GT_PRES1] - t[GT_PRES0]) / 1e6; perf_gpu_n[1]++; gs_prof_stat[GSP_GPU_IMG_MS] = (float)((t[GT_PRES1] - t[GT_PRES0]) / 1e6);
     gt.sum_gpu[k & 3] += (t[GT_PRES1] - t[GT_PRES0]) / 1e6; gt.n_gpu[k & 3]++;
+    if (k & 4) { smo_gpu[0] += (t[GT_EXEC1] - t[GT_EXEC0]) / 1e6; smo_gpu_n[0]++; }
+    smo_gpu[k & 3] += (t[GT_PRES1] - t[GT_PRES0]) / 1e6; smo_gpu_n[k & 3]++;
     drs_sample(0, (t[GT_PRES1] - t[GT_PRES0]) / 1e6);
     gt.kind[s] = 0;
 }
@@ -1333,6 +1529,7 @@ static void gt_exec_begin(void)
     gt_mark(GT_EXEC0);
     memset(gt_cnt, 0, sizeof(gt_cnt));
     gt.cpu_exec0 = SDL_GetTicksNS();
+    gt.texup0 = gl_census[GLC_TEXUP];
 }
 static void gt_exec_end(void)
 {
@@ -1342,6 +1539,10 @@ static void gt_exec_end(void)
     gt.kind[gt.slot] = 4;
     drs_exec();
     gt.sum_cpu[0] += (SDL_GetTicksNS() - gt.cpu_exec0) / 1e6; gt.n_cpu[0]++;
+    for (int i = 0; i < 4; i++) gs_prof_stat[GSP_DRAWS + i] = (float)gt_cnt[i];   /* (the --profile CSV, prof.h) */
+    gs_prof_stat[GSP_CPU_MS] = (float)((SDL_GetTicksNS() - gt.cpu_exec0) / 1e6);
+    gs_prof_stat[GSP_TEXUP] = (float)(gl_census[GLC_TEXUP].n - gt.texup0.n);
+    gs_prof_stat[GSP_TEXUP_MB] = (float)((gl_census[GLC_TEXUP].bytes - gt.texup0.bytes) / 1048576.0);
 }
 static void gt_present_begin(void)
 {
@@ -1359,6 +1560,7 @@ static void gt_present_end(int inbetween)
     gp_finish();
     gt_mark(GT_PRES1);
     gt.kind[gt.slot] = (gt.kind[gt.slot] & 4) | (inbetween ? 1 : 2);
+    gs_prof_stat[GSP_IMAGES]++;
     gt.sum_cpu[inbetween ? 1 : 2] += (now - gt.cpu_pres0) / 1e6; gt.n_cpu[inbetween ? 1 : 2]++;
     if (inbetween) for (int i = 0; i < 4; i++) gt.cnt[1][i] += gt_cnt[i];
     gt.slot = (gt.slot + 1) % GT_RING;
@@ -1444,7 +1646,7 @@ int gs_flush_blocked;
    - render-target reloads from GS memory: the reloaded image is kept and put back when the
      replay reaches the same draw; replays never reload from GS memory nor write it. */
 #define MEMO_SIZE 16384
-typedef struct { uint64_t tex0, texa; uint32_t epoch, gen; int rt; uint32_t fbp, fbw; GLuint tex; int w, h, amax; float ox, oy, ascale; int is16; } TexMemo;
+typedef struct { uint64_t tex0, texa; uint32_t epoch, gen; int rt; uint32_t fbp, fbw; GLuint tex; int w, h, amax, amin; float ox, oy, ascale; int is16; } TexMemo;
 static TexMemo memo[MEMO_SIZE];
 static uint32_t memo_gen = 1;
 #define MAX_RELOADS 8
@@ -1811,17 +2013,63 @@ static int all_fail(const DrawState* st, int tme, int amax)
     return atst == 5 ? hi128 <= (aref - 1) * 128 : hi128 <= aref * 128;
 }
 
+/* Every fragment of the two-pass group at batch positions v0..v1-1 passes its alpha test (GEQUAL, GREATER): the
+   smallest alpha the shader can compute, from the vertices' and the texels' smallest, reaches the reference. In whole
+   levels as the shader floors them (its +0.0001 takes up the float error of an exact level): modulate t*v/128, decal t,
+   highlight t+v, highlight2 t; without TCC or a texture v. The texels: the smallest in the 8x8 blocks of the texture's
+   alpha map (am; NULL: the whole texture's amin, 0 if not known) its texture coordinates reach - their box (within
+   the vertices' as interpolation keeps them, Q > 0) a texel wider on each side for filtering and float error. A region
+   clamp or repeat, a box across a repeating edge or a texture of another size than TEX0's (over 1024) takes amin. */
+static int group_passes(const DrawState* st, int tme, int amin, const AlphaMap* am, int v0, int v1)
+{
+    uint64_t test = st->ctx.test, tex0 = st->ctx.tex0;
+    int atst = (test >> 1) & 7, aref = (test >> 4) & 0xFF, tfx = (tex0 >> 35) & 3, tcc = (tex0 >> 34) & 1, va = 255, lo, ta = amin;
+    int fst = (st->prim >> 8) & 1, cl = (int)(st->ctx.clamp & 15), tw = 1 << ((tex0 >> 26) & 0xF), th = 1 << ((tex0 >> 30) & 0xF);
+    float s0 = INFINITY, s1 = -INFINITY, t0 = INFINITY, t1 = -INFINITY;
+    if (atst != 5 && atst != 6) return 0;
+    if (!tme || !tcc || (cl & 3) >= 2 || (cl >> 2) >= 2 || (am && (am->w != tw || am->h != th))) am = NULL;
+    for (int k = v0, r = 0; k < v1; k++) {
+        const GlVertex* v = batch_vertex(k, &r);
+        int a = (int)(v->a * 255.0f + 0.5f);
+        if (a < va) va = a;
+        if (am) {
+            float s = fst ? v->s : v->s / v->q * (float)tw, t = fst ? v->t : v->t / v->q * (float)th;
+            if ((!fst && !(v->q > 0)) || !isfinite(s) || !isfinite(t)) am = NULL;
+            else { s0 = fminf(s0, s); s1 = fmaxf(s1, s); t0 = fminf(t0, t); t1 = fmaxf(t1, t); }
+        }
+    }
+    if (am && s1 < 1e6f && t1 < 1e6f && s0 > -1e6f && t0 > -1e6f) {
+        int x0 = (int)floorf(s0) - 1, x1 = (int)floorf(s1) + 1, y0 = (int)floorf(t0) - 1, y1 = (int)floorf(t1) + 1;
+        if (((cl & 3) == 0 && (x0 < 0 || x1 >= tw)) || (((cl >> 2) & 3) == 0 && (y0 < 0 || y1 >= th))) x1 = -1;   /* (wraps) */
+        else {   /* clamped */
+            x0 = x0 < 0 ? 0 : x0; y0 = y0 < 0 ? 0 : y0; x1 = x1 >= tw ? tw - 1 : x1; y1 = y1 >= th ? th - 1 : y1;
+        }
+        if (x1 >= x0) {
+            ta = 255;
+            for (int by = y0 / 8; by <= y1 / 8; by++)
+                for (int bx = x0 / 8; bx <= x1 / 8; bx++) if (am->m[by * am->bw + bx] < ta) ta = am->m[by * am->bw + bx];
+        }
+    }
+    lo = !tme || !tcc ? va : tfx == 0 ? ta * va / 128 : tfx == 2 ? ta + va : ta;
+    if (lo > 255) lo = 255;
+    return atst == 5 ? lo >= aref : lo > aref;
+}
+
 void gs_flush(void)
 {
     const DrawState* st = &batch_state;
     TexMemo *replay_memo = NULL, *record_memo = NULL;
     uint32_t fbp, fbw, fpsm, fbmsk;
-    int premul = 0, tme, afail, from_rt = 0, pv, draw_y1, had_runs, tex_amax = 255;
+    int premul = 0, tme, afail, from_rt = 0, pv, draw_y1, had_runs, tex_amax = 255, tex_amin = 0;
+    const AlphaMap* amap = NULL;   /* (the bound texture's, group_passes) */
     GLboolean dmask, cmask[4];
+    int why = gs_why;
+    gs_why = GS_WHY_OTHER;
     if (gs_flush_blocked) return;
     uint64_t test;
     if (!batch_valid || vcount == 0) { vcount = 0; nsruns = 0; npgrp = 0; return; }
     stat_flushes++;
+    if (census_on > 0) census_batch(why, vbuf[0].w != 1.0f || nsruns);
 
     fbp = st->ctx.frame & 0x1FF; fbw = (st->ctx.frame >> 16) & 0x3F; fpsm = (st->ctx.frame >> 24) & 0x3F;
     fbmsk = (uint32_t)(st->ctx.frame >> 32);
@@ -1949,14 +2197,16 @@ void gs_flush(void)
             float ascale;
             if (srt == cur_rt) host_log("gs: feedback texture (RT samples itself) at TBP=%u\n", tbp);
             GLuint t;
-            if (replay_memo && replay_memo->rt < 0 && replay_memo->tex) { t = replay_capture_for(replay_memo->tex); w = replay_memo->w; h = replay_memo->h; ascale = replay_memo->ascale; tex_amax = replay_memo->amax; }
+            if (replay_memo && replay_memo->rt < 0 && replay_memo->tex) { t = replay_capture_for(replay_memo->tex); w = replay_memo->w; h = replay_memo->h; ascale = replay_memo->ascale; tex_amax = replay_memo->amax; tex_amin = replay_memo->amin; }
             else {
-                t = tex_get(tex0, st->texa, &w, &h, &ascale, &tex_amax);
-                if (record_memo && record_memo->rt < 0) { record_memo->tex = t; record_memo->w = w; record_memo->h = h; record_memo->ascale = ascale; record_memo->amax = tex_amax; }
+                t = tex_get(tex0, st->texa, &w, &h, &ascale, &tex_amax, &tex_amin);
+                if (record_memo && record_memo->rt < 0) { record_memo->tex = t; record_memo->w = w; record_memo->h = h; record_memo->ascale = ascale; record_memo->amax = tex_amax; record_memo->amin = tex_amin; }
             }
             {
                 GLuint b = hdpack_bind(t, &ascale);   /* a replacement keeps the texture's UV space */
-                if (b != t || ascale != 255.0f) tex_amax = (int)ceilf(ascale);   /* (the shader's texel alpha is at most ascale) */
+                if (b == t && ascale == 255.0f) amap = amap_find(t);
+                if (b != t || ascale != 255.0f) { tex_amax = (int)ceilf(ascale); tex_amin = 0; }   /* (the shader's texel alpha is at most ascale; the
+                                                                                          replacement's smallest is not known) */
                 glBindTexture(GL_TEXTURE_2D, b);
             }
             uni4f(pcur->texofs, 1.0f / (float)w, 1.0f / (float)h, 0.0f, 0.0f);
@@ -2004,7 +2254,11 @@ void gs_flush(void)
     glBindBuffer(GL_ARRAY_BUFFER, vbo);   /* (the vertex array: draw_batch, per part; consecutive static batches keep svao) */
     {
         static int vbo_next;
-        if (g_gles) {   /* OpenGL ES: the batch in a fresh store (glBufferData with the data: the driver renames the buffer
+        if (es_ring) {   /* OpenGL ES, the mapped ring (es_ring_take): the whole batch, the static runs' gaps too (their
+                            vertices are drawn from svbo, the bytes are unused) */
+            vbo_first = es_ring_take(vcount);
+            memcpy(es_ring + vbo_first, vbuf, (size_t)vcount * sizeof(GlVertex));
+        } else if (g_gles) {   /* OpenGL ES without GL_EXT_buffer_storage: the batch in a fresh store (glBufferData with the data: the driver renames the buffer
                            instead of waiting; mapping or glBufferSubData cost ~0.75 ms a batch on an Adreno 710). The gaps of
                            the static runs are uploaded too: their vertices are drawn from svbo, the bytes are unused */
             glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)vcount * (GLsizeiptr)sizeof(GlVertex), vbuf, GL_STREAM_DRAW);
@@ -2057,33 +2311,50 @@ void gs_flush(void)
         if (afail == 2) glDepthMask(GL_TRUE);
         draw_batch(1, 0, vcount);
     } else if (two_pass(test)) {
+        uint32_t d0 = cs.draws;
         /* alpha-test fail still writes some buffers: second pass for failing pixels, group by group. Consecutive groups
-           whose pixels cannot meet (screen boxes apart) share their two draws: each pixel still sees its one group's
-           passes in order, the same picture (an imported model's see-through strips: a group each, ~1000 a frame) */
+           share their two draws where no group's fail pass comes after a later group's pass on the same pixel: the earlier
+           group has no failing fragment (group_passes: the texels it reaches pass) or the two cannot meet (screen boxes
+           apart). Each pixel still sees the groups' passes in their order, the same picture (an imported model's
+           see-through strips: a group each, ~1000 a frame; the pipe corridor's pipes, ~330 groups of an atlas whose
+           few clear texels four of them reach: ~500 -> ~10 draws). A run whose groups all pass has no fail pass. */
+        int pass_on = !ab_off(256), merge = batch_mode == GL_TRIANGLES && !ab_off(128);
+        int amin = from_rt ? 0 : tex_amin;
         for (int g = 0, v0 = 0, v1; g <= npgrp; v0 = v1) {
-            GroupBox box[GROUP_MERGE];
-            int nb = 0;
+            GroupBox box[GROUP_MERGE], b;   /* the run's groups that may fail */
+            int nb = 0, fails, more = 1;
             v1 = g < npgrp ? pgrp[g] : vcount;
             g++;
             if (v1 <= v0) continue;
-            if (batch_mode == GL_TRIANGLES && !ab_off(128) && group_box(v0, v1, &box[0]))
-                for (nb = 1; g <= npgrp && nb < GROUP_MERGE; g++) {
-                    int e = g < npgrp ? pgrp[g] : vcount, k;
-                    if (e <= v1) continue;
-                    if (!group_box(v1, e, &box[nb])) break;
-                    for (k = 0; k < nb && boxes_apart(&box[k], &box[nb]); k++) {}
+            fails = !(pass_on && group_passes(st, tme, amin, from_rt ? NULL : amap, v0, v1));
+            if (fails) more = merge && group_box(v0, v1, &box[nb++]);
+            for (; more && g <= npgrp; g++) {
+                int e = g < npgrp ? pgrp[g] : vcount, k, f, have = 0;
+                if (e <= v1) continue;
+                if (nb) {
+                    if (!merge || !group_box(v1, e, &b)) break;
+                    have = 1;
+                    for (k = 0; k < nb && boxes_apart(&box[k], &b); k++) {}
                     if (k < nb) break;
-                    nb++;
-                    v1 = e;
                 }
+                f = !(pass_on && group_passes(st, tme, amin, from_rt ? NULL : amap, v1, e));
+                if (f) {
+                    if (nb == GROUP_MERGE || !merge || (!have && !group_box(v1, e, &b))) break;
+                    box[nb++] = b;
+                }
+                fails += f;
+                v1 = e;
+            }
             if (v0) { glDepthMask(dmask); glColorMask(cmask[0], cmask[1], cmask[2], cmask[3]); }
             draw_batch(0, v0, v1);
+            if (!fails) continue;
             glDepthMask(GL_FALSE);
             if (afail == 2) glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
             if (afail == 3) glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE);
             if (afail == 2) glDepthMask(GL_TRUE);
             draw_batch(1, v0, v1);
         }
+        if (census_on > 0 && !gs_replaying) { cs.tp_batches++; cs.tp_draws += cs.draws - d0; }
     } else {
         draw_batch(0, 0, vcount);
     }
@@ -2135,6 +2406,16 @@ static void batch_for(int type, const GsVertex* v, int count, const GsContext* c
     if (!(st.prim & (1 << 4))) { st.ctx.tex0 = 0; st.ctx.tex1 = 0; st.ctx.clamp = 0; }
     st.epoch = gs_tex_epoch;
     if (!batch_valid || memcmp(&st, &batch_state, sizeof(st)) != 0 || mode != batch_mode || vcount + 6 > MAX_VERTS) {
+        if (census_on > 0 && batch_valid) {   /* RECVX_BATCH_CENSUS: the first difference */
+            const DrawState* b = &batch_state;
+            uint64_t dt = st.ctx.tex0 ^ b->ctx.tex0;
+            GsContext x = st.ctx, y = b->ctx;
+            x.tex0 = y.tex0 = 0; x.xyoffset = y.xyoffset = 0;
+            gs_why = vcount + 6 > MAX_VERTS ? GS_WHY_FULL : mode != batch_mode ? GS_WHY_PTYPE : dt & 0x3FFFFFFFFull ? GS_WHY_TEX :
+                     dt & (7ull << 34) ? GS_WHY_TFX : dt ? GS_WHY_TCLUT : st.prim != b->prim ? GS_WHY_PRIM :
+                     memcmp(&x, &y, sizeof(x)) ? GS_WHY_CTX : st.ctx.xyoffset != b->ctx.xyoffset ? GS_WHY_XYOFS :
+                     st.epoch != b->epoch ? GS_WHY_EPOCH : GS_WHY_GLOBAL;
+        }
         gs_flush();
         batch_state = st; batch_valid = 1; batch_mode = mode;
         batch_sprite_first = type == 6 && !(st.ctx.test & 1) && !(st.ctx.frame >> 32);
@@ -2458,6 +2739,7 @@ static void ensure_target(GLuint* tex, GLuint* fbo, int* cw, int* ch, int w, int
 /* the targets' state after the executed frame (replays draw into shadow[], gs_replay_begin) */
 static int rt_snapshot(void)
 {
+    gs_why = GS_WHY_END;
     gs_flush();
     for (int i = 0; i < MAX_RT; i++) {
         rts_snap[i] = rts[i];
@@ -2499,6 +2781,7 @@ void gs_rt_to_mem(uint32_t bp, uint32_t bw, uint32_t psm, uint32_t x, uint32_t y
     for (int i = 0; i < MAX_RT; i++)
         if (rts[i].used && rts[i].fbp * 32 == bp && rts[i].fbw == (bw ? bw : 1)) { rt = &rts[i]; break; }   /* bp: 256-byte blocks */
     if (!rt) return;
+    gs_why = GS_WHY_READ;
     gs_flush();
     rt_touch(rt);
     sx = (int)((x + g_margin_x) * g_scale); sy = (int)(y * g_scale);
@@ -2539,6 +2822,7 @@ static void capture_rt(GLuint* tex, GLuint* fbo, int* cw, int* ch, uint32_t fbp,
     RenderTarget* rt = rt_find(fbp, fbw ? fbw : 1);
     float gw = wide && g_margin_x ? w * gs_hor_scale() : (float)w;   /* GS pixels captured across */
     int pw = (int)(gw * g_scale), ph = (int)(h * g_scale);
+    gs_why = GS_WHY_READ;
     gs_flush();
     rt_touch(rt);
     gp_mark(GP_CAPTURE);
@@ -2607,6 +2891,7 @@ void gs_replay_capture(unsigned int exec_tex, uint32_t fbp, uint32_t fbw, uint32
    pass dithers that image (DITH). */
 void gs_scene_begin(int scene)
 {
+    gs_why = GS_WHY_SCENE;
     gs_flush();
     scene_smooth = scene && g_config.dithering;
     scene_dith = 0;
@@ -2624,6 +2909,7 @@ void gs_scene_aa(uint32_t fbp, uint32_t fbw)
     if (gen != gl_gen) { tex = fbo = 0; pw = ph = 0; gen = gl_gen; }   /* (a lost context) */
     extern void aa_apply(int mode, unsigned int src, unsigned int dst_fbo, int w, int h, float scale);
     RenderTarget* rt;
+    gs_why = GS_WHY_SCENE;
     gs_flush();
     scene_dith = scene_smooth;   /* the 2D on top: whole 8-bit levels again, as the GS writes them */
     scene_smooth = 0;
@@ -2689,6 +2975,7 @@ void gs_movie_bind(uint32_t tbp, int index)
     uint32_t serial;
     int w, h, stride;
     const uint8_t* yuv;
+    gs_why = GS_WHY_MOVIE;
     gs_flush();   /* draws before this sample what was bound before */
     mv_tbp = tbp;
     if (!prog_yuv) {
@@ -2763,7 +3050,7 @@ void gs_frame_begin(void)
     if (++memo_gen == 0) memo_gen = 1;   /* resources of the frame about to execute */
     if (ndoomed) {
         size_t n = 0;
-        for (size_t i = 0; i < ndoomed; i++) { hdpack_forget(doomed[i]); if (!cpool_release(doomed[i])) doomed[n++] = doomed[i]; }
+        for (size_t i = 0; i < ndoomed; i++) { hdpack_forget(doomed[i]); amap_forget(doomed[i]); if (!cpool_release(doomed[i])) doomed[n++] = doomed[i]; }
         if (n) glDeleteTextures((GLsizei)n, doomed);
         ndoomed = 0;
     }
@@ -2839,12 +3126,22 @@ int gs_gpu_ready(uint64_t wait_ns)
     return 1;
 }
 
+/* Adaptive Smoother Motion (render.c smo_update): the mean GPU ms of an executed frame, an in-between image and any
+   other image (the frame's own, a held one) since the last call, -1 where none was measured (no timer queries, or
+   none of that kind) */
+void gs_gpu_times(double ms[3])
+{
+    for (int i = 0; i < 3; i++) { ms[i] = smo_gpu_n[i] ? smo_gpu[i] / smo_gpu_n[i] : -1.0; smo_gpu[i] = 0; smo_gpu_n[i] = 0; }
+}
+
 /* a game frame was executed: keep its image; with interpolation, snapshot the render
    targets so in-between replays can be undone */
 void gs_frame_executed(int interpolate)
 {
     RenderTarget* rt;
+    gs_why = GS_WHY_END;
     gs_flush();
+    census_frame();
     if (!(frame_no & 63)) {   /* every 64th frame: glGetError waits for the driver thread (Mesa glthread),
                                  which cost ~0.2 ms per flush (250 ms a frame at 1,200 flushes); errors stay set until read */
         GLenum e = glGetError();
@@ -2927,35 +3224,21 @@ int gs_perf_info(char* out, int cap)
     return n;
 }
 
-/* show the frame at position t between the previous and the executed frame (t >= 1 or no
-   replay: the frame itself); returns how long the buffer swap blocked (ns) */
-uint64_t gs_present(const struct Frame* cur, float t)
+/* the image presented last (gs_present_again): the texture it was drawn from, and whether that was an in-between
+   image's (then a replay target, after the replay a shadow[] one: kept until the next replay) or the frame's own
+   (img[]: kept until the next executed frame) */
+static struct { GLuint tex; int vw, vh, dith, inb; uint64_t frame; unsigned gen; } shown_img;
+
+/* the fence and the swap after an image and its overlay (gs_present, gs_present_again); returns how long the swap
+   blocked (ns) */
+static uint64_t present_swap(int kind)   /* gpu_fence_set_kind's; 3 a held image: no fence */
 {
     uint64_t swap;
-    int inbetween = cur && snapshot_valid && t < 1.0f;
-    prof_push(PROF_PRESENT);
-    gt_present_begin();
-    gp.phase = inbetween ? 1 : 2;
-    if (inbetween) {
-        RenderTarget* rt;
-        stream_replay(cur, t);
-        gt_mark(GT_RD);
-        rt = rt_find(gs.disp_fbp, gs.disp_fbw ? gs.disp_fbw : 10);
-        draw_display(rt ? rt->tex : 0, rt ? rt->vw : 640, rt ? rt->vh : 512, scene_dith);
-        gp_mark(GP_OVERLAY);
-        overlay_render();
-        if (!interp_dumped) { dump_frame(1); interp_dumped = 1; }
-        gt_mark(GT_DD);
-        rt_restore();
-    } else {
-        draw_display(final_vw ? img[fin].tex : 0, final_vw ? final_vw : 640, final_vw ? final_vh : 512, final_vw && img[fin].dith);
-        gp_mark(GP_OVERLAY);
-        overlay_render();
-        if (!final_dumped) { dump_frame(0); final_dumped = 1; }
-        dump_window();
-    }
-    gt_present_end(inbetween);
-    gpu_fence_set_kind(inbetween ? 1 : 2);   /* before the swap: the image's own work, not the presentation queue */
+    gt_present_end(kind == 1);
+    /* before the swap: the image's own work, not the presentation queue. A held image's pass is not counted: with
+       it in the pair gs_gpu_ready waited for the executed frame before it, not for the image before that (120 Hz at
+       a 60 FPS rate, 2x on the iGPU: a quarter of the in-between images refused) */
+    if (kind != 3) gpu_fence_set_kind(kind);
     if (g_gles && es_invalidate) {   /* the window's depth and stencil (never used) are not stored: bandwidth on a tiled GPU */
         static const GLenum ds[2] = { 0x1801 /* GL_DEPTH */, 0x1802 /* GL_STENCIL */ };
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
@@ -2966,6 +3249,63 @@ uint64_t gs_present(const struct Frame* cur, float t)
     swap = SDL_GetTicksNS() - swap;
     prof_pop();
     return swap;
+}
+
+/* show the frame at position t between the previous and the executed frame (t >= 1 or no
+   replay: the frame itself); returns how long the buffer swap blocked (ns) */
+uint64_t gs_present(const struct Frame* cur, float t)
+{
+    int inbetween = cur && snapshot_valid && t < 1.0f;
+    prof_push(PROF_PRESENT);
+    gt_present_begin();
+    gp.phase = inbetween ? 1 : 2;
+    if (inbetween) {
+        RenderTarget* rt;
+        stream_replay(cur, t);
+        gt_mark(GT_RD);
+        rt = rt_find(gs.disp_fbp, gs.disp_fbw ? gs.disp_fbw : 10);
+        draw_display(rt ? rt->tex : 0, rt ? rt->vw : 640, rt ? rt->vh : 512, scene_dith);
+        shown_img.tex = rt ? rt->tex : 0; shown_img.vw = rt ? rt->vw : 640; shown_img.vh = rt ? rt->vh : 512; shown_img.dith = scene_dith; shown_img.inb = 1;
+        gp_mark(GP_OVERLAY);
+        overlay_render();
+        if (!interp_dumped) { dump_frame(1); interp_dumped = 1; }
+        gt_mark(GT_DD);
+        rt_restore();
+    } else {
+        draw_display(final_vw ? img[fin].tex : 0, final_vw ? final_vw : 640, final_vw ? final_vh : 512, final_vw && img[fin].dith);
+        shown_img.tex = final_vw ? img[fin].tex : 0; shown_img.vw = final_vw; shown_img.vh = final_vh; shown_img.dith = final_vw && img[fin].dith; shown_img.inb = 0;
+        gp_mark(GP_OVERLAY);
+        overlay_render();
+        if (!final_dumped) { dump_frame(0); final_dumped = 1; }
+        dump_window();
+    }
+    shown_img.frame = frame_no; shown_img.gen = gl_gen;
+    return present_swap(inbetween ? 1 : 2);
+}
+
+/* Smoother Motion Rate / Adaptive Smoother Motion (render.c): the image presented last, once more, for a refresh
+   that gets no new one. Swapped every refresh, so the images stay on the display's own beat (a refresh skipped by
+   time instead could land a vblank early or late). Only the present shader's pass and the overlay as it was drawn
+   (no new overlay frame): far less GPU than an in-between image. 0 and nothing done when that image is gone: an
+   in-between image's target taken by a later replay or resized, the frame's own image replaced by the next
+   executed frame (img[] are reused), a lost context. */
+int gs_present_again(uint64_t* swap)
+{
+    int ok = shown_img.tex && shown_img.gen == gl_gen;
+    if (ok && shown_img.inb) {
+        ok = 0;
+        for (int i = 0; i < MAX_RT; i++) if (shadow[i].tex == shown_img.tex) ok = 1;
+    } else if (ok)   /* (the frame before's own image: kept as the start image of this frame's replays, gs_frame_begin) */
+        ok = shown_img.frame == frame_no || (shown_img.frame + 1 == frame_no && start_valid && sti != fin && img[sti].tex == shown_img.tex);
+    if (!ok) return 0;
+    prof_push(PROF_PRESENT);
+    gt_present_begin();
+    gp.phase = 2;
+    draw_display(shown_img.tex, shown_img.vw, shown_img.vh, shown_img.dith);
+    gp_mark(GP_OVERLAY);
+    overlay_render_again();
+    *swap = present_swap(3);
+    return 1;
 }
 
 /* ---------------- a lost GL context (Android: the app in the background) ----------------
@@ -2988,7 +3328,7 @@ void gs_gl_context_lost(void)
     if (++memo_gen == 0) memo_gen = 1;
     mv_rgb = 0; mv_tbp = UINT32_MAX;
     memset(progs, 0, sizeof(progs)); memset(present_progs, 0, sizeof(present_progs)); memset(uknown, 0, sizeof(uknown));
-    vao = vbo = present_vao = svao = svbo = 0; vbo_first = 0; ncache_on_gpu = 0;
+    vao = vbo = present_vao = svao = svbo = 0; vbo_first = 0; ncache_on_gpu = 0; es_ring = NULL;
     vcount = 0; nsruns = 0; npgrp = 0; batch_valid = 0; batch_native.valid = 0;
     clip_on = 0;
     gpu_fence[0] = gpu_fence[1] = NULL;
@@ -2996,6 +3336,7 @@ void gs_gl_context_lost(void)
     ntex_gl_lost();
     hdpack_gl_lost();
     aa_gl_lost();
+    amap_clear();
 }
 /* Android (host/android.c android_event): SDL replaced a lost context, the new one is current */
 void gs_context_reset(void)
