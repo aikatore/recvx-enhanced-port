@@ -167,7 +167,7 @@ void gs_upload_image(const uint8_t* src, uint32_t bytes) { stream_image(src, byt
    has (the game rewrites the same TEST, ALPHA, TEX1, ... before most primitives): the batch
    goes on, the same primitives in the same order (a two-pass alpha-test batch in groups whose
    passes do not interleave: gs_batch_rewrite). */
-static void flush_for(uint64_t old, uint64_t v) { if (old != v) gs_flush(); else gs_batch_rewrite(); }
+static void flush_for(int reg, uint64_t old, uint64_t v) { if (old != v) { gs_why = reg; gs_flush(); } else gs_batch_rewrite(); }
 
 /* render thread: the GS register file */
 void gs_exec_reg(int reg, uint64_t v)
@@ -189,13 +189,14 @@ void gs_exec_reg(int reg, uint64_t v)
         gs.ctx[reg - 6].tex0 = v;
         if (!gs_replaying) gs_clut_load(v);   /* a replay's textures are the executed frame's (no CLUT reads) */
         break;
-    case 0x08: case 0x09: flush_for(gs.ctx[reg - 8].clamp, v); gs.ctx[reg - 8].clamp = v; break;
+    case 0x08: case 0x09: flush_for(reg, gs.ctx[reg - 8].clamp, v); gs.ctx[reg - 8].clamp = v; break;
     case 0x0a: gs.fog = v; break;
-    case 0x14: case 0x15: flush_for(gs.ctx[reg - 0x14].tex1, v); gs.ctx[reg - 0x14].tex1 = v; break;
+    case 0x14: case 0x15: flush_for(reg, gs.ctx[reg - 0x14].tex1, v); gs.ctx[reg - 0x14].tex1 = v; break;
     case 0x16: case 0x17: {
         /* TEX2: updates PSM and CLUT fields of TEX0 */
         GsContext* c = &gs.ctx[reg - 0x16];
         const uint64_t mask = (0x3Full << 20) | (0x3FFFull << 37) | (0xFull << 51) | (1ull << 55) | (0x1Full << 56) | (7ull << 61);
+        gs_why = reg;
         gs_flush();
         c->tex0 = (c->tex0 & ~mask) | (v & mask);
         if (!gs_replaying) gs_clut_load(c->tex0);
@@ -208,19 +209,19 @@ void gs_exec_reg(int reg, uint64_t v)
     case 0x22: gs.scanmsk = v; break;
     case 0x34: case 0x35: gs.ctx[reg - 0x34].miptbp1 = v; break;
     case 0x36: case 0x37: gs.ctx[reg - 0x36].miptbp2 = v; break;
-    case 0x3b: flush_for(gs.texa, v); gs.texa = v; break;
-    case 0x3d: flush_for(gs.fogcol, v); gs.fogcol = v; break;
+    case 0x3b: flush_for(reg, gs.texa, v); gs.texa = v; break;
+    case 0x3d: flush_for(reg, gs.fogcol, v); gs.fogcol = v; break;
     case 0x3f: break; /* TEXFLUSH */
-    case 0x40: case 0x41: flush_for(gs.ctx[reg - 0x40].scissor, v); gs.ctx[reg - 0x40].scissor = v; break;
-    case 0x42: case 0x43: flush_for(gs.ctx[reg - 0x42].alpha, v); gs.ctx[reg - 0x42].alpha = v; break;
+    case 0x40: case 0x41: flush_for(reg, gs.ctx[reg - 0x40].scissor, v); gs.ctx[reg - 0x40].scissor = v; break;
+    case 0x42: case 0x43: flush_for(reg, gs.ctx[reg - 0x42].alpha, v); gs.ctx[reg - 0x42].alpha = v; break;
     case 0x44: gs.dimx = v; break;
     case 0x45: gs.dthe = v; break;
-    case 0x46: flush_for(gs.colclamp, v); gs.colclamp = v; break;
-    case 0x47: case 0x48: flush_for(gs.ctx[reg - 0x47].test, v); gs.ctx[reg - 0x47].test = v; break;
-    case 0x49: flush_for(gs.pabe, v); gs.pabe = v; break;
-    case 0x4a: case 0x4b: flush_for(gs.ctx[reg - 0x4a].fba, v); gs.ctx[reg - 0x4a].fba = v; break;
-    case 0x4c: case 0x4d: flush_for(gs.ctx[reg - 0x4c].frame, v); gs.ctx[reg - 0x4c].frame = v; break;
-    case 0x4e: case 0x4f: flush_for(gs.ctx[reg - 0x4e].zbuf, v); gs.ctx[reg - 0x4e].zbuf = v; break;
+    case 0x46: flush_for(reg, gs.colclamp, v); gs.colclamp = v; break;
+    case 0x47: case 0x48: flush_for(reg, gs.ctx[reg - 0x47].test, v); gs.ctx[reg - 0x47].test = v; break;
+    case 0x49: flush_for(reg, gs.pabe, v); gs.pabe = v; break;
+    case 0x4a: case 0x4b: flush_for(reg, gs.ctx[reg - 0x4a].fba, v); gs.ctx[reg - 0x4a].fba = v; break;
+    case 0x4c: case 0x4d: flush_for(reg, gs.ctx[reg - 0x4c].frame, v); gs.ctx[reg - 0x4c].frame = v; break;
+    case 0x4e: case 0x4f: flush_for(reg, gs.ctx[reg - 0x4e].zbuf, v); gs.ctx[reg - 0x4e].zbuf = v; break;
     case 0x50: gs.bitbltbuf = v; break;
     case 0x51: gs.trxpos = v; break;
     case 0x52: gs.trxreg = v; break;
@@ -232,7 +233,7 @@ void gs_exec_reg(int reg, uint64_t v)
             uint32_t x1 = ((gs.trxpos >> 32) & 0x7FF) + (gs.trxreg & 0xFFF), y1 = ((gs.trxpos >> 48) & 0x7FF) + ((gs.trxreg >> 32) & 0xFFF);
             uint32_t last = x1 && y1 ? gs_pixel_addr((int)dpsm, dbp, dbw ? dbw : 1, x1 - 1, y1 - 1) : 0;
             ntex_before_access(dbp / 32, (dpsm == PSMT4 ? last >> 1 : last) / 8192);   /* a partly overwritten slot keeps the rest */
-            gs_flush(); gs.xfer_active = 1;
+            gs_why = GS_WHY_XFER; gs_flush(); gs.xfer_active = 1;
         }
         else if (gs.trxdir == 2) { ntex_before_access(0, 511); gs_local_to_local(); }
         else gs.xfer_active = 0;

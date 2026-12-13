@@ -9,6 +9,7 @@
 GsState gs;
 static int flushes;
 void gs_flush(void) { flushes++; }
+int gs_why;
 void gs_notify_mem_write(uint32_t bp, uint32_t bw, int psm, uint32_t x, uint32_t y, uint32_t w, uint32_t h) { (void)bp; (void)bw; (void)psm; (void)x; (void)y; (void)w; (void)h; }
 void gs_notify_pages(const uint64_t* pages, int changed) { (void)pages; (void)changed; }
 void gs_rt_to_mem(uint32_t bp, uint32_t bw, uint32_t psm, uint32_t x, uint32_t y, uint32_t w, uint32_t h) { (void)bp; (void)bw; (void)psm; (void)x; (void)y; (void)w; (void)h; }

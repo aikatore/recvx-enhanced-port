@@ -13,6 +13,8 @@
 - **Over-the-shoulder camera with a gamepad**: the right stick now turns your character by default, the camera staying
   behind you, and the left stick walks forward and back and turns. The free camera of before is the new setting
   "Gamepad Camera Style" (THIRD PERSON page).
+- **Faster rendering of alpha-tested strips**: pipes, grates and similar see-through geometry are drawn with far fewer GPU
+  draw calls (the Antarctic Base's pipe corridor: about 1,100 -> 150 a frame, in-between images 3,200 -> 470).
 - **Android**: much faster rendering in heavy rooms (e.g. the exhibition hall, the tiger statue elevator, the
   guillotine room: from 15-20 to 50-60 fps on a Snapdragon 7s Gen 2 tablet).
 - **Smoother Motion at 60 FPS**: on displays faster than 60 Hz (e.g. 120 Hz tablets and monitors) Smoother Motion now

@@ -574,6 +574,15 @@ shows in-between images at the display rate:
   strips gets the static vertices copied in and stays one draw.
 - Replays load no CLUT, skip unchanged batch state, set uniforms only when they change, and
   same-value register writes do not end a batch (except inside a two-pass alpha-test batch).
+- A two-pass alpha-test batch (a fail mode that still writes) is drawn group by group (a group: the
+  strips between two same-value rewrites), the passing fragments and then the failing ones. Consecutive
+  groups share their two draws where no group's fail pass can land on a later group's pixels: the two
+  are apart on screen, or the earlier group cannot fail (its vertices' alpha and the smallest alpha of
+  the 8x8 texel blocks its texture coordinates reach, from an alpha map kept per decoded texture, pass
+  the test; a texture the HD pack replaces, a render target or a capture has no map, its groups keep
+  their own passes); a run without a group that can fail has no fail draw. The pipe corridor 9/10's pipes are
+  ~330 such groups of one atlas with a few clear texels: ~1,080 -> ~150 GL draws a frame
+  (`RECVX_BATCH_CENSUS` counts why batches end; `RECVX_AB` bit 256 turns this off).
 
 ### Presentation and frame rate limit
 
@@ -1717,7 +1726,8 @@ It needs the disc image and a GPU, so it is not a ctest.
 `pc/tools/identity_check.sh BIN_A BIN_B OUT [ISO]` runs scripted scenarios in both binaries (the new
 game's opening cutscene with its voices and music; layout_check's run in 0/6 with shots and zombies;
 the door from 0/6 to 0/7; the rain and fire of the courtyard 0/3 with a full-screen distortion; on request
-(`SCENARIOS`) also the opening movie played, the water room 1/13 (VU0 `WAVE`), a tour of rooms and
+(`SCENARIOS`) also the opening movie played, the water room 1/13 (VU0 `WAVE`), the pipe corridor 9/10 (`pipes`: its
+four cameras, alpha-tested blended pipes drawn in runs of groups), a tour of rooms and
 `spawn`, enemies of four types spawned in 0/6 across six room changes, whose room arrivals' texture
 entries and heap free are compared too) and compares three records per scenario: the frame stream's hash per game frame (`RECVX_STREAM_HASH`, all
 the render thread gets: events, pool, camera; mesh and strip tags by order of appearance, so it does
@@ -2036,7 +2046,8 @@ and game frames for game-state aids, as noted. Co-op test aids (`RECVX_COOP_*`,
 | `RECVX_GLES_NOEXT=GL_EXT_...,...` | OpenGL ES: these extensions count as missing, to run the fallbacks on a GPU that has them (clip distances, S3TC/BPTC, timer queries) |
 | `RECVX_TEST_CONTEXT_LOSS=n` | every n executed frames the GL context is destroyed and a new one made, then `gs_gl_context_lost` / `_restored` (Android's lost context) |
 | `RECVX_ZROW_CHECK=1` (or `=2`) | before each whole-target clear and after a replay puts back a reload, read back the rows a target's (and its depth's) `zrow` say are 0 and log any that is not (`zrow: ... not 0`). `=2` also reloads the draw target from GS memory at the draw after each executed frame's whole-target clear (other pictures), so replays go through clear, reload put back, clear: `RECVX_ZROW_CHECK=2 MODES=enhanced pc/tools/layout_check.sh build/pc/recvx build/pc/recvx scratch/zrow` and `grep -c 'zrow: ' scratch/zrow/*/log.txt` must find none |
-| `RECVX_AB=mask` | with `RECVX_GPU_TIME`: the optimizations in mask (1 clear, 8 whole-target clear, 16 capture pool, 128 two-pass groups apart on screen in shared draws) off in every other 2-second interval (`gputime: ab 0/1`) |
+| `RECVX_AB=mask` | with `RECVX_GPU_TIME`: the optimizations in mask (1 clear, 8 whole-target clear, 16 capture pool, 128 two-pass groups apart on screen in shared draws, 256 two-pass groups whose texels all pass the alpha test in shared draws) off in every other 2-second interval (`gputime: ab 0/1`) |
+| `RECVX_BATCH_CENSUS=n` | why the executed frames' batches (GL draw state runs) end: one `batches:` line per scene (stage, room, camera cut) every n executed frames and at a cut change, per frame the batches (native 3D among them), GL draws, the batches drawn in alpha-test passes and their draws, triangles, distinct draw states (texture epoch left out: the fewest batches any reordering could reach), then each reason's batches (native 3D in brackets), most first: a draw-state register written with a new value (`TEST_1`, `ALPHA_2`, `FRAME_2`, ...), the next primitive's state (`tex` texture address/format/size, `tex-func`, `tex0-clut`, `prim-bits`, `prim-type`, `xyoffset`, `epoch`, `full`), `texbind` / `texbind-same` (a native texture bound to a slot; the slot held it already), `clut-change`, `clut-slot`, `upload`, `readback`, `scene` (AA, scene start), `movie`, `frame-end`. Off: a test per flush and draw |
 | `RECVX_MOVIE_TRACE=file` | one line per game frame of a movie: time, vblanks, frame shown, game-thread time, sound position and queue, sound minus picture (ms); at the end decode times and frames shown before they were decoded; when the movie opens, starts and ends a `#` line with its sound (open, rate, seconds queued, paused, gain, RMS at that gain) and the room's (BGM, background SE, playing MIDI ports) |
 | `RECVX_PERF_LOG=s` | every s seconds (also `perf_log = s` in `recvx.ini`; off by default, the census's wrappers and the GPU timestamps only then) two `perf:` lines: game frames and shown images a second, the game thread's wait for the render thread (`blocked`, a frame in flight or a download) and how late its vblank sleeps woke, the render thread's ms per executed frame, per image and in the swap, its event handling, the GPU's ms (timestamps), the internal resolution; then per executed frame the GL calls that can wait for the GPU, copy or compile (draws, vertex uploads, texture uploads, framebuffer binds and rebinds of the bound one, blits, clears, readbacks, fence waits, glFinish, glGetError, compiles): count, ms, MB, worst call (`gl_loader.h` census) |
 | `RECVX_GL_DEBUG=1` | (also `gl_debug = 1` in `recvx.ini`; off by default) a debug context, and the driver's KHR_debug messages in the log as `gl debug:` lines with the time and game frame: errors, performance warnings (e.g. a shader recompiled for a new GL state, which some drivers report), portability and other remarks; `2` also the notifications; at most 2000 lines (`gs_gl.c` `gl_debug_setup`) |

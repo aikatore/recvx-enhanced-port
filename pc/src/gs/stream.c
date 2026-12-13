@@ -644,7 +644,8 @@ void stream_exec(Frame* f)
     gs_tex_epoch = 0;
     f->nep = 0;
     te.dirty = te.hard = 0; te_key();
-    hdpack_frame(f->fade, f->covered, (int)(f->scene >> 32));   /* (pc_frame_view: stage << 8 | room) */
+    hdpack_frame(f->fade, f->covered, (int)(f->scene >> 32));
+    gs_census_scene = f->scene;   /* (RECVX_BATCH_CENSUS) */   /* (pc_frame_view: stage << 8 | room) */
     aa_split(f);
     gs_scene_begin(f->aa_ev != NOEV);
     for (size_t i = 0; i < f->nev; i++) {
@@ -764,6 +765,7 @@ void stream_exec(Frame* f)
         }
     }
     if (f->aa_ev == f->nev) gs_scene_aa(f->aa_fbp, f->aa_fbw);
+    gs_why = GS_WHY_END;
     gs_flush();
 }
 

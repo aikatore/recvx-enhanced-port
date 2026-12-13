@@ -33,7 +33,7 @@ unsigned int ntex_capture_tex(uint32_t id);   /* the GL texture of capture id (0
 #define NTEX_STATE_SIZE 12288
 void ntex_state_save(void* out);
 void ntex_state_restore(const void* in);
-/* a texture for TEX0 if its TBP is a bound slot (1; 2: a capture, alpha stored as A/128), else 0; amax: its largest
-   alpha byte (255 for a capture: not known) */
-int  ntex_lookup(uint64_t tex0, uint64_t texa, unsigned int* tex, int* w, int* h, int* amax);
+/* a texture for TEX0 if its TBP is a bound slot (1; 2: a capture, alpha stored as A/128), else 0; amax, amin: its
+   largest and smallest alpha byte (255 and 0 for a capture: not known) */
+int  ntex_lookup(uint64_t tex0, uint64_t texa, unsigned int* tex, int* w, int* h, int* amax, int* amin);
 int  ntex_count(void);   /* native textures held (the frame dump log: a leak shows as growth) */
