@@ -217,6 +217,7 @@ void render_loop(void)
         Frame* f;
         uint64_t now, t0 = perf_every > 0 ? SDL_GetTicksNS() : 0;
         host_pump_events();
+        { extern void recommend_poll(void); recommend_poll(); }   /* a GPU probe or the report's system lines asked for (recommend.h) */
         if (perf_every > 0) {
             uint64_t d = perf_ns(t0);
             perf.ev_ns += d;

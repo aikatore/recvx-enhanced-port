@@ -74,6 +74,9 @@ void pc_import_update_close(void);
 int  pc_chd_menu_offer(void);           /* chd_menu.c: the question about a CHD disc image (once per run, or the setting); 1 to open it */
 int  pc_chd_menu(void);                 /* ... once per frame: 1 back to the title menu */
 void pc_chd_menu_close(void);
+int  pc_bench_offer(void);              /* bench_glue.c: the benchmark's question or result, Recommended Settings; 1 to open it */
+int  pc_bench_menu(void);               /* ... once per frame: 1 back to the title menu, 2 the benchmark's game */
+void pc_bench_menu_close(void);
 void host_quit(void);                   /* host.c: as the window's close button */
 void pc_whatsnew_button(float fade);    /* whatsnew_menu.c: WHAT'S NEW's corner button on the title menu */
 int  pc_whatsnew_title(const MouseTake* m, unsigned int press);   /* ... its hover and click, Triangle: 1 open it */
@@ -416,6 +419,7 @@ static int qt_screen;                   /* ... EXIT's question (quit_menu) */
 static int wn_screen;                   /* ... WHAT'S NEW (whatsnew_menu.c), from the corner button */
 static int hb_screen;                   /* ... the co-op hub's game starting (hub_glue.c hub_title_go): a new game at once */
 static int nm_hub_host;                 /* the hub's CREATE GAME: MULTIPLAYER's lobby opens hosting (nm_open) */
+static int bm_screen;                   /* ... the benchmark and Recommended Settings (bench_glue.c) */
 static struct { int sel, going; } qt;   /* EXIT's question: the answer chosen (0 YES, 1 NO); YES given */
 
 void pc_title_menu_init(void)
@@ -607,6 +611,10 @@ void pc_title_mouse(int level, int flag)
     }
     if (level == 0 && !ex.on && g_coop.state == COOP_OFF && pc_update_menu_offer()) {   /* a newer release to install (net/update.h) */
         to_screen(&up_screen);
+        return;
+    }
+    if (level == 0 && !ex.on && g_coop.state == COOP_OFF && pc_bench_offer()) {   /* the benchmark (its result), Recommended Settings */
+        to_screen(&bm_screen);
         return;
     }
     if (level == 0 && !ex.on && g_coop.state == COOP_OFF && pc_chd_menu_offer()) {   /* the disc a CHD: an ISO offered (import/chd.h) */
@@ -2193,7 +2201,8 @@ void pc_lobby_close(void)
     if (iu_screen) pc_import_update_close();
     if (cv_screen) pc_chd_menu_close();
     if (wn_screen) pc_whatsnew_close();
-    br_screen = gs_screen = im_screen = up_screen = iu_screen = cv_screen = qt_screen = wn_screen = 0;
+    if (bm_screen) pc_bench_menu_close();
+    br_screen = gs_screen = im_screen = up_screen = iu_screen = cv_screen = qt_screen = wn_screen = bm_screen = 0;
     lobby_close(0);
 }
 
@@ -3019,6 +3028,13 @@ int pc_lobby(void)
     if (up_screen) {   /* the update dialog (update_menu.c): 1 back to the menu */
         title_font();
         if ((r = pc_update_menu())) up_screen = 0;
+        return r;
+    }
+    if (bm_screen) {   /* the benchmark's screens, Recommended Settings (bench_glue.c): 1 back to the menu, 2 the benchmark's new game */
+        title_font();
+        if (!(r = pc_bench_menu())) return 0;
+        bm_screen = 0;
+        if (r == 2) sys->gm_mode = 0;   /* (Normal, as the hub's game) */
         return r;
     }
     if (cv_screen) {   /* the CHD question and its conversion (chd_menu.c): 1 back to the menu */

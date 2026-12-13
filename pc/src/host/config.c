@@ -23,6 +23,7 @@
 #include "changelog.h"
 #include "enemymdl.h"
 #include "touch.h"
+#include "recommend.h"
 #include <SDL3/SDL.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -289,6 +290,7 @@ void config_load(void)
     int v;
     long long ll[2];   /* (chd_iso_*) */
     int combined_seen = 0, server_seen = 0, choice = -1, had_off = 0, migrate, enemy = g_enemy_opts.cast_enemy;
+    unsigned rec_seen = 0;
     FILE* f;
     appear_in_use = look_in_use;
     for (int s = 0; s < IMPORT_SOURCES; s++)   /* the imported games start unchecked (not in the lists or pools): a file's import_<key>_shown = 1
@@ -298,6 +300,7 @@ void config_load(void)
     if (!(f = pc_fopen(p, "r"))) {   /* first start: the defaults (player_id saves them) */
         int err = errno;
         if (SDL_GetPathInfo(p, NULL)) unreadable(p, err);
+        else g_rec_mask = rec_mask_of(0, 0);   /* a fresh install: the recommended settings detected (recommend.h) */
         import_registry_load();
         cast_default(0);
         default_name();
@@ -306,7 +309,8 @@ void config_load(void)
     }
     g_enemy_opts.cast_enemy = -1;   /* (absent: a file from before "Enemy Models", below; else the default, or RECVX_CAST_ENEMY's) */
     while (fgets(line, sizeof(line), f))
-        if (sscanf(line, " coop_join = %127s", g_coop.join) == 1) continue;
+        if (rec_ini_line(line, &rec_seen), 0) continue;   /* (the keys a first start's detection may set: recommend.h) */
+        else if (sscanf(line, " coop_join = %127s", g_coop.join) == 1) continue;
         else if (sscanf(line, " fixed_cam_version = %d", &v) == 1) { combined_seen = 1; continue; }
         else if (sscanf(line, " coop_server_version = %d", &v) == 1) { server_seen = 1; continue; }
         else if (sscanf(line, " coop_server_choice = %15s", k) == 1) { choice = coop_server_key_of(k); continue; }   /* (unknown: as a file without it) */
@@ -342,6 +346,7 @@ void config_load(void)
             for (size_t i = 0; i < SDL_arraysize(keys); i++)
                 if (!strcmp(k, keys[i].key) && v >= keys[i].lo && v <= keys[i].hi) *keys[i].val = v;
     if (ferror(f)) unreadable(p, errno);   /* (part read) */
+    else g_rec_mask = rec_mask_of(1, rec_seen);   /* the game's own file: 0; a launcher's partial one: the keys it left out */
     if (!import_shown_version)   /* a file from before the checkboxes (it wrote only = 0, absent was shown): its imported games stay
                                     checked after updating; only a new install starts them unchecked */
         for (int s = 0; s < IMPORT_SOURCES; s++)
@@ -416,6 +421,7 @@ static int write_ini(FILE* f, void* ud)
                                                                        checkboxes, import_<key>_shown: written on, so an older version
                                                                        takes the checked games' models too) */
     fprintf(f, "fixed_cam_version = 1\n");   /* fixed_cam_controls knows Combined (config_load) */
+    fprintf(f, "defaults_version = 1\n");   /* the game's own file: no first-start detection ever again (recommend.h) */
     fprintf(f, "coop_join = %s\n", g_coop.join);
     fprintf(f, "coop_server_choice = %s\n", coop_server_key(g_coop.server_choice));   /* "Co-op Server" (coop.h COOP_SRV_*) */
     fprintf(f, "coop_server_custom = %s\n", g_coop.server_custom);
@@ -470,6 +476,7 @@ void config_save(void)
 {
     char p[1100];
     if (g_config_readonly) return;
+    if (g_bench_hold) { g_bench_save_skipped = 1; return; }   /* the benchmark's temporary settings (bench_glue.c): written when they are back */
     SDL_CreateDirectory(g_config.save_dir);
     path(p, sizeof(p));
     if (pc_save_file(p, "w", write_ini, NULL) != 0) host_log("config: cannot write %s\n", p);

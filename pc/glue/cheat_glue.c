@@ -885,6 +885,7 @@ int cheat_give(int id, int count, int box)
 }
 
 void devcine_frame(void);   /* --dev cutscene log (devcine_glue.c) */
+void bench_frame(void);     /* the in-game benchmark's tour (bench_glue.c) */
 void cheat_frame(void)
 {
     unsigned int* inv;
@@ -899,6 +900,7 @@ void cheat_frame(void)
     placer_frame();   /* --dev object placer (placer_glue.c) */
     item_trace(inv);
     if (sys->tk_flg && (sys->sp_flg & 0x2) && (!pc_hub_on() || hub_test())) scripted(inv);   /* in game (the co-op hub: in a test run only, hub.h) */
+    bench_frame();
     unlock_switch();
     if (!(sys->cb_flg & 0x200000)) cheat_saving = cheat_loading = 0;   /* (bup_00.c TypewriterExit: the screen closed) */
 

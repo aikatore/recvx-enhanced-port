@@ -166,6 +166,7 @@ const MenuRow menu_rows[] = {
     { MC_GRAPHICS, NULL, ML_PRESET, NULL, 0, "Preset",
       .help = "Original Look: 4:3, the original resolution and motion, no smoothing. Enhanced: the port's defaults. Changing a row below makes it Custom." },
     { MC_GRAPHICS, "QUALITY", ML_SET, "Internal Resolution" },
+    { MC_GRAPHICS, NULL, ML_SET, "Dynamic Resolution" },
     { MC_GRAPHICS, NULL, ML_SET, "Anti-Aliasing" },
     { MC_GRAPHICS, NULL, ML_SET, "Dithering", .label = "Banding Reduction", .names = N("Off", "Dithering", "Deband") },
     { MC_GRAPHICS, NULL, ML_SET, "Fog Intensity" },
@@ -177,6 +178,8 @@ const MenuRow menu_rows[] = {
     { MC_GRAPHICS, "TEXTURE PACK", ML_SET, "HD Textures" },
     { MC_GRAPHICS, NULL, ML_SET, "HD Font" },
     { MC_GRAPHICS, NULL, ML_SET, "HD Menus" },
+    { MC_GRAPHICS, "PERFORMANCE", ML_SET, "Recommended Settings" },   /* (screens at the title menu: glue/bench_glue.c) */
+    { MC_GRAPHICS, NULL, ML_SET, "Run Benchmark" },
     { MC_GRAPHICS, NULL, ML_PAGE, NULL, MC_GRAPHICS_ADV, "Advanced", .help = "Renderer options." },
     { MC_GRAPHICS_ADV, NULL, ML_SET, "Hardware 3D Rendering" },
     { MC_GRAPHICS_ADV, NULL, ML_SET, "Texture Caching" },

@@ -211,3 +211,70 @@ an uninstall or a data clear); a lock screen stops the run at once; `adb kill-se
 sandbox off. `--dry-run` prints every adb command and touches nothing.
 
 ctest `tools_py` runs `pc/tools/test_perf_bench.py`: the comparison and the segment split on synthetic run folders.
+
+# In-game benchmark and recommended settings
+
+The player's side is [USER_GUIDE.md](USER_GUIDE.md#benchmark-and-recommended-settings). Code: `pc/glue/bench_glue.c`
+(the tour, the report, the screens at the title; game thread), `pc/src/host/recommend.c` (the first start's marker rules
+and the model, pure: ctest `recommend`), `pc/src/gs/gpu_probe.c` (the GPU probe, the first start's detection, the
+report's system lines; render thread), hooks in `config.c` (the marker), `host.c`, `render.c`, `pad.c` (the buttons held
+while it runs), `prof.c` (`prof_tap`), `cheat_glue.c`, `coop_glue.c` (`pc_quick_start`), `lobby_glue.c`.
+
+## The benchmark
+
+A new game started the hub's way (no opening movie, no BioRand, Claire, Normal) in the first room of perf_bench's
+`quick` suite; then each room: a teleport, 45 frames to enter, the 3 largest fixed cameras (perf_bench's standing point
+of each, from the room's camera areas in memory: 20 frames to settle, 55 measured) or over the shoulder (the largest
+area, 8 facings: 12 + 24); 10 rooms fixed, 3 over the shoulder, about 3 minutes. Health is kept full, cutscenes are
+skipped, the pad goes to the benchmark (a press cancels). Measured with the player's own settings (vsync and frame rate
+limit included: the frame times are what the player sees; GPU milliseconds are timestamps at the clock the GPU chose,
+so a GPU with time to spare looks slower per frame than in perf_bench's uncapped benchmark mode, and an executed
+frame's two timestamps also hold the gaps in which the GPU waits for the render thread: on the 4090 5-9 ms per executed
+frame against 0.02-0.1 ms per in-between image with a busy CPU; the per-image number is the GPU's own). Afterwards everything
+it changed is put back (third person, the profiler, the GPU timestamps) and `recvx.ini` is not written while it runs
+(`config_save` waits on `g_bench_hold`); the game goes back to the title and is gone with the next new game or load.
+
+Report: `<data folder>/benchmark/recvx-benchmark-<date>-<time>.md` and `.csv`. Compare reports (a player's against
+ours, or two versions):
+
+```sh
+pc/tools/perf_bench.py report their.csv ours.csv      # per room and camera: frame p95, game, render, GPU, FPS, busy; B.. in % of A
+```
+
+Headless (the reports in the session's own current directory):
+
+```sh
+cd /tmp/bench && __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json SDL_VIDEO_DRIVER=offscreen \
+  RECVX_BENCH=2 build64/pc/recvx "$RECVX_ISO" --skip-intro --size 1280x720 --save-dir /tmp/bench/save
+```
+
+`RECVX_BENCH=1` starts it at the first title menu without the question (`=2` also exits after the result screen; `=3`
+opens Recommended Settings' screen there, `=4` the benchmark's question), `RECVX_BENCH_ROOMS=n` keeps the first n rooms.
+
+Measured (2026-12-13, headless 1280x720, default settings, other programs loading the machine): the AMD iGPU
+(radeonsi, Mesa 26.2) 59.9 FPS shown of 60, GPU busy 31 %; the RTX 4090 60.0 FPS, 21 %. Dynamic Resolution on the
+iGPU at a handheld's heavy load (1440p window: Auto 3x, SMAA, Display Rate at 144 Hz): off 84 FPS of 144 ("the graphics
+card is the limit"), on 142 FPS (3x -> 2x -> 1x within the first seconds): the first start's detection turns it on
+for weak GPUs only (a stable resolution is worth more where the GPU keeps up).
+
+## Recommended settings
+
+`gs_gpu_probe`: an off-screen 1920 x 1080 target, a full-screen pass with 8 texture reads per pixel, timed between two
+`glFinish` (works on every driver, timer queries or not), batches doubled until one takes 15 ms, the best of five: GPU
+ms per million pixels. Reference: the AMD iGPU's 0.51 (the GPU of the performance catalogue's A/B); the RTX 4090 gives
+0.007. `rec_decide` (recommend.c) turns it with the display (Auto's scale at the desktop resolution, the refresh, Frame
+Rate Limit) into settings through the catalogue's cost model: the GPU share at 30 game frames a second and the image
+rate; weak (base above 85 %): Dynamic Resolution and Adaptive Smoother Motion (not even 1x: HD Textures off too);
+otherwise SMAA, else FXAA, while at most 55 %; Display Rate on a display above 75 Hz while at most 55 %; Deband while
+everything stays at most 35 %; Adaptive Smoother Motion above 45 %. The safety nets and HD Textures off are only ever
+added by a recommendation, never taken away.
+
+When: a fresh install only. `config_load` hands every line to `rec_ini_line`: without a file every touched key may be
+set; a file with `window_w`, `fixed_cam_version`, `coop_player_id` or `defaults_version` is the game's own (an existing
+install, of any version): nothing; otherwise (RecompLauncher's settings page wrote a partial file before the first
+start) only the touched keys it left out. Every save writes `defaults_version = 1`, so it never runs again on its own.
+The meaning of Auto is unchanged (Dynamic Resolution is its own key). Skipped in test runs (offscreen or dummy video
+driver, `RECVX_INPUT`): their fresh save folders keep the built-in defaults, so identity_check and the menu checks are
+unaffected; `RECVX_DETECT=1` forces it, `=0` never. `recvx.log`: `recommend:` lines (the probe, the decision, each key
+set). SETTINGS' Recommended Settings runs the probe between two frames on the render thread (the GL state it touches
+put back) and shows the changes before applying them.

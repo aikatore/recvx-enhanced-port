@@ -653,7 +653,8 @@ the rest, so 6x on a 1280x960 window looked hardly smoother than 2x; now every t
 
 **Anti-aliasing** (`anti_aliasing`: Off, FXAA, SMAA; `gs/aa.c`) filters the 3D scene only, not the
 finished picture: text, menus and other 2D stay as drawn. It runs mid-frame on the scene's render
-target at internal resolution, before the picture is scaled to the window: the filters find the
+target at internal resolution (well above the window: at the window's, see below), before the
+picture is scaled to the window: the filters find the
 steps where they are one pixel wide (after bilinear enlarging they are soft ramps the edge
 detection misses or smears; after reducing they are partly blended already), and the result is
 then supersampled with the rest. Where it runs is found in the frame's GS stream
@@ -680,11 +681,40 @@ dumps include it. FXAA is our own implementation of the published FXAA 3.11 qual
 preset: threshold 0.05 for the dark rooms, 32 search steps, diagonals and corners), its area and
 search textures computed at start by a C port of SMAA's generator scripts (`gs/smaa_tables.h`,
 the 160x80 slice SMAA 1x reads; `ctest aa_tables` checks them against SMAA's own) instead of
-shipped as data. Off costs nothing (no stream scan, no pass). The cost grows with the internal
-resolution, not the window (Ryzen 9800X3D iGPU, main hall, GPU time per executed frame / in-between
-image): 2x +0.3 / +1.1 ms FXAA, +0.8 / +1.8 ms SMAA; 4x +3 / +2 ms, +6 / +5 ms; 6x +7 / +9 ms,
-+15 ms (in-between images then no longer fit). With an Internal Resolution well above the window
-the supersampled picture hardly needs it.
+shipped as data. Off costs nothing (no stream scan, no pass). At the target's resolution the cost
+grows with the internal resolution, not the window (Ryzen 9800X3D iGPU, main hall, GPU time per
+executed frame / in-between image): 2x +0.3 / +1.1 ms FXAA, +0.8 / +1.8 ms SMAA; 4x +3 / +2 ms,
++6 / +5 ms; 6x +7 / +9 ms, +15 ms (in-between images then no longer fit).
+
+**At window resolution.** With an Internal Resolution well above the window (from 3 target pixels
+per window pixel, 1.73 across and down: 3x and 4x on a 720p window, 4x on 1080p; `gs_gl.c
+AA_WIN_MIN`) the filters, Deband too, run on the picture as the window shows it, at the same split:
+`aa.c lo_fs` reduces the scene's display area to the window's pixels with the present pass's own
+taps, the filter runs on that as on a game drawn at the window's size, and `back_vs`/`back_fs`
+write the window pixels it changed back into the target, in place: one point per window pixel, the
+unchanged ones culled in the vertex shader, each changed one filling its target pixels with the
+filtered colour (rgb; alpha stays). The present pass averages those target pixels again, so the
+window shows the filtered window-resolution picture, while the target keeps its full resolution away
+from the edges and for the 2D drawn on top (text and menus stay as drawn, as before). FXAA runs there
+without its sub-pixel blend (0 instead of 0.75): at window resolution it softened thin texture lines
+a window pixel or two wide (planks, grates) that at 4x it never sees as edges. Why not on the
+finished picture: the 2D is drawn into the same target after the split. Cost (same iGPU, prison
+0/6, `RECVX_GPU_TIME=2`, GPU ms per executed frame / in-between image, before -> after): 720p 4x
+SMAA 6.8 / 6.3 -> 2.5 / 2.9, FXAA 3.6 / 4.6 -> 2.2 / 2.5, Deband 5.2 / 6.2 -> 3.0 / 3.9; 720p 3x SMAA
+4.0 / 4.9 -> 2.1 / 2.6, FXAA 2.2 / 2.6 -> 1.7 / 2.0, Deband 2.9 / 3.6 -> 2.5 / 3.1; 1080p 4x SMAA
+6.5 / 9.4 -> 3.8 / 4.6, FXAA 3.6 / 4.2 -> 3.0 / 3.5, Deband 5.1 / 6.7 -> 4.2 / 5.4; `perf_bench.py`
+quick suite, heavy config (4x, SMAA, Smoother Motion, HD pack, 720p): GPU per executed frame 16.5 ->
+10.9 ms, images shown +30 %. Below the
+threshold the reduction, the filter and the write-back cost as much as the filter at the target's
+resolution or more (720p 2x, 1.8 target pixels per window pixel: SMAA 1.9 -> 1.8, FXAA 1.3 -> 1.4,
+Deband 1.4 -> 1.8 ms; 3440x1440 4x: SMAA 8.6 / 5.6 -> 8.2 / 7.8-9.8), so it stays there. The look,
+measured against the same scenes drawn at 8x without anti-aliasing (`identity_check.sh` runs of the
+tour, fx and play scenarios, old against new): at 720p 4x 0.002-0.05 % of the pixels differ by more
+than 16 levels, the mean by 0.02-0.08 levels; SMAA's edges come out 2-3 % softer (mean gradient on
+the reference's edges), FXAA's within -6 to +1 %, Deband's the same (0.2 levels mean; its 4x4 tile
+of tap directions is now per window pixel, a slightly coarser grain that only a contrast stretch
+shows). Side by side at 6x zoom no difference is visible. A test aid forces the choice:
+`RECVX_AA_WIN=0` never, `1` whenever the picture is reduced.
 
 **Dithering** (`dithering`: Off, On, Deband) against colour banding, which a CRT hid on the PS2.
 Where the steps come from (measured in the graveyard 0/2, the prison yard 0/3, the lamp-lit room 1/3
@@ -721,7 +751,8 @@ graveyard 0/2, GPU time, another program loading the GPU at the same time, so th
 2-second samples): On's dither in the present pass +0.02 ms at 1080p, +0.1-0.4 ms at 4K; its
 3D-scene shaders below the noise (about 1 ms between samples). Deband per executed frame and
 in-between image: about +1 ms at 2x, +5 ms at 4x (the game-resolution copy and five reads per pixel;
-full-resolution taps cost 15-20 ms at 4x).
+full-resolution taps cost 15-20 ms at 4x); well above the window it runs at the window's resolution
+(see Anti-aliasing above: 4x on 720p 5.2 / 6.2 -> 3.0 / 3.9 ms).
 
 `glGetError` is read only every 64th executed frame (reading it after every flush made the
 render thread wait for the driver's GL thread).
@@ -1370,7 +1401,8 @@ options: [ENEMIES.md](ENEMIES.md#enemy-options); bindings: [Binding ini format](
 | Window Size | `window_w`, `window_h` |
 | (no row) Windows borderless margin | `borderless_extra` (1; see Option details) |
 | VSync, Frame Rate Limit, Show Frame Rate | `vsync`, `fps_limit` (0 off, then 30, 60, 90, 120, 144), `show_fps` |
-| (no row, prototype) Auto's dynamic resolution | `dyn_res` (with `scale` 0: lowered while images go missing, `gs_gl.c drs_update`) |
+| Dynamic Resolution | `dyn_res` (with `scale` 0: lowered while images go missing, `gs_gl.c drs_update`; Android's first start: 1) |
+| (no row) the file is the game's own | `defaults_version` (1, written with every save: the first start's recommended settings never run again, `recommend.h`) |
 | Aspect Ratio, Internal Resolution | `aspect` (0 4:3, 1 stretch, 2 widescreen), `scale` (0 Auto, 1-8) |
 | Smoother Motion, Smooth Menus, Motion Trails | `interpolate`, `smooth_menus`, `frame_blend` (-1 Auto, 0 Off, 1 On) |
 | Smoother Motion Rate, Adaptive Smoother Motion | `interpolate_rate` (0 60 FPS, the default also without the key; 1 Display Rate), `interpolate_adaptive` (0 Off, the default; 1 On); see "Smoother Motion Rate and Adaptive" |
@@ -1945,6 +1977,8 @@ and game frames for game-state aids, as noted. Co-op test aids (`RECVX_COOP_*`,
 | `RECVX_SHOW_OVERLAY=1` / `=2` / `=3` / `=4` / `=5` | open the F1 overlay / the cheats window (F2) / the co-op window / the import window (F9) / the `--dev` cutscene log (F6) at start |
 | `RECVX_IMPORT=outbreak2` / `=umbrella` / `=darkside` / `=dreamcast` / `=sles50306` / `=slus20184ru` / `=slpm65022`, `RECVX_IMPORT_ISO`, `RECVX_IMPORT_WHAT` | headless import, then exit ([IMPORT_OUTBREAK.md](IMPORT_OUTBREAK.md), [IMPORT_UMBRELLA.md](IMPORT_UMBRELLA.md), [IMPORT_DARKSIDE.md](IMPORT_DARKSIDE.md), [IMPORT_DREAMCAST.md](IMPORT_DREAMCAST.md), [LANGUAGES.md](LANGUAGES.md)); `RECVX_IMPORT_MESHES=1`: per Umbrella / Darkside Chronicles model `<KEY>.meshes.txt` (what became of each object) |
 | `RECVX_EXIT_FRAME=n` | exit at presented frame n |
+| `RECVX_DETECT=1` / `=0` | the first start's recommended settings ([DEV_TOOLS.md](DEV_TOOLS.md#in-game-benchmark-and-recommended-settings)) also in a test run (offscreen or dummy video driver, `RECVX_INPUT`: skipped there) / never |
+| `RECVX_BENCH=1` / `=2` / `=3` / `=4`, `RECVX_BENCH_ROOMS=n` | the in-game benchmark at the first title menu without its question (2: exit after its result); 3 Recommended Settings' screen there, 4 the benchmark's question; only its first n rooms |
 | `RECVX_TEST_CRASH=stack\|null[:n]` | crash the game thread at frame hand-off n (default 100) with a stack overflow or a null write (the crash report) |
 | `RECVX_WATCHDOG=sec` | Linux: print a backtrace after sec seconds and exit |
 | `RECVX_SPR_FORCE=any` / `=address` | the scratchpad not at `0x70000000`: where a taken one would go / exactly there (stops if the address breaks a rule or is taken) |
@@ -2044,6 +2078,7 @@ and game frames for game-state aids, as noted. Co-op test aids (`RECVX_COOP_*`,
 | `RECVX_INTERP_T=t` | the first refresh after each game frame shows the in-between image at t (comparable dumps) |
 | `RECVX_INTERP_STATS=1` | per-frame interpolation matching statistics |
 | `RECVX_AA_TRACE=1` | with Anti-Aliasing on: per executed frame where the filter runs (`stream.c aa_split`), or why not, and how many 3D draws came after the first 2D |
+| `RECVX_AA_WIN=0\|1` | Anti-Aliasing and Deband never (0) / whenever the picture is reduced (1) at the window's resolution; default from 3 target pixels per window pixel on (`gs_gl.c gs_scene_aa`) |
 | `RECVX_REPLAY_CHECK=1` (or `=n`), `RECVX_REPLAY_CHECK_DIR=dir` | replay each interpolated frame at t = 1, which must reproduce it; log and save differing frames |
 | `RECVX_REPLAY_RTSTART=0` | in-between images start from the executed frame's display image (old behaviour) |
 | `RECVX_DISPLAY_HZ=n` | assume an n Hz display (e.g. 1000 with vsync off: present as fast as possible; 120 or 144 with vsync on: Smoother Motion Rate's and Adaptive's pacing headless, on the time grid) |
