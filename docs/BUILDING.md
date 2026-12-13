@@ -551,7 +551,9 @@ more):
 | `settings` | every `recvx.ini` key has a row in the settings table or is listed |
 | `menu_layout`, `menu_layout_selftest` | the new menu's tree: every settings row placed exactly once; and that the check catches a broken one |
 | `menu_help`, `menu_tr` | every row of the new menu has a help line; every text it shows is translated into every language |
-| `launcher_manifest` | (not Windows) `recomplauncher.json` against the sources, and at the top of every archive `package.sh` makes ([Release packages](#release-packages)) |
+| `launcher_manifest` | (not Windows) `recomplauncher.json` against the sources, and at the top of every archive `package.sh` makes ([Release packages](#release-packages)); it sets none of the keys that mark `recvx.ini` as the game's own |
+| `recommend` | the first start's recommended settings: an existing `recvx.ini` (every combination of the six touched keys) is never changed, a launcher's partial one only in the keys it left out, a fresh install all; the model's picks for a weak, the reference and a strong GPU |
+| `recommend_check` | (disc, `RECVX_ISO`) the same with the real game: a fresh start detects, 64 existing files stay byte for byte, a launcher's keys are kept; the in-game benchmark leaves the save folder byte for byte and writes its report (`pc/tools/recommend_check.sh`) |
 | `textgrid` | the new menu's character grid for text fields |
 | `lang` | our translations against their languages' game fonts (no missing letter), as `tr()` reads them from the executable |
 | `changelog` | WHAT'S NEW's lines: a made-up changelog and the real one, nothing the game's font cannot draw; the CMake version's section (`## VER`) has text, as a release needs |
@@ -587,7 +589,7 @@ more):
 | `licenses` | every dependency CMake fetches has its licence text in the build's `licenses/` (which `package.sh` ships), every text is listed in `THIRD_PARTY_NOTICES.md` |
 | `sdl_java` | `android/`'s copy of SDL's Java matches the fetched SDL's version and keeps our `recvx:` lines (the Android build stops on a mismatch, see [Android](#android)) |
 | `hub_room` | the co-op hub's room RM_1900 made from a room file (a synthetic one): the entry script BgmOn2 3 and the enemies and items hidden, the frame script ended, only stairs left as triggers, the effects its scripts switch listed, nothing else changed; files it cannot change refused; the PRS wrap round trip; nothing served while the hub is off |
-| `tools_py`, `tools_re4` | the map tools' own Python tests (`pc/tools`, `pc/tools/re4`, no disc; `test_hub_room.py`: `hub_hall.h`'s boxes and 32 spawn points, with `RECVX_ISO` every spawn point clear of the hub room's walls; and the parked RPD hall recreation's budgets, entries, triggers and camera coverage; `test_perf_bench.py`: the performance benchmark's comparison on synthetic runs); `tools_re4` needs numpy and Pillow and is left out without them |
+| `tools_py`, `tools_re4` | the map tools' own Python tests (`pc/tools`, `pc/tools/re4`, no disc; `test_hub_room.py`: `hub_hall.h`'s boxes and 32 spawn points, with `RECVX_ISO` every spawn point clear of the hub room's walls; and the parked RPD hall recreation's budgets, entries, triggers and camera coverage; `test_perf_bench.py`: the performance benchmark's comparison on synthetic runs and its reading of the in-game benchmark's CSV); `tools_re4` needs numpy and Pillow and is left out without them |
 
 Not ctests (they need the disc image, a GPU and more): `pc/tools/hands_check.sh OUT` (with a Darkside Chronicles import,
 `DSC_IMPORT`, or its disc, `DSC_DISC`; `RECVX_BIN` for the x86_64 build) plays the player, the cutscene double and the

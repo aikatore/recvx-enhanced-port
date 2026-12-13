@@ -12,7 +12,6 @@ set(NOT_IN_TABLE
     enemy_custom_set   # ini only: so was Enemy Models' list with its characters (config.c cast_default)
     perf_log           # ini only: the perf log every n seconds (render.c perf_init), a diagnosis aid; off by default
     gl_debug           # ini only: the driver's KHR_debug messages in the log (gs_gl.c gl_debug_setup), a diagnosis aid; off by default
-    dyn_res            # ini only (prototype, branch perfexp-renderer-gpu): Internal Resolution Auto's dynamic resolution (gs_gl.c drs_update)
     borderless_extra   # ini only: the Windows borderless window's overhang past the monitor (settings.c), a driver workaround
     hub_players_drawn  # the hub's SETTINGS > HUB "Players Drawn" (docs/HUB.md 5.6; its screen comes with milestone M3)
     hub_name_tags      # the hub's SETTINGS > HUB "Name Tags" (the same)

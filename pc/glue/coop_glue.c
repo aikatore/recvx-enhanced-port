@@ -431,6 +431,7 @@ int pc_manual_in_bag(void)
 void pc_quick_start(void)
 {
     if (hub_new_game()) return;   /* the co-op hub's game: its room, no BioRand, no co-op rules (hub_glue.c) */
+    { int bench_new_game(void); if (bench_new_game()) return; }   /* the in-game benchmark's: the same (bench_glue.c) */
     pc_biorand_stamp();   /* the new game's BioRand state into the save words (biorand_glue.c) */
     pc_biorand_appear_new();   /* and "Randomize Played as" */
     if (coop_on && is_host && rule(OPT_QUICK_START)) quick_start();

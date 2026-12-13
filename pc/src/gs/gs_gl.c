@@ -594,10 +594,13 @@ static void gl_functions(void)
 }
 
 static void gl_objects(void);
+static char gl_desc[256];
+const char* gs_gl_desc(void) { return gl_desc; }   /* the log's gl: line (the benchmark report, gpu_probe.c) */
 void gs_renderer_init(void)
 {
     gl_functions();
     host_log("gl: %s / %s\n", glGetString(GL_RENDERER), glGetString(GL_VERSION));
+    SDL_snprintf(gl_desc, sizeof(gl_desc), "%s / %s", (const char*)glGetString(GL_RENDERER), (const char*)glGetString(GL_VERSION));
     if (!gs_mem_selftest()) host_fatal("Graphics setup failed. Restart the game.");
     gs_reset();
     gl_objects();

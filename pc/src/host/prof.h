@@ -28,6 +28,8 @@ extern float gs_prof_stat[GSP_N];
 void prof_game_columns(char* buf, int size, int header);
 
 typedef struct { float ms[PROF_COUNT]; float total; } ProfFrame;
+extern void (*prof_tap)(const ProfFrame* f);   /* game thread, each measured frame before the CSV line (the in-game benchmark,
+                                                  bench_glue.c: also gs_prof_stat's counts of that frame); NULL none */
 
 extern int prof_enabled;          /* off: push/pop cost one branch */
 extern int g_perf_graph;          /* the new menu's Performance Graph: the panel on screen (overlay.cpp) */

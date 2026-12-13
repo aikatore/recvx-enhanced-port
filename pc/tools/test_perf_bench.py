@@ -94,5 +94,19 @@ class Compare(unittest.TestCase):
         self.assertEqual(o['r_draws'], 101)
         self.assertEqual(o['shown_fps'], 300)
 
+class Report(unittest.TestCase):
+    def test_report(self):   # the in-game benchmark's CSV (bench_glue.c write_report): read, side by side, the change in %
+        import contextlib, io
+        with tempfile.TemporaryDirectory() as t:
+            hdr = 'room,name,mode,frames,frame_p50,frame_p95,frame_p99,game,game_p95,render,gpu,gpu_img,images,shown_fps,draws,tris,gpu_busy\n'
+            for n, gpu in (('a', 2.0), ('b', 3.0)):
+                with open(os.path.join(t, n + '.csv'), 'w') as f:
+                    f.write(hdr + 'RM_6090,"Antarctic Base: Cultivation room",fixed,162,33.4,33.4,33.4,0.6,0.9,0.6,%.3f,0.3,2.00,60.0,112,5876,24.0\n' % gpu)
+            self.assertEqual(pb.read_report(os.path.join(t, 'a.csv'))[('RM_6090', 'fixed')]['gpu'], '2.000')
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                self.assertEqual(pb.main(['report', os.path.join(t, 'a.csv'), os.path.join(t, 'b.csv')]), 0)
+            self.assertIn('3.00 (+50%)', buf.getvalue())
+
 if __name__ == '__main__':
     unittest.main()

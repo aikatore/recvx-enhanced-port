@@ -1401,7 +1401,8 @@ options: [ENEMIES.md](ENEMIES.md#enemy-options); bindings: [Binding ini format](
 | Window Size | `window_w`, `window_h` |
 | (no row) Windows borderless margin | `borderless_extra` (1; see Option details) |
 | VSync, Frame Rate Limit, Show Frame Rate | `vsync`, `fps_limit` (0 off, then 30, 60, 90, 120, 144), `show_fps` |
-| (no row, prototype) Auto's dynamic resolution | `dyn_res` (with `scale` 0: lowered while images go missing, `gs_gl.c drs_update`) |
+| Dynamic Resolution | `dyn_res` (with `scale` 0: lowered while images go missing, `gs_gl.c drs_update`; Android's first start: 1) |
+| (no row) the file is the game's own | `defaults_version` (1, written with every save: the first start's recommended settings never run again, `recommend.h`) |
 | Aspect Ratio, Internal Resolution | `aspect` (0 4:3, 1 stretch, 2 widescreen), `scale` (0 Auto, 1-8) |
 | Smoother Motion, Smooth Menus, Motion Trails | `interpolate`, `smooth_menus`, `frame_blend` (-1 Auto, 0 Off, 1 On) |
 | Smoother Motion Rate, Adaptive Smoother Motion | `interpolate_rate` (0 60 FPS, the default also without the key; 1 Display Rate), `interpolate_adaptive` (0 Off, the default; 1 On); see "Smoother Motion Rate and Adaptive" |
@@ -1976,6 +1977,8 @@ and game frames for game-state aids, as noted. Co-op test aids (`RECVX_COOP_*`,
 | `RECVX_SHOW_OVERLAY=1` / `=2` / `=3` / `=4` / `=5` | open the F1 overlay / the cheats window (F2) / the co-op window / the import window (F9) / the `--dev` cutscene log (F6) at start |
 | `RECVX_IMPORT=outbreak2` / `=umbrella` / `=darkside` / `=dreamcast` / `=sles50306` / `=slus20184ru` / `=slpm65022`, `RECVX_IMPORT_ISO`, `RECVX_IMPORT_WHAT` | headless import, then exit ([IMPORT_OUTBREAK.md](IMPORT_OUTBREAK.md), [IMPORT_UMBRELLA.md](IMPORT_UMBRELLA.md), [IMPORT_DARKSIDE.md](IMPORT_DARKSIDE.md), [IMPORT_DREAMCAST.md](IMPORT_DREAMCAST.md), [LANGUAGES.md](LANGUAGES.md)); `RECVX_IMPORT_MESHES=1`: per Umbrella / Darkside Chronicles model `<KEY>.meshes.txt` (what became of each object) |
 | `RECVX_EXIT_FRAME=n` | exit at presented frame n |
+| `RECVX_DETECT=1` / `=0` | the first start's recommended settings ([DEV_TOOLS.md](DEV_TOOLS.md#in-game-benchmark-and-recommended-settings)) also in a test run (offscreen or dummy video driver, `RECVX_INPUT`: skipped there) / never |
+| `RECVX_BENCH=1` / `=2` / `=3` / `=4`, `RECVX_BENCH_ROOMS=n` | the in-game benchmark at the first title menu without its question (2: exit after its result); 3 Recommended Settings' screen there, 4 the benchmark's question; only its first n rooms |
 | `RECVX_TEST_CRASH=stack\|null[:n]` | crash the game thread at frame hand-off n (default 100) with a stack overflow or a null write (the crash report) |
 | `RECVX_WATCHDOG=sec` | Linux: print a backtrace after sec seconds and exit |
 | `RECVX_SPR_FORCE=any` / `=address` | the scratchpad not at `0x70000000`: where a taken one would go / exactly there (stops if the address breaks a rule or is taken) |
