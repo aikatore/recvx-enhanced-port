@@ -1103,6 +1103,12 @@ scrolling, a scroll bar):
 * **CHARACTER MODEL** (the locker): Your Look, the Character Model setting (Claire's Model with separate looks) stepped
   with Left / Right as the pause menu's look rows step it (the 3D picker needs the title's mode 30); our player wears it at
   once and MODEL goes out at once (`own_look`, also in OPTION). The setting is saved as usual (5.2a: a setting, not a save).
+  As built (M6): the title's 3D look picker over PAUSE (`lobby_glue.c pc_hub_look_*`: the list, the games' check boxes,
+  imports shown / hidden, pages; mouse, touch, keys), its preview in display slot 1 (co-op's, free in the hub; slot 0 is
+  our own look) with the scene's screen, aspect, 3D flags and lights put back after it, released on confirm, cancel, the
+  pause closing and a texture release; browsing changes nothing in the room and sends nothing; confirm sets the
+  Character Model setting and MODEL goes out once, cancel changes nothing. `own_look` sends at most one MODEL every 3 s
+  (the last look wins), and the hub has a MODEL budget of its own (3.6). ctest `hub_locker` (`hub_locker_check.sh`).
 * **Prompts** (5.8): ACCEPT / DECLINE / MUTE with DECLINE chosen first, the setup and "52 s left", "+2 more"; ACCEPT on an
   invite asks "Do you really want to join Name#XXXX's lobby?" (NO first; NO declines); Cancel closes the dialog (the
   proposal stays under INVITES until it times out). A prompt that opened PAUSE closes it when answered. MUTE declines and

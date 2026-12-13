@@ -142,8 +142,8 @@ first. With a controller the host's bar also shows Start (START GAME) and Triang
 asks "Connecting to the hub..." (a dialog with CANCEL; the hub's error text on the help line when it fails), then the hub's
 game starts. In the hub its screens are **pages of PAUSE** (`hub_menu.c`, drawn in level 0's place in PAUSE's look, the
 hub keeps running): the **HUB TERMINAL** (CREATE GAME, PUBLIC GAMES, INVITES, HALLS, PLAYERS, SETTINGS, CLOSE), opened by
-the terminal prop, the status button, PAUSE > HUB (then BACK returns to PAUSE); the locker's **CHARACTER MODEL** (Your
-Look stepping, as the pause menu's look rows do: no 3D picker in a game); a player's page (INVITE, MUTE / UNMUTE, HIDE /
+the terminal prop, the status button, PAUSE > HUB (then BACK returns to PAUSE); the locker's **CHARACTER MODEL** (M6:
+the title's 3D look picker over PAUSE, HUB.md 5.14); a player's page (INVITE, MUTE / UNMUTE, HIDE /
 UNHIDE; from PLAYERS or the action button facing a ghost); and the prompts (a dialog over INVITES: ACCEPT / DECLINE /
 MUTE, DECLINE chosen first; joining asks "Do you really want to join ...'s lobby?", NO first). List pages (PUBLIC GAMES,
 INVITES, HALLS, PLAYERS, the muted and hidden players) use the whole width in rows of 22 px and scroll; menu pages have the

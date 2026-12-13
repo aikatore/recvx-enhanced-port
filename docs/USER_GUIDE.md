@@ -658,8 +658,8 @@ here touches your saves: you have no items or weapons, nobody can hurt you, and 
   you, and your own request with CANCEL), **HALLS** ("Hall 2: 30/32"; a full hall cannot be chosen; the hub opens
   more halls by itself as they fill up; you appear at the entrance), **PLAYERS** (this hall's players: INVITE, MUTE, HIDE), **SETTINGS** (CO-OP,
   Players Drawn, Name Tags, Muted and hidden players; GAME SETUP and BIORAND as in CREATE GAME).
-- **The locker** (the left wall): **Your Look**, the Character Model setting; it changes at once, the others see it
-  if their game has that look (else Claire).
+- **The locker** (the left wall): the 3D look picker, as at the title (the Character Model setting): browse and turn
+  the models; confirm puts the look on, cancel keeps yours. The others see it if their game has that look (else Claire).
 - **Another player**: the action button facing them opens their page: INVITE, MUTE, HIDE.
 - **An invite or a join request** opens a question: ACCEPT, DECLINE (chosen first) or MUTE, with the time left; joining
   asks once more: "Do you really want to join Name#XXXX's lobby?". Muted players never ask; hidden ones are also not
