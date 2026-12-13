@@ -1216,7 +1216,7 @@ are declined by its game (not specified).
   of its UDP datagrams arrived (the hub counted no HELLO; the game: "No reply from the hub server."): the machine's
   firewall takes only established traffic, ICMP and SSH, and was not changed. So the hub with ghosts, the tablet's
   perf gate with 16 ghosts and a PC-tablet join stay open (they need UDP 48400 and 47141 open towards the test
-  machine, or a test hub on the internet). What ran: the hub room on the tablet without a hub (it stays playable,
+  machine, or a test hub on the internet). (The desktop gate with 16 ghosts passed on an idle machine: 6.7.) What ran: the hub room on the tablet without a hub (it stays playable,
   the HUB TERMINAL shows "No reply from the hub server."): 25 perf reports of 5 s, game 29.5..30.1 fps (no late
   game frame: vblank lateness at most 1.9 ms), GPU 5.8..11.4 ms a frame, render exec 6.2..18.8 ms a frame (5 s means); and touch on the
   hub's screens: START (Inventory) opens the HUB TERMINAL, a tap on SETTINGS opens its page (Players Drawn, Name Tags,
@@ -1427,6 +1427,21 @@ With the same outside load the hub with 16 ghosts misses no more frames than the
 its p50 is the reference's and its p99 within 10 % of it (34.61 / 34.31, 34.81 / 36.85). The gate's "no frame over
 33.3 ms" could not be shown on this shared machine (the reference misses frames the same way); repeat it on an idle
 machine with M5's tablet run. (A first round during a heavier load, load ~23, gave the same picture.)
+
+**M5: the gate with 16 ghosts on an idle machine** (load 0.6..1.2 throughout; the build of M5, i686, 1280x960 offscreen,
+AMD iGPU `AMD Ryzen 7 9800X3D 8-Core Processor (radeonsi, raphael_mendocino, ACO, DRM 3.64, 7.3.8-1-cachyos) / 4.6 (Core
+Profile) Mesa 26.2.4-arch1.1`, 16 fakes, Players Drawn 16, 300 s each, the M2 scripts):
+
+| Case | interval p50 / p99 / max ms, frames > 35 ms | game p50 / p99 ms | render p50 / p99 ms | GPU mean / worst 10 s ms |
+|---|---|---|---|---|
+| hub, stand (7.2 drawn, up to 9; 10,458 triangles) | 33.37 / 33.41 / 33.56, 0 | 0.13 / 0.26 | 0.64 / 1.28 | 9.15 / 11.22 |
+| RM_2030, stand | 33.37 / 33.41 / 33.45, 0 | 0.05 / 0.10 | 0.47 / 0.83 | 10.60 / 26.34 |
+| hub, walk (2.1 drawn, up to 12) | 33.37 / 33.41 / 33.59, 0 | 0.13 / 0.28 | 0.73 / 1.83 | 6.64 / 9.94 |
+| RM_2030, walk | 33.37 / 33.41 / 33.61, 0 | 0.06 / 0.11 | 0.38 / 1.25 | 6.23 / 11.09 |
+
+**Gate passed on the iGPU**: no late frame at all (every interval within 0.25 ms of the 30 Hz vblank, none over 35 ms),
+p50 and p99 equal to the reference's, GPU time below the reference's when standing and within 0.5 ms of it walking. The
+tablet's gate with ghosts is still open (5.16).
 
 ### 6.8 Parked: our own recreation of the RPD main hall
 
