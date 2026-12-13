@@ -2900,25 +2900,52 @@ void gs_scene_begin(int scene)
 /* Anti-aliasing (aa.c), where the stream says the frame's 3D is complete (stream.c aa_split):
    the target FBP/FBW filtered into a spare texture, which then becomes the target (the two swap,
    as the replay targets do), so nothing is copied. Executed frames and their replays alike. Then
-   Dithering's Deband (aa.c deband_fs) the same way. */
+   Dithering's Deband (aa.c deband_fs) the same way.
+   With an Internal Resolution well above the window both run at the window's resolution instead,
+   in place (aa.c lo_fs), from AA_WIN_MIN target pixels per window pixel on (1.73 across and down;
+   e.g. 3x and 4x on a 720p window, 4x on 1080p): below that the reduction to the window, the filter
+   and the write-back cost about as much as the filter at the target's resolution or more
+   (Ryzen 9800X3D iGPU, GPU ms per executed frame / in-between image, old -> at window resolution:
+   720p 4x (7.1 target pixels per window pixel) SMAA 6.8 / 6.3 -> 2.5 / 2.9, FXAA 3.6 / 4.6 -> 2.2 /
+   2.5, Deband 5.2 / 6.2 -> 3.0 / 3.9; 720p 3x (4.0) SMAA 4.0 / 4.9 -> 2.1 / 2.6, Deband 2.9 / 3.6 ->
+   2.5 / 3.1; 720p 2x (1.8) SMAA 1.9 / 2.5 -> 1.8 / 1.8, FXAA 1.3 / 1.3 -> 1.4 / 1.5, Deband 1.4 /
+   1.4 -> 1.8 / 1.9; 3440x1440 4x (1.8) SMAA 8.6 / 5.6 -> 8.2 / 7.8-9.8). */
+#define AA_WIN_MIN 3.0f
 void gs_scene_aa(uint32_t fbp, uint32_t fbw)
 {
     static GLuint tex, fbo;
     static int pw, ph;
     static unsigned gen;
     if (gen != gl_gen) { tex = fbo = 0; pw = ph = 0; gen = gl_gen; }   /* (a lost context) */
-    extern void aa_apply(int mode, unsigned int src, unsigned int dst_fbo, int w, int h, float scale);
+    extern void aa_apply(int mode, unsigned int src, unsigned int dst_fbo, int w, int h, float scale, const float* win);
     RenderTarget* rt;
+    float win[8], wscale = 0;
     gs_why = GS_WHY_SCENE;
     gs_flush();
     scene_dith = scene_smooth;   /* the 2D on top: whole 8-bit levels again, as the GS writes them */
     scene_smooth = 0;
     if (!(rt = rt_find(fbp, fbw))) return;
+    if (g_config.anti_aliasing || scene_dith) {   /* the picture as draw_display will show it */
+        static int force = -1;
+        int ww, wh, vx, vy, vw, vh;
+        float dw, rx, ry;
+        if (force < 0) force = SDL_getenv("RECVX_AA_WIN") ? SDL_atoi(SDL_getenv("RECVX_AA_WIN")) : 2;   /* test aid: 0 never, 1 whenever reduced */
+        SDL_GetWindowSizeInPixels(g_window, &ww, &wh);
+        display_rect(ww, wh, &vx, &vy, &vw, &vh, &dw);
+        rx = dw * g_scale / vw; ry = 480.0f * g_scale / vh;
+        if (vw > 0 && vh > 0 && rx > 1.0f && ry > 1.0f && (force == 1 || (force == 2 && rx * ry >= AA_WIN_MIN))) {
+            float x0 = g_margin_x && dw > 640.0f ? 0.0f : (float)g_margin_x;
+            win[0] = x0 / rt->vw; win[1] = 0; win[2] = (x0 + dw) / rt->vw; win[3] = 480.0f / rt->vh;
+            win[4] = (float)vw; win[5] = (float)vh;
+            win[6] = (float)(rx > 8.0f ? 8 : (int)ceilf(rx)); win[7] = (float)(ry > 8.0f ? 8 : (int)ceilf(ry));
+            wscale = vw / dw;
+        }
+    }
     for (int pass = 0; pass < 2; pass++) {
         int mode = pass ? (scene_dith && g_config.dithering == 2 ? 3 : 0) : g_config.anti_aliasing;
         GLuint t, f;
         if (!mode) continue;
-        ensure_target(&tex, &fbo, &pw, &ph, rt->pw, rt->ph);
+        if (!wscale) ensure_target(&tex, &fbo, &pw, &ph, rt->pw, rt->ph);
         gp_mark(GP_AA);
         glDisable(GL_SCISSOR_TEST);
         glDisable(GL_DEPTH_TEST);
@@ -2928,7 +2955,14 @@ void gs_scene_aa(uint32_t fbp, uint32_t fbw)
         glBindTexture(GL_TEXTURE_2D, rt->tex);   /* (a draw may have sampled it with TEX1's NEAREST) */
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-        aa_apply(mode, rt->tex, fbo, rt->pw, rt->ph, g_scale);
+        if (wscale) {   /* at window resolution: in place, only the display area (aa.c lo_fs) */
+            aa_apply(mode, rt->tex, rt->fbo, rt->pw, rt->ph, wscale, win);
+            fb_forget();
+            glBindVertexArray(vao);
+            glBindFramebuffer(GL_FRAMEBUFFER, 0);
+            continue;
+        }
+        aa_apply(mode, rt->tex, fbo, rt->pw, rt->ph, g_scale, NULL);
         rt->zrow = rt->zrow + 16 < rt->vh ? rt->zrow + 16 : rt->vh;   /* (the filters reach a few rows into the zeros, Deband 12) */
         t = rt->tex; f = rt->fbo;
         rt->tex = tex; rt->fbo = fbo;
