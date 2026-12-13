@@ -579,7 +579,8 @@ shows in-between images at the display rate:
   groups share their two draws where no group's fail pass can land on a later group's pixels: the two
   are apart on screen, or the earlier group cannot fail (its vertices' alpha and the smallest alpha of
   the 8x8 texel blocks its texture coordinates reach, from an alpha map kept per decoded texture, pass
-  the test); a run without a group that can fail has no fail draw. The pipe corridor 9/10's pipes are
+  the test; a texture the HD pack replaces, a render target or a capture has no map, its groups keep
+  their own passes); a run without a group that can fail has no fail draw. The pipe corridor 9/10's pipes are
   ~330 such groups of one atlas with a few clear texels: ~1,080 -> ~150 GL draws a frame
   (`RECVX_BATCH_CENSUS` counts why batches end; `RECVX_AB` bit 256 turns this off).
 
