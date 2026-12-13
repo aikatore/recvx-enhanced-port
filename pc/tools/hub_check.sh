@@ -4,12 +4,19 @@
 # recvx-server (UDP 47141, the games' Co-op Server, Connection Automatic) and two headless games A and B that enter the hub
 # (RECVX_HUB, RECVX_HUB_TEST=1; the terminal's actions by RECVX_HUB_DO, the answers by RECVX_HUB_ANSWER, the lobby's by
 # RECVX_HUB_LOBBY), plus a viewer of the public game list (recvx-hub-client list) of this co-op version and one of another
-# (only compatible games are listed). The cases:
+# (only compatible games are listed). A's CREATE GAME (createpub) opens its game in the hub (M6, HUB.md 5.17): A stays in
+# the hub, listed, until it accepts a request; then its lobby opens, hosts and hands the room over. The cases:
 #   J  B asks to join A's Public game, A accepts: A's room handed over, B joins, A starts, both in 0/0. The listing: A's
 #      lobby 1/2, unlisted while full; another version's viewer never sees it. IP privacy: up to the acceptance neither game
 #      exchanged a datagram with the other's address (the hub's and the co-op server's only: "test: hub peers")
-#   D  A declines: B is told, joins nothing
+#   D  A declines: B is told, joins nothing; A stays in the hub, listed, until its CANCEL GAME unlists it
 #   T  A does not answer: the hub's TIMEOUT (proposal_timeout 10 s here), B is told, A's request row goes
+#   V  A's game is listed in the hub and A invites B: B's prompt carries the game's setup, B accepts, A's lobby opens
+#      (Public, as listed), its room handed over, B in it
+#   Z  the user's bug: A's co-op port is the co-op server's (a server on the same machine), B asks, A accepts: A's lobby
+#      cannot host ("Port 47141 is in use"): A stays on MULTIPLAYER with the reason, no bounce into the hub
+# Every way through the title (A to its lobby, B to its join, back into the hub) passes PRESS START at once: the lobby or
+# the hub within 4 s of leaving (the bug: the title waited for a button there).
 #   I  A invites B, B accepts: A's lobby opens (Private: never listed), its room handed over, B in it; A's CLOSE LOBBY
 #      takes both back into the hub
 #   R  the re-handoff: B holds the handoff (RECVX_HUB_HOLD), the co-op server restarts meanwhile and loses A's room, A
@@ -18,7 +25,7 @@
 #      progress stays listed ("game 1/2"); its end (RECVX_TEST_TITLE) takes A back into the hub and unlists it
 #   G  B joins, A starts; B's game ends (RECVX_TEST_TITLE, as game over "No"): B back in the hub, A's game in progress
 #      listed again with its free place; A's end takes A back into the hub too
-#   P  A's Public lobby gets a room password: unlisted at once and never again
+#   P  A's Public lobby (OPEN LOBBY: lobbypub) gets a room password: unlisted at once and never again
 # B runs RECVX_BIN2 when set (crossplay through the hub: i686 against x86_64; every case checks that no pointer went on
 # the wire, RECVX_COOP_PTRSCAN). CASES="J I" picks cases. The disc (RECVX_ISO) and namespaces are needed: exit 77
 # without. About 3 minutes (cases in parallel; PAR=1 one by one).
@@ -37,7 +44,7 @@ if [ -n "${HUB_CASE:-}" ]; then   # --------------------------------------------
     game() {   # game NAME FRAMES VAR=value...: a game entering the hub, ending at that presented frame (or the clock's net)
         n=$1; f=$2; shift 2
         mkdir -p "$out/$n/save" "$out/$n/mods"
-        printf "coop_name = $n\ncoop_server_choice = custom\ncoop_server_custom = 127.0.0.1:47141\ncoop_conn = 0\nshow_fps = 0\n" > "$out/$n/save/recvx.ini"
+        printf "coop_name = $n\ncoop_server_choice = custom\ncoop_server_custom = 127.0.0.1:47141\ncoop_conn = 0\nshow_fps = 0\n${GINI:-}" > "$out/$n/save/recvx.ini"
         env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy RECVX_SKIP_MOVIES=1 RECVX_UPDATE_CHECK=0 RECVX_MODS="$out/$n/mods" \
             RECVX_HUB=127.0.0.1:48400 RECVX_HUB_TEST=1 RECVX_EXIT_FRAME=$f RECVX_COOP_PTRSCAN=1 "$@" \
             timeout -s KILL $((f / 30 * 4 + 60)) "$([ $n = B ] && echo "${RECVX_BIN2:-$bin/recvx}" || echo "$bin/recvx")" "$iso" --skip-intro --size 320x240 --save-dir "$out/$n/save" --log="$out/$n/log.txt" \
@@ -51,7 +58,11 @@ if [ -n "${HUB_CASE:-}" ]; then   # --------------------------------------------
     case $HUB_CASE in
     J) game A 2400 RECVX_HUB_DO=150:createpub RECVX_HUB_ANSWER=accept RECVX_HUB_LOBBY=start:90 & pa=$!
        sleep 1; game B 2400 RECVX_HUB_DO=300:ask ;;
-    D) game A 1500 RECVX_HUB_DO=150:createpub RECVX_HUB_ANSWER=decline & pa=$!
+    D) game A 1500 RECVX_HUB_DO=150:createpub,900:uncreate RECVX_HUB_ANSWER=decline & pa=$!
+       sleep 1; game B 1500 RECVX_HUB_DO=300:ask ;;
+    V) game A 1900 RECVX_HUB_DO=150:createpub,300:invite & pa=$!
+       sleep 1; game B 1900 RECVX_HUB_ANSWER=accept ;;
+    Z) GINI="coop_port = 47141\n" game A 1500 RECVX_HUB_DO=150:createpub RECVX_HUB_ANSWER=accept & pa=$!
        sleep 1; game B 1500 RECVX_HUB_DO=300:ask ;;
     T) game A 1800 RECVX_HUB_DO=150:createpub RECVX_HUB_ANSWER=none & pa=$!
        sleep 1; game B 1800 RECVX_HUB_DO=300:ask ;;
@@ -71,7 +82,7 @@ if [ -n "${HUB_CASE:-}" ]; then   # --------------------------------------------
        sleep 1; game B 2000 RECVX_HUB_DO=300:ask RECVX_HUB_LOBBY=leave:150 ;;
     G) game A 3000 RECVX_HUB_DO=150:createpub RECVX_HUB_ANSWER=accept RECVX_HUB_LOBBY=start:60 RECVX_TEST_TITLE=2500 & pa=$!
        sleep 1; game B 3000 RECVX_HUB_DO=300:ask RECVX_TEST_TITLE=1900 ;;
-    P) game A 1200 RECVX_HUB_DO=150:createpub RECVX_HUB_LOBBY=pw:150 & pa=$!
+    P) game A 1200 RECVX_HUB_DO=150:lobbypub RECVX_HUB_LOBBY=pw:150 & pa=$!
        sleep 1; game B 1200 ;;
     esac
     wait $pa
@@ -87,7 +98,7 @@ tmp=""
 [ -n "$out" ] || { tmp=$(mktemp -d); out=$tmp; }
 cleanup() { [ -n "$tmp" ] && { [ -n "${KEEP:-}" ] && echo "kept $tmp" || find "$tmp" -depth -delete; }; }
 trap cleanup EXIT
-cases=${CASES:-J D T I R L G P}
+cases=${CASES:-J D T I R L G P V Z}
 for c in $([ -z "${CHECK_ONLY:-}" ] && echo "$cases"); do   # (CHECK_ONLY=1: only the checks, over OUT of an earlier run)
     mkdir -p "$out/$c"
     HUB_CASE=$c RECVX_ISO="$iso" unshare -rn sh "$0" "$bin" "$out/$c" > "$out/$c/case.txt" 2>&1 &
@@ -105,11 +116,20 @@ privacy() {
     return 0
 }
 ot() { echo "$out/$1/$2/out.txt"; }
+# order FILE RE...: the log has a line matching each RE, in this order
+order() { f=$1; shift; awk -v n=$# 'BEGIN { for (i = 1; i < ARGC; i++) re[i] = ARGV[i]; ARGC = 1; k = 1 } k <= n && $0 ~ re[k] { k++ } END { exit k <= n }' "$@" < "$f"; }
+# quick FILE FROM TO: every line matching FROM is followed by one matching TO within 4 s of the log's clock (a way through
+# the title that does not wait at PRESS START: HUB.md 5.17)
+quick() { awk -v a="$2" -v b="$3" '{ t = substr($0, 2, index($0, "]") - 2) + 0 } $0 ~ a { if (at) bad = 1; at = t; next } at && $0 ~ b { if (t - at > 4) bad = 1; at = 0 } END { exit bad || at }' "$1"; }
 for c in $cases; do
     for g in A B; do
         check "$c: $g ran to its end, no crash" "[ \"\$(cat $out/$c/$g/exit 2>/dev/null)\" = 0 ] && ! grep -q 'fatal signal' $(lg $c $g)"
+        check "$c: $g's ways through the title do not stop at PRESS START" "quick $(lg $c $g) 'hub: leaving for a game we host' 'lobby: hosting for the hub' && quick $(lg $c $g) 'hub: leaving for a game we join' 'lobby: joining from the hub' && quick $(lg $c $g) 'back into the hub' 'hub: entering'"
     done
     check "$c: another co-op version's viewer never sees a game" "! grep -q '^list: [1-9]' $out/$c/list_other.txt"
+done
+for c in $(echo "$cases" | tr ' ' '\n' | grep -x '[JRLGZ]'); do   # A's game listed from the hub: A stays there until it accepts
+    check "$c: A's game listed while A stayed in the hub; A left only after accepting" "order $(lg $c A) 'our game in the hub opened .Public' 'hub: our game is listed' 'a join request from B' 'accepted B#.* join request' 'a request accepted: to our lobby' 'leaving for a game we host'"
 done
 for c in $(echo "$cases" | tr ' ' '\n' | grep -x '[JRLG]'); do   # the joins
     check "$c: B joined A's game through the hub" "grep -q 'hub: joining the host.s room from the hub' $(lg $c B) && grep -q 'hub: in the host.s lobby: our proposal is done' $(lg $c B)"
@@ -129,6 +149,15 @@ fi
 if echo " $cases " | grep -q ' D '; then
     check "D: A declined, B told" "grep -q 'declined B' $(lg D A) && grep -q 'hub: note: A#.... declined.' $(lg D B)"
     check "D: B joined nothing" "! grep -q 'coop: joining' $(lg D B)"
+    check "D: A stayed in the hub, listed, after declining" "! grep -q 'leaving for' $(lg D A) && order $(lg D A) 'our game is listed' 'declined B' 'our game in the hub cancelled' 'our game is no longer listed' && ! order $(lg D A) 'declined B' 'no longer listed' 'cancelled'"
+    check "D: CANCEL GAME unlisted it" "grep -A99 'A lobby 1/2' $out/D/list.txt | grep -q '^list: 0 total' && tail -1 $out/D/list.txt | grep -q '^list: 0 total'"
+fi
+if echo " $cases " | grep -q ' V '; then
+    check "V: A's game listed in the hub, A invites B: B's prompt has its setup" "order $(lg V A) 'our game is listed' 'hub: invited a player' && grep -q 'an invite from A#.... (with its game.s setup)' $(lg V B)"
+    check "V: B accepted: A's lobby opens (Public, listed as before), A's room handed over, B in it" "order $(lg V A) 'our invite was accepted' 'leaving for a game we host' 'lobby: hosting for the hub' 'our room handed to the guest' 'coop: partner B is player' && grep -q 'A lobby 1/2' $out/V/list.txt && ! grep -q 'lobby: listing Private' $(lg V A)"
+fi
+if echo " $cases " | grep -q ' Z '; then
+    check "Z: A's lobby could not host: A stays on MULTIPLAYER with the reason, no bounce into the hub" "grep -q 'lobby: hosting for the hub failed: Port 47141 is in use' $(lg Z A) && ! grep -q 'back into the hub' $(lg Z A) && [ \$(grep -c 'the hub.s game starts' $(lg Z A)) = 1 ]"
 fi
 if echo " $cases " | grep -q ' T '; then
     check "T: the request timed out, B told" "grep -Eq 'hub: our proposal(: answer| closed:) 4' $(lg T B) && grep -q 'did not answer' $(lg T B)"

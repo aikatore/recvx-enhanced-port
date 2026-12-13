@@ -2629,7 +2629,8 @@ static int nm_activate(int r)
     }
     case NR_HOST:
         if (g_coop.conn == COOP_CONN_SERVER && !g_coop.server[0]) { say("Always Relay needs a co-op server: set it in Co-op Settings."); CallSystemSe(0, 1); return 0; }
-        setup_lobby_type(biorand_setting() && biorand_pack());   /* (the old lobby rule BIORAND: the Game Type it starts with) */
+        if (!nm_hub_host || !hub_game(-1)) setup_lobby_type(biorand_setting() && biorand_pack());   /* (the old lobby rule BIORAND: the
+                                                       Game Type it starts with; a game set up in the co-op hub keeps its own) */
         lb.role = 0;
         if (!nm_hub_host) hub_listing(0);   /* (HOST GAME: Private by default, D2; from the hub's CREATE GAME: as chosen there) */
         nm_hub_host = 0;

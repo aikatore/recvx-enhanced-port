@@ -67,7 +67,7 @@ enum { HP_MAIN, HP_CREATE, HP_GAMES, HP_INVITES, HP_HALLS, HP_PLAYERS, HP_PLAYER
 static const char* const page_name[HP_N] = { "HUB TERMINAL", "CREATE GAME", "PUBLIC GAMES", "INVITES", "HALLS", "PLAYERS", "PLAYERS",
                                              "SETTINGS", "Muted and hidden players", "CHARACTER MODEL" };
 enum { R_BACK, R_GO, R_LISTING, R_CREATE, R_GPAGE, R_GAME, R_ASK, R_OUT, R_HALL, R_NEWHALL, R_PLAYER, R_INVITE, R_MUTE, R_HIDE,
-       R_COOPSET, R_DRAWN, R_TAGS, R_TITLE_ONLY, R_MARK, R_LOOK, R_INFO };
+       R_COOPSET, R_DRAWN, R_TAGS, R_SETUP, R_MARK, R_LOOK, R_INFO, R_UNCREATE, R_LOBBY };
 enum { D_NONE, D_PROMPT, D_JOIN };      /* a dialog over the page */
 
 typedef struct Row {
@@ -93,6 +93,7 @@ static struct {
     uint8_t dhost[16];
     char dname[16];
     int gpage, gpages;                  /* PUBLIC GAMES: the page shown, the hub's pages */
+    int setup;                          /* the next game's GAME SETUP is up at level 4 (setup_hub_close when back here) */
     unsigned int frames;                /* since the page opened (the refreshes) */
     MouseTake mt;
 } hm;
@@ -195,7 +196,8 @@ static void build(void)
     n_rows = 0;
     switch (hm.page) {
     case HP_MAIN:
-        r = hm_row(R_GO, HP_CREATE, "CREATE GAME", "Host a game: set it up in your lobby (GAME SETUP, BIORAND), then start it. Leaves the hub."); r->opens = 1;
+        r = hm_row(R_GO, HP_CREATE, "CREATE GAME", "Host a game: set it up and list it, and stay in the hub until you accept a request."); r->opens = 1;
+        if (hub_game(-1)) tr_snprintf(r->value, sizeof(r->value), "%s", tr(hub_game_listed() ? "Listed" : "Open"));
         r = hm_row(R_GO, HP_GAMES, "PUBLIC GAMES", "Games other players host for anyone: ask to join one."); r->opens = 1;
         r = hm_row(R_GO, HP_INVITES, "INVITES", "Invites and join requests to you, and your own request."); r->opens = 1;
         {   const HubAsk* a; int k = hub_asks(&a); if (k) tr_snprintf(r->value, sizeof(r->value), "%d", k); }
@@ -209,7 +211,21 @@ static void build(void)
         r = hm_row(R_LISTING, 0, "Listing", "Public: listed under PUBLIC GAMES for anyone to ask to join. Private: only players you invite or who have the room code.");
         r->steps = 1;
         tr_snprintf(r->value, sizeof(r->value), "%s", tr(hub_listing(-1) ? "Public" : "Private"));
-        hm_row(R_CREATE, 0, "CREATE", "Leave the hub for your lobby as its host: GAME SETUP and BIORAND are set up there, then START GAME. After the game you come back to the hub.");
+        /* M6: the next game's setup, edited here as in the host's lobby (setup_glue.c SC_HUB); a Public game is listed with it */
+        r = hm_row(R_SETUP, -1, "GAME SETUP", "The game you host next: difficulty, start, rules, enemies, characters. Listed with your game; your lobby starts with it.");
+        r->opens = 1;
+        setup_lobby_lines(NULL, 0, 0, r->value, sizeof(r->value));
+        r = hm_row(R_SETUP, MC_BIORAND, "BIORAND", "BioRand's options for your next game (Game Type BioRand in GAME SETUP). The game is generated in your lobby, at START GAME.");
+        r->opens = 1;
+        tr_snprintf(r->value, sizeof(r->value), "%s", tr(!setup_lobby_bio() ? "Off" : setup_lobby_bio_ready() ? "Ready" : "Generates in your lobby"));
+        if (!hub_game(-1))
+            hm_row(R_CREATE, 0, "CREATE", "Open your game and stay in the hub. Public: listed under PUBLIC GAMES with this setup. Private: for the players you invite. "
+                                          "When you accept a request (or a player accepts your invite), your lobby opens and they join.");
+        else {
+            r = hm_row(R_INFO, 0, hub_game_listed() ? "Listed: waiting for requests." : hub_listing(-1) ? "Connecting to the hub..." : "Open: invite players under PLAYERS.", "");
+            hm_row(R_UNCREATE, 0, "CANCEL GAME", "Close your game: it is no longer listed, and requests to it end.");
+        }
+        hm_row(R_LOBBY, 0, "OPEN LOBBY", "Leave the hub for your lobby now (to generate BioRand, start alone or share the room code). After the game you come back to the hub.");
         hm_row(R_BACK, 0, "BACK", "Back to the hub terminal.");
         break;
     case HP_GAMES: {
@@ -299,8 +315,8 @@ static void build(void)
         tr_snprintf(r->value, sizeof(r->value), "%s", tr(g_hub.nametags == HUB_TAGS_NEARBY ? "Nearby" : g_hub.nametags == HUB_TAGS_OFF ? "Off" : "On"));
         r = hm_row(R_GO, HP_MARKS, "Muted and hidden players", "The players you muted or hid: unmute or unhide them."); r->opens = 1;
         tr_snprintf(r->value, sizeof(r->value), "%d", g_hub.n_mute + g_hub.n_hide);
-        r = hm_row(R_TITLE_ONLY, 0, "GAME SETUP", "Opens with Create Game."); r->opens = 1;
-        r = hm_row(R_TITLE_ONLY, 1, "BIORAND", "Opens with Create Game."); r->opens = 1;
+        r = hm_row(R_SETUP, -1, "GAME SETUP", "The game you host next (as CREATE GAME, GAME SETUP)."); r->opens = 1;
+        r = hm_row(R_SETUP, MC_BIORAND, "BIORAND", "BioRand's options for your next game (as CREATE GAME, BIORAND)."); r->opens = 1;
         hm_row(R_BACK, 0, "BACK", "Back to the hub terminal.");
         break;
     case HP_MARKS:
@@ -365,7 +381,7 @@ void hub_menu_open(int what, const uint8_t id[16], int from_pause)
     }
 }
 
-void hub_menu_close(void) { if (hm.up) host_log("hub menu: closed\n"); hm.up = 0; }
+void hub_menu_close(void) { if (hm.up) host_log("hub menu: closed\n"); hm.up = 0; hm.setup = 0; setup_hub_close(); }
 
 /* BACK: the page before, or out of the hub's pages (the pause's own page, or the game) */
 static int back(void)
@@ -389,7 +405,8 @@ static void change(Row* r, int dir)
     int i;
     switch (r->id) {
     case R_LISTING:
-        hub_listing(!hub_listing(-1));
+        if (!hub_listing(-1) && (g_coop.conn == COOP_CONN_DIRECT || !g_coop.server[0])) { hub_note_set(tr("Public games need a co-op server.")); CallSystemSe(0, 1); return; }
+        hub_listing(!hub_listing(-1));   /* (our game open: listed or unlisted at the next hand-off, hub_glue.c) */
         if (hub_listing(-1) && g_coop.password[0]) { g_coop.password[0] = 0; hub_note_set(tr("Public games have no password.")); }
         break;
     case R_GPAGE:
@@ -423,9 +440,21 @@ static int activate(Row* r)
     switch (r->id) {
     case R_BACK: return back();
     case R_GO: CallSystemSe(0, 3); go(r->arg); return 0;
-    case R_CREATE:   /* to the title's lobby as its host (hub_glue.c; the title opens it: lobby_glue.c) */
-        CallSystemSe(0, 3);
+    case R_CREATE:   /* M6: our game opens, we stay in the hub (hub_glue.c hub_game: listed, or for our invites) */
         host_log("hub menu: CREATE GAME (%s)\n", hub_listing(-1) ? "Public" : "Private");
+        CallSystemSe(0, hub_game(1) ? 3 : 1);
+        return 0;
+    case R_UNCREATE: hub_game(0); CallSystemSe(0, 0); return 0;
+    case R_SETUP:   /* the next game's GAME SETUP, the row screen at level 4 (back here: setup_hub_close in hub_menu_input) */
+        CallSystemSe(0, 3);
+        if (r->arg == MC_BIORAND && !setup_lobby_bio()) hub_note_set(tr("Set Game Type to BioRand first (OVERVIEW)."));
+        setup_hub_open(r->arg == MC_BIORAND && setup_lobby_bio() ? MC_BIORAND : -1);
+        hm.setup = 1;
+        AdvWork.OptFadeType = 0;
+        return 4;
+    case R_LOBBY:   /* to the title's lobby as its host now (hub_glue.c; the title opens it: lobby_glue.c), as CREATE did before M6 */
+        CallSystemSe(0, 3);
+        host_log("hub menu: OPEN LOBBY (%s)\n", hub_listing(-1) ? "Public" : "Private");
         hub_menu_close();
         hub_leave_later(HUB_LEAVE_HOST);
         AdvWork.OptFadeType = 0;
@@ -481,7 +510,6 @@ static int activate(Row* r)
         ui_rows_goto(MC_COOP, NULL);
         AdvWork.OptFadeType = 0;
         return 4;
-    case R_TITLE_ONLY: CallSystemSe(0, 3); hub_note_set(tr("Opens with Create Game.")); go(HP_CREATE); return 0;
     case R_LISTING: case R_GPAGE: case R_DRAWN: case R_TAGS: case R_LOOK: change(r, 1); return 0;
     }
     return 0;
@@ -570,6 +598,7 @@ int hub_menu_input(int port, int esc)
     ui_device(press, m->moved || m->left || m->right || esc);
     x = hm.rtl ? 640 - m->x : m->x;
     hm.frames++;
+    if (hm.setup) { hm.setup = 0; setup_hub_close(); }   /* (back from the next game's GAME SETUP: its context ends) */
     if (hub_leaving()) {   /* (leaving the hub: CREATE GAME, an accepted invite, a handoff; it waits for OPTION to close) */
         hub_menu_close();
         AdvWork.OptFadeType = 0;
@@ -584,7 +613,10 @@ int hub_menu_input(int port, int esc)
         const HubAsk* a;
         float y0, y1;
         int nb = dialog_texts(l1, l2, sizeof(l1), &b);
-        if (!nb) return 0;
+        if (!nb) {   /* (its proposal ended meanwhile: timed out, cancelled, answered elsewhere) */
+            if (hm.root == HP_INVITES && !hm.from_pause && !hub_asks(&a) && !hub_out(NULL, 0)) { hub_menu_close(); AdvWork.OptFadeType = 0; return -1; }
+            return 0;
+        }
         pc_ui_raw(1);
         pc_ui_tight_apos(1);
         pc_ui_dialog_place(NULL, l1, 0.55f, 4, 0, &y0, &y1);
@@ -657,6 +689,7 @@ static void panel(void)   /* the right panel of the main page (what the hub know
         tr_snprintf(t, sizeof(t), tr("Players here: %d"), hubc_roster(r, 32));
         text_raw(x, y, t, 0.48f, 0xFFFFFFFF); y += 16;
     } else { text_m(x, y, hubc_state() == HUBC_FAILED ? "No reply from the hub server." : "Connecting to the hub...", 0.48f, C_HELP); y += 16; }
+    if (hub_game(-1)) { y += 2 + wrap(x, y, w, tr(hub_game_listed() ? "Your game is listed: waiting for requests." : "Your game is open: invite players."), 0.46f, C_GOLD, 2) * 14; }
     if ((st = hub_asks(&a))) { tr_snprintf(t, sizeof(t), tr("Invites and requests: %d"), st); text_raw(x, y, t, 0.48f, C_GOLD); y += 16; }
     if ((st = hub_out(who, sizeof(who)))) {
         tr_snprintf(t, sizeof(t), tr(st == HUB_OUT_WAIT ? "Waiting for %s..." : "Waiting for %s's game..."), who);

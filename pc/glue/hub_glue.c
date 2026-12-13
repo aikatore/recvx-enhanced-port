@@ -19,6 +19,7 @@ int coop_hub_plat(void);                /* coop_glue.c: PoseExt.plat and caps of
 int pc_new_menu_on(void);               /* pause_glue.c: the new menu (the hub's screens are its pages) */
 int coop_hub_caps(void);
 int my_chr(void);                       /* coop_look.c: our look ("Character Model", as played) */
+void setup_lobby_type(int on);          /* setup_glue.c: the next lobby's Game Type (1 BioRand) */
 
 static struct {
     int on;                             /* pc_hub_on: from the hub's start at the title until it is left */
@@ -36,6 +37,10 @@ static struct {
     int leave_later;                    /* hub_leave_later's action (-1 none): done at the hand-off once OPTION has closed */
     int back;                           /* M4: a game or lobby from the hub ended: the title enters the hub again once co-op is off */
     char why[TR_TEXT_MAX];              /* ... and the note it shows there (a failed join's reason) */
+    int game;                           /* M6: our game opened in the hub (CREATE GAME, hub_game): we stay in the hub, Listing
+                                           Public lists it (no room yet), Private takes our invites; an accepted request or
+                                           invite opens its lobby. It ends with CANCEL GAME, leaving the hub any other way,
+                                           or once its lobby hosts with a room code (the lobby's own listing goes on) */
     HubModel model;                     /* the look we announced */
     uint16_t seq;                       /* our pose counter */
     int posed;                          /* lx, ly, lz: our last pose's place (a jump from it: own_pose) */
@@ -94,7 +99,7 @@ static void hub_off(int close)
 {
     if (!pc_hub_on()) return;
     hubc_leave();
-    if (close) hubc_close(0);
+    if (close) { hubc_close(0); hub.game = 0; }
     hub_ghost_free();
     hub_room_set(0);
     __atomic_store_n(&hub.on, 0, __ATOMIC_RELAXED);
@@ -109,6 +114,8 @@ void hub_leave_for(int action)
              action == HUB_LEAVE_JOIN ? "a game we join" : "a new game (test)");
     hub.ret = action != HUB_LEAVE_TITLE;
     hub.pending = action == HUB_LEAVE_TITLE ? -1 : action;
+    if (action != HUB_LEAVE_HOST && hub.game) { hub.game = 0; host_log("hub: our game in the hub ends (we leave)\n"); }   /* (its
+                                                    listing goes at the next hand-off: host_frame) */
     hub.want = 0;
     hub_off(action == HUB_LEAVE_TITLE || action == HUB_LEAVE_GAME);
     if (sys && !(sys->tk_flg & 0x8)) {   /* (as PAUSE > RETURN TO TITLE: system.c bhSysCallOption) */
@@ -350,9 +357,16 @@ void hub_ask_answer(uint32_t pid, int how)
         memcpy(out.id, asks[i].id, 16); memcpy(out.name, asks[i].name, sizeof(out.name));
         tr_snprintf(t, sizeof(t), tr("Waiting for %s's game..."), who);
         hub_note_set(t);
+        if (hub.game) { hub.game = 0; host_log("hub: our game in the hub ends (we join another)\n"); }
     }
-    if (how == HUB_ANS_ACCEPT && asks[i].kind == HUB_K_JOIN) give_add(pid);   /* a join request to our listed game: we host it
-                                                    already (lobby or game): our room goes to the guest at the next hand-off */
+    if (how == HUB_ANS_ACCEPT && asks[i].kind == HUB_K_JOIN) {   /* a join request to our listed game: our room goes to the
+                                                    guest at the next hand-off once we host (lobby or game already) */
+        give_add(pid);
+        if (pc_hub_on()) {   /* (M6) our game listed from the hub: its lobby opens now, with the setup chosen there (5.7) */
+            host_log("hub: a request accepted: to our lobby\n");
+            hub_leave_later(HUB_LEAVE_HOST);
+        }
+    }
     if (how == HUB_ANS_ACCEPT) test_peers("accepted");
     ask_drop(i);
 }
@@ -493,7 +507,7 @@ static void events(void)
             asks[n_asks].setup = e.setup;
             asks[n_asks].until = net_ms() + 60000;   /* (the hub's proposal_timeout default; its CLOSED TIMEOUT ends it anyway) */
             n_asks++;
-            host_log("hub: %s from %s\n", e.kind == HUB_K_JOIN ? "a join request" : "an invite", who);
+            host_log("hub: %s from %s%s\n", e.kind == HUB_K_JOIN ? "a join request" : "an invite", who, e.has_setup ? " (with its game's setup)" : "");
             tr_snprintf(t, sizeof(t), tr(e.kind == HUB_K_JOIN ? "%s asks to join your game." : "%s invites you to a game."), who);
             hub_note_set(t);   /* (outside the hub: the toast in a game with PAUSE > CO-OP > REQUESTS, hub_menu.c hub_prompt_draw;
                                    the host's lobby shows its row above START GAME, lobby_glue.c) */
@@ -512,8 +526,8 @@ static void events(void)
                 test_peers("accepted");
                 if (out.kind == HUB_K_INVITE) {   /* we host (HUB.md 3.8 "Flow, invite"): our room goes to the guest once it exists */
                     give_add(out.pid);
-                    if (pc_hub_on()) {   /* to the title's lobby as its host, Private (5.7) */
-                        hub_listing(0);
+                    if (pc_hub_on()) {   /* to the title's lobby as its host: Private, or as our game in the hub is (5.7) */
+                        if (!hub.game) hub_listing(0);
                         hub_leave_later(HUB_LEAVE_HOST);
                     }
                 }
@@ -586,14 +600,17 @@ static void hub_socket(void)
 }
 
 /* our game Public, hosted on the co-op server with no password (5.9): listed while the session lives */
-static int pub_want(void)
-{
-    return hosting() && hub_listing(-1) && g_coop.conn != COOP_CONN_DIRECT && g_coop.server[0] && !g_coop.password[0];
-}
+static int pub_ok(void) { return hub_listing(-1) && g_coop.conn != COOP_CONN_DIRECT && g_coop.server[0] && !g_coop.password[0]; }
+static int pub_want(void) { return hosting() && pub_ok(); }
+/* M6: our game in the hub (hub.game) Public: listed before any room exists (a listing carries no room code, HUB.md 3.7;
+   the room is made in its lobby after an acceptance, and handed over then). From the hub, on the way through the title,
+   and in its lobby until the room code exists, when pub_want takes over (one game per session: the same listing) */
+static int hub_game_want(void) { return hub.game && pub_ok() && !(hosting() && g_coop.room[0]); }
 
 static void host_frame(uint32_t now)
 {
-    int want = pub_want() && g_coop.room[0];
+    int want = (pub_want() && g_coop.room[0]) || hub_game_want();
+    if (hub.game && hosting() && g_coop.room[0]) { hub.game = 0; host_log("hub: our game from the hub is hosted now: the lobby lists it\n"); }
     for (int i = 0; i < HUB_GIVES; i++) {   /* the handoffs (3.8 step 4) and the re-handoffs after a new room code */
         if (!gives[i].pid) continue;
         if ((int32_t)(now - gives[i].t) > 125000) {   /* (the hub's handoff_timeout is over: it closed it) */
@@ -616,7 +633,8 @@ static void host_frame(uint32_t now)
         setup_hub(&g.setup);
         g.used = g_coop.state == COOP_CONNECTED || g_coop.state == COOP_LOST ? 2 : 1;   /* (2 of 2: unlisted until a place is free) */
         g.max = 2;
-        g.state = in_session_game() ? 1 : 0;   /* (in lobby / in game: games in progress with a free place are listed, D10) */
+        g.state = in_session_game() && !pc_hub_on() && !hub.game ? 1 : 0;   /* (in lobby / in game: games in progress with a free place
+                                                    are listed, D10; a game open in the hub is one waiting to start: "In lobby") */
         if (hubc_publish(&g) && !pub_on) { pub_on = 1; host_log("hub: publishing our game\n"); }
     } else if (!want && pub_on) {
         hubc_unpublish();
@@ -637,8 +655,8 @@ static void session_frame(void)
         memset(&out, 0, sizeof(out));
         memset(&got, 0, sizeof(got));
     }
-    need = pc_hub_on() || hub.go || hub.back || hub.pending >= 0 || pub_want() || gives_n() || out.state || got.have;
-    if (need && !pc_hub_on() && pub_want() && (st == HUBC_OFF || st == HUBC_FAILED) && (!tried || net_ms() - tried > 15000)) {
+    need = pc_hub_on() || hub.go || hub.back || hub.pending >= 0 || pub_want() || hub_game_want() || gives_n() || out.state || got.have;
+    if (need && !pc_hub_on() && (pub_want() || hub_game_want()) &&(st == HUBC_OFF || st == HUBC_FAILED) && (!tried || net_ms() - tried > 15000)) {
         char host[128];
         tried = net_ms() | 1;   /* (a hub that does not answer: again every 15 s) */
         hub_host(host, sizeof(host));
@@ -667,6 +685,28 @@ static void broker(uint32_t now)
 }
 
 int hub_leaving(void) { return hub.leave_later >= 0; }
+
+/* M6: CREATE GAME in the hub opens our game (1) or CANCEL GAME ends it (0); -1 reads. Opening refuses (0, the note says
+   why) what the lobby would refuse: Public without a co-op server (Direct, none), a restricted player */
+int hub_game(int set)
+{
+    if (set < 0) return hub.game;
+    if (!set) {
+        if (hub.game) { hub.game = 0; hub_note_set(tr("Your game is closed.")); host_log("hub: our game in the hub cancelled\n"); }
+        return 0;
+    }
+    if (!pc_hub_on()) return 0;
+    if (hubc_restricted()) { hub_note_set(tr("You cannot do this on this hub.")); return 0; }
+    if (hub_listing(-1) && (g_coop.conn == COOP_CONN_DIRECT || !g_coop.server[0])) { hub_note_set(tr("Public games need a co-op server.")); return 0; }
+    if (hub_listing(-1) && g_coop.password[0]) g_coop.password[0] = 0;   /* (Public games have no password, 5.9) */
+    hub.game = 1;
+    pub_refused = 0;
+    hub_note_set(tr(hub_listing(-1) ? "Your game is listed. You stay in the hub until you accept a request." :
+                                      "Your game is open: invite players. You stay in the hub until one accepts."));
+    host_log("hub: our game in the hub opened (%s)\n", hub_listing(-1) ? "Public" : "Private");
+    return 1;
+}
+int hub_game_listed(void) { return hub.game && pub_on; }
 
 int hub_back(const char* why)
 {
@@ -734,8 +774,9 @@ int overlay_windows_open(void);
 static int hub_tried;                   /* a try this hub frame: a state line after the rules */
 /* RECVX_HUB_DO="f:what,..." (M4, hub_check.sh) does at hub frame f what a player does on the terminal: ask (ASK TO JOIN
    the first listed game of a real player, YES: the list asked for every second until one is there), invite (INVITE the
-   first player of the hall that is not a fake), create / createpub (CREATE GAME, Listing Private / Public), cancel (our
-   request) */
+   first player of the hall that is not a fake), create / createpub (CREATE GAME, Listing Private / Public: we stay in the
+   hub, M6), uncreate (CANCEL GAME), lobby / lobbypub (OPEN LOBBY: the lobby at once, as CREATE did before M6), cancel
+   (our request) */
 static void test_do(int f)
 {
     static const char* d = (const char*)-1;
@@ -749,7 +790,9 @@ static void test_do(int f)
         fflush(stdout);
         if (!strcmp(what, "ask")) ask = 1;
         else if (!strcmp(what, "invite")) invite = 1;
-        else if (!strcmp(what, "create") || !strcmp(what, "createpub")) { hub_listing(what[6] == 'p'); hub_leave_later(HUB_LEAVE_HOST); }
+        else if (!strcmp(what, "create") || !strcmp(what, "createpub")) { hub_listing(what[6] == 'p'); hub_game(1); }
+        else if (!strcmp(what, "lobby") || !strcmp(what, "lobbypub")) { hub_listing(what[5] == 'p'); hub_leave_later(HUB_LEAVE_HOST); }
+        else if (!strcmp(what, "uncreate")) hub_game(0);
         else if (!strcmp(what, "cancel")) hub_out_cancel();
         d = strchr(d, ',') ? strchr(d, ',') + 1 : NULL;
     }
@@ -851,6 +894,8 @@ void hub_frame(void)
         if (!hub.entered) hubc_enter(HUB_HALL_AUTO, &hub.model);
         hub.entered = 1;
         f = 0;
+        if (!hub.game) setup_lobby_type(biorand_setting() && biorand_pack());   /* (M6: CREATE GAME's Game Type starts as the
+                                                    host's lobby starts it: the lobby rule BIORAND, the last used) */
         if (hub.why[0]) { hub_note_set(hub.why); hub.why[0] = 0; }   /* why we came back (a failed join): shown now, in play
                                                     (set at the title, its 5 s ran out while the hub's room loaded) */
     }
