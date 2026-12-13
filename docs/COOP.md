@@ -303,6 +303,31 @@ encrypted. Ask the host to update the game."
   "Rejoin after a crash".
 * Game and server must speak the same server protocol (3); the game protocol (31) is end to end.
 
+## Through the co-op hub
+
+The co-op hub ([HUB.md](HUB.md); `recvx-hub`, UDP 48400 on the co-op server's host) only **brokers** a session; the session
+itself is the one above, through the co-op server, protocol unchanged. A join request (to a Public game) or an invite is
+accepted on the other side's screen, then the hosting game seals its room code and password for the guest's game alone
+(X25519 between the two games' handoff keys, bound to both player IDs and the proposal: the hub passes the 120 bytes
+on and cannot read or change them) and the guest joins with them as with a typed code. Neither game learns the other's
+address before that: the hub has no address field, and the co-op server's introduction comes only after the join.
+
+* **Listing**: a host's lobby with Listing Public (needs a co-op server room, no room password) is listed in the hub's
+  PUBLIC GAMES while it has a free place, in the lobby and during the game ("In game"); a full game is unlisted until a
+  place is free again; Private, a password, CLOSE LOBBY and the session's end unlist it. Only builds of the same co-op and
+  server protocol see it. For this the game keeps a hub session (no presence in a hall) while it hosts a Public game.
+* **Requests while hosting**: the lobby's REQUESTS row above START GAME (ACCEPT / DECLINE / MUTE), in a game a note with
+  PAUSE > CO-OP > REQUESTS. Invites to a player who already hosts are declined by its game.
+* **Re-handoff**: when the co-op server loses the host's room before the guest joined, the host's game opens a new one
+  (above) and hands the new code over for the same proposal; the guest joins the newest (a join that failed on the old
+  one goes back to the hub, which takes the new code there).
+* **One socket**: the hub's datagrams arrive on the co-op socket while a session runs; its receive loop hands them to the
+  hub client (`coop_glue.c receive` -> `hubc_input`), which reads the socket itself otherwise. The co-op port the host
+  binds is a NAT rebinding of the hub session for the hub.
+* **Back into the hub**: a lobby or game that came from the hub (CLOSE LOBBY, LEAVE, a failed join, the game's end,
+  RETURN TO LOBBY) returns to the hub instead of the title menu, once the co-op session is off.
+* Checks: `pc/tools/hub_check.sh` (ctest `hub_check`, label disc), [HUB.md](HUB.md) 5.15.
+
 ## In the game
 
 ### Follow host

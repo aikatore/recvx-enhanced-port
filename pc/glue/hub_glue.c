@@ -597,7 +597,7 @@ static void host_frame(uint32_t now)
     int want = pub_want() && g_coop.room[0];
     for (int i = 0; i < HUB_GIVES; i++) {   /* the handoffs (3.8 step 4) and the re-handoffs after a new room code */
         if (!gives[i].pid) continue;
-        if (now - gives[i].t > 125000) {   /* (the hub's handoff_timeout is over: it closed it) */
+        if ((int32_t)(now - gives[i].t) > 125000) {   /* (the hub's handoff_timeout is over: it closed it) */
             host_log("hub: a proposal we host: no handoff time left\n");
             memset(&gives[i], 0, sizeof(gives[i]));
             continue;
@@ -660,7 +660,7 @@ static void broker(uint32_t now)
 {
     if (hubc_state() != HUBC_OFF) host_frame(now);
     session_frame();
-    if (got_at && got.have && pc_hub_on() && now - got_at >= (hub_test() && getenv("RECVX_HUB_HOLD") ? (uint32_t)atoi(getenv("RECVX_HUB_HOLD")) : 0)) {
+    if (got_at && got.have && pc_hub_on() && (int32_t)(now - got_at) >= (hub_test() && getenv("RECVX_HUB_HOLD") ? atoi(getenv("RECVX_HUB_HOLD")) : 0)) {
         got_at = 0;   /* (RECVX_HUB_HOLD=ms, a test aid: the hub holds a handoff that long: a re-handoff can come meanwhile) */
         hub_leave_later(HUB_LEAVE_JOIN);
     }
@@ -763,9 +763,11 @@ static void test_do(int f)
     }
     if (invite) {
         HubRosterView r[32];
+        uint8_t me[16];
         int n = hubc_roster(r, 32);
+        hub_my_id(me);
         for (int i = 0; i < n; i++)
-            if (strncmp(r[i].name, "Fake ", 5)) { invite = 0; hub_invite_player(r[i].id, r[i].name); break; }
+            if (strncmp(r[i].name, "Fake ", 5) && memcmp(r[i].id, me, 16)) { invite = 0; hub_invite_player(r[i].id, r[i].name); break; }
     }
 }
 

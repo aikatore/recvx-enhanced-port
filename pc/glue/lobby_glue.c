@@ -2506,19 +2506,23 @@ static void nm_text_open(int r)
     }
 }
 
+/* Room Password typed (also the test aid RECVX_HUB_LOBBY "pw"): a password makes the game Private (HUB.md 5.9), the room
+   opens again with it */
+static void nm_room_pw(const char* t)
+{
+    if (!strcmp(t, g_coop.password)) return;
+    snprintf(g_coop.password, sizeof(g_coop.password), "%.63s", t);
+    if (t[0] && hub_listing(-1)) { hub_listing(0); host_log("lobby: a room password: Private\n"); }
+    if (hosting()) { g_coop.request = COOP_REQ_HOST; say("The room opens again with the new password: a new room code."); host_log("lobby: room password changed, the room opens again\n"); }
+}
+
 static void nm_text_take(void)
 {
     const char* t = tg_text();
     switch (nm.text) {
     case NR_CODE: if (t[0]) snprintf(g_coop.join, sizeof(g_coop.join), "%s", t); break;   /* (left empty: the old one stays) */
     case NR_PW: snprintf(g_coop.password, sizeof(g_coop.password), "%.63s", t); break;
-    case NR_ROOMPW:
-        if (strcmp(t, g_coop.password)) {
-            snprintf(g_coop.password, sizeof(g_coop.password), "%.63s", t);
-            if (t[0] && hub_listing(-1)) { hub_listing(0); host_log("lobby: a room password: Private\n"); }   /* (HUB.md 5.9) */
-            if (hosting()) { g_coop.request = COOP_REQ_HOST; say("The room opens again with the new password: a new room code."); host_log("lobby: room password changed, the room opens again\n"); }
-        }
-        break;
+    case NR_ROOMPW: nm_room_pw(t); break;
     default:
         while (*t == ' ') t++;
         if (*t) snprintf(g_coop.name, sizeof(g_coop.name), "%.*s", (int)sizeof(g_coop.name) - 1, t);
@@ -3071,17 +3075,19 @@ static int nm_frame(void)
         else nm_background();   /* (opened this frame: its own drawing starts next frame) */
     }
     if (!r && hub_test() && nm.page == NP_LOBBY && !nm.sub) {   /* test aid (RECVX_HUB_TEST=1, hub_check.sh): RECVX_HUB_LOBBY=
-                                                       "start:F" the host starts F frames after a partner came in, "close:F" it
-                                                       closes the lobby F frames after it opened, "leave:F" a guest leaves F frames
-                                                       after it was in */
+                                                       "start:F" the host starts F frames after a partner came in, "solo:F" F frames
+                                                       after the lobby opened (with or without one), "close:F" it
+                                                       closes the lobby F frames after it opened, "pw:F" it sets a room password
+                                                       F frames after it opened, "leave:F" a guest leaves F frames after it was in */
         const char* a = getenv("RECVX_HUB_LOBBY");
-        int in = !strncmp(a ? a : "", "close", 5) || (lb.role ? g_coop.state == COOP_CONNECTED : partner_in());
+        int in = !strncmp(a ? a : "", "close", 5) || !strncmp(a ? a : "", "pw", 2) || !strncmp(a ? a : "", "solo", 4) || (lb.role ? g_coop.state == COOP_CONNECTED : partner_in());
         nm.test_f = in ? nm.test_f + 1 : 0;
         if (a && strchr(a, ':') && nm.test_f == atoi(strchr(a, ':') + 1)) {
             printf("test: lobby %.5s\n", a);
             fflush(stdout);
-            if (!strncmp(a, "start", 5) && !lb.role) { nm.asked = 1; r = nm_start(); }
+            if ((!strncmp(a, "start", 5) || !strncmp(a, "solo", 4)) && !lb.role) { nm.asked = 1; r = nm_start(); }
             else if (!strncmp(a, "close", 5) && !lb.role) nm_close_lobby();
+            else if (!strncmp(a, "pw", 2) && !lb.role) nm_room_pw("secret");
             else if (!strncmp(a, "leave", 5) && lb.role) nm_leave_lobby();
         }
     }
@@ -3181,22 +3187,6 @@ int pc_lobby(void)
     else if (lb.step == 9) { text(ROW_X - 4, HEAD_Y, heading(), 0.5f, 0xFFFFE080); rate_list_draw(); }
     else draw_rows();
     draw_info();
-    if (!r && hub_test() && nm.page == NP_LOBBY && !nm.sub) {   /* test aid (RECVX_HUB_TEST=1, hub_check.sh): RECVX_HUB_LOBBY=
-                                                       "start:F" the host starts F frames after a partner came in, "close:F" it
-                                                       closes the lobby F frames after it opened, "leave:F" a guest leaves F frames
-                                                       after it was in */
-        const char* a = getenv("RECVX_HUB_LOBBY");
-        int in = !strncmp(a ? a : "", "close", 5) || (lb.role ? g_coop.state == COOP_CONNECTED : partner_in());
-        nm.test_f = in ? nm.test_f + 1 : 0;
-        if (a && strchr(a, ':') && nm.test_f == atoi(strchr(a, ':') + 1)) {
-            printf("test: lobby %.5s\n", a);
-            fflush(stdout);
-            if (!strncmp(a, "start", 5) && !lb.role) { nm.asked = 1; r = nm_start(); }
-            else if (!strncmp(a, "close", 5) && !lb.role) nm_close_lobby();
-            else if (!strncmp(a, "leave", 5) && lb.role) nm_leave_lobby();
-        }
-    }
-    if (!r && nm.to_hub) { nm.to_hub = 0; r = 1; }   /* (a lobby from the co-op hub ended: the title enters the hub, hub_back) */
     AdvEasySetTextureList(0);   /* the title's texture list again (the font and the models set theirs) */
     if (r) lobby_close(r != 1);
     return r;

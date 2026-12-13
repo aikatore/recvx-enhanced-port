@@ -611,6 +611,12 @@ if(TARGET recvx-hub)
     #  frame, not by the clock, so the time limit is only a net)
     set_tests_properties(hub_sandbox PROPERTIES SKIP_RETURN_CODE 77 LABELS disc TIMEOUT 2400 RUN_SERIAL TRUE)
 endif()
+# hub_check (docs/HUB.md 7.2 M4): join requests, invites, declines, timeouts, the re-handoff, the way back into the hub,
+# the listing and the IP privacy end to end: two games per case with a local recvx-hub and recvx-server in a namespace
+if(TARGET recvx-hub AND TARGET recvx-server)
+    add_test(NAME hub_check COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tools/hub_check.sh $<TARGET_FILE_DIR:recvx>)
+    set_tests_properties(hub_check PROPERTIES SKIP_RETURN_CODE 77 LABELS disc TIMEOUT 2400 RUN_SERIAL TRUE)
+endif()
 # fuzzing under AddressSanitizer + UBSan: parser, server and client state machines (Linux, GCC/Clang)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set(RDV_SAN -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer)

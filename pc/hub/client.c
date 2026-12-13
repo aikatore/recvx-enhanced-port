@@ -345,7 +345,7 @@ static int load(int n, int secs)
     }
     for (i = 0, walking = 0; i < n; i++) walking += fk[i].state == F_WALK;
     qsort(lat, nlat, sizeof(*lat), cmp_u32);
-    printf("players %d walking %d lost %llu errors %llu poses_seen %llu age_p50_ms %u age_p99_ms %u age_max_ms %u\n", n, walking, lost, errors,
+    if (!lister) printf("players %d walking %d lost %llu errors %llu poses_seen %llu age_p50_ms %u age_p99_ms %u age_max_ms %u\n", n, walking, lost, errors,
            poses_rx, nlat ? lat[nlat / 2] : 0, nlat ? lat[nlat * 99 / 100] : 0, nlat ? lat[nlat - 1] : 0);
     for (i = 0; i < n; i++) {   /* a clean goodbye */
         HubMsg m;

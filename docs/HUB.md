@@ -1055,7 +1055,7 @@ Private.
 
 **Not specified, not built**: a Report row (no reporting in v1: moderation is local mute / hide and the operator's ban).
 
-**TODO(M4)** (marked in the code): accepting a join request to our listed game sends the handoff from the lobby
+**TODO(M4)** (done in M4, 5.15): accepting a join request to our listed game sends the handoff from the lobby
 (`hubc_handoff(pid, room, password)`); an accepted invite of ours leaves for the host's lobby (Private) and hands off once
 the room code exists; a `HUBE_HANDOFF` leaves for the title's JOIN with that code ("From the hub"); publishing from the
 lobby and in game; outside the hub the prompts as the lobby's row above START GAME and a toast in game (PAUSE > CO-OP >
