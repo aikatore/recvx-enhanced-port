@@ -736,7 +736,7 @@ shaders, and the desktop path compiles and runs exactly the shaders and calls it
   resolution is capped so that the widest target fits `GL_MAX_TEXTURE_SIZE` (ES 3.0 promises 2048,
   older Android GPUs have 4096: 4x widescreen would not fit).
 - Not used anywhere, so nothing to port: `glPolygonMode`, `GL_CLAMP_TO_BORDER`, 1D and rectangle
-  textures, `glMapBuffer` (`glMapBufferRange` only for ES's vertex stream), `glDrawBuffer`/`glReadBuffer`, `glCopyImageSubData`, dual-source blending,
+  textures, `glMapBuffer` (`glMapBufferRange` only to map ES's vertex stream once), `glDrawBuffer`/`glReadBuffer`, `glCopyImageSubData`, dual-source blending,
   `gl_FragDepth`, BGRA or `8_8_8_8_REV` readbacks, `glGetTexImage`, PBOs, integer textures. ES 3.0 has
   everything else the renderer uses: `glBlitFramebuffer` (colour and depth), `texelFetch`, sync
   objects, `DEPTH_COMPONENT32F`, `GL_R8`/`GL_RG8`, texture swizzle, `glInvalidateFramebuffer`.
@@ -757,17 +757,19 @@ shaders, and the desktop path compiles and runs exactly the shaders and calls it
   depth and stencil before the swap so they are not stored. A 16F target is 8 bytes a pixel: at 2x
   (1280 x 1024 for the 640-wide draw buffer, more with widescreen margins) 10.5 MB, twice an RGBA8
   one; with Smoother Motion each in-between image adds a few whole-target copies.
-- Per draw, nothing that may wait for the GPU (ES only, desktop GL unchanged): the vertex stream's
-  batches go in through `glMapBufferRange` with `GL_MAP_UNSYNCHRONIZED_BIT` (`gs_gl.c vbo_put`; the
-  part written is one no draw has used since the buffer was last orphaned), not `glBufferSubData`
-  into a buffer the GPU is still drawing from, which a driver may serve by waiting for the GPU or
-  copying the buffer; and `gs_flush` binds its target only when it is not bound already (a tiled
-  GPU's driver may end its render pass at a bind). Both once per batch: the title menu has ~250 a
-  frame, SETTINGS ~1,000 (each letter of the game's font loads its CLUT through a PSMT8 `TEX0` and
-  draws with PSMT4, two `TEX0` changes a letter). An Adreno 710 (Snapdragon 7s Gen 2) ran the title
-  at 6-12 game frames a second and SETTINGS at 1-2 at 1x, about 0.5-0.8 ms per batch by its log's frame
-  times (desktop GPUs and llvmpipe: microseconds); which of the two calls it was the next log's perf
-  lines say (`RECVX_PERF_LOG` or the ini's `perf_log`: these calls counted and timed per game frame).
+- Per draw, nothing that may wait for the GPU (ES only, desktop GL unchanged). The vertex stream: with
+  `GL_EXT_buffer_storage` (Adreno, Mali, Mesa, NVIDIA) it is mapped once for good (persistent, coherent) and each
+  batch is a `memcpy` into it (`gs_gl.c es_ring_take`): a ring of 4 sections, a fence put behind a section's draws
+  when the stream leaves it and waited for before it is written again (the GPU would have to be several frames
+  behind). Before, each batch was a `glBufferData` with its vertices (a fresh store; a mapped range per batch,
+  tried first, cost an Adreno 710 ~0.75 ms each): 200-430 a frame in the heavy rooms, 30-140 us each on the Adreno
+  (the driver waited for the GPU to rename the buffer: 12-48 ms of the render thread, 85-95 % of its GL time;
+  Mesa: < 1 ms in all). Without the extension (or `RECVX_GLES_NOEXT=GL_EXT_buffer_storage`) that fresh store per
+  batch is still the path; the log's `gl: OpenGL ES: vertex stream` line says which. And `gs_flush` binds its target
+  only when it is not bound already (a tiled GPU's driver may end its render pass at a bind). Both once per batch:
+  the title menu has ~250 a frame, SETTINGS ~1,000 (each letter of the game's font loads its CLUT through a PSMT8
+  `TEX0` and draws with PSMT4, two `TEX0` changes a letter). The perf log (`RECVX_PERF_LOG` or the ini's
+  `perf_log`) counts and times the calls that can wait (vertex uploads, fence waits, ...) per executed frame.
 - **A lost context** (Android may drop the GL context while the app is in the background; SDL then
   makes a new one current and sends `SDL_EVENT_RENDER_DEVICE_RESET`): `gs_gl_context_lost()` forgets
   every GL name without a GL call (the objects are gone, and the new context may already be current;
