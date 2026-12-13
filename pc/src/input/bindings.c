@@ -5,6 +5,7 @@
 #include "../host/bindings.h"
 #include "../host/tps.h"
 #include "../host/touch.h"
+#include "../host/lobby.h"
 #include <SDL3/SDL.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -553,18 +554,23 @@ static const KeyStep* key_step(uint64_t now)
     return r;
 }
 
-/* the keyboard state, plus the scripted keys of this frame (read like RECVX_INPUT) */
+static int kb_typed(const bool* k);
+/* the keyboard state, plus the scripted keys of this frame (read like RECVX_INPUT); no key while a text field has
+   the keyboard (kb_typed) */
 const bool* bind_keys(void)
 {
     static bool merged[SDL_SCANCODE_COUNT];
+    static const bool none[SDL_SCANCODE_COUNT];
     const bool* k = SDL_GetKeyboardState(NULL);
     const KeyStep* st;
     parse_keys();
-    if (!nsteps) return k;
-    memcpy(merged, k, sizeof(merged));
-    if ((st = key_step(gs_frame_count())))
-        for (int i = 0; i < st->n; i++) if (st->keys[i] < SDL_SCANCODE_COUNT) merged[st->keys[i]] = 1;
-    return merged;
+    if (nsteps) {
+        memcpy(merged, k, sizeof(merged));
+        if ((st = key_step(gs_frame_count())))
+            for (int i = 0; i < st->n; i++) if (st->keys[i] < SDL_SCANCODE_COUNT) merged[st->keys[i]] = 1;
+        k = merged;
+    }
+    return kb_typed(k) ? none : k;
 }
 
 /* ---------------------------------------------------------------- quick presses in menus
@@ -587,6 +593,24 @@ static void latch_push(int pad, int code, int down)
     SDL_UnlockSpinlock(&latch_lock);
 }
 
+/* A text field has the keyboard (g_lobby_io.text_on: it types through lobby_io.c's key ring), or it closed and a
+   key is still down or a key change still waits in the latch: the keyboard is none for the rows and for the menus'
+   own key reads (bind_keys), and its latched changes are dropped, until every key is up. Else the Enter that took
+   the text, seen held (or latched) right after, presses Start and the row opens the field again; the Esc that
+   cancelled it is the menu's Back as well. Any thread (the answer follows the keys: every reader gets the same). */
+static volatile int typed;
+static int kb_typed(const bool* k)
+{
+    int any = 0;
+    if (g_lobby_io.text_on) return typed = 1;
+    if (!typed) return 0;
+    for (int i = 0; i < SDL_SCANCODE_COUNT && !any; i++) any = k[i];
+    SDL_LockSpinlock(&latch_lock);
+    for (int i = 0; i < latch_n && !any; i++) any = !latch_q[i].pad;
+    SDL_UnlockSpinlock(&latch_lock);
+    return typed = any;
+}
+
 void bind_latch_event(const void* e)
 {
     const SDL_Event* ev = (const SDL_Event*)e;
@@ -606,6 +630,7 @@ const bool* bind_latch_frame(int on, const bool* keys)
     SDL_LockSpinlock(&latch_lock);
     for (int i = 0; i < latch_n && on; i++) {
         signed char* s = latch_q[i].pad ? &latch_btn[latch_q[i].code] : &latch_key[latch_q[i].code];
+        if (!latch_q[i].pad && typed) continue;   /* (a text field's key: dropped, kb_typed) */
         if (*s < 0) *s = (signed char)latch_q[i].down;
         else latch_q[w++] = latch_q[i];   /* a second change of this key: the next report */
     }

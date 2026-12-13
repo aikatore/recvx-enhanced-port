@@ -33,6 +33,8 @@
 
 ### Fixes
 
+- **Text fields** (player name, room code, password, server, seeds): pressing Enter to confirm no longer opens the
+  field again right away, and Esc to cancel no longer also leaves the settings page.
 - **Imported models** (e.g. The Darkside Chronicles' characters) in cutscenes no longer show the original
   character's hands as well when holding something, such as Steve's guns.
 - **Co-op**: a partner whose game or connection stalled for more than 15 seconds no longer comes back with an empty

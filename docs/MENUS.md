@@ -176,7 +176,9 @@ row's: "OPTION ▸ LANGUAGE ▸ IMPORT ▸ LANGUAGES"); Back returns to the row.
 BioRand's Seed) open the **character grid**: A-Z (SHIFT: a-z), 0-9, `. - :` and the signs
 `_ # ! ? ' ( ) + / , ; % ~`, SPACE, DELETE, PASTE, OK. The controller moves on it and types the cell; Triangle (Y)
 deletes the last character, Start is OK, Cancel leaves the text as it was. The keyboard types at the same time (Backspace,
-Enter, Esc, Ctrl+V), the mouse clicks cells. A seed and the room code start empty (OK on nothing keeps the old one); a
+Enter, Esc, Ctrl+V), the mouse clicks cells. The Enter or Esc that closes a field is the field's alone: the keyboard is no
+pad and no menu key while a field is open and afterwards until every key is up (`bindings.c kb_typed`; else the same
+Enter opened the field again, the same Esc also left the page; `pc/tools/text_enter_check.sh BIN OUTDIR` checks it). A seed and the room code start empty (OK on nothing keeps the old one); a
 name starts with the old one. Player Name and Custom Server are typed in SETTINGS > CO-OP now (before: the F3 window).
 A password shows as dots (the font's `・`, in Korean the US font's). The ASCII signs every game font draws as pictures
 (`#` biohazard, `$` crown, `&` heart, `*` spade, `< = >` arrow heads and "AA", `@` circle, `[ \ ] ^ { | }` and `` ` ``)
