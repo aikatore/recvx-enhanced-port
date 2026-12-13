@@ -140,6 +140,62 @@ static void vbo_put(int at, const GlVertex* v, int n)
 {
     glBufferSubData(GL_ARRAY_BUFFER, (GLintptr)at * (GLintptr)sizeof(GlVertex), (GLsizeiptr)n * (GLsizeiptr)sizeof(GlVertex), v);
 }
+/* OpenGL ES with GL_EXT_buffer_storage (Adreno, Mali, Mesa): the stream is mapped once for good (persistent, coherent) and
+   each batch is a memcpy into it. A glBufferData per batch cost the Adreno 710 ~30-140 us each (200-430 a frame: 12-48 ms
+   of the render thread, 85-95 % of its GL time; a buffer rename that waits for the GPU), a map per batch ~0.75 ms. The
+   stream is a ring of ES_RING_SECTIONS sections; leaving a section puts a fence behind its draws, and writing into a
+   section again first waits for that fence (the GPU is done with what it held): a wait only when the GPU is that many
+   sections (several frames) behind. Without the extension: a fresh store per batch (gs_flush). */
+#define ES_RING_SECTIONS 4
+_Static_assert(VBO_VERTS / ES_RING_SECTIONS >= MAX_VERTS, "a batch fits in a ring section");
+static GlVertex* es_ring;   /* the mapping (NULL: no ring) */
+static GLsync es_ring_fence[ES_RING_SECTIONS];
+static int es_ring_next;
+static int es_ring_take(int n)   /* the first vertex of n in the ring */
+{
+    const int sec = VBO_VERTS / ES_RING_SECTIONS;
+    int s = es_ring_next / sec, at;
+    if (es_ring_next + n > (s + 1) * sec) {   /* into the next section */
+        es_ring_fence[s] = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+        s = (s + 1) % ES_RING_SECTIONS;
+        es_ring_next = s * sec;
+        if (es_ring_fence[s]) {
+            while (glClientWaitSync(es_ring_fence[s], GL_SYNC_FLUSH_COMMANDS_BIT, 1000000000) == GL_TIMEOUT_EXPIRED) {}
+            glDeleteSync(es_ring_fence[s]);
+            es_ring_fence[s] = NULL;
+        }
+    }
+    at = es_ring_next;
+    es_ring_next += n;
+    return at;
+}
+/* gl_objects, the stream bound: the ring where the driver has the extension (RECVX_GLES_NOEXT=GL_EXT_buffer_storage: the
+   fallback); a store made but not mapped: a new buffer *b in its place, for the fallback */
+static void es_ring_init(GLuint* b)
+{
+    typedef void (GLAPIENTRY *PFN_BufferStorage)(GLenum target, GLsizeiptr size, const void* data, GLbitfield flags);
+    typedef void* (GLAPIENTRY *PFN_MapBufferRange)(GLenum target, GLintptr offset, GLsizeiptr length, GLbitfield access);
+    const GLbitfield f = 0x0002 /* GL_MAP_WRITE_BIT */ | 0x0040 /* GL_MAP_PERSISTENT_BIT_EXT */ | 0x0080 /* GL_MAP_COHERENT_BIT_EXT */;
+    PFN_BufferStorage storage;
+    PFN_MapBufferRange map;
+    es_ring = NULL;
+    es_ring_next = 0;
+    memset(es_ring_fence, 0, sizeof(es_ring_fence));   /* (a lost context took them along) */
+    if (!gs_gl_has_ext("GL_EXT_buffer_storage")) return;
+    storage = (PFN_BufferStorage)SDL_GL_GetProcAddress("glBufferStorageEXT");
+    map = (PFN_MapBufferRange)SDL_GL_GetProcAddress("glMapBufferRange");
+    if (!storage || !map) return;
+    storage(GL_ARRAY_BUFFER, VBO_VERTS * sizeof(GlVertex), NULL, f);
+    es_ring = map(GL_ARRAY_BUFFER, 0, VBO_VERTS * sizeof(GlVertex), f);
+    if (!es_ring) {   /* (an immutable store takes no glBufferData) */
+        void (GLAPIENTRY *del)(GLsizei n, const GLuint* bufs) = (void (GLAPIENTRY *)(GLsizei, const GLuint*))SDL_GL_GetProcAddress("glDeleteBuffers");
+        glBindBuffer(GL_ARRAY_BUFFER, 0);   /* (gl_loader's bind tracking: the new name may be the old one) */
+        if (del) del(1, b);
+        glGenBuffers(1, b);
+        glBindBuffer(GL_ARRAY_BUFFER, *b);
+    }
+    host_log("gl: OpenGL ES: vertex stream %s\n", es_ring ? "mapped for good (GL_EXT_buffer_storage)" : "NOT mapped: a store per batch");
+}
 static int batch_full_cover; /* batch is a single opaque sprite covering x 0..fbw*64, y 0..>=448 */
 static int batch_sprite_first; /* batch starts with a sprite, no alpha test, no FBMSK (rt_first_draw) */
 
@@ -568,7 +624,8 @@ static void gl_objects(void)
     for (int i = 0; i < 2; i++) {   /* the vertex stream, the executed frame's native strips */
         glBindVertexArray(i ? svao : vao);
         glBindBuffer(GL_ARRAY_BUFFER, i ? svbo : vbo);
-        if (!i) glBufferData(GL_ARRAY_BUFFER, VBO_VERTS * sizeof(GlVertex), NULL, GL_STREAM_DRAW);
+        if (!i && g_gles) es_ring_init(&vbo);
+        if (!i && !es_ring) glBufferData(GL_ARRAY_BUFFER, VBO_VERTS * sizeof(GlVertex), NULL, GL_STREAM_DRAW);
         glEnableVertexAttribArray(0); glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, sizeof(GlVertex), (void*)offsetof(GlVertex, x));
         glEnableVertexAttribArray(1); glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(GlVertex), (void*)offsetof(GlVertex, s));
         glEnableVertexAttribArray(2); glVertexAttribPointer(2, 4, GL_FLOAT, GL_FALSE, sizeof(GlVertex), (void*)offsetof(GlVertex, r));
@@ -2011,7 +2068,11 @@ void gs_flush(void)
     glBindBuffer(GL_ARRAY_BUFFER, vbo);   /* (the vertex array: draw_batch, per part; consecutive static batches keep svao) */
     {
         static int vbo_next;
-        if (g_gles) {   /* OpenGL ES: the batch in a fresh store (glBufferData with the data: the driver renames the buffer
+        if (es_ring) {   /* OpenGL ES, the mapped ring (es_ring_take): the whole batch, the static runs' gaps too (their
+                            vertices are drawn from svbo, the bytes are unused) */
+            vbo_first = es_ring_take(vcount);
+            memcpy(es_ring + vbo_first, vbuf, (size_t)vcount * sizeof(GlVertex));
+        } else if (g_gles) {   /* OpenGL ES without GL_EXT_buffer_storage: the batch in a fresh store (glBufferData with the data: the driver renames the buffer
                            instead of waiting; mapping or glBufferSubData cost ~0.75 ms a batch on an Adreno 710). The gaps of
                            the static runs are uploaded too: their vertices are drawn from svbo, the bytes are unused */
             glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)vcount * (GLsizeiptr)sizeof(GlVertex), vbuf, GL_STREAM_DRAW);
@@ -2995,7 +3056,7 @@ void gs_gl_context_lost(void)
     if (++memo_gen == 0) memo_gen = 1;
     mv_rgb = 0; mv_tbp = UINT32_MAX;
     memset(progs, 0, sizeof(progs)); memset(present_progs, 0, sizeof(present_progs)); memset(uknown, 0, sizeof(uknown));
-    vao = vbo = present_vao = svao = svbo = 0; vbo_first = 0; ncache_on_gpu = 0;
+    vao = vbo = present_vao = svao = svbo = 0; vbo_first = 0; ncache_on_gpu = 0; es_ring = NULL;
     vcount = 0; nsruns = 0; npgrp = 0; batch_valid = 0; batch_native.valid = 0;
     clip_on = 0;
     gpu_fence[0] = gpu_fence[1] = NULL;

@@ -13,6 +13,8 @@
 - **Over-the-shoulder camera with a gamepad**: the right stick now turns your character by default, the camera staying
   behind you, and the left stick walks forward and back and turns. The free camera of before is the new setting
   "Gamepad Camera Style" (THIRD PERSON page).
+- **Android**: much faster rendering in heavy rooms (e.g. the exhibition hall, the tiger statue elevator, the
+  guillotine room: from 15-20 to 50-60 fps on a Snapdragon 7s Gen 2 tablet).
 
 ### Fixes
 
