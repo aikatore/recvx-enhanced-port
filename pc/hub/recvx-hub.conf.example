@@ -51,9 +51,16 @@ halls = 8
 # Players per hall (2..32). Applies to entries from then on (nobody is moved out).
 players_per_hall = 32
 
+# Players never open halls; the hub does. halls_min halls are always open, from the start
+# (1..256, clamped to halls). When the players in the open halls reach halls_open_at percent
+# (1..100) of their places together, one more hall opens, up to halls; a hall above halls_min
+# closes again 60 s after its last player left, unless the rest would be at the threshold then.
+# Defaults: 5 open (160 places), a 6th at 128 players, a 7th at 154, an 8th at 180.
+halls_min = 5
+halls_open_at = 80
+
 # Automatic placement fills the fullest open hall up to this many players; when all are at or
-# above it a new hall opens (if `halls` allows), else the emptiest with a free place. Clamped to
-# players_per_hall.
+# above it, the emptiest with a free place. Clamped to players_per_hall.
 hall_fill = 24
 
 # Hall switches per session and minute, and the seconds after an entry or switch before the next.

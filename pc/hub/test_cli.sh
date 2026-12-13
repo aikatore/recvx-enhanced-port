@@ -1,7 +1,8 @@
 #!/bin/sh
 # ctest hub_cli: the recvx-hub binary end to end in a rootless network namespace: a key made at the first start
 # (mode 0600, its public key logged), a key readable by others refused, a bad config refused (exit 2), the
-# example config accepted, a HELLO round trip, STATUS / status-json / OPER from localhost, a ban written to the ban
+# example config accepted (halls_min: 5 halls open from the start), out-of-range halls_min / halls_open_at refused,
+# a HELLO round trip, STATUS / status-json / OPER from localhost, a ban written to the ban
 # file by atomic rename and read again after a restart, SIGHUP applying a new `halls`, SIGTERM stopping cleanly, a key
 # rotation (--keys, --new-key, key_index switched by SIGHUP, bans kept).
 # usage: test_cli.sh BIN_DIR SOURCE_DIR   (exit 77 without user namespaces)
@@ -22,13 +23,16 @@ stop() { kill -TERM "$hub"; wait "$hub"; hub=""; }
 
 cp "$src/recvx-hub.conf.example" "$tmp/hub.conf"
 "$bin/recvx-hub" --config "$tmp/hub.conf" --halls 999 > /dev/null 2>&1; ok $([ $? = 2 ] && echo 1) "a bad value: refused (exit 2)"
+"$bin/recvx-hub" --config "$tmp/hub.conf" --halls-min 0 > /dev/null 2>&1; ok $([ $? = 2 ] && echo 1) "halls_min 0: refused (exit 2)"
+"$bin/recvx-hub" --config "$tmp/hub.conf" --halls-open-at 101 > /dev/null 2>&1; ok $([ $? = 2 ] && echo 1) "halls_open_at 101: refused (exit 2)"
 start
 ok $(kill -0 "$hub" 2>/dev/null && echo 1) "starts with the example config"
 ok $([ "$(stat -c %a "$tmp/key")" = 600 ] && grep -q "made a new key in $tmp/key; its public key (index 0, for pinning in the game): [0-9a-f]\{64\}" "$tmp/hub.log" && echo 1) "a new key, mode 0600, its public key logged"
 pk=$(sed -n 's/.*pinning in the game): \([0-9a-f]*\).*/\1/p' "$tmp/hub.log")
 ok $(cli hello | grep -q "ok: CHALLENGE in .* static key index 0: $pk" && echo 1) "hello: a CHALLENGE with the logged key"
 ok $(cli status | grep -q "^recvxhub_halls_max 8$" && echo 1) "status (Prometheus text)"
-ok $(cli status-json | grep -q '"halls_max":8,"hall_capacity":32,"hall_list":\[\]' && echo 1) "status-json"
+sleep 1   # (halls_open: counted once a second)
+ok $(cli status-json | grep -q '"halls_open":5,"halls_max":8,"hall_capacity":32,"hall_list":\[{"hall":1,"players":0,.*{"hall":5,"players":0,[^]]*\]' && echo 1) "status-json: halls_min 5 open from the start"
 id=0123456789abcdef0123456789abcdef
 ok $(cli oper "ban $id 2" | grep -q "^banned $id for 2.0 h$" && echo 1) "oper ban"
 sleep 1.5
@@ -38,6 +42,8 @@ ok $(cli oper "find Nobody" | grep -q "nobody online" && echo 1) "oper find"
 echo "halls = 3" >> "$tmp/hub.conf"
 kill -HUP "$hub"; sleep 0.4
 ok $(cli status | grep -q "^recvxhub_halls_max 3$" && grep -q "reloaded" "$tmp/hub.log" && echo 1) "SIGHUP: halls 3"
+sleep 1.2   # (halls 4 and 5 now above halls: empty, they close at once; halls_min 5 is clamped to 3)
+ok $(cli status | grep -q "^recvxhub_halls_open 3$" && echo 1) "halls 3: the surplus halls closed, halls_min clamped"
 stop
 ok $(grep -q "recvx-hub: stopped" "$tmp/hub.log" && echo 1) "SIGTERM: a clean stop"
 start

@@ -293,7 +293,7 @@ static int halls_open(int* nonclosing)
     if (nonclosing) *nonclosing = nc;
     return n;
 }
-static int new_hall_number(void)   /* a number a new hall can open with now, or 0 */
+static int new_hall_number(void)   /* a number another hall can open with now (lowest first), or 0 */
 {
     int i, nc;
     halls_open(&nc);
@@ -322,6 +322,33 @@ static void hall_leave(Sess* s, uint64_t now)
     s->dirty = 0;
     s->has_pose = 0;
 }
+/* (M6, HUB.md 2.4) players never open halls, the hub does: halls_min stay open (clamped to `halls`), and one more
+   opens whenever the players in the halls open to newcomers fill halls_open_at percent of their places together (the
+   total, not every hall: placement fills the fullest hall first, so a per-hall rule would wait on halls nobody is
+   sent to). crowded(-1): the same without one (empty) hall, the test before an extra hall closes, so a hall that
+   would open again at once stays */
+static int min_open(void) { return cfg.halls_min < cfg.halls ? cfg.halls_min : cfg.halls; }
+static int open_nc(void) { int nc; halls_open(&nc); return nc; }
+static int crowded(int extra)
+{
+    int i, nc = extra, p = 0;
+    for (i = 1; i <= 256; i++)
+        if (halls[i].open && !halls[i].closing) { nc++; p += halls[i].count; }
+    return p * 100 >= cfg.halls_open_at * nc * pph();
+}
+static void hall_open(int num, uint64_t now)
+{
+    Hall* h = &halls[num];
+    memset(h, 0, sizeof(*h));
+    h->open = 1;
+    h->opened_ms = h->next_ms = h->empty_ms = now;
+    V("hall %d opened", num);
+}
+static void halls_balance(uint64_t now)
+{
+    int num;
+    while ((num = new_hall_number()) && (open_nc() < min_open() || crowded(0))) hall_open(num, now);
+}
 static int auto_hall(int except)   /* D9 placement (HUB.md 2.4); 0: every hall full */
 {
     int i, best = 0;
@@ -331,7 +358,6 @@ static int auto_hall(int except)   /* D9 placement (HUB.md 2.4); 0: every hall f
         if (!best || h->count > halls[best].count) best = i;
     }
     if (best) return best;
-    if ((best = new_hall_number())) return best;
     for (i = 1; i <= 256; i++) {   /* the emptiest with a free place */
         Hall* h = &halls[i];
         if (i == except || !h->open || h->closing || h->count >= pph()) continue;
@@ -344,13 +370,6 @@ static void hall_enter(Sess* s, int num, uint64_t now)
     Hall* h = &halls[num];
     HubMsg m;
     int slot, i;
-    if (!h->open) {
-        memset(h, 0, sizeof(*h));
-        h->open = 1;
-        h->opened_ms = now;
-        h->next_ms = now;
-        V("hall %d opened", num);
-    }
     for (slot = 0; h->m[slot]; slot++) ;   /* count < players_per_hall: a slot below it is free */
     h->m[slot] = idx(s) + 1;
     h->count++;
@@ -832,10 +851,14 @@ static void on_enter(Sess* s, HubMsg* q, uint64_t now)
             return;
         }
     }
+    if (target == HUB_HALL_NEW) {   /* (M6) an older game's NEW HALL: players no longer open halls. Entering, it is
+                                       automatic placement; a switch is refused with HALLS_FULL, which that game shows as
+                                       "No new hall can open now." (the player stays where it is) */
+        if (was) { st.switch_full++; fail(s, HUB_E_HALLS_FULL, (uint32_t)(cfg.halls * cfg.players_per_hall), now); return; }
+        target = HUB_HALL_AUTO;
+    }
+    halls_balance(now);   /* (the tick keeps the threshold; this spares a newcomer the wait for it) */
     if (target == HUB_HALL_AUTO) target = auto_hall(was);
-    else if (target == HUB_HALL_NEW) target = new_hall_number();
-    else if (target <= cfg.halls && !halls[target].open && new_hall_number()) ;   /* a closed number: it opens again (a reconnect after a
-                                                                                   hub restart regroups its hall, HUB.md 2.5) */
     else if (target > 256 || !halls[target].open || halls[target].closing || halls[target].count >= pph()) {
         if (was) st.switch_full++;
         fail(s, HUB_E_HALL_FULL, 0, now);
@@ -864,7 +887,7 @@ static void on_halls_req(Sess* s, uint64_t now)
     m.type = HUB_HALLS;
     m.halls = (uint16_t)cfg.halls;
     m.capacity = (uint8_t)cfg.players_per_hall;
-    m.hflags = new_hall_number() ? 1 : 0;
+    /* hflags 0: its flag 1 (a new hall can open) was for NEW HALL, which players no longer have (M6) */
     for (i = 1; i <= 256; i++)
         if (halls[i].open) {
             HubHallEnt* e = &m.e.hall_list[m.n++];
@@ -1235,10 +1258,14 @@ void hub_tick(uint64_t now)
     int i;
     cur = cur_now = now;
     eph_now(now);
-    for (i = 1; i <= 256; i++) {
+    for (i = 256; i >= 1; i--) {   /* (from the top: of the extras whose 60 s end in one tick, the highest numbers close) */
         Hall* h = &halls[i];
         if (!h->open) continue;
-        if (!h->count && (h->closing || now - h->empty_ms >= HALL_CLOSE_MS)) { h->open = 0; V("hall %d closed", i); continue; }
+        if (!h->count && (h->closing || (now - h->empty_ms >= HALL_CLOSE_MS && open_nc() > min_open() && !crowded(-1)))) {
+            h->open = 0;
+            V("hall %d closed", i);
+            continue;
+        }
         if (now >= h->next_ms) {
             uint64_t per = 1000 / cfg.poses_hz;
             send_poses(h, now);
@@ -1247,6 +1274,7 @@ void hub_tick(uint64_t now)
     }
     for (i = 0; i < cfg.max_players; i++)
         if (ss[i].sid) sess_tick(&ss[i], now);
+    halls_balance(now);
     for (i = 0; i < cfg.max_players; i++) {   /* proposal time-outs */
         Prop* p = &props[i];
         if (!p->pid || now < p->deadline) continue;
@@ -1291,7 +1319,7 @@ void hub_defaults(HubConfig* c)
     memset(c, 0, sizeof(*c));
     c->port = HUB_DEFAULT_PORT;
     c->max_players = 2048;
-    c->halls = 8; c->players_per_hall = 32; c->hall_fill = 24; c->switches_per_min = 4; c->switch_cooldown = 10;
+    c->halls = 8; c->players_per_hall = 32; c->hall_fill = 24; c->halls_min = 5; c->halls_open_at = 80; c->switches_per_min = 4; c->switch_cooldown = 10;
     c->ghosts_k = 16; c->pose_hz = 15; c->poses_hz = 15;
     c->sessions_per_ip = 4; c->hello_per_sec = 10; c->hello_total_per_sec = 2000; c->msgs_per_sec = 40;
     c->in_kbps = 8; c->out_kbps = 24; c->total_out_kbps = 25600;
@@ -1318,6 +1346,7 @@ void hub_reconfig(const HubConfig* c, uint64_t now)
                 if (h->m[j]) notice(&ss[h->m[j] - 1], HUB_N_HALL_CLOSING, (uint32_t)i, now);
         }
     }
+    halls_balance(now);   /* a raised halls_min or halls, a lowered threshold or players_per_hall */
 }
 
 int hub_init(const HubConfig* c, const uint8_t keys[][32], int nk, HubSend send, uint64_t now)
@@ -1338,6 +1367,7 @@ int hub_init(const HubConfig* c, const uint8_t keys[][32], int nk, HubSend send,
     all_hello_f = all_out_f = now;
     log_tokens = 200;
     log_fill = now;
+    halls_balance(now);   /* halls_min open from the start */
     return 1;
 }
 

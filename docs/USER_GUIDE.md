@@ -656,8 +656,8 @@ here touches your saves: you have no items or weapons, nobody can hurt you, and 
   anywhere, or PAUSE -> **HUB**: the **HUB TERMINAL**. **CREATE GAME** (Listing Public or Private, then CREATE: your
   lobby opens at the title as for HOST GAME; GAME SETUP and BIORAND are set up there), **PUBLIC GAMES** (the games
   other players list for anyone, a page of 12; choose one to ask its host), **INVITES** (invites and join requests to
-  you, and your own request with CANCEL), **HALLS** ("Hall 2: 30/32"; a full hall cannot be chosen; NEW HALL opens an
-  empty one; you appear at the entrance), **PLAYERS** (this hall's players: INVITE, MUTE, HIDE), **SETTINGS** (CO-OP,
+  you, and your own request with CANCEL), **HALLS** ("Hall 2: 30/32"; a full hall cannot be chosen; the hub opens
+  more halls by itself as they fill up; you appear at the entrance), **PLAYERS** (this hall's players: INVITE, MUTE, HIDE), **SETTINGS** (CO-OP,
   Players Drawn, Name Tags, Muted and hidden players; GAME SETUP and BIORAND open with Create Game).
 - **The locker** (the left wall): **Your Look**, the Character Model setting; it changes at once, the others see it
   if their game has that look (else Claire).

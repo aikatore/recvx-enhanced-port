@@ -102,9 +102,9 @@ int  hubc_hub_version(void);                            /* HUB_E_VERSION: the hu
 int  hubc_restricted(void);                             /* WELCOME's WF_RESTRICTED / NOTICE RESTRICTED: no PUBLISH, PROPOSE */
 void hubc_halls_req(void);                              /* HALLS_REQ (at most once a second) */
 int  hubc_halls(HubHallView* out, int max);            /* the last HALLS: open halls */
-int  hubc_halls_cap(int* can_new);                     /* the last HALLS: players per hall (0 none yet); can_new: a new hall can open */
+int  hubc_halls_cap(int* can_new);                     /* the last HALLS: players per hall (0 none yet); can_new: its flag 1 (always 0 since M6) */
 int  hubc_hall(void);                                   /* the hall we are in (0 none) */
-void hubc_enter(int hall, const HubModel* m);           /* 0 automatic, HUB_HALL_NEW new; in a hall: a switch */
+void hubc_enter(int hall, const HubModel* m);           /* 0 automatic (HUB_HALL_NEW: hubs since M6 refuse it as a switch); in a hall: a switch */
 void hubc_leave(void);
 void hubc_model(const HubModel* m);
 void hubc_pose(const HubPose* p);                       /* our pose; sent at the hub's pose_hz (the latest wins) */
