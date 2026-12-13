@@ -41,12 +41,14 @@
  */
 #include "../render/gl_loader.h"
 #include "smaa_tables.h"
+#include <SDL3/SDL_stdinc.h>
 
 #define GL_RG 0x8227
 #define GL_RG8 0x822B
 
 unsigned int gs_gl_compile(const char* vs, const char* fs);   /* gs_gl.c */
 void gs_gl_discard_color(void);   /* gs_gl.c: OpenGL ES, the pass overwrites the whole target (no load on a tiled GPU) */
+extern int g_gles;   /* gs_gl.c: an OpenGL ES context */
 
 static const char* aa_vs =
     "#version 330 core\n"
@@ -59,8 +61,7 @@ static const char* aa_vs =
    y), as SMAA's texture coordinates expect. */
 #define AA_HEAD "#version 330 core\nuniform vec4 u_metrics;\nout vec4 o;\n"
 
-static const char* fxaa_fs =
-    AA_HEAD
+static const char* fxaa_fs =   /* (after AA_HEAD and SUB, the sub-pixel blend: 0.75, or 0 at window resolution) */
     "uniform sampler2D u_src;\n"
     "float lum(vec2 uv){ return dot(clamp(textureLod(u_src, uv, 0.0).rgb, 0.0, 1.0), vec3(0.299, 0.587, 0.114)); }\n"
     "float lumi(ivec2 p, ivec2 d){ return dot(clamp(texelFetch(u_src, clamp(p + d, ivec2(0), ivec2(u_metrics.zw) - 1), 0).rgb, 0.0, 1.0), vec3(0.299, 0.587, 0.114)); }\n"
@@ -97,7 +98,7 @@ static const char* fxaa_fs =
     "  bool good = ((near1 ? e1 : e2) < 0.0) != (lm < lavg);\n"        /* the nearer end turns the right way */
     "  float sub = clamp(abs((2.0 * (ln + ls + lw + le) + lnw + lne + lsw + lse) / 12.0 - lm) / range, 0.0, 1.0);\n"
     "  sub = (-2.0 * sub + 3.0) * sub * sub;\n"
-    "  float f = max(good ? pix : 0.0, sub * sub * 0.75);\n"
+    "  float f = max(good ? pix : 0.0, sub * sub * SUB);\n"
     "  if (horz) uv.y += f * stepl; else uv.x += f * stepl;\n"
     "  o = vec4(textureLod(u_src, uv, 0.0).rgb, cm.a);\n"
     "}\n";
@@ -408,8 +409,7 @@ static const char* smaa_blend_fs =
    20 ms at 4x on an integrated GPU, with the tile 15 ms); where all four are within 3.5 levels of the pixel (a
    flat area or a small step) their average replaces it, else (an edge, texture detail) the pixel
    stays. Alpha is copied. The fraction it makes is shown by the dither at present. */
-static const char* deband_fs =
-    AA_HEAD
+static const char* deband_fs =   /* (after AA_HEAD) */
     "uniform sampler2D u_src, u_small; uniform float u_range;\n"
     "void main(){\n"
     "  ivec2 p = ivec2(gl_FragCoord.xy);\n"
@@ -429,30 +429,80 @@ static const char* copy_fs =   /* the deband's game-resolution copy: one bilinea
     "uniform sampler2D u_src;\n"
     "void main(){ o = textureLod(u_src, gl_FragCoord.xy * u_metrics.xy, 0.0); }\n";
 
-static GLuint vao, p_fxaa, p_edges, p_weights, p_blend, p_deband, p_copy, t_area, t_search;
+/* At window resolution (aa_apply's win; gs_gl.c gs_scene_aa: an Internal Resolution above the window). lo_fs reduces
+   the scene's display area to the window's pixels with the present pass's own taps (draw_display), the filter runs on
+   that picture as it would on a game drawn at the window's size, and back_fs writes the window pixels it changed into
+   the full-resolution target, in place: every target pixel of such a window pixel gets its filtered colour (rgb only),
+   all others stay as they are. The present pass averages a window pixel's target pixels again, so the window shows the
+   filtered window-resolution picture, while the target keeps its full resolution away from the edges and for the 2D
+   drawn on top. The work at full resolution is one read of the target and the writes of the edges: SMAA's edge search
+   and blend weights at 4x on a 720p window cover 1/7 of the pixels. A changed window pixel's target pixels become one
+   flat colour: invisible after the reduction except where the present pass's bilinear taps reach a neighbour's
+   pixels (well under a window pixel). */
+static const char* lo_fs =
+    "uniform sampler2D u_src; uniform vec4 u_rect, u_ss;\n"   /* the display area (uv); taps across, down, their step (uv) */
+    "void main(){\n"
+    "  vec2 uv = mix(u_rect.xy, u_rect.zw, gl_FragCoord.xy * u_metrics.xy);\n"
+    "  vec3 c = vec3(0.0);\n"
+    "  int nx = int(u_ss.x), ny = int(u_ss.y);\n"
+    "  for (int j = 0; j < ny; j++)\n"
+    "    for (int i = 0; i < nx; i++)\n"
+    "      c += clamp(textureLod(u_src, uv + vec2(float(i) - 0.5 * float(nx - 1), float(j) - 0.5 * float(ny - 1)) * u_ss.zw, 0.0).rgb, 0.0, 1.0);\n"
+    "  o = vec4(c / float(nx * ny), 1.0);\n"
+    "}\n";
+/* back_vs/back_fs: one point per window pixel, as large as its target pixels; the unchanged ones are put outside the
+   view (so the target's pixels away from the edges cost no fragment), a point's fragments outside its own window pixel
+   are dropped (an exact cover whatever the rounding) */
+static const char* back_vs =
+    "#version 330 core\n"
+    "uniform sampler2D u_lo, u_aa; uniform vec4 u_rect, u_lsz;\n"   /* before and after the filter; the display area (uv), their size, the point size */
+    "flat out ivec2 v_q; flat out vec3 v_c;\n"
+    "void main(){\n"
+    "  int w = int(u_lsz.x);\n"
+    "  v_q = ivec2(gl_VertexID % w, gl_VertexID / w);\n"
+    "  v_c = texelFetch(u_aa, v_q, 0).rgb;\n"
+    "  vec2 uv = mix(u_rect.xy, u_rect.zw, (vec2(v_q) + 0.5) / u_lsz.xy);\n"
+    "  gl_Position = v_c == texelFetch(u_lo, v_q, 0).rgb ? vec4(2.0, 2.0, 2.0, 1.0) : vec4(uv * 2.0 - 1.0, 0.0, 1.0);\n"
+    "  gl_PointSize = u_lsz.z;\n"
+    "}\n";
+static const char* back_fs =
+    "#version 330 core\n"
+    "uniform vec4 u_rect, u_lsz, u_metrics; flat in ivec2 v_q; flat in vec3 v_c; out vec4 o;\n"
+    "void main(){\n"
+    "  vec2 lp = (gl_FragCoord.xy * u_metrics.xy - u_rect.xy) / (u_rect.zw - u_rect.xy) * u_lsz.xy;\n"
+    "  if (ivec2(floor(lp)) != v_q) discard;\n"
+    "  o = vec4(v_c, 1.0);\n"
+    "}\n";
+
+static GLuint vao, p_fxaa, p_fxaa_lo, p_edges, p_weights, p_blend, p_deband, p_copy, t_area, t_search;
 static GLuint t_edges, f_edges, t_weights, f_weights;
 static int tw, th;
 static GLuint t_small, f_small;
 static int sw, sh;
+static GLuint p_lo, p_back, t_lo, f_lo, t_aux, f_aux;   /* (window resolution) */
+static int lw, lh, win_fxaa;
 
 /* gs_gl_context_lost: everything made again at the next use */
 void aa_gl_lost(void)
 {
-    vao = p_fxaa = p_edges = p_weights = p_blend = p_deband = p_copy = t_area = t_search = 0;
+    vao = p_fxaa = p_fxaa_lo = p_edges = p_weights = p_blend = p_deband = p_copy = t_area = t_search = 0;
     t_edges = f_edges = t_weights = f_weights = t_small = f_small = 0;
-    tw = th = sw = sh = 0;
+    p_lo = p_back = t_lo = f_lo = t_aux = f_aux = 0;
+    tw = th = sw = sh = lw = lh = 0;
 }
 
-static GLuint smaa_prog(const char* fs)
+/* AA_HEAD, a #define line (or ""), and the source parts */
+static GLuint prog(const char* def, const char* a, const char* b)
 {
     static char buf[20480];   /* (smaa_lib is ~12 KB) */
     size_t n = 0;
-    const char* part[3] = { AA_HEAD, smaa_lib, fs };
-    for (int k = 0; k < 3; k++)
+    const char* part[4] = { AA_HEAD, def, a, b };
+    for (int k = 0; k < 4; k++)
         for (const char* s = part[k]; *s && n < sizeof(buf) - 1; s++) buf[n++] = *s;
     buf[n] = 0;
     return gs_gl_compile(aa_vs, buf);
 }
+static GLuint smaa_prog(const char* fs) { return prog("", smaa_lib, fs); }
 
 static GLuint tex(GLint fmt, int w, int h, GLenum f, const void* px, GLint filt)
 {
@@ -488,15 +538,17 @@ static void pass(GLuint p, int w, int h)
     glDrawArrays(0x0005 /* GL_TRIANGLE_STRIP */, 0, 4);
 }
 
-/* mode 1 FXAA, 2 SMAA, 3 deband (scale: pixels per game pixel): src (w x h, linear filtering) into dst_fbo (as large). The caller turns off
-   scissor, depth test, blending and clip distances; afterwards texture unit 0 is active and this
-   file's VAO bound. */
-void aa_apply(int mode, unsigned int src, unsigned int dst_fbo, int w, int h, float scale)
+/* mode 1 FXAA, 2 SMAA, 3 deband (scale: pixels per game pixel): src (w x h, linear filtering) into dst_fbo (as large).
+   win (NULL: at the target's resolution): at window resolution (lo_fs above), in place: dst_fbo is src's own; win
+   has the display area's uv rect x0, y0, x1, y1, the window pixels it covers across and down, the present pass's taps
+   per window pixel across and down; scale is then window pixels per game pixel. The caller turns off scissor, depth
+   test, blending and clip distances; afterwards texture unit 0 is active and this file's VAO bound. */
+void aa_apply(int mode, unsigned int src, unsigned int dst_fbo, int w, int h, float scale, const float* win)
 {
     /* only the programs of the mode used, at its first use (SMAA's three are large: a driver without a shader cache
        takes long for them; its tables take ~12 ms) */
     if (!vao) glGenVertexArrays(1, &vao);
-    if (mode == 1 && !p_fxaa) { p_fxaa = gs_gl_compile(aa_vs, fxaa_fs); glUseProgram(p_fxaa); uni(p_fxaa, "u_src", 0); }
+    if (mode == 1 && !p_fxaa) { p_fxaa = prog("#define SUB 0.75\n", fxaa_fs, ""); glUseProgram(p_fxaa); uni(p_fxaa, "u_src", 0); }
     if (mode == 2 && !p_edges) {
         static unsigned char area[AA_AREA_W * AA_AREA_H * 2], search[AA_SEARCH_W * AA_SEARCH_H];
         p_edges = smaa_prog(smaa_edges_fs);
@@ -511,13 +563,57 @@ void aa_apply(int mode, unsigned int src, unsigned int dst_fbo, int w, int h, fl
         glUseProgram(p_blend); uni(p_blend, "u_src", 0); uni(p_blend, "u_blend", 1);
     }
     if (mode == 3 && !p_deband) {
-        p_deband = gs_gl_compile(aa_vs, deband_fs);
+        p_deband = prog("", deband_fs, "");
         p_copy = gs_gl_compile(aa_vs, copy_fs);
         glUseProgram(p_deband); uni(p_deband, "u_src", 0); uni(p_deband, "u_small", 1);
         glUseProgram(p_copy); uni(p_copy, "u_src", 0);
     }
     glBindVertexArray(vao);
     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    if (win) {
+        int w1 = (int)win[4], h1 = (int)win[5];
+        if (!p_lo) {
+            p_lo = prog("", lo_fs, "");
+            p_back = gs_gl_compile(back_vs, back_fs);
+            glUseProgram(p_lo); uni(p_lo, "u_src", 0);
+            glUseProgram(p_back); uni(p_back, "u_lo", 0); uni(p_back, "u_aa", 1);
+        }
+        if (lw != w1 || lh != h1) {
+            target(&t_lo, &f_lo, 0x881A /* GL_RGBA16F */, GL_RGBA, w1, h1);
+            target(&t_aux, &f_aux, 0x881A, GL_RGBA, w1, h1);
+            lw = w1; lh = h1;
+        }
+        glViewport(0, 0, w1, h1);
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, src);
+        glBindFramebuffer(GL_FRAMEBUFFER, f_lo);
+        glUseProgram(p_lo);
+        glUniform4f(glGetUniformLocation(p_lo, "u_rect"), win[0], win[1], win[2], win[3]);
+        glUniform4f(glGetUniformLocation(p_lo, "u_ss"), win[6], win[7], (win[2] - win[0]) / w1 / win[6], (win[3] - win[1]) / h1 / win[7]);
+        pass(p_lo, w1, h1);
+        /* FXAA without its sub-pixel blend: at window resolution it softened thin texture lines (planks, grates) a
+           window pixel or two wide, which at 4x it never sees as edges (window-pixel sharpness on the reference's edges
+           -17 % against FXAA at the target's resolution; without it about the same). SMAA has none. */
+        if (mode == 1 && !p_fxaa_lo) { p_fxaa_lo = prog("#define SUB 0.0\n", fxaa_fs, ""); glUseProgram(p_fxaa_lo); uni(p_fxaa_lo, "u_src", 0); }
+        win_fxaa = 1;
+        aa_apply(mode, t_lo, f_aux, w1, h1, scale, NULL);   /* the filter as at the target's resolution */
+        win_fxaa = 0;
+        glViewport(0, 0, w, h);
+        glActiveTexture(GL_TEXTURE0 + 1); glBindTexture(GL_TEXTURE_2D, t_aux);
+        glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, t_lo);
+        glBindFramebuffer(GL_FRAMEBUFFER, dst_fbo);
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE);   /* (alpha as it is) */
+        glUseProgram(p_back);
+        glUniform4f(glGetUniformLocation(p_back, "u_rect"), win[0], win[1], win[2], win[3]);
+        glUniform4f(glGetUniformLocation(p_back, "u_lsz"), win[4], win[5],
+                    SDL_ceilf(SDL_max((win[2] - win[0]) * w / win[4], (win[3] - win[1]) * h / win[5])) + 1.0f, 0.0f);
+        glUniform4f(glGetUniformLocation(p_back, "u_metrics"), 1.0f / w, 1.0f / h, (float)w, (float)h);
+        if (!g_gles) glEnable(0x8642 /* GL_PROGRAM_POINT_SIZE */);
+        glDrawArrays(GL_POINTS, 0, w1 * h1);   /* (no pass(): the target keeps its contents) */
+        if (!g_gles) glDisable(0x8642);
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+        return;
+    }
     glViewport(0, 0, w, h);
     if (mode == 2 && (tw != w || th != h)) {
         target(&t_edges, &f_edges, GL_RG8, GL_RG, w, h);
@@ -539,7 +635,7 @@ void aa_apply(int mode, unsigned int src, unsigned int dst_fbo, int w, int h, fl
     }
     if (mode != 2) {
         glBindFramebuffer(GL_FRAMEBUFFER, dst_fbo);
-        pass(mode == 3 ? p_deband : p_fxaa, w, h);
+        pass(mode == 3 ? p_deband : win_fxaa ? p_fxaa_lo : p_fxaa, w, h);
         return;
     }
     glClearColor(0, 0, 0, 0);

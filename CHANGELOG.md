@@ -24,6 +24,9 @@
   "Smoother Motion Rate" (GRAPHICS) brings back a new image at every refresh (Display Rate).
 - **Adaptive Smoother Motion** (new setting, GRAPHICS, off by default): when the graphics card can't keep up, fewer
   in-between images, still evenly spaced, instead of uneven skips; more come back when it can.
+- **Faster anti-aliasing at high Internal Resolutions**: with the Internal Resolution well above the window (e.g. 4x
+  on a 720p or 1080p screen), FXAA, SMAA and Deband now work at the window's resolution and look the same: SMAA about
+  twice as fast there (integrated Radeon, 4x on 720p: 6.8 -> 2.5 ms a frame).
 
 ### Fixes
 
