@@ -23,7 +23,8 @@
  * change (APPLY, CANCEL), or says nothing would.
  *
  * Test aids: RECVX_BENCH=1 starts the benchmark at the first title menu without asking (=2 also exits after the result:
- * headless runs, docs/DEV_TOOLS.md); RECVX_BENCH_ROOMS=n only the first n rooms of the tour. Game thread. */
+ * headless runs, docs/DEV_TOOLS.md), =3 opens Recommended Settings there, =4 the benchmark's question; RECVX_BENCH_ROOMS=n
+ * only the first n rooms of the tour. Game thread. */
 #include "../../decomp/include/ps2/veronica/prog/types.h"
 #include "../../decomp/include/ps2/veronica/prog/main.h"
 #include "../../decomp/include/ps2/veronica/prog/room.h"
@@ -441,7 +442,7 @@ void bench_request(int what) { __atomic_store_n(&dl.req, what, __ATOMIC_RELEASE)
 /* host.c pc_skip_intro_press_start: the title's PRESS START passed at once (the benchmark's result waits, RECVX_BENCH) */
 int bench_title_waiting(void)
 {
-    int env = getenv("RECVX_BENCH") != NULL;
+    int env = getenv("RECVX_BENCH") && atoi(getenv("RECVX_BENCH")) < 3;
     return bm.result || dl.go || bm.armed || (env && !dl.open && dl.state == D_NONE && !bm.on);
 }
 
@@ -451,7 +452,14 @@ int pc_bench_offer(void)
     static int env_done;
     int r;
     if (bm.result) { dl.state = bm.result == 1 ? D_RESULT : D_CANCELLED; bm.result = 0; return 1; }
-    if (!env_done && getenv("RECVX_BENCH")) { env_done = 1; dl.state = D_ASK; dl.go = 1; return 1; }   /* (test aid: no question) */
+    if (!env_done && getenv("RECVX_BENCH")) {   /* (test aid: 1, 2 the benchmark without its question; 3 Recommended Settings, 4 the question) */
+        int e = atoi(getenv("RECVX_BENCH"));
+        env_done = 1;
+        dl.state = e == 3 ? D_REC_WAIT : D_ASK;
+        dl.go = e < 3;
+        if (e == 3) rec_probe_request();
+        return 1;
+    }
     if (!(r = __atomic_exchange_n(&dl.req, 0, __ATOMIC_ACQ_REL)) || g_coop.state != COOP_OFF) return 0;
     if (r == 1) dl.state = D_ASK;
     else { dl.state = D_REC_WAIT; rec_probe_request(); }
@@ -539,7 +547,7 @@ static int input(void)
     dl.esc = k && k[41];
     menu_mouse_take(m);
     if (press || rept || m->left || m->right || m->moved || dl.state == D_REC_WAIT) StopAdvScreenSaver(0);
-    pc_ui_dialog_place(head(), text(), 0.5f, 9, dl.state == D_RESULT ? 40 : 0, &y0, &y1);
+    pc_ui_dialog_place(head(), text(), 0.5f, 9, dl.state == D_RESULT ? 54 : 0, &y0, &y1);
     hit = pc_ui_dialog_btns_hit(y1, b, n, m->x, m->y);
     if (hit >= 0 && (m->moved || m->left) && hit != dl.sel) { dl.sel = hit; CallSystemSe(0, 2); }
     if (n > 1 && (rept & (BTN_LEFT | BTN_UP))) { dl.sel = (dl.sel + n - 1) % n; CallSystemSe(0, 2); }
@@ -588,10 +596,10 @@ int pc_bench_menu(void)
     AdvEasySetTextureList(0);
     AdvDwawOnePictureEx(0, 0xFFFFFFFF);   /* the title picture, darkened, as the lobby */
     pc_ui_rect(0, 0, 640, 480, 0xB0000000, Z_DIM);
-    pc_ui_dialog_place(head(), text(), 0.5f, 9, dl.state == D_RESULT ? 40 : 0, &y0, &y1);
+    pc_ui_dialog_place(head(), text(), 0.5f, 9, dl.state == D_RESULT ? 54 : 0, &y0, &y1);
     b = btns(&n);
     pc_ui_dialog_btns(y0, y1, Z_BOX, head(), text(), 0.5f, dl.state == D_REC_FAIL ? 0xFFFFC060 : 0xFFFFFFFF, 9, b, n, dl.sel);
-    if (dl.state == D_RESULT) pc_ui_text_wrap(132, y1 - 92, 376, bm.report, 0.4f, 0xFFC0C0C0, 2);   /* (the path as it is: not translated) */
+    if (dl.state == D_RESULT) pc_ui_text_wrap(132, y1 - 106, 376, bm.report, 0.4f, 0xFFC0C0C0, 3);   /* (the path as it is: not translated) */
     AdvEasySetTextureList(0);   /* the title's texture list again (the font set its own) */
     if (r) pc_bench_menu_close();
     return r;

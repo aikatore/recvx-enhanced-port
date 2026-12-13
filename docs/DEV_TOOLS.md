@@ -246,8 +246,8 @@ cd /tmp/bench && __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50
   RECVX_BENCH=2 build64/pc/recvx "$RECVX_ISO" --skip-intro --size 1280x720 --save-dir /tmp/bench/save
 ```
 
-`RECVX_BENCH=1` starts it at the first title menu without the question (`=2` also exits after the result screen),
-`RECVX_BENCH_ROOMS=n` keeps the first n rooms.
+`RECVX_BENCH=1` starts it at the first title menu without the question (`=2` also exits after the result screen; `=3`
+opens Recommended Settings' screen there, `=4` the benchmark's question), `RECVX_BENCH_ROOMS=n` keeps the first n rooms.
 
 ## Recommended settings
 
