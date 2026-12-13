@@ -67,7 +67,7 @@ enum { HP_MAIN, HP_CREATE, HP_GAMES, HP_INVITES, HP_HALLS, HP_PLAYERS, HP_PLAYER
 static const char* const page_name[HP_N] = { "HUB TERMINAL", "CREATE GAME", "PUBLIC GAMES", "INVITES", "HALLS", "PLAYERS", "PLAYERS",
                                              "SETTINGS", "Muted and hidden players", "CHARACTER MODEL" };
 enum { R_BACK, R_GO, R_LISTING, R_CREATE, R_GPAGE, R_GAME, R_ASK, R_OUT, R_HALL, R_NEWHALL, R_PLAYER, R_INVITE, R_MUTE, R_HIDE,
-       R_COOPSET, R_DRAWN, R_TAGS, R_TITLE_ONLY, R_MARK, R_LOOK, R_INFO };
+       R_COOPSET, R_DRAWN, R_TAGS, R_TITLE_ONLY, R_MARK, R_INFO };
 enum { D_NONE, D_PROMPT, D_JOIN };      /* a dialog over the page */
 
 typedef struct Row {
@@ -186,6 +186,12 @@ static const Setting* look_setting(void)   /* "Character Model" (Claire's Model 
     int k = menu_setting(g_appear_per ? "Claire's Model" : "Character Model");
     return k >= 0 ? &g_settings[k] : NULL;
 }
+/* the locker (HP_LOOK) is the title's 3D look picker (lobby_glue.c pc_hub_look_*): its list and preview over PAUSE; confirm
+   sets look_setting() once (the hub hears it once: hub_glue.c own_look), cancel leaves it */
+void pc_hub_look_open(const Setting* s);
+int  pc_hub_look_input(int port, int esc, unsigned int ok, unsigned int cancel);   /* 1: ended (and released) */
+void pc_hub_look_draw(void);
+void pc_hub_look_close(void);
 
 static void build(void)
 {
@@ -319,14 +325,6 @@ static void build(void)
         if (!n_rows) hm_row(R_INFO, 0, "Nobody is muted or hidden.", "");
         hm_row(R_BACK, 0, "BACK", "Back to the settings.");
         break;
-    case HP_LOOK: {
-        const Setting* s = look_setting();
-        r = hm_row(R_LOOK, 0, "Your Look", "Your look here and in your next games. Other players see it when their game has it (an import of yours they lack shows as Claire).");
-        r->steps = 1;
-        if (s) settings_value(s, r->value, sizeof(r->value));
-        hm_row(R_BACK, 0, "CLOSE", "Back to the hub.");
-        break;
-    }
     }
     if (hm.sel[hm.page] >= n_rows) hm.sel[hm.page] = n_rows - 1;
     if (hm.sel[hm.page] < 0) hm.sel[hm.page] = 0;
@@ -340,6 +338,10 @@ static void go(int page)
     hm.top = 0;
     if (page == HP_GAMES) { hm.gpage = 0; hubc_list(0); }
     if (page == HP_HALLS) hubc_halls_req();
+    if (page == HP_LOOK) {   /* (a locked setting: no picker, the page closes at its first input) */
+        const Setting* s = look_setting();
+        pc_hub_look_open(s && !settings_locked(s) ? s : NULL);
+    }
     build();
     host_log("hub menu: %s\n", page_name[page]);
 }
@@ -347,6 +349,7 @@ static void go(int page)
 void hub_menu_open(int what, const uint8_t id[16], int from_pause)
 {
     int keep = hm.up && hm.from_pause;
+    pc_hub_look_close();   /* (a prompt over the locker: its page goes, so does its preview) */
     memset(&hm, 0, sizeof(hm));
     hm.up = 1;
     hm.from_pause = from_pause || keep;
@@ -365,7 +368,12 @@ void hub_menu_open(int what, const uint8_t id[16], int from_pause)
     }
 }
 
-void hub_menu_close(void) { if (hm.up) host_log("hub menu: closed\n"); hm.up = 0; }
+void hub_menu_close(void)
+{
+    pc_hub_look_close();   /* (the locker's preview: released before OPTION puts the room's textures back) */
+    if (hm.up) host_log("hub menu: closed\n");
+    hm.up = 0;
+}
 
 /* BACK: the page before, or out of the hub's pages (the pause's own page, or the game) */
 static int back(void)
@@ -404,13 +412,6 @@ static void change(Row* r, int dir)
         settings_save_later();
         break;
     case R_TAGS: g_hub.nametags = (g_hub.nametags + dir + 3) % 3; settings_save_later(); break;
-    case R_LOOK: {
-        const Setting* s = look_setting();
-        if (!s || settings_locked(s)) { CallSystemSe(0, 1); return; }
-        settings_step(s, dir);
-        host_log("hub menu: look %d\n", settings_get(s));
-        break;
-    }
     default: return;
     }
     CallSystemSe(0, 2);
@@ -482,7 +483,7 @@ static int activate(Row* r)
         AdvWork.OptFadeType = 0;
         return 4;
     case R_TITLE_ONLY: CallSystemSe(0, 3); hub_note_set(tr("Opens with Create Game.")); go(HP_CREATE); return 0;
-    case R_LISTING: case R_GPAGE: case R_DRAWN: case R_TAGS: case R_LOOK: change(r, 1); return 0;
+    case R_LISTING: case R_GPAGE: case R_DRAWN: case R_TAGS: change(r, 1); return 0;
     }
     return 0;
 }
@@ -575,6 +576,14 @@ int hub_menu_input(int port, int esc)
         AdvWork.OptFadeType = 0;
         return -1;
     }
+    if (hm.page == HP_LOOK) {   /* the locker: the picker takes the input; confirmed or cancelled, the page closes (its
+                                   sound was the picker's) */
+        if (!pc_hub_look_input(port, esc, ok | P_START, cancel | P_SELECT)) return 0;
+        hub_menu_close();
+        if (hm.from_pause) return 0;
+        AdvWork.OptFadeType = 0;
+        return -1;
+    }
     if (hm.page == HP_GAMES && hm.frames % 300 == 0) hubc_list(hm.gpage);   /* (every 10 s; the hub allows 30 a minute) */
     if (hm.page == HP_HALLS && hm.frames % 60 == 0) hubc_halls_req();   /* (every 2 s, HUB.md 5.6) */
     build();
@@ -613,7 +622,7 @@ int hub_menu_input(int port, int esc)
         if (rows[hit].steps && x >= row_x1() - 150) { change(&rows[hit], x < row_x1() - 75 ? -1 : 1); return 0; }   /* (its arrows) */
         return activate(&rows[hit]);
     }
-    if (m->right || esc || (press & (cancel | P_SELECT)) || ((press & P_START) && !pad_kb_start() && !list_page() && hm.page != HP_LOOK)) return back();
+    if (m->right || esc || (press & (cancel | P_SELECT)) || ((press & P_START) && !pad_kb_start() && !list_page())) return back();
     if (rept & P_UP) move(-1);
     else if (rept & P_DOWN) move(1);
     else if ((rept & (P_LEFT | P_RIGHT)) && rows[s].steps) change(&rows[s], (rept & P_LEFT) ? -1 : 1);
@@ -672,11 +681,16 @@ void hub_menu_draw(void)
     if (!hm.up) return;
     hm.rtl = lang_rtl_text();
     if (!n_rows) build();
+    if (hm.page == HP_LOOK) {   /* the locker: the 3D picker under the page's heading */
+        text_m(PX - 4, 24, "CHARACTER MODEL", 1.0f, 0xFFFFFFFF);
+        pc_hub_look_draw();
+        return;
+    }
     pc_ui_tight_apos(1);
     s = hm.sel[hm.page];
-    text_m(PX - 4, 24, hm.page == HP_LOOK ? "CHARACTER MODEL" : "HUB TERMINAL", 1.0f, 0xFFFFFFFF);
+    text_m(PX - 4, 24, "HUB TERMINAL", 1.0f, 0xFFFFFFFF);
     text_m(PX, 64, "The hub keeps running.", 0.48f, C_LOCK);
-    if (hm.page != HP_MAIN && hm.page != HP_LOOK) {   /* the breadcrumb (the font has no '>': an arrow) */
+    if (hm.page != HP_MAIN) {   /* the breadcrumb (the font has no '>': an arrow) */
         float bx = PX + pc_ui_text_w("HUB TERMINAL", 0.45f) + 20;
         text_m(PX, 80, "HUB TERMINAL", 0.45f, C_ROW);
         pc_ui_arrow(mx(bx - 8, 0), 87, hm.rtl ? -1 : 1, C_ROW);

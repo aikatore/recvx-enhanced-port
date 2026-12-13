@@ -248,12 +248,22 @@ static void own_model(HubModel* m)
     }
 }
 
-/* our look: announced when it changes (the Character Model setting: the locker, SETTINGS) */
+/* our look: announced when it changes (the Character Model setting: the locker's confirm, PAUSE > SETTINGS' look rows), at
+   most once in LOOK_MS: a change inside it waits, and whatever the look is when it ends goes out (the last one wins; every
+   MODEL makes the hub send our roster entry to the whole hall, and every viewer may load a model for it). hub.model is the
+   look the hub has (ENTER carries it) */
+#define LOOK_MS 3000u
 static void own_look(void)
 {
+    static uint64_t sent;
+    uint64_t now = net_ms();
     HubModel m;
     own_model(&m);
-    if (memcmp(&m, &hub.model, sizeof(m))) { hub.model = m; hubc_model(&m); host_log("hub: our look: kind %d num %d %s\n", m.kind, m.num, m.key); }
+    if (!memcmp(&m, &hub.model, sizeof(m)) || (sent && now - sent < LOOK_MS)) return;
+    sent = now;
+    hub.model = m;
+    hubc_model(&m);
+    host_log("hub: our look: kind %d num %d %s\n", m.kind, m.num, m.key);
 }
 
 static void own_pose(void)
