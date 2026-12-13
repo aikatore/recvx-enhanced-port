@@ -76,6 +76,7 @@ typedef struct HubStats {
     unsigned long long hellos, auths, sessions_total, dgrams_in, dgrams_out, bytes_in, bytes_out, poses_bytes;
     unsigned long long drop_hello_rate, drop_msg_rate, drop_in_bw, drop_out_bw, drop_total_bw, drop_invalid, drop_auth,
         drop_replay, drop_cookie, drop_banned, drop_busy, drop_pose_bounds, drop_pose_speed, drop_reserved;
+    unsigned long long model_held;   /* MODEL over its budget: held, the last applied later (counted per message held) */
     unsigned long long halls_full, switch_ok, switch_full, switch_rate;
     unsigned long long props[11];   /* proposals by result (HUB_A_*; 0 unused) */
     unsigned long long handoffs, published_total, log_suppressed, kicked, ended[5];   /* ended by BYE reason */

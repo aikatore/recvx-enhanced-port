@@ -476,7 +476,11 @@ right (the client rule of 3.11).
 u16 at 4 (the hall bounds the server checks against, section 6.4; the client compares with its own and refuses a hub
 with another: `HUB_E_HALL`), zero u16 at 6.
 
-**LEAVE** (c -> s, 4): `reason` u16 (0). The session stays (listing, proposals). **MODEL** (c -> s, 48): a `HubModel`.
+**LEAVE** (c -> s, 4): `reason` u16 (0). The session stays (listing, proposals). **MODEL** (c -> s, 48): a `HubModel`. As built (M6):
+MODEL has a budget of its own besides `msgs_per_sec` (each one is a reliable ROSTER entry to every member of the hall):
+0.5 a second, bursts of 3; one over it is held, not dropped (the last one wins) and applied when the budget refilled,
+so the look a player ends on always arrives (`hub_server.c model_apply`, metric `recvxhub_models_held_total`, ctest `hub`
+`test_models`). The game sends its look once, when the locker's choice is confirmed, at most one every few seconds.
 
 `HubModel` (48 bytes): `kind` u8 at 0 (0 the default Claire, 1 a player look `num` 1..5 = `CoopState.chr` 1..5 and 6 the
 Dreamcast Steve, 2 a catalogue entry, 3 an import), zero u8 at 1, `num` u16 at 2 (kind 2: the catalogue index as a hint;

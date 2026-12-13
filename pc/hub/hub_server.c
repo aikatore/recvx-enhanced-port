@@ -41,8 +41,10 @@ typedef struct Sess {
     double rtt;
     uint32_t peer_time;         /* the last KEEPALIVE time from the client (echoed) */
     /* budgets */
-    double t_msg, t_in, t_out, t_pose, t_list, t_prop;
-    uint64_t f_msg, f_in, f_out, f_pose, f_list, f_prop, halls_req_ms;
+    double t_msg, t_in, t_out, t_pose, t_list, t_prop, t_model;
+    uint64_t f_msg, f_in, f_out, f_pose, f_list, f_prop, f_model, halls_req_ms;
+    int model_pend;             /* a MODEL over its budget: model_next waits (the last one wins), model_apply */
+    HubModel model_next;
     /* presence */
     int hall, slot, has_pose, menu;
     HubModel model;
@@ -425,6 +427,25 @@ static void roster_changed(Sess* s)   /* name/model/flags of s changed: the hall
     if (s->hall) roster_dirty_all(&halls[s->hall], s->slot, -1);
 }
 
+/* a look change (MODEL, HUB.md 3.6) goes to every member of the hall as a reliable ROSTER entry, so it has a budget of
+   its own besides msgs_per_sec: MODEL_RATE a second, bursts of MODEL_BURST. One over it is not dropped but held (the
+   last one wins) and applied when the budget refilled (sess_tick): a player browsing looks costs the hall at most one
+   roster update every 2 s, and the look it ends on always arrives. (The game itself sends its look once, when the
+   locker's choice is confirmed, and at most one every 3 s: hub_glue.c own_look.) */
+#define MODEL_RATE 0.5
+#define MODEL_BURST 3.0
+static void model_apply(Sess* s, uint64_t now)
+{
+    if (!s->model_pend) return;
+    s->t_model = bucket(s->t_model, &s->f_model, now, MODEL_RATE, MODEL_BURST);
+    if (s->t_model < 1) return;
+    s->t_model -= 1;
+    s->model_pend = 0;
+    if (!memcmp(&s->model, &s->model_next, sizeof(s->model))) return;
+    s->model = s->model_next;
+    roster_changed(s);
+}
+
 /* ---------------------------------------------------------------- games and proposals */
 static void prop_close(Prop* p, int reason, uint64_t now);
 static void game_unlist(Sess* s)
@@ -762,8 +783,8 @@ static void on_auth(const RdvAddr* from, const uint8_t* buf, int n, HubMsg* q, u
         s->restricted = ban_find(1, id, iph, unix_s(now)) != NULL;
         s->last_rx = s->last_tx = s->created = now;
         s->t_msg = 2.0 * cfg.msgs_per_sec; s->t_in = 2048.0 * cfg.in_kbps; s->t_out = 2048.0 * cfg.out_kbps; s->t_pose = 1.5 * cfg.pose_hz;
-        s->t_list = cfg.list_per_min; s->t_prop = cfg.proposals_per_min;
-        s->f_msg = s->f_in = s->f_out = s->f_pose = s->f_list = s->f_prop = now;
+        s->t_list = cfg.list_per_min; s->t_prop = cfg.proposals_per_min; s->t_model = MODEL_BURST;
+        s->f_msg = s->f_in = s->f_out = s->f_pose = s->f_list = s->f_prop = s->f_model = now;
         nss++;
         st.sessions = nss;
         st.sessions_total++;
@@ -1179,8 +1200,10 @@ static void on_sealed(const RdvAddr* from, const uint8_t* buf, int n, HubMsg* q,
     case HUB_LEAVE: hall_leave(s, now); break;
     case HUB_MODEL:
         if (!hub_model_ok(&q->model)) { st.drop_invalid++; break; }
-        s->model = q->model;
-        roster_changed(s);
+        s->model_next = q->model;
+        s->model_pend = 1;
+        model_apply(s, now);
+        if (s->model_pend) st.model_held++;
         break;
     case HUB_POSE: on_pose(s, q, now); break;
     case HUB_HALLS_REQ: on_halls_req(s, now); break;
@@ -1227,6 +1250,7 @@ void hub_input(const RdvAddr* from, const uint8_t* buf, int n, uint64_t now)
 static void sess_tick(Sess* s, uint64_t now)
 {
     int i;
+    model_apply(s, now);   /* (a look held back by its budget: now, once a token came) */
     double rto = s->rtt ? 2 * s->rtt : 300;
     if (rto < 150) rto = 150;
     if (rto > 1000) rto = 1000;
@@ -1552,6 +1576,7 @@ static int metrics(Metric* m)
     M("recvxhub_proposals_open", NULL, NULL, st.proposals, 0);
     for (i = 1; i < 11; i++) M("recvxhub_proposals_total", "result", ans_name[i], st.props[i], 0);
     M("recvxhub_handoffs_total", NULL, NULL, st.handoffs, 0);
+    M("recvxhub_models_held_total", NULL, NULL, st.model_held, 0);   /* (looks over their budget: held, the last applied later) */
     M("recvxhub_poses_bytes_total", NULL, NULL, st.poses_bytes, 0);
     M("recvxhub_poses_bytes_per_second", NULL, NULL, st.poses_rate, 0);
     M("recvxhub_datagrams_total", "dir", "in", st.dgrams_in, 0);

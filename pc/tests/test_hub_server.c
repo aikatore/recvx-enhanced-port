@@ -998,6 +998,55 @@ static void test_moderation(void)
     }
 }
 
+/* MODEL's own budget (0.5 a second, bursts of 3): a flood of look changes reaches the hall as at most a few roster
+   updates; the ones over the budget are held, and the last one arrives once the budget refilled (M6) */
+static int model_sets(C* c, const uint8_t id[16], int* num)
+{
+    int k, e, n = 0;
+    pump(c);
+    for (k = 0; k < c->nin; k++)
+        if (c->in[k].type == HUB_ROSTER)
+            for (e = 0; e < c->in[k].n; e++)
+                if (c->in[k].e.roster[e].op == HUB_RO_SET && !memcmp(c->in[k].e.roster[e].id, id, 16)) { n++; *num = c->in[k].e.roster[e].model.num; }
+    return n;
+}
+static void test_models(void)
+{
+    HubConfig cf = base();
+    static C a, b;
+    HubMsg m;
+    int i, num = 0, n;
+    unsigned long long h0;
+    start(&cf);
+    mkclient(&a, 190, 9400, "Looks");
+    mkclient(&b, 191, 9400, "Watch");
+    CHECK(connect_c(&a) == HUB_WELCOME && connect_c(&b) == HUB_WELCOME);
+    enter(&a, 0);
+    enter(&b, 0);
+    step(500);
+    clear(&b);
+    h0 = hub_stats()->model_held;
+    for (i = 0; i < 12; i++) {   /* 12 looks in 0.6 s, the last one num 5 */
+        memset(&m, 0, sizeof(m));
+        m.type = HUB_MODEL;
+        m.model.kind = 1;
+        m.model.num = (uint16_t)(i == 11 ? 5 : 2 + i % 3);
+        csend(&a, &m);
+        step(50);
+    }
+    n = model_sets(&b, a.card.id, &num);
+    if (!(n >= 1 && n <= 4)) printf("models: %d roster sets in the flood\n", n);
+    CHECK(n >= 1 && n <= 4);   /* (the burst of 3, at most one more refilled; the other 8 held) */
+    CHECK(hub_stats()->model_held - h0 >= 8);
+    clear(&b);
+    step(3000);
+    n = model_sets(&b, a.card.id, &num);
+    CHECK(n == 1 && num == 5);   /* the last look, once */
+    clear(&b);
+    step(3000);
+    CHECK(model_sets(&b, a.card.id, &num) == 0);   /* (nothing more) */
+}
+
 static void test_budgets(void)
 {
     HubConfig cf = base();
@@ -1117,6 +1166,7 @@ int hub_server_tests(void)   /* (stdout unbuffered: FAIL lines survive a crash) 
     test_proposals();
     test_moderation();
     test_budgets();
+    test_models();
     test_config();
     test_log();
     hub_log = nul;
