@@ -1239,8 +1239,9 @@ after M0: the hub uses this retail room; our own recreation of the RPD hall is p
 hall (6.2a): 140 x 120 units of marble floor, the main staircase in the middle up to a landing (y 32), side stairs on
 both sides up to the gallery (y 44: the wings and the bridge across the hall), all usable both ways. Two props stand
 against the side walls of the ground floor: the **terminal**
-(the HUB TERMINAL, 5.6) and the **locker** (the look select). The room's own lights, fog, cameras (9 fixed cuts) and
-lasting effects stay as they are; the save room theme plays.
+(the HUB TERMINAL, 5.6) and the **locker** (the look select). The room's cameras (9 fixed cuts), its lights (where they
+are, their colours, which cut shows which) and lasting effects stay; their levels are retouched into a lit, warm lobby
+(6.2b); the save room theme plays.
 
 ### 6.2 Room id, the copy, sound, music
 
@@ -1314,6 +1315,32 @@ the hub still opens; `hub_room.c hub_room_repair`, the indices are RM_5820's):
 Left as they are: hairline cracks painted into wall textures the west shares (pixel edits), the dark arched doors (as
 on the disc: the hub's and the retail room's frames at the same camera are pixel-identical). Cut 3 only shows a pocket
 in the south-east corner the player cannot reach (walking there stops at z 19); it is outside the hall bounds.
+
+### 6.2b The look: a lit lobby
+
+RM_5820 is lit for the end of a boss fight: grey ambients (0.4 the room, 0.3 the characters), a dim blue fill light,
+fires and sconces flickering at random every frame (light types 4 and 5), a cold blue-grey fog from the camera to 140..310
+units, a dark vignette on three cuts. The copy keeps the hall and its lights and lifts the levels (user's wish after M5:
+brighter, less fog, still the mansion hall), `hub_room.c hub_room_light`, in every copy of a room with RM_5820's counts
+(9 cuts, 27 lights; not only the repaired disc file):
+
+| What | RM_5820 | The hub |
+|---|---|---|
+| Ambient slot 0 (room, objects, items) | 0.40 / 0.40 / 0.40 | 0.60 / 0.56 / 0.51 |
+| Ambient slot 1 (characters: the player and every ghost) | 0.30 / 0.30 / 0.30 | 0.56 / 0.52 / 0.48 |
+| Lights 4.. of types 4 / 5 (random flicker +-25 / +-50 %) | flicker | type 1, a slow sine pulse (75..100 %), `aspd` 1 + k % 3 (a half period of 4.3, 2.1 or 1.4 s: not in step) |
+| Point lights 4.. | as authored | colour x 1.33, far range x 1.25 |
+| Directional fill (lights 8, 12, 17, 19; the first one on is used) | 0.10 / 0.13 / 0.18 and dimmer, blue | 0.30 / 0.27 / 0.22 |
+| Fog (the room's for first person, each cut camera's) | `0x272B31` (cuts) / `0x261E1D` (room), far 142..313 | `0x443D36`, the same near start, the far end twice as far |
+| Vignette (`fil_no` 2: cuts 0, 3, 7) | alpha 0x2F on cut 0, 0x1F on 3 and 7 | 0x1F on all three |
+
+The ghosts are drawn with the characters' ambient (`hub_ghost.c`; before, `placer_draw` ran while the items' ambient was
+still set), so they and the player match and the name tags stand over lit figures. The settings act on the hub as on
+any room: Fog Intensity scales the fog (100 % is the look above, which needs no lower setting), Screen Effects hides or
+stretches the vignette, Over Shoulder's Lighting and Fog fades between the cuts' values. The light pass is part of the
+saved copy: `HUB_ROOM_BUILD` 2 (a build 1 file is made again once: "made by another version (1, now 2)"). Before / after
+screenshots (native and emulated renderer, fixed cuts and Over Shoulder, with fake players):
+`/work/Projekte/recvx-coop-hub/shots/light/` (outside the repository).
 
 ### 6.3 Performance budget
 

@@ -83,6 +83,31 @@ int main(void)
     CHECK(hub_room_patch(f, N, effs, why, sizeof why) == 2);
     pn = pc_prs_pack_literals(f, N, packed);
     CHECK(pc_prs_decode(packed, pn, back, sizeof back) == N && !memcmp(back, f, N));
+    /* the lobby's light (HUB.md 6.2b), only for a room with RM_5820's counts (9 cuts, 27 lights; the fixture above has
+       none and kept its room block): ambients, the flicker a slow pulse, point lights brighter, the fog warm and farther,
+       cut 0's vignette lighter */
+    {
+        enum { BIG = 0x5000, CUTP = 0x1000, LGTP = 0x3000 };
+        static unsigned char b[BIG];
+        float v;
+        uint32_t u;
+        memset(b, 0, BIG);
+        room(b, 60);
+        put32(b + H0, CUTP); put32(b + H0 + 4, LGTP);
+        put32(b + H0 + 0x80, 9); put32(b + H0 + 0x84, 27);
+        v = -142; memcpy(b + H0 + 0x110, &v, 4);
+        put32(b + LGTP + 0xE0 * 5 + 4, 4); put32(b + LGTP + 0xE0 * 5 + 24, 4);   /* light 5: a flickering point light */
+        v = 0.6f; memcpy(b + LGTP + 0xE0 * 5 + 76, &v, 4);
+        v = -233; memcpy(b + CUTP + 0x20 + 192, &v, 4);                         /* cut 0 cam 0: fog to 233, vignette 0x20 */
+        b[CUTP + 0x20 + 81] = 2; b[CUTP + 0x20 + 82] = 0x21;
+        CHECK(hub_room_patch(b, BIG, effs, why, sizeof why) >= 0);
+        memcpy(&v, b + H0 + 0x3BC, 4); CHECK(v > 0.59f && v < 0.61f);           /* amb_r[0] */
+        memcpy(&v, b + H0 + 0x110, 4); CHECK(v == -284);
+        memcpy(&u, b + LGTP + 0xE0 * 5 + 4, 4); CHECK(u == 1);
+        memcpy(&v, b + LGTP + 0xE0 * 5 + 76, 4); CHECK(v > 0.79f && v < 0.81f);
+        memcpy(&v, b + CUTP + 0x20 + 192, 4); CHECK(v == -466);
+        CHECK(b[CUTP + 0x20 + 82] == 0x11);
+    }
     /* nothing served while the hub is off */
     {
         uint32_t sz;

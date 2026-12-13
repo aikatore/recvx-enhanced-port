@@ -225,6 +225,12 @@ void hub_ghost_draw(void)
     if (!src_ok || !ply2.mlwP || !gh_n) { last_drawn = 0; return; }
     njControl3D(0);
     bhSetHalfLight();   /* (lit as the players are) */
+    /* ... with the characters' ambient (bhAllDrawModel sets it only after placer_draw: the items' was still on) */
+    {
+        int a = (unsigned char)rom->amb_chr;
+        njCnkSetEasyMultiAmbient(rom->amb_r[a], rom->amb_g[a], rom->amb_b[a]);
+        njCnkSetSimpleMultiAmbient(rom->amb_r[a], rom->amb_g[a], rom->amb_b[a]);
+    }
     for (i = 0; i < gh_n && drawn < want; i++) {
         const HubGhostView* g = &gh[i].v;
         int slot = gh[i].slot, cost;
