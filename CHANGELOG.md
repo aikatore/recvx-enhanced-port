@@ -4,8 +4,8 @@
 
 ### Changes
 
-- **Co-op hub**: MULTIPLAYER > **HUB** is a 3D lobby where you meet other players, list your game publicly, ask to
-  join one or invite someone, without passing codes around. The co-op lobby's new **Listing** row (Private by
+- **Co-op hub**: MULTIPLAYER > **HUB** is a 3D lobby where you meet other players, list your game publicly and keep walking around until
+  you accept a request, ask to join one or invite someone, without passing codes around. The co-op lobby's new **Listing** row (Private by
   default) puts a game without a room password into the hub.
 - **Benchmark**: SETTINGS > GRAPHICS > Run Benchmark plays a 3-minute tour of demanding rooms with your settings and
   saves a report (frame rates per room, graphics card, settings) in the game's `benchmark` folder, to attach to a bug

@@ -488,6 +488,7 @@ static void pause_draw(void)
 }
 
 /* DisplayOptionPlateLevel0 in a game: the pause menu; returns the next level (0 stay) */
+void pc_hub_look_close(void);   /* lobby_glue.c */
 int pc_pause(int port, int flag)
 {
     int next = 0;
@@ -499,6 +500,7 @@ int pc_pause(int port, int flag)
     }
     if (flag) next = pause_input(port);
     else menu_mouse_take(&mt);
+    if (next < 0) pc_hub_look_close();   /* (the hub's locker: its preview released before OPTION puts the room's textures back) */
     pause_draw();
     pc_options_quit_draw();
     FlushPlate();   /* (the pulse of the chosen answer, as level 0 does each frame) */

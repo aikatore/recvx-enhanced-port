@@ -115,7 +115,8 @@ void ui_frame_plain(const char* root, const char* const* path, int n);   /* the 
 
 /* GAME SETUP (pc/glue/setup_glue.c, game thread): where it is shown, and its rows that are not table rows. ui_rows.c asks
    these for every row of a GAME SETUP category (wherever it is shown: NEW GAME, the pause menu, the lobby). */
-enum { SC_NEWGAME, SC_INGAME, SC_LOBBY_HOST, SC_LOBBY_GUEST };   /* the context (a lobby guest reads only) */
+enum { SC_NEWGAME, SC_INGAME, SC_LOBBY_HOST, SC_LOBBY_GUEST, SC_HUB };   /* the context (a lobby guest reads only; SC_HUB: the
+                                                                          co-op hub's CREATE GAME, the next game's as the host's lobby) */
 extern int g_setup_ctx;
 int  setup_cat_shown(int c);
 int  setup_row_shown(const MenuRow* m, int shown);   /* shown: what the table says */
@@ -144,6 +145,8 @@ int  pc_setup_lobby(void);                           /* per frame: 0 stay, 1 bac
 void setup_lobby_close(void);                        /* ... closed by its host (the lobby closes, the session ended) */
 int  setup_lobby_start(int d);                       /* a new game of difficulty d: 2 start now, 1 BioRand's dialogs first */
 int  setup_flow_frame(void);                         /* ... those dialogs: 0 on, 1 over, 2 the game starts */
+void setup_hub_open(int cat);                        /* the co-op hub's CREATE GAME: the next game's setup in the pause (level 4) */
+void setup_hub_close(void);                          /* ... its row screen left */
 void setup_lobby_type(int on);                       /* the host's Game Type in the lobby (1 BioRand) */
 int  setup_lobby_bio(void);
 int  setup_lobby_bio_ready(void);                    /* the installed BioRand game is this setup's */

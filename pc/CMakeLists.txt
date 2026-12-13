@@ -610,6 +610,10 @@ if(TARGET recvx-hub)
     # (alone: ten headless games with a hub and fakes, which ran late under a parallel ctest's load; its games end at a
     #  frame, not by the clock, so the time limit is only a net)
     set_tests_properties(hub_sandbox PROPERTIES SKIP_RETURN_CODE 77 LABELS disc TIMEOUT 2400 RUN_SERIAL TRUE)
+    # hub_locker (HUB.md 5.14): the locker's 3D picker; browsing announces nothing, a confirmed look once, cancel nothing,
+    # MODEL at most once in 3 s
+    add_test(NAME hub_locker COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tools/hub_locker_check.sh $<TARGET_FILE_DIR:recvx>)
+    set_tests_properties(hub_locker PROPERTIES SKIP_RETURN_CODE 77 LABELS disc TIMEOUT 1200 RUN_SERIAL TRUE)
 endif()
 # hub_check (docs/HUB.md 7.2 M4): join requests, invites, declines, timeouts, the re-handoff, the way back into the hub,
 # the listing and the IP privacy end to end: two games per case with a local recvx-hub and recvx-server in a namespace

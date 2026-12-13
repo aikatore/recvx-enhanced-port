@@ -1,8 +1,9 @@
 /* The hub server core (pc/hub/hub_server.c) on a fake network and clock, the second half of
    ctest hub: the handshake (bad cookie, signature, version, name, replay, a repeated AUTH), the
    amplification invariant over every clear reply, halls (automatic placement and hall_fill, all
-   full, switches ok / full / rate / cooldown, a new hall, reloads raising and lowering halls and
-   players_per_hall, per-hall metrics), the roster, interest management, pose bounds and speed,
+   full, switches ok / full / rate / cooldown, an older game's NEW HALL, reloads raising and lowering halls and
+   players_per_hall, per-hall metrics; the hub's own hall policy: halls_min open from the start, one more at
+   halls_open_at, extras closing when empty but never below halls_min), the roster, interest management, pose bounds and speed,
    the list and its filters, proposals (accept and handoff, decline and its cooldown, every
    time-out, cancel, gone, busy, incompatible, restricted, not yours, a re-handoff), moderation
    and the ban file, budgets, the config parser against the example, log privacy. */
@@ -382,14 +383,18 @@ static void test_halls(void)
     int i, h1 = 0;
     char txt[8192];
     cf.halls = 3; cf.players_per_hall = 4; cf.hall_fill = 3; cf.switch_cooldown = 10; cf.switches_per_min = 2;
+    cf.halls_min = 2; cf.halls_open_at = 75;   /* 2 open; the 3rd when 6 of their 8 places are taken */
     start(&cf);
+    step(1100);
+    CHECK(hub_stats()->halls_open == 2);
     for (i = 0; i < 14; i++) {
         char nm[16];
         snprintf(nm, sizeof(nm), "P%d", i);
         mkclient(&c[i], 20 + i, 6000, nm);
         CHECK(connect_c(&c[i]) == HUB_WELCOME);
     }
-    /* automatic placement: 3 per hall (hall_fill), then the emptiest with a free place, then full */
+    /* automatic placement: 3 per hall (hall_fill; hall 3 opens with the 6th player), then the emptiest with a free
+       place, then full */
     for (i = 0; i < 9; i++) { enter(&c[i], 0); CHECK(in_hall(&c[i]) == 1 + i / 3); }
     for (i = 9; i < 12; i++) { enter(&c[i], 0); CHECK(in_hall(&c[i]) == 1 + (i - 9)); }
     enter(&c[12], 0);
@@ -440,9 +445,11 @@ static void test_halls(void)
     }
     step(10500);
     clear(&c[0]);
-    enter(&c[0], HUB_HALL_NEW);   /* a new hall: 3 open = halls */
-    CHECK(first(&c[0], HUB_FAIL) && first(&c[0], HUB_FAIL)->code == HUB_E_HALLS_FULL);
-    /* a reload raising halls: the waiting one gets in (a new hall), a switch to a new hall works */
+    enter(&c[0], HUB_HALL_NEW);   /* an older game's NEW HALL as a switch: refused, the player stays */
+    CHECK(first(&c[0], HUB_FAIL) && first(&c[0], HUB_FAIL)->code == HUB_E_HALLS_FULL && !first(&c[0], HUB_INSTANCE));
+    CHECK(hub_stats()->switch_ok == 1);
+    /* a reload raising halls: 12 of 12 places taken, so the hub opens halls 4 and 5 (12 of 20 is below 75 %); the
+       waiting one gets in, a switch to hall 5 works */
     cf.halls = 5;
     hub_reconfig(&cf, now);
     clear(&c[12]);
@@ -450,7 +457,7 @@ static void test_halls(void)
     CHECK(in_hall(&c[12]) == 4);
     step(10500);
     clear(&c[0]);
-    enter(&c[0], HUB_HALL_NEW);
+    enter(&c[0], 5);
     CHECK(in_hall(&c[0]) == 5);
     /* switches_per_min: 2 done this minute -> RATE */
     step(10500);
@@ -490,6 +497,88 @@ static void test_halls(void)
     for (i = 0; i < 14; i++) if (in_hall(&c[i]) == 4) simple(&c[i], HUB_LEAVE);
     step(61000);
     CHECK(hub_stats()->halls_open == 3);
+    CHECK(amp_bad == 0);
+}
+
+/* (M6) the hub opens and closes halls, players never: halls_min from the start, one more at halls_open_at percent of
+   the open places, extras close 60 s after their last player left unless the rest would be at the threshold, never
+   below halls_min; an older game's NEW HALL on entering is automatic placement; a closed number is not opened */
+static int open_list(C* c, int* nums)   /* HALLS: the open hall numbers */
+{
+    HubMsg* h;
+    int i;
+    step(1100);   /* (HALLS_REQ: once a second) */
+    clear(c);
+    simple(c, HUB_HALLS_REQ);
+    if (!(h = first(c, HUB_HALLS)) || h->hflags) return -1;
+    for (i = 0; i < h->n; i++) nums[i] = h->e.hall_list[i].hall;
+    return h->n;
+}
+static void test_hall_policy(void)
+{
+    HubConfig cf = base();
+    static C c[8];
+    int i, n, nums[256];
+    start(&cf);   /* the defaults: 5 of 8 */
+    step(1100);
+    CHECK(hub_stats()->halls_open == 5);
+    cf.halls = 3;   /* halls_min 5 clamped to halls 3 */
+    start(&cf);
+    step(1100);
+    CHECK(hub_stats()->halls_open == 3);
+    cf.halls = 4; cf.players_per_hall = 4; cf.hall_fill = 4; cf.halls_min = 2; cf.halls_open_at = 50; cf.switch_cooldown = 0;
+    start(&cf);
+    for (i = 0; i < 8; i++) {
+        char nm[16];
+        snprintf(nm, sizeof(nm), "Q%d", i);
+        mkclient(&c[i], 120 + i, 6000, nm);
+        CHECK(connect_c(&c[i]) == HUB_WELCOME);
+    }
+    n = open_list(&c[0], nums);
+    CHECK(n == 2 && nums[0] == 1 && nums[1] == 2);
+    for (i = 0; i < 4; i++) { enter(&c[i], 0); CHECK(in_hall(&c[i]) == 1); }   /* 4 of 8 places: hall 3 opens */
+    n = open_list(&c[0], nums);
+    CHECK(n == 3 && nums[2] == 3);
+    enter(&c[4], 0);
+    enter(&c[5], 0);   /* 6 of 12: hall 4 opens, no more (halls 4) */
+    CHECK(in_hall(&c[4]) == 2 && in_hall(&c[5]) == 2);
+    step(1100);
+    CHECK(hub_stats()->halls_open == 4);
+    /* a closed number is not opened by a player (before M6 it was: a regroup after a restart), and a refused
+       switch leaves the player where it is */
+    simple(&c[4], HUB_LEAVE); simple(&c[5], HUB_LEAVE);   /* 4 of 16: halls 3 and 4 are extras now */
+    step(61000);   /* hall 3 (the first empty for 60 s) closes; then 2 and 4 stay: without one, 4 of 8 is at 50 % */
+    n = open_list(&c[0], nums);
+    CHECK(n == 3 && nums[0] == 1 && nums[1] == 2 && nums[2] == 4);
+    clear(&c[4]);
+    enter(&c[4], 3);
+    CHECK(first(&c[4], HUB_FAIL) && first(&c[4], HUB_FAIL)->code == HUB_E_HALL_FULL && !in_hall(&c[4]));
+    clear(&c[0]);
+    enter(&c[0], 3);
+    CHECK(first(&c[0], HUB_FAIL) && first(&c[0], HUB_FAIL)->code == HUB_E_HALL_FULL && !first(&c[0], HUB_INSTANCE));
+    /* an older game's NEW HALL on entering: automatic placement (hall 1 is at hall_fill: the fullest below it, 2) */
+    clear(&c[4]);
+    enter(&c[4], HUB_HALL_NEW);
+    CHECK(in_hall(&c[4]) == 2);
+    simple(&c[4], HUB_LEAVE);
+    simple(&c[3], HUB_LEAVE);   /* 3 of 12: hall 4 closes, 3 of 8 is below 50 % */
+    step(61000);
+    n = open_list(&c[0], nums);
+    CHECK(n == 2 && nums[0] == 1 && nums[1] == 2);
+    for (i = 0; i < 3; i++) simple(&c[i], HUB_LEAVE);   /* nobody left: still halls_min */
+    step(121000);
+    n = open_list(&c[0], nums);
+    CHECK(n == 2 && nums[0] == 1 && nums[1] == 2);
+    /* a reload raising halls_min opens at once; lowering it lets the empty extras close */
+    cf.halls_min = 4;
+    hub_reconfig(&cf, now);
+    step(1100);
+    CHECK(hub_stats()->halls_open == 4);
+    cf.halls_min = 1;
+    hub_reconfig(&cf, now);
+    step(61000);
+    n = open_list(&c[0], nums);
+    CHECK(n == 1);   /* (the one that was empty the shortest: halls close in the order their 60 s end) */
     CHECK(amp_bad == 0);
 }
 
@@ -909,6 +998,55 @@ static void test_moderation(void)
     }
 }
 
+/* MODEL's own budget (0.5 a second, bursts of 3): a flood of look changes reaches the hall as at most a few roster
+   updates; the ones over the budget are held, and the last one arrives once the budget refilled (M6) */
+static int model_sets(C* c, const uint8_t id[16], int* num)
+{
+    int k, e, n = 0;
+    pump(c);
+    for (k = 0; k < c->nin; k++)
+        if (c->in[k].type == HUB_ROSTER)
+            for (e = 0; e < c->in[k].n; e++)
+                if (c->in[k].e.roster[e].op == HUB_RO_SET && !memcmp(c->in[k].e.roster[e].id, id, 16)) { n++; *num = c->in[k].e.roster[e].model.num; }
+    return n;
+}
+static void test_models(void)
+{
+    HubConfig cf = base();
+    static C a, b;
+    HubMsg m;
+    int i, num = 0, n;
+    unsigned long long h0;
+    start(&cf);
+    mkclient(&a, 190, 9400, "Looks");
+    mkclient(&b, 191, 9400, "Watch");
+    CHECK(connect_c(&a) == HUB_WELCOME && connect_c(&b) == HUB_WELCOME);
+    enter(&a, 0);
+    enter(&b, 0);
+    step(500);
+    clear(&b);
+    h0 = hub_stats()->model_held;
+    for (i = 0; i < 12; i++) {   /* 12 looks in 0.6 s, the last one num 5 */
+        memset(&m, 0, sizeof(m));
+        m.type = HUB_MODEL;
+        m.model.kind = 1;
+        m.model.num = (uint16_t)(i == 11 ? 5 : 2 + i % 3);
+        csend(&a, &m);
+        step(50);
+    }
+    n = model_sets(&b, a.card.id, &num);
+    if (!(n >= 1 && n <= 4)) printf("models: %d roster sets in the flood\n", n);
+    CHECK(n >= 1 && n <= 4);   /* (the burst of 3, at most one more refilled; the other 8 held) */
+    CHECK(hub_stats()->model_held - h0 >= 8);
+    clear(&b);
+    step(3000);
+    n = model_sets(&b, a.card.id, &num);
+    CHECK(n == 1 && num == 5);   /* the last look, once */
+    clear(&b);
+    step(3000);
+    CHECK(model_sets(&b, a.card.id, &num) == 0);   /* (nothing more) */
+}
+
 static void test_budgets(void)
 {
     HubConfig cf = base();
@@ -966,6 +1104,9 @@ static void test_config(void)
 #endif
     CHECK(hub_config_text(&c, "halls = 300\n", "t", &warn, nul) == 1 && c.halls == 8);
     CHECK(hub_config_text(&c, "players_per_hall = 1\n", "t", &warn, nul) == 1);
+    CHECK(hub_config_text(&c, "halls_min = 0\n", "t", &warn, nul) == 1 && hub_config_text(&c, "halls_min = 257\n", "t", &warn, nul) == 1);
+    CHECK(hub_config_text(&c, "halls_open_at = 0\n", "t", &warn, nul) == 1 && hub_config_text(&c, "halls_open_at = 101\n", "t", &warn, nul) == 1);
+    CHECK(hub_config_text(&c, "halls_min = 256\nhalls-open-at=100\n", "t", &warn, nul) == 0 && c.halls_min == 256 && c.halls_open_at == 100);
     CHECK(hub_config_text(&c, "halls = 12\nplayers-per-hall=16\n", "t", &warn, nul) == 0 && c.halls == 12 && c.players_per_hall == 16);
     warn = 0;
     CHECK(hub_config_text(&c, "nonsense = 1\n", "t", &warn, nul) == 0 && warn == 1);
@@ -1019,11 +1160,13 @@ int hub_server_tests(void)   /* (stdout unbuffered: FAIL lines survive a crash) 
     setvbuf(stdout, NULL, _IONBF, 0);
     test_handshake();
     test_halls();
+    test_hall_policy();
     test_poses();
     test_list();
     test_proposals();
     test_moderation();
     test_budgets();
+    test_models();
     test_config();
     test_log();
     hub_log = nul;

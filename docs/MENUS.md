@@ -142,15 +142,18 @@ first. With a controller the host's bar also shows Start (START GAME) and Triang
 asks "Connecting to the hub..." (a dialog with CANCEL; the hub's error text on the help line when it fails), then the hub's
 game starts. In the hub its screens are **pages of PAUSE** (`hub_menu.c`, drawn in level 0's place in PAUSE's look, the
 hub keeps running): the **HUB TERMINAL** (CREATE GAME, PUBLIC GAMES, INVITES, HALLS, PLAYERS, SETTINGS, CLOSE), opened by
-the terminal prop, the status button, PAUSE > HUB (then BACK returns to PAUSE); the locker's **CHARACTER MODEL** (Your
-Look stepping, as the pause menu's look rows do: no 3D picker in a game); a player's page (INVITE, MUTE / UNMUTE, HIDE /
+the terminal prop, the status button, PAUSE > HUB (then BACK returns to PAUSE); the locker's **CHARACTER MODEL** (M6:
+the title's 3D look picker over PAUSE, HUB.md 5.14); a player's page (INVITE, MUTE / UNMUTE, HIDE /
 UNHIDE; from PLAYERS or the action button facing a ghost); and the prompts (a dialog over INVITES: ACCEPT / DECLINE /
 MUTE, DECLINE chosen first; joining asks "Do you really want to join ...'s lobby?", NO first). List pages (PUBLIC GAMES,
 INVITES, HALLS, PLAYERS, the muted and hidden players) use the whole width in rows of 22 px and scroll; menu pages have the
 pause's rows and its right panel. Value rows change with Left / Right (or their arrows), PUBLIC GAMES also with L1 / R1;
 Cancel, Select, Esc or a right click go back; on Android taps choose rows and arrows (checked on the tablet in M5, HUB.md 5.16). PAUSE > CO-OP gets **REQUESTS** while a join request waits (HUB.md 5.8).
 The lobby's **Listing** row (host): Private by default (HOST GAME), Public needs a co-op server and no password (setting
-a room password makes it Private); from the hub's CREATE GAME it is what was chosen there.
+a room password makes it Private); from the hub's CREATE GAME it is what was chosen there. The hub's CREATE GAME page (HUB.md
+5.17): Listing, GAME SETUP and BIORAND (the next game's setup in PAUSE's row screen, as the lobby's Edit Game Setup without
+START GAME and BioRand's dialogs), CREATE (the game is listed and the host stays in the hub; an accepted request opens
+the lobby) or CANCEL GAME, OPEN LOBBY.
 
 **WHAT'S NEW** (both menus) shows the changelog of the version being played, so nobody has to look it up elsewhere.
 Its button is in the title menu's top right corner (top left in Arabic), apart from the menu's rows: a click on it, or
