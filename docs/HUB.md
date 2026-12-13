@@ -1064,7 +1064,21 @@ REQUESTS is in); CLOSE LOBBY back into the hub.
 **Test aids**: `RECVX_HUB_FAKE_ACT` (fakes publish games, invite us), `RECVX_HUB_FAKE_ANSWER` (they accept or decline our
 invites), `RECVX_HUB_FAKE_STILL` (they stand on their spawn points), docs/ARCHITECTURE.md. The screen tours of M3 (each a
 local `recvx-hub` under `unshare -rn`): terminal, prompt, decline (and mute), locker, ghost, status (and halls), mp
-(MULTIPLAYER > HUB), mpfail (no hub answering), create (CREATE GAME to the host's lobby).
+(MULTIPLAYER > HUB), mpfail (no hub answering), create (CREATE GAME to the host's lobby), tags, inputs (the keyboard's
+Down / Return / Escape, `RECVX_MENU_MOUSE` clicks, `RECVX_TOUCH_SCRIPT` taps on the pages: it found the pages' clicks used
+up by PAUSE's own mouse take, fixed); the terminal and prompt tours in all eleven languages (Arabic mirrored).
+
+**Proofs (M3, 7.2)**, after merging main 95e6b08, against main's build: `identity_check.sh` (intro, play, door, fx, water,
+tour, spawn, movie) native and `RECVX_NATIVE3D=0` on i686, native on x86_64, and i686 against x86_64: every frame, stream
+and sample identical. `layout_check.sh` MENU=legacy and MENU=new: 0 differ; `screens_check.sh` MENU=new, MENU=legacy and
+MENU=new in Arabic (`language = ar`, the imported languages): 0 differ (the legacy menus and the game's screens are
+unchanged; the new MULTIPLAYER page and the host's lobby differ by design: the HUB and Listing rows). ctest `menu_tr`
+(now reading `hub_menu.c` and `hub_glue.c`) and `lang`; ctest all on i686 and x86_64 and the network tests in a namespace;
+`hub_sandbox_check.sh` 21/21 on both (its walk among 31 ghosts now opens the terminal: a prop wins over a ghost's menu).
+`hub_sandbox` made robust under a parallel ctest: its games end at a frame (`RECVX_EXIT_FRAME`), the clock is only a net,
+and it runs alone (`RUN_SERIAL`). Windows i686 and x64 and the Android arm64 debug APK build. Not done: the tablet (as M2:
+no hub reachable from it here); touch was driven by the desktop's touch simulation. No shared game logic changed (every
+change is behind `pc_hub_on()` or a hub session), so no all-scenes sweep.
 
 ## 6. The hub room
 
