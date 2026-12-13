@@ -612,7 +612,7 @@ pair the check waited for the executed frame before it: a quarter of the in-betw
   90 Hz 2 (45 a second); 120 Hz 2 (60); 144 Hz 2 (72: as near the cap as 48, smoother, and even; a steady 60 on
   144 Hz holds images for 2 and 3 refreshes in turn); 165 Hz 3 (55); 240 Hz 4 (60). Display Rate: k = 1.
 - Adaptive (off by default): k goes up by one after two seconds in a row in which `gs_gpu_ready` refused at least
-  2 % of the in-between images, and down again after 5 calm seconds when the GPU timestamps (`gs_gpu_times`: an
+  10 % of the in-between images, and down again after 5 calm seconds when the GPU timestamps (`gs_gpu_times`: an
   executed frame 30 times a second, the in-between images hz / k - 30 times, the other images the rest) say the
   smaller step needs under 80 % of the GPU (without timer queries: after the calm seconds alone). A step down within
   10 s of a step up doubles the calm seconds needed (up to 80), so a GPU on the edge does not flip every few seconds.

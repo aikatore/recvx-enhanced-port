@@ -55,8 +55,8 @@ double render_present_hz(void) { return present_hz(); }   /* (gs_gl.c drs_update
    - Adaptive (interpolate_adaptive): k grows by one while the GPU cannot make the in-between images in time and
      shrinks again when it can, never below the rate's k. Every k keeps the images evenly spaced; at hz / k below 31 a
      second (at most one image a game frame) no in-between images are made at all (smo_none: each frame's own image,
-     as with Smoother Motion off). Down: two seconds in a row in which gs_gpu_ready refused at least 2 % of the
-     in-between images (and 2). Up: after `wait` calm seconds (5 at first) when the GPU times (timestamps, gs_gpu_times;
+     as with Smoother Motion off). Down: two seconds in a row in which gs_gpu_ready refused at least 10 % of the
+     in-between images (and 3; at 2 % a shared iGPU at 2x went from 57 even images a second to 30). Up: after `wait` calm seconds (5 at first) when the GPU times (timestamps, gs_gpu_times;
      without them this test passes) say one more image a step fits in 80 % of the GPU: an executed frame 30 times a
      second, the in-between images hz / k - 30 times, the other images the rest. A step up that is followed by a step
      down within 10 s doubles `wait` (up to 80 s), so a GPU at the edge is not flipped back and forth every few
@@ -102,7 +102,7 @@ static void smo_update(uint64_t now, double hz)
     if (now - smo.t0 < 1000000000ull) return;
     gs_gpu_times(ms);
     for (int i = 0; i < 3; i++) if (ms[i] > 0.0) smo.ms[i] = ms[i];
-    missing = smo.misses >= 2 && smo.misses * 50 >= smo.tries;
+    missing = smo.misses >= 3 && smo.misses * 10 >= smo.tries;
     smo.t0 = now; smo.tries = smo.misses = 0;
     if (missing) {
         smo.calm = 0;
