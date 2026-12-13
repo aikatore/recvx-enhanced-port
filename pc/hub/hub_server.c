@@ -77,6 +77,7 @@ static int nbans, bans_cap, bans_dirty;
 static double all_hello, all_out;
 static uint64_t all_hello_f, all_out_f;
 static uint8_t secret[32], skeys[2][32], pkeys[2][32];
+static uint8_t ipsalt[16];   /* keys the address hashes of bans: kept in the ban file, so a key rotation keeps them */
 static int nkeys, kidx;
 static struct { uint32_t minute; uint8_t sk[32], pk[32]; } eph[2];
 static HubStats st;
@@ -158,12 +159,12 @@ static double bucket(double v, uint64_t* at, uint64_t now, double rate, double c
 static uint32_t ip4(const RdvAddr* a) { return (uint32_t)a->ip[0] << 24 | (uint32_t)a->ip[1] << 16 | (uint32_t)a->ip[2] << 8 | a->ip[3]; }
 static int same_addr(const RdvAddr* a, const RdvAddr* b) { return a->port == b->port && !memcmp(a->ip, b->ip, 4); }
 static int64_t unix_s(uint64_t now) { return (int64_t)(hub_proc.started_at + ((double)now - (double)hub_proc.start_ms) / 1000.0); }
-static void ip_hash(const RdvAddr* a, uint8_t out16[16])   /* keyed with the static secret: never the address itself on disk */
+static void ip_hash(const RdvAddr* a, uint8_t out16[16])   /* keyed with the ban file's salt: never the address itself on disk */
 {
     uint8_t m[12 + 4];
     memcpy(m, "recvx hub ip", 12);
     memcpy(m + 12, a->ip, 4);
-    crypto_blake2b_keyed(out16, 16, skeys[0], 32, m, sizeof(m));
+    crypto_blake2b_keyed(out16, 16, ipsalt, 16, m, sizeof(m));
 }
 
 static void send_raw(const RdvAddr* to, const uint8_t* b, int n)
@@ -604,6 +605,7 @@ int hub_bans_load(const char* t)
         snprintf(line, sizeof(line), "%.*s", n < 199 ? n : 199, t);
         t += n + (t[n] != 0);
         if (!line[0] || line[0] == '#') continue;
+        if (sscanf(line, "salt %39s", idh) == 1) { if (hub_id_parse(idh, ih)) memcpy(ipsalt, ih, 16); else bad++; continue; }
         iph[0] = 0;
         k = sscanf(line, "%7s %39s %lld %39s", kind, idh, &exp, iph);
         if (k < 3 || (strcmp(kind, "ban") && strcmp(kind, "hide")) || !hub_id_parse(idh, id) || (k == 4 && !hub_id_parse(iph, ih))) { bad++; continue; }
@@ -617,7 +619,9 @@ void hub_bans_saved(void) { bans_dirty = 0; }
 int hub_bans_text(char* o, int cap)
 {
     int i, k = 0;
-    k += snprintf(o, cap, "# recvx-hub bans: ban|hide ID expiry-unix [ip-hash] (written by the hub)\n");
+    char salt[33];
+    hub_id_hex(ipsalt, salt);
+    k += snprintf(o, cap, "# recvx-hub bans: ban|hide ID expiry-unix [ip-hash] (written by the hub)\nsalt %s\n", salt);
     for (i = 0; i < nbans && k < cap; i++) {
         char id[33], ih[33];
         hub_id_hex(bans[i].id, id);
@@ -1318,7 +1322,6 @@ void hub_reconfig(const HubConfig* c, uint64_t now)
 
 int hub_init(const HubConfig* c, const uint8_t keys[][32], int nk, HubSend send, uint64_t now)
 {
-    int i;
     hub_free();
     cfg = *c;
     out = send;
@@ -1326,10 +1329,7 @@ int hub_init(const HubConfig* c, const uint8_t keys[][32], int nk, HubSend send,
     ss = calloc(cfg.max_players, sizeof(Sess));
     props = calloc(cfg.max_players, sizeof(Prop));
     games = calloc(cfg.max_games, sizeof(Game));
-    if (!ss || !props || !games || nk < 1 || nk > 2 || !rdv_random(secret, 32)) { hub_free(); return 0; }
-    nkeys = nk;
-    kidx = nk - 1;   /* the last key of key_file is the one in use (rotation: add the next one as line 2) */
-    for (i = 0; i < nk; i++) { memcpy(skeys[i], keys[i], 32); crypto_x25519_public_key(pkeys[i], skeys[i]); }
+    if (!ss || !props || !games || !rdv_random(secret, 32) || !rdv_random(ipsalt, 16) || !hub_set_keys(keys, nk, c->key_index)) { hub_free(); return 0; }
     memset(eph, 0, sizeof(eph));
     eph_now(now);
     eph[1] = eph[0];
@@ -1338,6 +1338,18 @@ int hub_init(const HubConfig* c, const uint8_t keys[][32], int nk, HubSend send,
     all_hello_f = all_out_f = now;
     log_tokens = 200;
     log_fill = now;
+    return 1;
+}
+
+int hub_set_keys(const uint8_t keys[][32], int nk, int key_index)
+{
+    int i;
+    if (nk < 1 || nk > 2 || key_index < 0 || key_index >= nk) return 0;
+    crypto_wipe(skeys, sizeof(skeys));
+    memset(pkeys, 0, sizeof(pkeys));
+    nkeys = nk;
+    kidx = key_index;   /* the other one is the next key of a rotation: CHALLENGE only ever offers kidx */
+    for (i = 0; i < nk; i++) { memcpy(skeys[i], keys[i], 32); crypto_x25519_public_key(pkeys[i], skeys[i]); }
     return 1;
 }
 
@@ -1356,6 +1368,7 @@ void hub_free(void)
     last_sec = rate_ms = rate_bytes = 0;
     crypto_wipe(secret, 32);
     crypto_wipe(skeys, sizeof(skeys));
+    crypto_wipe(ipsalt, sizeof(ipsalt));
     crypto_wipe(eph, sizeof(eph));
 }
 

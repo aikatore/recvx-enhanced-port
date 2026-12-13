@@ -2,7 +2,8 @@
 # ctest hub_cli: the recvx-hub binary end to end in a rootless network namespace: a key made at the first start
 # (mode 0600, its public key logged), a key readable by others refused, a bad config refused (exit 2), the
 # example config accepted, a HELLO round trip, STATUS / status-json / OPER from localhost, a ban written to the ban
-# file by atomic rename and read again after a restart, SIGHUP applying a new `halls`, SIGTERM stopping cleanly.
+# file by atomic rename and read again after a restart, SIGHUP applying a new `halls`, SIGTERM stopping cleanly, a key
+# rotation (--keys, --new-key, key_index switched by SIGHUP, bans kept).
 # usage: test_cli.sh BIN_DIR SOURCE_DIR   (exit 77 without user namespaces)
 bin=$(cd "$1" && pwd); src=$(cd "$2" && pwd)
 if [ -z "${HUB_CLI_INSIDE:-}" ]; then
@@ -42,6 +43,26 @@ ok $(grep -q "recvx-hub: stopped" "$tmp/hub.log" && echo 1) "SIGTERM: a clean st
 start
 ok $(cli oper "bans" | grep -q "^1 entries" && echo 1) "the ban read again after a restart"
 stop
+# a key rotation as the server manager does it (HUB.md 3.3): --keys, --new-key, key_index + SIGHUP
+hub_bin() { "$bin/recvx-hub" --config "$tmp/hub.conf" "$@"; }
+ok $(hub_bin --keys | grep -qx "index 0: $pk (in use)" && echo 1) "--keys: the key in use"
+line0=$(sed -n 1p "$tmp/key")
+hub_bin --new-key > "$tmp/keys.txt"
+pk1=$(sed -n 's/^index 1: \([0-9a-f]\{64\}\) (next)$/\1/p' "$tmp/keys.txt")
+ok $([ -n "$pk1" ] && [ "$pk1" != "$pk" ] && grep -qx "index 0: $pk (in use)" "$tmp/keys.txt" && [ "$(sed -n 1p "$tmp/key")" = "$line0" ] &&
+     [ "$(wc -l < "$tmp/key")" = 2 ] && [ "$(stat -c %a "$tmp/key")" = 600 ] && [ ! -e "$tmp/key.new" ] && echo 1) "--new-key: line 2 added, line 1 kept, 0600"
+start
+ok $(cli hello | grep -q "static key index 0: $pk" && echo 1) "with a next key: still index 0 in use"
+sed -i 's/^key_index = 0$/key_index = 1/' "$tmp/hub.conf"
+kill -HUP "$hub"; sleep 0.4
+ok $(cli hello | grep -q "static key index 1: $pk1" && grep -q "static key index 1 in use: $pk1" "$tmp/hub.log" && echo 1) "key_index 1 + SIGHUP: the next key in use"
+ok $(cli oper "bans" | grep -q "^1 entries" && echo 1) "bans kept over the switch"
+stop
+hub_bin --new-key > "$tmp/keys.txt"
+ok $(grep -qx "index 1: $pk1 (in use)" "$tmp/keys.txt" && ! grep -q "index 0: $pk" "$tmp/keys.txt" && echo 1) "--new-key with index 1 in use: index 0 replaced"
+sed -n 2p "$tmp/key" > "$tmp/key1" && chmod 600 "$tmp/key1"
+hub_bin --key-file "$tmp/key1" > "$tmp/bad.log" 2>&1; rc=$?
+ok $([ $rc = 1 ] && grep -q "key_index 1 but only 1 key" "$tmp/bad.log" && echo 1) "key_index 1 with one key: refused"
 chmod 644 "$tmp/key"
 "$bin/recvx-hub" --config "$tmp/hub.conf" > "$tmp/bad.log" 2>&1; rc=$?
 ok $([ $rc = 1 ] && grep -q "chmod 600" "$tmp/bad.log" && echo 1) "a key readable by others: refused"

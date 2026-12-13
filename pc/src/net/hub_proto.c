@@ -5,7 +5,16 @@
 #include "monocypher.h"
 #include <string.h>
 
-const uint8_t HUB_EU_PK[2][32], HUB_US_PK[2][32];   /* M5: the official servers' keys */
+/* the official servers' keys (hub_proto.h): the server manager's "Export pins" lines go here */
+const uint8_t HUB_EU_PK[2][32], HUB_US_PK[2][32];
+
+int hub_pin_ok(const uint8_t tab[2][32], int index, const uint8_t spk[32])
+{
+    static const uint8_t zero[64];
+    if (!crypto_verify64(tab[0], zero)) return 1;   /* (tab[0] and tab[1] are contiguous: the whole table) */
+    if (index < 0 || index > 1 || !crypto_verify32(tab[index], zero)) return 0;
+    return !crypto_verify32(tab[index], spk);
+}
 
 /* ---------------------------------------------------------------- one walk for both directions
    Every layout is written once: io() reads into the message (rd) or writes it out, so parse and

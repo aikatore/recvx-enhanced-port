@@ -879,11 +879,14 @@ static void test_moderation(void)
     {
         char saved[8192];
         strcpy(saved, t);
+        keys[0][1] ^= 0x5a;   /* a key rotation replaced key 0: the address part of a ban still holds (the salt is in the file) */
         start(&cf);
         CHECK(hub_bans_load(saved) == 0 && !hub_bans_dirty());
-        CHECK(hub_bans_load("ban zz 1\nhide 00 2 3\n") == 2);
+        CHECK(hub_bans_load("ban zz 1\nhide 00 2 3\nsalt 12\n") == 3);
         now += 2000;
         CHECK(connect_c(&a) == HUB_ERROR && a.err == HUB_E_BANNED);
+        now += 2000;
+        CHECK(connect_c(&c2) == HUB_ERROR && c2.err == HUB_E_BANNED);
         snprintf(t, sizeof(t), "unban %s", hex);
         CHECK(hub_oper(t, o, sizeof(o), now) > 0 && strstr(o, "done"));
         now += 2000;

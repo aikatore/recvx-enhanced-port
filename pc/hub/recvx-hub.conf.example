@@ -21,9 +21,14 @@ listen = 0.0.0.0
 
 # The server's static X25519 secret(s): 1 or 2 lines of 64 hex digits, mode 0600 (refused
 # otherwise). Made at the first start when missing, its public key written to the log once
-# (for pinning in the game). The last line is the key in use: to rotate, add the next key as
-# line 2. Relative paths are next to this file. Default: "key" next to this file.
+# (for pinning in the game). Line 1 is key index 0, line 2 index 1; key_index picks the one in use.
+# Relative paths are next to this file. Default: "key" next to this file.
 # key_file = key
+
+# The line of key_file in use (0 or 1). A rotation (HUB.md 3.3, done by the server manager): make
+# the next key with "recvx-hub --new-key" (the other line), ship a game release that pins both,
+# then set key_index to the other line and reload (SIGHUP; the key file is read again then).
+key_index = 0
 
 # The persistent bans and hides (OPER ban/hide), the only file the hub writes (atomic rename).
 # Default: "bans" next to this file.

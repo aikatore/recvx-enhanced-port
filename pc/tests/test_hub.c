@@ -385,6 +385,21 @@ static void test_handoff(void)
     }
 }
 
+/* the pins of the official hubs (hub_pin_ok): no pins = taken as offered; with pins only a pinned index and key */
+static void test_pins(void)
+{
+    uint8_t tab[2][32], a[32], b[32];
+    memset(tab, 0, sizeof(tab)); memset(a, 0xA1, 32); memset(b, 0xB2, 32);
+    CHECK(hub_pin_ok(tab, 0, a) && hub_pin_ok(tab, 1, b));                  /* a build without pins */
+    memcpy(tab[0], a, 32);                                                  /* only the key in use pinned */
+    CHECK(hub_pin_ok(tab, 0, a) && !hub_pin_ok(tab, 0, b));
+    CHECK(!hub_pin_ok(tab, 1, a) && !hub_pin_ok(tab, 1, b));                /* the empty slot is no way around it */
+    memcpy(tab[1], b, 32);                                                  /* current + next: a rotation */
+    CHECK(hub_pin_ok(tab, 1, b) && !hub_pin_ok(tab, 1, a) && hub_pin_ok(tab, 0, a));
+    memset(tab[0], 0, 32);                                                  /* only index 1 pinned */
+    CHECK(!hub_pin_ok(tab, 0, a) && hub_pin_ok(tab, 1, b) && !hub_pin_ok(tab, 2, b) && !hub_pin_ok(tab, -1, b));
+}
+
 static void test_validators(void)
 {
     HubModel m;
@@ -457,6 +472,7 @@ int main(void)
     test_identity();
     test_handshake();
     test_handoff();
+    test_pins();
     test_validators();
     test_fuzz();
     fails += hub_server_tests();
