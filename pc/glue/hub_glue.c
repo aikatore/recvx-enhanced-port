@@ -409,6 +409,7 @@ static void events(void)
                 hub.posed = 0;
             }
             hub.switching = 0;
+            hubc_halls_req();   /* (HALLS shows the new counts at once; at most once a second) */
             break;
         case HUBE_FAIL:
             host_log("hub: refused: code %d detail %u\n", e.code, e.detail);

@@ -2948,8 +2948,9 @@ static int nm_frame(void)
             r = 2;
         } else if (st < 0) {
             char t[TR_TEXT_MAX];
-            uint32_t d;
-            hub_error_text(hubc_error(&d), d, t, sizeof(t));
+            uint32_t d = 0;
+            int code = hubc_error(&d);   /* (first: d is its detail) */
+            hub_error_text(code, d, t, sizeof(t));
             hub_cancel();
             nm.sub = NS_NONE;
             say(t);
