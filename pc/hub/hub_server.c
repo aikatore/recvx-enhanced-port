@@ -41,8 +41,10 @@ typedef struct Sess {
     double rtt;
     uint32_t peer_time;         /* the last KEEPALIVE time from the client (echoed) */
     /* budgets */
-    double t_msg, t_in, t_out, t_pose, t_list, t_prop;
-    uint64_t f_msg, f_in, f_out, f_pose, f_list, f_prop, halls_req_ms;
+    double t_msg, t_in, t_out, t_pose, t_list, t_prop, t_model;
+    uint64_t f_msg, f_in, f_out, f_pose, f_list, f_prop, f_model, halls_req_ms;
+    int model_pend;             /* a MODEL over its budget: model_next waits (the last one wins), model_apply */
+    HubModel model_next;
     /* presence */
     int hall, slot, has_pose, menu;
     HubModel model;
@@ -293,7 +295,7 @@ static int halls_open(int* nonclosing)
     if (nonclosing) *nonclosing = nc;
     return n;
 }
-static int new_hall_number(void)   /* a number a new hall can open with now, or 0 */
+static int new_hall_number(void)   /* a number another hall can open with now (lowest first), or 0 */
 {
     int i, nc;
     halls_open(&nc);
@@ -322,6 +324,33 @@ static void hall_leave(Sess* s, uint64_t now)
     s->dirty = 0;
     s->has_pose = 0;
 }
+/* (M6, HUB.md 2.4) players never open halls, the hub does: halls_min stay open (clamped to `halls`), and one more
+   opens whenever the players in the halls open to newcomers fill halls_open_at percent of their places together (the
+   total, not every hall: placement fills the fullest hall first, so a per-hall rule would wait on halls nobody is
+   sent to). crowded(-1): the same without one (empty) hall, the test before an extra hall closes, so a hall that
+   would open again at once stays */
+static int min_open(void) { return cfg.halls_min < cfg.halls ? cfg.halls_min : cfg.halls; }
+static int open_nc(void) { int nc; halls_open(&nc); return nc; }
+static int crowded(int extra)
+{
+    int i, nc = extra, p = 0;
+    for (i = 1; i <= 256; i++)
+        if (halls[i].open && !halls[i].closing) { nc++; p += halls[i].count; }
+    return p * 100 >= cfg.halls_open_at * nc * pph();
+}
+static void hall_open(int num, uint64_t now)
+{
+    Hall* h = &halls[num];
+    memset(h, 0, sizeof(*h));
+    h->open = 1;
+    h->opened_ms = h->next_ms = h->empty_ms = now;
+    V("hall %d opened", num);
+}
+static void halls_balance(uint64_t now)
+{
+    int num;
+    while ((num = new_hall_number()) && (open_nc() < min_open() || crowded(0))) hall_open(num, now);
+}
 static int auto_hall(int except)   /* D9 placement (HUB.md 2.4); 0: every hall full */
 {
     int i, best = 0;
@@ -331,7 +360,6 @@ static int auto_hall(int except)   /* D9 placement (HUB.md 2.4); 0: every hall f
         if (!best || h->count > halls[best].count) best = i;
     }
     if (best) return best;
-    if ((best = new_hall_number())) return best;
     for (i = 1; i <= 256; i++) {   /* the emptiest with a free place */
         Hall* h = &halls[i];
         if (i == except || !h->open || h->closing || h->count >= pph()) continue;
@@ -344,13 +372,6 @@ static void hall_enter(Sess* s, int num, uint64_t now)
     Hall* h = &halls[num];
     HubMsg m;
     int slot, i;
-    if (!h->open) {
-        memset(h, 0, sizeof(*h));
-        h->open = 1;
-        h->opened_ms = now;
-        h->next_ms = now;
-        V("hall %d opened", num);
-    }
     for (slot = 0; h->m[slot]; slot++) ;   /* count < players_per_hall: a slot below it is free */
     h->m[slot] = idx(s) + 1;
     h->count++;
@@ -404,6 +425,25 @@ static void roster_flush(Sess* s, uint64_t now)   /* the dirty slots as ROSTER m
 static void roster_changed(Sess* s)   /* name/model/flags of s changed: the hall hears it */
 {
     if (s->hall) roster_dirty_all(&halls[s->hall], s->slot, -1);
+}
+
+/* a look change (MODEL, HUB.md 3.6) goes to every member of the hall as a reliable ROSTER entry, so it has a budget of
+   its own besides msgs_per_sec: MODEL_RATE a second, bursts of MODEL_BURST. One over it is not dropped but held (the
+   last one wins) and applied when the budget refilled (sess_tick): a player browsing looks costs the hall at most one
+   roster update every 2 s, and the look it ends on always arrives. (The game itself sends its look once, when the
+   locker's choice is confirmed, and at most one every 3 s: hub_glue.c own_look.) */
+#define MODEL_RATE 0.5
+#define MODEL_BURST 3.0
+static void model_apply(Sess* s, uint64_t now)
+{
+    if (!s->model_pend) return;
+    s->t_model = bucket(s->t_model, &s->f_model, now, MODEL_RATE, MODEL_BURST);
+    if (s->t_model < 1) return;
+    s->t_model -= 1;
+    s->model_pend = 0;
+    if (!memcmp(&s->model, &s->model_next, sizeof(s->model))) return;
+    s->model = s->model_next;
+    roster_changed(s);
 }
 
 /* ---------------------------------------------------------------- games and proposals */
@@ -743,8 +783,8 @@ static void on_auth(const RdvAddr* from, const uint8_t* buf, int n, HubMsg* q, u
         s->restricted = ban_find(1, id, iph, unix_s(now)) != NULL;
         s->last_rx = s->last_tx = s->created = now;
         s->t_msg = 2.0 * cfg.msgs_per_sec; s->t_in = 2048.0 * cfg.in_kbps; s->t_out = 2048.0 * cfg.out_kbps; s->t_pose = 1.5 * cfg.pose_hz;
-        s->t_list = cfg.list_per_min; s->t_prop = cfg.proposals_per_min;
-        s->f_msg = s->f_in = s->f_out = s->f_pose = s->f_list = s->f_prop = now;
+        s->t_list = cfg.list_per_min; s->t_prop = cfg.proposals_per_min; s->t_model = MODEL_BURST;
+        s->f_msg = s->f_in = s->f_out = s->f_pose = s->f_list = s->f_prop = s->f_model = now;
         nss++;
         st.sessions = nss;
         st.sessions_total++;
@@ -832,10 +872,14 @@ static void on_enter(Sess* s, HubMsg* q, uint64_t now)
             return;
         }
     }
+    if (target == HUB_HALL_NEW) {   /* (M6) an older game's NEW HALL: players no longer open halls. Entering, it is
+                                       automatic placement; a switch is refused with HALLS_FULL, which that game shows as
+                                       "No new hall can open now." (the player stays where it is) */
+        if (was) { st.switch_full++; fail(s, HUB_E_HALLS_FULL, (uint32_t)(cfg.halls * cfg.players_per_hall), now); return; }
+        target = HUB_HALL_AUTO;
+    }
+    halls_balance(now);   /* (the tick keeps the threshold; this spares a newcomer the wait for it) */
     if (target == HUB_HALL_AUTO) target = auto_hall(was);
-    else if (target == HUB_HALL_NEW) target = new_hall_number();
-    else if (target <= cfg.halls && !halls[target].open && new_hall_number()) ;   /* a closed number: it opens again (a reconnect after a
-                                                                                   hub restart regroups its hall, HUB.md 2.5) */
     else if (target > 256 || !halls[target].open || halls[target].closing || halls[target].count >= pph()) {
         if (was) st.switch_full++;
         fail(s, HUB_E_HALL_FULL, 0, now);
@@ -864,7 +908,7 @@ static void on_halls_req(Sess* s, uint64_t now)
     m.type = HUB_HALLS;
     m.halls = (uint16_t)cfg.halls;
     m.capacity = (uint8_t)cfg.players_per_hall;
-    m.hflags = new_hall_number() ? 1 : 0;
+    /* hflags 0: its flag 1 (a new hall can open) was for NEW HALL, which players no longer have (M6) */
     for (i = 1; i <= 256; i++)
         if (halls[i].open) {
             HubHallEnt* e = &m.e.hall_list[m.n++];
@@ -1156,8 +1200,10 @@ static void on_sealed(const RdvAddr* from, const uint8_t* buf, int n, HubMsg* q,
     case HUB_LEAVE: hall_leave(s, now); break;
     case HUB_MODEL:
         if (!hub_model_ok(&q->model)) { st.drop_invalid++; break; }
-        s->model = q->model;
-        roster_changed(s);
+        s->model_next = q->model;
+        s->model_pend = 1;
+        model_apply(s, now);
+        if (s->model_pend) st.model_held++;
         break;
     case HUB_POSE: on_pose(s, q, now); break;
     case HUB_HALLS_REQ: on_halls_req(s, now); break;
@@ -1204,6 +1250,7 @@ void hub_input(const RdvAddr* from, const uint8_t* buf, int n, uint64_t now)
 static void sess_tick(Sess* s, uint64_t now)
 {
     int i;
+    model_apply(s, now);   /* (a look held back by its budget: now, once a token came) */
     double rto = s->rtt ? 2 * s->rtt : 300;
     if (rto < 150) rto = 150;
     if (rto > 1000) rto = 1000;
@@ -1235,10 +1282,14 @@ void hub_tick(uint64_t now)
     int i;
     cur = cur_now = now;
     eph_now(now);
-    for (i = 1; i <= 256; i++) {
+    for (i = 256; i >= 1; i--) {   /* (from the top: of the extras whose 60 s end in one tick, the highest numbers close) */
         Hall* h = &halls[i];
         if (!h->open) continue;
-        if (!h->count && (h->closing || now - h->empty_ms >= HALL_CLOSE_MS)) { h->open = 0; V("hall %d closed", i); continue; }
+        if (!h->count && (h->closing || (now - h->empty_ms >= HALL_CLOSE_MS && open_nc() > min_open() && !crowded(-1)))) {
+            h->open = 0;
+            V("hall %d closed", i);
+            continue;
+        }
         if (now >= h->next_ms) {
             uint64_t per = 1000 / cfg.poses_hz;
             send_poses(h, now);
@@ -1247,6 +1298,7 @@ void hub_tick(uint64_t now)
     }
     for (i = 0; i < cfg.max_players; i++)
         if (ss[i].sid) sess_tick(&ss[i], now);
+    halls_balance(now);
     for (i = 0; i < cfg.max_players; i++) {   /* proposal time-outs */
         Prop* p = &props[i];
         if (!p->pid || now < p->deadline) continue;
@@ -1291,7 +1343,7 @@ void hub_defaults(HubConfig* c)
     memset(c, 0, sizeof(*c));
     c->port = HUB_DEFAULT_PORT;
     c->max_players = 2048;
-    c->halls = 8; c->players_per_hall = 32; c->hall_fill = 24; c->switches_per_min = 4; c->switch_cooldown = 10;
+    c->halls = 8; c->players_per_hall = 32; c->hall_fill = 24; c->halls_min = 5; c->halls_open_at = 80; c->switches_per_min = 4; c->switch_cooldown = 10;
     c->ghosts_k = 16; c->pose_hz = 15; c->poses_hz = 15;
     c->sessions_per_ip = 4; c->hello_per_sec = 10; c->hello_total_per_sec = 2000; c->msgs_per_sec = 40;
     c->in_kbps = 8; c->out_kbps = 24; c->total_out_kbps = 25600;
@@ -1318,6 +1370,7 @@ void hub_reconfig(const HubConfig* c, uint64_t now)
                 if (h->m[j]) notice(&ss[h->m[j] - 1], HUB_N_HALL_CLOSING, (uint32_t)i, now);
         }
     }
+    halls_balance(now);   /* a raised halls_min or halls, a lowered threshold or players_per_hall */
 }
 
 int hub_init(const HubConfig* c, const uint8_t keys[][32], int nk, HubSend send, uint64_t now)
@@ -1338,6 +1391,7 @@ int hub_init(const HubConfig* c, const uint8_t keys[][32], int nk, HubSend send,
     all_hello_f = all_out_f = now;
     log_tokens = 200;
     log_fill = now;
+    halls_balance(now);   /* halls_min open from the start */
     return 1;
 }
 
@@ -1522,6 +1576,7 @@ static int metrics(Metric* m)
     M("recvxhub_proposals_open", NULL, NULL, st.proposals, 0);
     for (i = 1; i < 11; i++) M("recvxhub_proposals_total", "result", ans_name[i], st.props[i], 0);
     M("recvxhub_handoffs_total", NULL, NULL, st.handoffs, 0);
+    M("recvxhub_models_held_total", NULL, NULL, st.model_held, 0);   /* (looks over their budget: held, the last applied later) */
     M("recvxhub_poses_bytes_total", NULL, NULL, st.poses_bytes, 0);
     M("recvxhub_poses_bytes_per_second", NULL, NULL, st.poses_rate, 0);
     M("recvxhub_datagrams_total", "dir", "in", st.dgrams_in, 0);
