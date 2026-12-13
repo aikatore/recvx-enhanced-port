@@ -1233,7 +1233,8 @@ static int two_pass(uint64_t test) { return (test & 1) && ((test >> 12) & 3) != 
 int gs_why = GS_WHY_OTHER;
 uint64_t gs_census_scene;
 static int census_on = -1;
-static struct { uint64_t scene; uint32_t frames, batches, nbatches, draws, verts, distinct, why[2][GS_WHY_N], tp_batches, tp_draws;
+static struct { uint64_t scene; uint32_t frames, batches, nbatches, draws, verts, distinct, why[2][GS_WHY_N], tp_batches, tp_draws, same, texonly;
+                DrawState prev; GLenum prev_mode;
                 uint64_t seen[4096]; uint16_t gen[4096], cur; } cs;
 static void census_log(void);
 static void census_batch(int why, int native)
@@ -1244,6 +1245,12 @@ static void census_batch(int why, int native)
     if (gs_replaying) return;
     if (cs.frames && cs.scene != gs_census_scene) census_log();   /* (the frame's batches belong to its scene) */
     k.epoch = 0;
+    if (batch_mode == cs.prev_mode) {   /* the batch before: the same state (a split by bookkeeping), or all but the texture */
+        DrawState a = k, b = cs.prev;
+        if (!memcmp(&a, &b, sizeof(a))) cs.same++;
+        else { a.ctx.tex0 = b.ctx.tex0 = 0; if (!memcmp(&a, &b, sizeof(a))) cs.texonly++; }
+    }
+    cs.prev = k; cs.prev_mode = batch_mode;
     for (size_t i = 0; i < sizeof(k); i++) h = (h ^ p[i]) * 1099511628211ull;
     h = h * 2 + (uint64_t)native;   /* (batch_mode is not in DrawState: a point/line batch of the same state counts once) */
     for (uint32_t i = (uint32_t)h & 4095, n = 0; n < 4096; i = (i + 1) & 4095, n++) {
@@ -1277,9 +1284,9 @@ static void census_log(void)
     int at, done[GS_WHY_N] = { 0 };
     double f = cs.frames;
     if (!cs.frames) return;
-    at = SDL_snprintf(line, sizeof(line), "batches: game frame %llu scene %04x cut %d: %u frames: %.1f batches (%.1f native 3D), %.1f GL draws (%.1f batches in two passes: %.1f draws), %.0f triangles, %.1f distinct states; ended by",
+    at = SDL_snprintf(line, sizeof(line), "batches: game frame %llu scene %04x cut %d: %u frames: %.1f batches (%.1f native 3D), %.1f GL draws (%.1f batches in two passes: %.1f draws), %.0f triangles, %.1f distinct states, %.1f the same as the batch before, %.1f all but the texture; ended by",
                       (unsigned long long)stream_game_frames(), (unsigned)(cs.scene >> 32), (int)(cs.scene & 0xFF), cs.frames, cs.batches / f, cs.nbatches / f,
-                      cs.draws / f, cs.tp_batches / f, cs.tp_draws / f, cs.verts / 3 / f, cs.distinct / f);
+                      cs.draws / f, cs.tp_batches / f, cs.tp_draws / f, cs.verts / 3 / f, cs.distinct / f, cs.same / f, cs.texonly / f);
     for (;;) {   /* the reasons, most batches first */
         int best = -1;
         for (int w = 0; w < GS_WHY_N; w++)
@@ -1289,7 +1296,7 @@ static void census_log(void)
         at += SDL_snprintf(line + at, sizeof(line) - (size_t)at, " %s %.1f (%.1f)", why_name(best, nb), (cs.why[0][best] + cs.why[1][best]) / f, cs.why[1][best] / f);
     }
     host_log("%s\n", line);
-    cs.frames = cs.batches = cs.nbatches = cs.draws = cs.verts = cs.distinct = cs.tp_batches = cs.tp_draws = 0;
+    cs.frames = cs.batches = cs.nbatches = cs.draws = cs.verts = cs.distinct = cs.tp_batches = cs.tp_draws = cs.same = cs.texonly = 0;
     memset(cs.why, 0, sizeof(cs.why));
 }
 /* an executed frame ended (gs_frame_executed) */
@@ -1304,6 +1311,7 @@ static void census_frame(void)
     if (!census_on) return;
     if (cs.frames && cs.scene != gs_census_scene) census_log();
     cs.scene = gs_census_scene;
+    cs.prev_mode = (GLenum)-1;   /* (no batch before the frame's first) */
     cs.frames++;
     cs.cur++;
     if (!cs.cur) { memset(cs.gen, 0, sizeof(cs.gen)); cs.cur = 1; }
