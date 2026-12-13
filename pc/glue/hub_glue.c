@@ -33,6 +33,8 @@ static struct {
     int out;                            /* frames outside the hall's boxes */
     HubModel model;                     /* the look we announced */
     uint16_t seq;                       /* our pose counter */
+    int posed;                          /* lx, ly, lz: our last pose's place (a jump from it: own_pose) */
+    float lx, ly, lz;
 } hub = { .pending = -1 };
 
 int pc_hub_on(void) { return __atomic_load_n(&hub.on, __ATOMIC_RELAXED); }
@@ -72,6 +74,7 @@ int hub_enter(void)
     host_log("hub: entering (server %s)\n", host);
     hub.started = hub.entered = 0;
     hub.gen = -1;
+    hub.posed = 0;
     memset(&hub.model, 0, sizeof(hub.model));
     __atomic_store_n(&hub.on, 1, __ATOMIC_RELAXED);
     return 0;
@@ -227,6 +230,15 @@ static void own_pose(void)
     }
     p.flags = (uint8_t)((plp->spd != 0 ? HUB_PF_MOVING : 0) | (sys->st_flg & 0x8 ? HUB_PF_MENU : 0));
     p.seq = hub.seq++;
+    /* a jump (back on a spawn point from out of the hall; a test aid's warp): the hub's speed check would refuse every pose
+       from here on and end the session (50 bad poses a minute, HUB.md 3.11). ENTER into our own hall again: the hub
+       starts over there and takes the next pose at a spawn point, where put_on_spawn puts us */
+    if (hub.posed && (x - hub.lx) * (x - hub.lx) + (y - hub.ly) * (y - hub.ly) + (z - hub.lz) * (z - hub.lz) > 30 * 30) {
+        host_log("hub: a jump of our pose: entering the hall again\n");
+        hubc_enter(hubc_hall() ? hubc_hall() : HUB_HALL_AUTO, &hub.model);
+    }
+    hub.lx = x; hub.ly = y; hub.lz = z;
+    hub.posed = 1;
     hubc_pose(&p);
 }
 
@@ -349,7 +361,7 @@ void hub_frame(void)
         own_model(&m);
         if (memcmp(&m, &hub.model, sizeof(m))) { hub.model = m; hubc_model(&m); host_log("hub: our look: kind %d num %d %s\n", m.kind, m.num, m.key); }
     }
-    own_pose();
+    if (!hub.out) own_pose();   /* (outside the hall: none, the hub would refuse it; back on a spawn point it goes on) */
     hub_ghost_frame();   /* the ghosts of the next frame (hub_ghost.c) */
     if ((hub_test() || getenv("RECVX_HUB_STATE")) && (f % 30 == 0 || hub_tried)) state_line(f);   /* (RECVX_HUB_STATE: the lines alone, no test aids) */
     hub_tried = 0;

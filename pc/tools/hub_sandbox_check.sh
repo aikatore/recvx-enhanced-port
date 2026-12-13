@@ -122,5 +122,12 @@ pos "$tmp/alone/log.txt" > "$tmp/alone.pos"; pos "$tmp/crowd/log.txt" > "$tmp/cr
 check "$([ "$(wc -l < "$tmp/alone.pos")" -ge 15 ] && cmp -s "$tmp/alone.pos" "$tmp/crowd.pos" && echo 1)" "ghosts: the walk among 31 ghosts as alone (no collision)" || diff "$tmp/alone.pos" "$tmp/crowd.pos" | head
 check "$(grep -q 'hub: the terminal used' "$tmp/alone/log.txt" && grep -q 'hub: the terminal used' "$tmp/crowd/log.txt" && grep -q 'test: hub ghosts 31 in the hall, [1-9]' "$tmp/crowd/log.txt" && echo 1)" "ghosts: the terminal used among them"
 
+# out of the hall and back (5.2b): put outside its boxes again and again (a test warp into the pocket south-east of the
+# hall, which a walk never reaches), the player comes back on a spawn
+# point each time, and the hub keeps the session (the jump starts its speed check over: own_pose enters the hall again)
+run respawn 75 RECVX_HUB_TEST=1 RECVX_WARP="1:90:300:125:4:0,1:90:600:125:4:0,1:90:900:125:4:0,1:90:1200:125:4:0,1:90:1500:125:4:0"
+r="$tmp/respawn/log.txt"
+check "$([ "$(grep -c 'hub: placed on the spawn point' "$r")" -ge 6 ] && ! grep -q 'hub: failed' "$r" && tail -n 50 "$r" | grep -q 'test: hub state.* hub 3 ' && echo 1)" "respawn: out of the hall back to a spawn point, five times, the session kept"
+
 [ "$fails" = 0 ] && echo "hub_sandbox_check: all passed" || echo "hub_sandbox_check: $fails failed"
 [ "$fails" = 0 ]
