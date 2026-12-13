@@ -44,7 +44,7 @@ run() {
     sums "$d/save" > "$d/before"
     env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy RECVX_SKIP_MOVIES=1 RECVX_UPDATE_CHECK=0 RECVX_MODS="$d/mods" \
         RECVX_HUB=127.0.0.1:48400 RECVX_HUB_FAKE=2 RECVX_HUB_TEST=1 RECVX_EXIT_FRAME=$(($2 * 30)) \
-        RECVX_WARP=1:90:30:15:92:16384 RECVX_INPUT="$3" \
+        RECVX_WARP=1:90:30:13:100:16384 RECVX_INPUT="$3" \
         timeout -s KILL $(($2 * 4 + 60)) "$bin/recvx" "$iso" --skip-intro --size 320x240 --save-dir "$d/save" --log="$d/log.txt" > "$d/out.txt" 2>&1
     sums "$d/save" > "$d/after"
     grep -q 'test: exit at frame' "$d/log.txt" || echo "note: $1 ended by the clock, not at its frame"

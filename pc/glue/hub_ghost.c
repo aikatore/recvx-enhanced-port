@@ -15,6 +15,8 @@
 #include "coop_int.h"
 #include "../src/host/hub.h"
 #include "../src/net/hub_client.h"
+#include "../src/host/placer.h"         /* the props' placements and shapes (extras.c: extras_hub_get) */
+#include "../src/host/hub_room.h"
 
 BH_PWORK* coop_ghost_source(void);      /* coop_look.c */
 void coop_ghost_release(void);
@@ -52,8 +54,10 @@ static int src_ok;                      /* the shared skeleton is loaded (hub_gh
 /* this frame's ghosts (hub_ghost_frame at the hand-off; drawn in the next frame's bhAllDrawModel) */
 static struct Ghost { HubGhostView v; int slot; } gh[GHOSTS_MAX];
 static int gh_n, drawn, last_drawn, last_tris;
-static struct { float x, y, sc, w, a, gw; char text[HUB_NAME_LEN + 8]; } tags[GHOSTS_MAX];   /* x, y: its top left (640 x 480);
-                                                   gw: the width of the host's "Game" mark after the name (0 none: HUB.md 5.5) */
+static struct { float x, y, sc, w, a, gw; int label; char text[HUB_NAME_LEN + 8]; } tags[HUB_PROPS + GHOSTS_MAX];   /* x, y: its
+                                                   top left (640 x 480); gw: the width of the host's "Game" mark after the name
+                                                   (0 none: HUB.md 5.5); label: a prop's label (text: its English key, looked
+                                                   up when drawn), first in the list, so the ghosts' tags make room for them */
 #define TAG_GAME() tr_ctx("Game", "name tag")
 static int tags_n;
 
@@ -213,7 +217,37 @@ static void tag_add(const HubGhostView* g, float sx, float sy)
     tags[tags_n].sc = sc;
     tags[tags_n].w = w;
     tags[tags_n].a = k < 0.5f ? 0.35f + 1.3f * k : 1.0f;   /* (fading over the far half) */
+    tags[tags_n].label = 0;
     tags_n++;
+}
+
+/* the props' labels (HUB.md 6.5), as the name tags: above each prop in view (a fixed camera: where its cut shows it) within
+   TAG_RANGE, smaller and fainter farther away, in the language, gold; added before the ghosts' tags, which make room */
+static int labels_n;
+static void prop_labels(void)
+{
+    static const char* const key[HUB_PROPS] = { "Create Game", "Change Character" };   /* HUB_PROP_TERMINAL, HUB_PROP_LOCKER */
+    Placement p;
+    unsigned cases;
+    const ExtraShape* sh;
+    labels_n = 0;
+    for (int i = 0; i < extras_hub_n(); i++) {
+        float sx, sy, d, k, sc, w;
+        NJS_POINT3 top;
+        if (!extras_hub_get(i, &p, &cases, &sh) || sh->hub < 1 || sh->hub > HUB_PROPS) continue;
+        d = sqrtf((p.pos[0] - plp->px) * (p.pos[0] - plp->px) + (p.pos[2] - plp->pz) * (p.pos[2] - plp->pz));
+        top.x = p.pos[0]; top.y = p.pos[1] + sh->wall_h + 3.0f; top.z = p.pos[2];
+        if (d > TAG_RANGE || !(g_tps.on || bhCheckCutArea(p.pos[0], p.pos[2], (char)p.flr) == cam.ncut) || !on_screen(&top, 0, &sx, &sy))
+            continue;
+        k = d <= 20 ? 1.0f : 1.0f - (d - 20) / (TAG_RANGE - 20);
+        sc = 0.34f + 0.22f * k;
+        w = pc_ui_text_w(key[sh->hub - 1], sc);   /* (looked up: the language's width) */
+        snprintf(tags[tags_n].text, sizeof(tags[0].text), "%s", key[sh->hub - 1]);
+        tags[tags_n].x = sx - w / 2; tags[tags_n].y = sy - 28 * sc;
+        tags[tags_n].sc = sc; tags[tags_n].w = w; tags[tags_n].gw = 0; tags[tags_n].label = 1;
+        tags[tags_n].a = k < 0.5f ? 0.35f + 1.3f * k : 1.0f;
+        tags_n++; labels_n++;
+    }
 }
 
 /* placer_glue.c placer_draw (bhAllDrawModel, after the room's objects): the nearest ghosts in view, posed and drawn */
@@ -222,9 +256,16 @@ void hub_ghost_draw(void)
     BH_PWORK* src = &ply2;
     int i, tris = 0, want = g_hub.drawn < 1 ? 16 : g_hub.drawn;
     drawn = tags_n = 0;
+    prop_labels();
     if (!src_ok || !ply2.mlwP || !gh_n) { last_drawn = 0; return; }
     njControl3D(0);
     bhSetHalfLight();   /* (lit as the players are) */
+    /* ... with the characters' ambient (bhAllDrawModel sets it only after placer_draw: the items' was still on) */
+    {
+        int a = (unsigned char)rom->amb_chr;
+        njCnkSetEasyMultiAmbient(rom->amb_r[a], rom->amb_g[a], rom->amb_b[a]);
+        njCnkSetSimpleMultiAmbient(rom->amb_r[a], rom->amb_g[a], rom->amb_b[a]);
+    }
     for (i = 0; i < gh_n && drawn < want; i++) {
         const HubGhostView* g = &gh[i].v;
         int slot = gh[i].slot, cost;
@@ -244,7 +285,7 @@ void hub_ghost_draw(void)
         tris += cost;
         drawn++;
         if (g_hub.nametags != HUB_TAGS_OFF && g->dist <= TAG_RANGE &&
-            (g_tps.on || bhCheckCutArea(g->x, g->z, (char)bhCheckFloorNum(y)) == sys->cut_no)) {   /* (a fixed camera: only where
+            (g_tps.on || bhCheckCutArea(g->x, g->z, (char)bhCheckFloorNum(y)) == cam.ncut)) {   /* (a fixed camera: only where
                                                     its cut shows, else the walls and stairs between hide the ghost, not its tag) */
             /* its tag above the head (node 5 of the skeleton just posed; a cached model's own head where it has one) */
             float* m = (float*)&ply2.mlwP->owP[5].mtx, hp[3], h;
@@ -252,7 +293,7 @@ void hub_ghost_draw(void)
             if (slot >= 0 && actor_head(ACTOR_HUB + slot, hp)) { head.x = hp[0]; head.y = hp[1]; head.z = hp[2]; }
             h = fabsf(head.y - y);
             head.y += (head.y < y ? -TAG_ABOVE : TAG_ABOVE) * (h > 16 ? h / 16 : 1.0f);
-            if (on_screen(&head, 0, &sx, &sy) && tags_n < (g_hub.nametags == HUB_TAGS_NEARBY ? TAG_NEAREST : GHOSTS_MAX))
+            if (on_screen(&head, 0, &sx, &sy) && tags_n - labels_n < (g_hub.nametags == HUB_TAGS_NEARBY ? TAG_NEAREST : GHOSTS_MAX))
                 tag_add(g, sx, sy);
         }
     }
@@ -271,13 +312,16 @@ void hub_ghost_draw(void)
     }
 }
 
-/* weapon_glue.c wpn_draw (2D, after the 3D): the tags of the ghosts drawn, smaller farther away */
+/* weapon_glue.c wpn_draw (2D, after the 3D): the props' labels and the tags of the ghosts drawn, smaller farther away */
 void hub_tags_draw(void)
 {
+    for (int i = 0; i < tags_n; i++)   /* (the labels: our texts, in the language) */
+        if (tags[i].label) pc_ui_text(tags[i].x, tags[i].y, tags[i].text, tags[i].sc, ((unsigned int)(tags[i].a * 255.0f) & 0xFF) << 24 | 0xE8C878);
     pc_ui_raw(1);   /* (names: never translated) */
     pc_ui_tight_apos(1);
     for (int i = 0; i < tags_n; i++) {
         unsigned int a = ((unsigned int)(tags[i].a * 255.0f) & 0xFF) << 24;
+        if (tags[i].label) continue;
         float gx = lang_rtl_text() ? tags[i].x : tags[i].x + tags[i].w - tags[i].gw + 10 * tags[i].sc;   /* (Arabic: the mark first) */
         pc_ui_text(lang_rtl_text() && tags[i].gw ? tags[i].x + tags[i].gw : tags[i].x, tags[i].y, tags[i].text, tags[i].sc, a | 0xFFFFFF);
         if (tags[i].gw) pc_ui_text(gx, tags[i].y + 3 * tags[i].sc, TAG_GAME(), tags[i].sc * 0.8f, a | 0xD6B668);   /* (gold, as the menus' marks) */
@@ -291,6 +335,6 @@ void hub_ghost_free(void)
     for (int i = 0; i < HUB_MODELS; i++) drop(i);
     if (src_ok) coop_ghost_release();
     src_ok = 0;
-    gh_n = tags_n = drawn = last_drawn = 0;
+    gh_n = tags_n = labels_n = drawn = last_drawn = 0;
     refused_n = 0;
 }

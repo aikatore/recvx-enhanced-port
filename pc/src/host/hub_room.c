@@ -238,7 +238,9 @@ static int hub_room_repair(unsigned char* f, uint32_t n)
         static const int off[] = { 71, 20, 23, 34 };   /* the stairs' blocker, a debris slope, the gallery hole's edges */
         for (k = 0; k < 4; k++) WAL(off[k])[0] = 0;
     }
-    ATR(WAL(22), 1, 0, 0, 59.5f, 0, 0, 21, 26, 15);    /* (debris) -> closes the niche behind the stairs */
+    ATR(WAL(22), 1, 0, 0, 59.5f, 0, 15, 21, 26, 3);    /* (debris) -> the back of the niche under the landing (where the
+                                                           cocoon lies in the story, its own cut 6): the niche open, the
+                                                           hollow under the main stairs behind it closed */
     ATR(WAL(16), 1, 1, 1, 82, 32, 14.5f, 6, 10, 2);    /* (debris) -> the east side stair's rails, as walls 42..44 west */
     ATR(WAL(17), 1, 1, 1, 88, 32, 14.5f, 6, 14, 2);
     ATR(WAL(18), 1, 1, 1, 94, 32, 14.5f, 6, 18, 2);
@@ -278,6 +280,56 @@ static int hub_room_repair(unsigned char* f, uint32_t n)
     return 1;
 }
 
+/* ---------------------------------------------------------------- the lobby's light (pure)
+ * RM_5820 is lit for the end of a boss fight: a grey ambient (0.4 the room, 0.3 the characters), a dim blue fill light,
+ * its fires and sconces flickering at random (light types 4 and 5: +-25 / +-50 % each frame by rand()), a cold blue-grey
+ * fog from the camera itself to 140..310 units, and a dark vignette on three cuts. The hub's copy keeps the hall and its
+ * own lights (where they are, their colours, which cut shows which) and makes it a lit, warm lobby (HUB.md 6.2b):
+ *   ambients: the room, objects and items 0.4 grey -> warm 0.60/0.56/0.51 (slot 0); the characters (the player and
+ *     every ghost, hub_ghost.c sets it too) 0.3 grey -> 0.56/0.52/0.48 (slot 1), so faces and name tags read;
+ *   lights 4..: the random flicker becomes a slow sine pulse (type 1, +-12.5 % around 87.5 %, one of three periods,
+ *     1.4..4.3 s, so they do not breathe together), the point lights a third brighter and reaching a quarter farther;
+ *     the directional fill (the first one on wins) a soft warm light instead of the dim blue;
+ *   fog: the same near start, its far end twice as far, a warm haze colour (the room's and each cut camera's), so depth
+ *     still fades but the hall is not swallowed; it scales with the Fog Intensity setting as any room's (100 % = this);
+ *   vignette (fil_no 2): cut 0's 0x2F alpha down to the other cuts' 0x1F.
+ * Only for a room with RM_5820's record counts (9 cuts, 27 lights); anything else keeps its light. 1 changed, 0 not. */
+#define LGT_SIZE 0xE0
+#define CUT_SIZE 0x2A8
+#define CAM_SIZE 0xC4
+static int hub_room_light(unsigned char* f, uint32_t n, uint32_t h0)
+{
+    static const float amb[3][2] = { { 0.60f, 0.56f }, { 0.56f, 0.52f }, { 0.51f, 0.48f } };   /* r g b of slots 0, 1 */
+    uint32_t cutp = pc_rd32(f + h0), lgtp = pc_rd32(f + h0 + 4), k, c;
+    unsigned char* r = f + h0;
+    if (pc_rd32(f + h0 + ROM_CNT(0)) != 9 || pc_rd32(f + h0 + ROM_CNT(1)) != 27 || !pc_range_ok(h0, 0x3EC, n) ||
+        !pc_range_ok(cutp, 9 * CUT_SIZE, n) || !pc_range_ok(lgtp, 27 * LGT_SIZE, n))
+        return 0;
+    for (k = 0; k < 3; k++) { putf(r + 0x3BC + 16 * k, amb[k][0]); putf(r + 0x3BC + 16 * k + 4, amb[k][1]); }
+    put32(r + 0x108, 0x443D36u);                                  /* the room's fog (first person): warm, twice as far */
+    putf(r + 0x110, 2 * getf(r + 0x110));
+    for (k = 4; k < 27; k++) {
+        unsigned char* l = f + lgtp + LGT_SIZE * k;
+        uint32_t type = pc_rd32(l + 4), src = pc_rd32(l + 24);
+        int i;
+        if (type == 4 || type == 5) { put32(l + 4, 1); put32(l + 8, 1 + k % 3); }   /* (aspd: a half sine in 128/aspd frames) */
+        if (src == 4) {
+            for (i = 0; i < 3; i++) putf(l + 76 + 4 * i, 1.33f * getf(l + 76 + 4 * i));
+            putf(l + 92, 1.25f * getf(l + 92));
+        } else if (src == 2) {
+            putf(l + 76, 0.30f); putf(l + 80, 0.27f); putf(l + 84, 0.22f);
+        }
+    }
+    for (c = 0; c < 9; c++)
+        for (k = 0; k < 2; k++) {
+            unsigned char* m = f + cutp + CUT_SIZE * c + 0x20 + CAM_SIZE * k;
+            put32(m + 184, 0x443D36u);
+            putf(m + 192, 2 * getf(m + 192));
+            if (m[81] == 2 && m[82] > 0x1F) m[82] = 0x10 | (m[82] & 0xF);
+        }
+    return 1;
+}
+
 int hub_room_patch(unsigned char* f, uint32_t n, unsigned char* effs, char* why, size_t whyn)
 {
     uint32_t h0, h3, h4, etcp, etc_n, ene_n, itm_n, s0, s1, end, first, i, k, need, neff;
@@ -290,6 +342,7 @@ int hub_room_patch(unsigned char* f, uint32_t n, unsigned char* effs, char* why,
     if (etc_n > 256 || ene_n > 128 || itm_n > 32 || !pc_range_ok(etcp, (uint64_t)etc_n * ATR_SIZE, n)) { snprintf(why, whyn, "damaged records"); return -1; }
     /* (before the trigger loop below: the repair's new stair triggers stay on) */
     if ((repaired = hub_room_repair(f, n)) < 0) { snprintf(why, whyn, "the hall's repair did not fit this file"); return -1; }
+    hub_room_light(f, n, h0);
     /* the script table at hed03: offsets from hed03, the first code offset ends it (word 0 scd0, word 1 scd1) */
     first = pc_rd32(f + h3);
     if (first < 8 || first % 4 || !pc_range_ok(h3, first, h4)) { snprintf(why, whyn, "damaged script table"); return -1; }
@@ -346,7 +399,7 @@ int hub_room_patch(unsigned char* f, uint32_t n, unsigned char* effs, char* why,
    build and the source (the disc's RM_5820 as read now) match and the content's hash checks; anything else (an older
    build, another disc, a short or damaged file) is made again from the disc and the file replaced (pc_save_file: a
    temporary file renamed over it). A folder that cannot be written: the room is made in memory each run, as before. */
-#define HUB_ROOM_BUILD 1        /* bump when hub_room_patch / hub_room_repair change what they make (saved copies made again) */
+#define HUB_ROOM_BUILD 3        /* (2: the lobby's light; 3: the niche under the landing open) bump when hub_room_patch / hub_room_repair change what they make (saved copies made again) */
 #define CACHE_HEAD 300
 void import_base_dir(char* out, int n);   /* import.c: the imports' folder (ini import_dir, else <mods>/import) */
 

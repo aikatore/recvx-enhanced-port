@@ -114,10 +114,10 @@ l="$tmp/lobby/log.txt"
 check "$(grep -q 'hub: a new game from the hub' "$l" && echo 1)" "lobby: a plain game started from the hub"
 check "$(grep -q 'hub: the game from the hub ended: back into the hub' "$l" && [ "$(grep -c 'hub: in hall' "$l")" -ge 2 ] && echo 1)" "lobby: back into the hub after it"
 
-# ghosts touch nothing (5.2b): the same walk through the crowd at the east spawn points to the terminal, and its use
+# ghosts touch nothing (5.2b): the same walk past the crowd at the east spawn points up to the terminal's desk, and its use
 # (the action button facing it opens the HUB TERMINAL, not a ghost's menu: the prop wins),
 # alone and among 31 fake players: every position the same, the terminal used both times
-walk="RECVX_WARP=1:90:30:96:92:49152 RECVX_INPUT=520:up,580:-,620:cross,624:-,700:select,704:-"   # (the terminal: its HUB TERMINAL opens, Select closes it)
+walk="RECVX_WARP=1:90:30:126:86:32768 RECVX_INPUT=520:up,580:-,620:cross,624:-,700:select,704:-"   # (the terminal: its HUB TERMINAL opens, Select closes it)
 run alone 40 RECVX_HUB_TEST=1 RECVX_HUB_FAKE=0 $walk
 run crowd 40 RECVX_HUB_TEST=1 RECVX_HUB_FAKE=31 $walk
 # (from hub frame 60 on: before the warp each run stands on a spawn point of its own)
@@ -126,10 +126,10 @@ pos "$tmp/alone/log.txt" > "$tmp/alone.pos"; pos "$tmp/crowd/log.txt" > "$tmp/cr
 check "$([ "$(wc -l < "$tmp/alone.pos")" -ge 15 ] && cmp -s "$tmp/alone.pos" "$tmp/crowd.pos" && echo 1)" "ghosts: the walk among 31 ghosts as alone (no collision)" || diff "$tmp/alone.pos" "$tmp/crowd.pos" | head
 check "$(grep -q 'hub menu: HUB TERMINAL' "$tmp/alone/log.txt" && grep -q 'hub menu: HUB TERMINAL' "$tmp/crowd/log.txt" && grep -q 'test: hub ghosts 31 in the hall, [1-9]' "$tmp/crowd/log.txt" && echo 1)" "ghosts: the terminal used among them"
 
-# out of the hall and back (5.2b): put outside its boxes again and again (a test warp into the pocket south-east of the
-# hall, which a walk never reaches), the player comes back on a spawn
+# out of the hall and back (5.2b): put outside its boxes again and again (a test warp onto floor 1 east of the landing, in
+# the air over the east colonnade, where no walk gets), the player comes back on a spawn
 # point each time, and the hub keeps the session (the jump starts its speed check over: own_pose enters the hall again)
-run respawn 75 RECVX_HUB_TEST=1 RECVX_WARP="1:90:300:125:4:0,1:90:600:125:4:0,1:90:900:125:4:0,1:90:1200:125:4:0,1:90:1500:125:4:0"
+run respawn 75 RECVX_HUB_TEST=1 RECVX_WARP="1:90:300:125:30:0:32:1,1:90:600:125:30:0:32:1,1:90:900:125:30:0:32:1,1:90:1200:125:30:0:32:1,1:90:1500:125:30:0:32:1"
 r="$tmp/respawn/log.txt"
 check "$([ "$(grep -c 'hub: placed on the spawn point' "$r")" -ge 6 ] && ! grep -q 'hub: failed' "$r" && tail -n 50 "$r" | grep -q 'test: hub state.* hub 3 ' && echo 1)" "respawn: out of the hall back to a spawn point, five times, the session kept"
 

@@ -652,13 +652,13 @@ A 3D lobby where you meet other players and find or start games without passing 
 hub..." (CANCEL stops it), then you walk the Antarctic mansion's hall among the other players of your hall. Nothing
 here touches your saves: you have no items or weapons, nobody can hurt you, and the others are only drawn.
 
-- **The terminal** (the monitor bank on the right wall), the action button in front of it, or the status button
-  anywhere, or PAUSE -> **HUB**: the **HUB TERMINAL**. **CREATE GAME** (see "Your game in the hub" below), **PUBLIC GAMES** (the games
+- **The terminal** (the desk with the computer in the corner by the right-hand door, "Create Game" above it), the
+  action button in front of it, or the status button anywhere, or PAUSE -> **HUB**: the **HUB TERMINAL**. **CREATE GAME** (see "Your game in the hub" below), **PUBLIC GAMES** (the games
   other players list for anyone, a page of 12; choose one to ask its host), **INVITES** (invites and join requests to
   you, and your own request with CANCEL), **HALLS** ("Hall 2: 30/32"; a full hall cannot be chosen; the hub opens
   more halls by itself as they fill up; you appear at the entrance), **PLAYERS** (this hall's players: INVITE, MUTE, HIDE), **SETTINGS** (CO-OP,
   Players Drawn, Name Tags, Muted and hidden players; GAME SETUP and BIORAND as in CREATE GAME).
-- **The locker** (the left wall): the 3D look picker, as at the title (the Character Model setting): browse and turn
+- **The lockers** (the left wall, "Change Character" above them): the 3D look picker, as at the title (the Character Model setting): browse and turn
   the models; confirm puts the look on, cancel keeps yours. The others see it if their game has that look (else Claire).
 - **Another player**: the action button facing them opens their page: INVITE, MUTE, HIDE.
 - **An invite or a join request** opens a question: ACCEPT, DECLINE (chosen first) or MUTE, with the time left; joining

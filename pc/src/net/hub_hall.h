@@ -8,11 +8,11 @@
 
    A change of the walkable area raises HUB_HALL_REV: a game and a hub with different revisions refuse each other
    (HUB_E_HALL), so a server never checks poses against a hall the game does not have. (Revision 1 was the parked
-   recreation of the RPD hall, pc/tools/hub/; 2 the unrepaired ground floor.) */
+   recreation of the RPD hall, pc/tools/hub/; 2 the unrepaired ground floor; 3 without the east arcade's passage.) */
 #ifndef RECVX_HUB_HALL_H
 #define RECVX_HUB_HALL_H
 
-#define HUB_HALL_REV 3
+#define HUB_HALL_REV 4
 #define HUB_HALL_MARGIN 8               /* units a pose may lie outside the boxes (3.11): interpolation, a step past an edge */
 
 typedef struct HubBox { short x0, z0, x1, z1, y0, y1; } HubBox;   /* x0 <= x <= x1, z0 <= z <= z1, y0 <= y <= y1 (the feet) */
@@ -22,7 +22,7 @@ typedef struct HubSpawn { short x, y, z; unsigned short ay; } HubSpawn;   /* ay:
 static const HubBox hub_hall_boxes[] = {
     {   0,  66, 140, 120,  0,  0 },   /* ground floor: the open hall in front of the stairs */
     {   0,   0,  58,  66,  0,  0 },   /* ground floor west of the stairs (with the arcade's passage behind the colonnade) */
-    {  82,  18, 140,  66,  0,  0 },   /* ground floor east of the stairs */
+    {  82,   0, 140,  66,  0,  0 },   /* ground floor east of the stairs (with the arcade's passage behind the colonnade) */
     {  58,   0,  82,  68,  0, 32 },   /* the main stairs, foot (z 59..65) up to the landing */
     {  56,   0,  86,  24, 32, 32 },   /* the landing */
     {  36,   0,  58,  17, 32, 44 },   /* west side stairs, landing to the gallery */

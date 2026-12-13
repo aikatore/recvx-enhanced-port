@@ -45,21 +45,23 @@ const ExtraShape extra_shapes[] = {
     /* RM_1080's typewriter (its keys face -x): trigger 6 (type 3; attr 0x9c00, usable facing +x) where it is around the
        typewriter's middle (-10.77, 20.60); its wall the model's (on a desk none: the desk's is there, extras_glue.c) */
     { "typewriter", { -2.1f, 2.1f, -2.4f, 2.4f }, 2.7f, { -6.2f, 0.8f, -2.6f, 4.4f }, 3, 0, 0xC000 },
-    /* the co-op hub's terminal: the monitor bank, examined facing its screens from -x (a tall box stops the player 5.5 from
-       it: there, the examine point 4.5 ahead lies in the trigger) */
-    { "monitor_bank", { -4.2f, 4.2f, -8.0f, 8.0f }, 25.0f, { -9.5f, -3.0f, -6.0f, 6.0f }, 3, 0, 0xC000, 1 + HUB_PROP_TERMINAL },
-    /* the co-op hub's look select: the locker, examined from +x facing it */
-    { "control_locker", { -3.0f, 3.0f, -10.0f, 10.0f }, 20.0f, { 2.0f, 8.5f, -7.0f, 7.0f }, 3, 0, 0x4000, 1 + HUB_PROP_LOCKER },
+    /* the co-op hub's terminal: the office desk with its computer (and the chair behind it), examined from its front (+z;
+       the box stops the player 5.5 from it: there, the examine point 4.5 ahead lies in the trigger) */
+    { "office_desk", { -10.0f, 10.0f, -7.0f, 7.0f }, 12.0f, { -6.0f, 6.0f, 4.0f, 11.0f }, 3, 0, 0, 1 + HUB_PROP_TERMINAL },
+    /* the co-op hub's look select: the row of lockers, examined from its front (+z) facing it */
+    { "locker", { -10.0f, 10.0f, -3.2f, 3.2f }, 18.0f, { -8.0f, 8.0f, 2.0f, 9.0f }, 3, 0, 0, 1 + HUB_PROP_LOCKER },
 };
 const int extra_shape_n = (int)(sizeof(extra_shapes) / sizeof(extra_shapes[0]));
 
 int extras_n(void) { return (int)(sizeof(lines) / sizeof(lines[0])); }
 
-/* the co-op hub's room RM_1900, the copy of RM_5820 (hub_room.h): the terminal against the east wall (screens to the hall), the locker
-   against the west wall, both beside the open floor in front of the stairs (docs/HUB.md 6.5) */
+/* the co-op hub's room RM_1900, the copy of RM_5820 (hub_room.h): the terminal's desk in the north-east corner beside the
+   east door, its back to the north wall (the hall's entrance side) and its front to the hall, a reception; the locker
+   against the west wall, its back to it; both beside the open floor in front of the stairs, clear of the spawn points and
+   the doors (docs/HUB.md 6.5) */
 static const char* const hub_lines[] = {
-    "type=monitor_bank stage=1 room=90 case=0 player=0 x=135.20 y=0.00 z=92.00 ax=0 ay=0 az=0 floor=0",
-    "type=control_locker stage=1 room=90 case=0 player=0 x=3.50 y=0.00 z=92.00 ax=0 ay=0 az=0 floor=0",
+    "type=office_desk stage=1 room=90 case=0 player=0 x=126.00 y=0.00 z=112.00 ax=0 ay=32768 az=0 floor=0",
+    "type=locker stage=1 room=90 case=0 player=0 x=3.30 y=0.00 z=100.00 ax=0 ay=16384 az=0 floor=0",
 };
 int extras_hub_n(void) { return (int)(sizeof(hub_lines) / sizeof(hub_lines[0])); }
 int extras_hub_get(int i, Placement* p, unsigned* cases, const ExtraShape** shape)

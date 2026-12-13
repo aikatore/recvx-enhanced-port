@@ -373,7 +373,9 @@ static int load_type(int t)
     obj = (const ETTY_WORK*)(rf + (unsigned int)rw->objp);
     itm = (const ETTY_WORK*)(rf + (unsigned int)rw->itmp);
     for (i = 0; i < rw->ene_n; i++) ne += ene[i].flg & 0x1;
-    if (ne) { why = "the source room has enemies"; goto fail; }   /* (their texture lists would come before the objects') */
+    /* (their texture lists would come before the objects'; a piece of the room model takes the room's own list, the first
+       whatever follows, room.c bhSetRoom) */
+    if (ne && d->kind != PLK_PIECE) { why = "the source room has enemies"; goto fail; }
     nobjs = rw->obj_n > 4 ? rw->obj_n - 4 : 0;
     mdltab = h->hed01;
     texn = rd32(rf + h->hed04);
