@@ -587,13 +587,14 @@ more):
 | `licenses` | every dependency CMake fetches has its licence text in the build's `licenses/` (which `package.sh` ships), every text is listed in `THIRD_PARTY_NOTICES.md` |
 | `sdl_java` | `android/`'s copy of SDL's Java matches the fetched SDL's version and keeps our `recvx:` lines (the Android build stops on a mismatch, see [Android](#android)) |
 | `hub_room` | the co-op hub's room RM_1900 made from a room file (a synthetic one): the entry script BgmOn2 3 and the enemies and items hidden, the frame script ended, only stairs left as triggers, the effects its scripts switch listed, nothing else changed; files it cannot change refused; the PRS wrap round trip; nothing served while the hub is off |
-| `tools_py`, `tools_re4` | the map tools' own Python tests (`pc/tools`, `pc/tools/re4`, no disc; `test_hub_room.py`: `hub_hall.h`'s boxes and 32 spawn points, with `RECVX_ISO` every spawn point clear of the hub room's walls; and the parked RPD hall recreation's budgets, entries, triggers and camera coverage); `tools_re4` needs numpy and Pillow and is left out without them |
+| `tools_py`, `tools_re4` | the map tools' own Python tests (`pc/tools`, `pc/tools/re4`, no disc; `test_hub_room.py`: `hub_hall.h`'s boxes and 32 spawn points, with `RECVX_ISO` every spawn point clear of the hub room's walls; and the parked RPD hall recreation's budgets, entries, triggers and camera coverage; `test_perf_bench.py`: the performance benchmark's comparison on synthetic runs); `tools_re4` needs numpy and Pillow and is left out without them |
 
 Not ctests (they need the disc image, a GPU and more): `pc/tools/hands_check.sh OUT` (with a Darkside Chronicles import,
 `DSC_IMPORT`, or its disc, `DSC_DISC`; `RECVX_BIN` for the x86_64 build) plays the player, the cutscene double and the
 cutscene cast as imported models with hands of their own and fails when an original character's hand piece is drawn
 with them (the test aid `RECVX_HANDS_CHECK`); the other `pc/tools/*_check.sh` are described on the pages of their
-features.
+features. `pc/tools/perf_bench.py` (suites `quick`, `full`, `android`; `bench BIN_A BIN_B`, `compare RUN_A RUN_B`) is the
+performance regression benchmark: [DEV_TOOLS.md](DEV_TOOLS.md#performance-benchmark-pctoolsperf_benchpy).
 
 `ctest -E 'rdv_paths|rdv_nat|rdv_handover|hub_load|hub_cli'` leaves out the timing-sensitive server tests (CI runs
 them in its `server` job only). Determinism and rendering comparisons that need the disc image and a GPU are described in
