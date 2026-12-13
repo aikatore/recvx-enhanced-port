@@ -170,6 +170,8 @@ const MenuRow menu_rows[] = {
     { MC_GRAPHICS, NULL, ML_SET, "Dithering", .label = "Banding Reduction", .names = N("Off", "Dithering", "Deband") },
     { MC_GRAPHICS, NULL, ML_SET, "Fog Intensity" },
     { MC_GRAPHICS, "MOTION", ML_SET, "Smoother Motion" },
+    { MC_GRAPHICS, NULL, ML_SET, "Smoother Motion Rate" },
+    { MC_GRAPHICS, NULL, ML_SET, "Adaptive Smoother Motion" },
     { MC_GRAPHICS, NULL, ML_SET, "Smooth Menus", .label = "Smooth Menu Motion" },
     { MC_GRAPHICS, NULL, ML_SET, "Motion Trails" },
     { MC_GRAPHICS, "TEXTURE PACK", ML_SET, "HD Textures" },

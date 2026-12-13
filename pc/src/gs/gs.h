@@ -115,4 +115,6 @@ extern int gs_frame_interp;   /* g_config.interpolate as gs_frame_begin read it 
 void gs_frame_executed(int interpolate);
 uint64_t gs_present(const struct Frame* cur, float t);   /* returns the swap's blocking time (ns) */
 int gs_gpu_ready(uint64_t wait_ns);   /* at most the last executed frame or image still on the GPU (waits up to wait_ns) */
+int gs_present_again(uint64_t* swap);   /* the image presented last, once more (0: gone, nothing done) */
+void gs_gpu_times(double ms[3]);   /* mean GPU ms of an executed frame, an in-between image, another image since the last call (-1: none) */
 void gs_replay_check(const struct Frame* cur);   /* RECVX_REPLAY_CHECK */

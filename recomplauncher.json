@@ -77,6 +77,24 @@
       "defaults": { "interpolate": "1" }
     },
     {
+      "id": "motion_rate", "label": "Smoother Motion Rate", "group": "Display",
+      "help": "60 FPS shows a new image about 60 times a second (every second refresh at 120 Hz) and needs less graphics power. Display Rate shows one every refresh.",
+      "choices": [
+        { "label": "60 FPS", "set": { "interpolate_rate": "0" } },
+        { "label": "Display Rate", "set": { "interpolate_rate": "1" } }
+      ],
+      "defaults": { "interpolate_rate": "0" }
+    },
+    {
+      "id": "motion_adaptive", "label": "Adaptive Smoother Motion", "group": "Display",
+      "help": "Show fewer in-between images, evenly spaced, while the graphics card cannot make them in time. More come back when it can.",
+      "choices": [
+        { "label": "Off", "set": { "interpolate_adaptive": "0" } },
+        { "label": "On", "set": { "interpolate_adaptive": "1" } }
+      ],
+      "defaults": { "interpolate_adaptive": "0" }
+    },
+    {
       "id": "camera", "label": "Camera Mode", "group": "Camera",
       "help": "The original fixed cameras, a camera over the shoulder, or first person. F5 switches in the game.",
       "choices": [
