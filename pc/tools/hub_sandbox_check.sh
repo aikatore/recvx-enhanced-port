@@ -39,13 +39,16 @@ sleep 0.5
 fails=0
 check() { if [ "$1" = 1 ]; then echo "ok:   $2"; else echo "FAIL: $2"; fails=$((fails + 1)); return 1; fi; }
 sums() { (cd "$1" && find . | LC_ALL=C sort && find . -type f | LC_ALL=C sort | xargs sha256sum); }
-# game NAME SECS [VAR=value...]: one game entering the hub (its folder $tmp/NAME, save folder in it)
+# game NAME SECS [VAR=value...]: one game entering the hub (its folder $tmp/NAME, save folder in it), SECS of play at 30
+# frames a second: it ends at that presented frame (RECVX_EXIT_FRAME), not by the clock, so a loaded machine (a parallel
+# ctest) only makes it slower; the clock's limit (four times as long, plus a minute) is the safety net
 game() {
     name=$1; secs=$2; shift 2
     d="$tmp/$name"
     env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy RECVX_SKIP_MOVIES=1 RECVX_UPDATE_CHECK=0 RECVX_MODS="$d/mods" \
-        RECVX_HUB=127.0.0.1:48400 RECVX_HUB_FAKE=2 "$@" \
-        timeout -s KILL "$secs" "$bin/recvx" "$iso" --skip-intro --size 320x240 --save-dir "$d/save" --log="$d/log.txt" > "$d/out.txt" 2>&1
+        RECVX_HUB=127.0.0.1:48400 RECVX_HUB_FAKE=2 RECVX_EXIT_FRAME=$((secs * 30)) "$@" \
+        timeout -s KILL $((secs * 4 + 60)) "$bin/recvx" "$iso" --skip-intro --size 320x240 --save-dir "$d/save" --log="$d/log.txt" > "$d/out.txt" 2>&1
+    grep -q 'test: exit at frame' "$d/log.txt" || echo "note: $name ended by the clock, not at its frame"
 }
 # a save folder as a player's is after a first visit of the hub (recvx.ini written, the hub identity made), plus a save
 mkdir -p "$tmp/prep/save" "$tmp/prep/mods"
