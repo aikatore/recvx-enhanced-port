@@ -899,7 +899,9 @@ our look.
 a proposal is declined until M3 answers it), and in the hub's room: health topped up, poison cleared, a death mode
 undone (nothing in the room hurts; this is the guarantee); the screen requests status/item box/map/typewriter/computer
 (`cb_flg 0x64010 | 0x10000 | 0x200000 | 0x400000`) cleared before the game's next frame reads them; 15 frames outside
-the hall's boxes (+ margin) put the player back on a spawn point; our look (`my_chr()` as `HubModel`: Claire, a player
+the hall's boxes (+ margin) put the player back on a spawn point (no pose goes out while outside; after a jump of more than 30
+units our own hall is entered again, so the hub's speed check starts over at that spawn point instead of refusing every
+later pose and ending the session: 50 bad poses a minute, found by the soak); our look (`my_chr()` as `HubModel`: Claire, a player
 file, a catalogue entry by name, an import by `import:<source>/<id>`) announced when it changes; our pose (position,
 `ay`, the motion and frame of Claire's own set, moving / in a menu) for `hubc_pose`; the ghosts of the next frame
 (`hub_ghost_frame`). The game's y is up, as the hall's: the wire carries `py` as it is.
@@ -995,6 +997,18 @@ lasting effects stay as they are; the save room theme plays.
   Then wrapped as an all-literal PRS stream (`pc_prs_pack_literals`) and given to the loader for `RM_1900.RDX` by
   `adx.c` from memory. A disc whose RM_5820 cannot be read or changed: the hub does not open (`hub_room_error`).
 * **The repair** (6.2a) runs first, then the changes above.
+* **Saved once** (as built, M2, the user's wish): the result is kept beside the imports, `<import dir>/hub/RM_1900.hub`
+  (`import_base_dir()`: the ini's `import_dir`, else `<mods>/import`; so with `RECOMPLAUNCHER_DATA` and on Android where the
+  imports are), made on the player's machine only. A 300-byte header (`"RVXHUBRM"`, the build `HUB_ROOM_BUILD`, the source's size
+  and FNV-1a 64 hash, the content's size and hash, the hidden effects and the repair flag), then the changed room file as
+  expanded. At hub entry the disc's RM_5820 is read as before and the saved copy used only when the build and the source
+  match and the content's hash checks; an older build, another disc, a short or damaged file: made again and the file
+  replaced (`pc_save_file`: a temporary file renamed over it). A folder that cannot be written: made in memory each run.
+  `HUB_ROOM_BUILD` (`hub_room.c`) is bumped whenever `hub_room_patch` / `hub_room_repair` change what they make (not
+  `import_versions[]`: the hub is not an import source and needs no IMPORT question). Tests: ctest `hub_room` (saved, loaded,
+  refused when of another build or source, short, damaged; a folder that cannot be made) and `hub_sandbox_check.sh` (the
+  first start saves, the next loads; a data folder that cannot be written). The gain is small (the reading and hashing of
+  the source stay: about 35 ms instead of 50 at the first hub entry of a run).
 * The copy is served only while the hub is on (`hub_room_set`, M2 calls it at hub entry and with 0 at its exit); a
   user's `mods/RM_1900.RDX` is never shadowed outside hub mode and never used by it. Test aid until M2:
   `RECVX_HUB_ROOM=1` serves it when the game asks (teleport `1:1:90:0`).

@@ -39,4 +39,13 @@ int hub_room_sound_key(int key);   /* sdfunc.c's room bank key (pc_mod_room_soun
 int hub_room_patch(unsigned char* f, uint32_t n, unsigned char* effs, char* why, size_t whyn);
 int hub_room_effect_hidden(int k);   /* effect record k of the hub's room is one of those */
 
+/* the saved copy of the hub's room (made once, kept beside the imports; hub_room.c, HUB.md 6.2), pure for the tests:
+   load: 1 when path holds this build's version of the source (src_size bytes hashing to src_hash) and checks (into out,
+   effs, neff, rep), else 0 and why; save: 1 when written (a temporary file renamed over it) */
+uint64_t hub_room_hash(const unsigned char* p, uint32_t n);   /* FNV-1a 64 */
+int hub_room_cache_load(const char* path, uint32_t src_size, uint64_t src_hash, unsigned char* out, uint32_t cap,
+                        unsigned char* effs, int* neff, int* rep, char* why, size_t whyn);
+int hub_room_cache_save(const char* path, uint32_t src_size, uint64_t src_hash, const unsigned char* room, uint32_t n,
+                        const unsigned char* effs, int neff, int rep);
+
 #endif

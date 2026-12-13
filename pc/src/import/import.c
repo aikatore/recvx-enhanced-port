@@ -78,6 +78,12 @@ static void source_dir(int src, char* out, int n)
     else snprintf(out, n, "%s/import/%s", mods, import_sources[src].key);
 }
 void import_source_dir(int src, char* out, int n) { source_dir(src, out, n); }
+void import_base_dir(char* out, int n)   /* (the co-op hub's saved room goes in <it>/hub: hub_room.c) */
+{
+    const char* mods = SDL_getenv("RECVX_MODS") ? SDL_getenv("RECVX_MODS") : "mods";
+    if (g_import.dir[0]) snprintf(out, n, "%s", g_import.dir);
+    else snprintf(out, n, "%s/import", mods);
+}
 void import_voices_path(int src, char* out, int n)
 {
     char d[1100];

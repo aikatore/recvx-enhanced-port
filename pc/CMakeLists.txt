@@ -372,8 +372,9 @@ add_executable(test_ntex tests/test_ntex.c src/gs/textures.c)
 target_compile_options(test_ntex PRIVATE -std=gnu11)
 add_test(NAME ntex COMMAND test_ntex)
 
-# the hub room (src/host/hub_room.c, docs/HUB.md 6): the hub version of a room file (scripts, records) on a synthetic room
-add_executable(test_hub_room tests/test_hub_room.c src/host/hub_room.c src/host/parse.c src/net/coop_proto.c src/net/rdv_proto.c)
+# the hub room (src/host/hub_room.c, docs/HUB.md 6): the hub version of a room file (scripts, records) on a synthetic room,
+# and its saved copy (made, loaded, refused when outdated, of another source, short or damaged, a folder not writable)
+add_executable(test_hub_room tests/test_hub_room.c src/host/hub_room.c src/host/fileio.c src/host/parse.c src/net/coop_proto.c src/net/rdv_proto.c)
 target_include_directories(test_hub_room PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(test_hub_room PRIVATE SDL3::SDL3 monocypher m)
 add_test(NAME hub_room COMMAND test_hub_room)

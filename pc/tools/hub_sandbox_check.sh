@@ -129,5 +129,14 @@ run respawn 75 RECVX_HUB_TEST=1 RECVX_WARP="1:90:300:125:4:0,1:90:600:125:4:0,1:
 r="$tmp/respawn/log.txt"
 check "$([ "$(grep -c 'hub: placed on the spawn point' "$r")" -ge 6 ] && ! grep -q 'hub: failed' "$r" && tail -n 50 "$r" | grep -q 'test: hub state.* hub 3 ' && echo 1)" "respawn: out of the hall back to a spawn point, five times, the session kept"
 
+# the hub's room saved beside the imports (HUB.md 6.2): the first run made and saved it, the next one loads it; a data
+# folder where nothing can be written (a file where the imports' folder would be): made in memory, the hub works
+check "$(grep -q 'hub: room saved as' "$tmp/prep/log.txt" && echo 1)" "cache: the first start made and saved the hub's room"
+run cache 25 RECVX_HUB_TEST=1 RECVX_MODS="$tmp/prep/mods"
+check "$(grep -q 'hub: room RM_1900 loaded from' "$tmp/cache/log.txt" && grep -q 'hub: in hall' "$tmp/cache/log.txt" && echo 1)" "cache: the next start loads it"
+mkdir -p "$tmp/romods" && : > "$tmp/romods/import"
+run rodir 25 RECVX_HUB_TEST=1 RECVX_MODS="$tmp/romods"
+check "$(grep -q 'hub: cannot save' "$tmp/rodir/log.txt" && grep -q 'hub: in hall' "$tmp/rodir/log.txt" && echo 1)" "cache: a folder not writable: made in memory, the hub works"
+
 [ "$fails" = 0 ] && echo "hub_sandbox_check: all passed" || echo "hub_sandbox_check: $fails failed"
 [ "$fails" = 0 ]
