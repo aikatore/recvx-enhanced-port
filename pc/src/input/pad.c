@@ -8,6 +8,7 @@
 #include "../host/bindings.h"
 #include "../host/cheat.h"
 #include "../host/touch.h"
+#include "../host/recommend.h"
 #include <SDL3/SDL.h>
 #include <string.h>
 #include <stdlib.h>
@@ -220,6 +221,11 @@ static void build_report(unsigned char* r)
     set_move_dir(b, kb, slx, sly);
     quickturn_on = qbits != 0;
     b |= qbits;
+    if (g_bench_hold) {   /* the in-game benchmark runs (bench_glue.c): a button cancels it, the game gets none of them */
+        g_bench_buttons = (int)b;
+        b = 0;
+        lx = ly = rx = ry = 128;
+    }
     report_bits = b;
     {   /* RECVX_PAD_TRACE=1: log the DS2 buttons and the left stick when they change */
         static int trace = -1; static uint32_t last;

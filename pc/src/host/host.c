@@ -97,6 +97,7 @@ int pc_skip_intro_press_start(void)
 {
     static int done;
     if (hub_title_waiting()) return 1;   /* the co-op hub's game (or a game from it) starts: no PRESS START, no demo (hub.h) */
+    { extern int bench_title_waiting(void); if (bench_title_waiting()) return 1; }   /* the benchmark's start or its result (bench_glue.c) */
     if (!g_config.skip_intro || done) return 0;
     done = 1;
     return 1;
@@ -605,6 +606,7 @@ int main(int argc, char** argv)
     if (!g_gl) host_fatal("Cannot start graphics: %s", SDL_GetError());
     SDL_GL_SetSwapInterval(g_config.vsync ? 1 : 0);
     gs_renderer_init();
+    { extern void recommend_first_start(void); recommend_first_start(); }   /* a fresh install: recommended graphics settings (recommend.h) */
     overlay_init(g_window, g_gl);
     audio_init();
 

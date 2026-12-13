@@ -194,6 +194,12 @@ static const char* size_name(int v, char* b, int n)
 }
 static const char* interp_off(void) { return g_config.interpolate ? NULL : "Turn on Smoother Motion."; }
 static const char* fullscreen_on(void) { return g_config.fullscreen ? "Only in windowed mode." : NULL; }
+static const char* scale_set(void) { return g_config.scale ? "Set Internal Resolution to Auto." : NULL; }
+/* the benchmark and Recommended Settings (pc/glue/bench_glue.c): screens at the title menu */
+void bench_request(int what);
+static void bench_run(void) { bench_request(1); }
+static void rec_open(void) { bench_request(2); }
+static const char* title_only(void) { return pc_in_game() ? "Only at the title screen." : g_coop.state != COOP_OFF ? "Not during a co-op session." : NULL; }
 /* Display mode: windowed / borderless / exclusive over fullscreen + fullscreen_exclusive (F11 flips
    only the first, so it returns to the kind chosen last) */
 static int dmode_get(void) { return !g_config.fullscreen ? 0 : g_config.fullscreen_exclusive ? 2 : 1; }
@@ -428,6 +434,8 @@ const Setting g_settings[] = {
       .help = "A graph of the time each frame takes, and what it is spent on, in the top right corner." },
     { SP_DISPLAY, "Aspect Ratio", V(g_config.aspect), 0, 2, 1, aspects, .help = "Widescreen shows more at the sides. Menus and 2D artwork stay centered at 4:3.", .group = "PICTURE" },
     { SP_DISPLAY, "Internal Resolution", V(g_config.scale), 0, 8, 1, .name = scale_name, .help = "Set how sharply the game is drawn. Auto adjusts to your window size." },
+    { SP_DISPLAY, "Dynamic Resolution", V(g_config.dyn_res), 0, 1, 1, .locked = scale_set,
+      .help = "Lower the internal resolution while the graphics card cannot keep up, and raise it again when it can. Only with Internal Resolution Auto." },
     { SP_DISPLAY, "Anti-Aliasing", V(g_config.anti_aliasing), 0, 2, 1, (const char* const[]){ "Off", "FXAA", "SMAA" },
       .help = "Smooth the jagged edges of 3D scenes. Text and menus stay sharp. SMAA keeps more detail than FXAA. Requires Hardware 3D Rendering." },
     { SP_DISPLAY, "Dithering", V(g_config.dithering), 0, 2, 1, (const char* const[]){ "Off", "On", "Deband" },
@@ -463,6 +471,10 @@ const Setting g_settings[] = {
       .help = "Use the texture pack's font. Applies to text loaded after this change." },
     { SP_DISPLAY, "HD Menus", V(g_config.hd_textures_ui), 0, 1, 1,
       .help = "Allow redesigned menus and artwork from the texture pack. Off keeps replacements faithful to the original." },
+    { SP_DISPLAY, "Recommended Settings", NULL, .flags = SET_ACTION, .apply = rec_open, .locked = title_only, .group = "PERFORMANCE",
+      .help = "Measure your graphics card and show the graphics settings it runs smoothly. Nothing changes until you confirm." },
+    { SP_DISPLAY, "Run Benchmark", NULL, .flags = SET_ACTION, .apply = bench_run, .locked = title_only,
+      .help = "Visit demanding rooms with your current settings for about 3 minutes and save a report for bug reports. Your saves and settings stay unchanged." },
 
     { SP_GAMEPLAY, "Skip Intro", V(g_config.skip_intro), 0, 1, 1, .flags = SET_RESTART, .group = "GENERAL", .help = "Go straight to the title screen. Off lets you skip each logo and movie with a button press." },
     { SP_GAMEPLAY, "Check For Updates", V(g_config.update_check), 0, 2, 1, (const char* const[]){ "Off", "Ask to Install", "Notify Only" }, .apply = update_start,

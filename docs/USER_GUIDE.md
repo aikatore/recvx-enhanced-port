@@ -336,6 +336,7 @@ widescreen, no intro or door animations, fast loading); turn them off for a PS2-
 | Show Frame Rate | On | counter at the top right |
 | Aspect Ratio | Widescreen | 3D fills the window, 2D and menus stay 4:3. Or Original (4:3), Stretch |
 | Internal Resolution | Auto | Auto follows the window, or 1x to 8x of 640x480. Above the window's size the picture is scaled down smoothly (supersampling) |
+| Dynamic Resolution | Off (Android: On) | with Internal Resolution Auto: lowered while the graphics card cannot keep up, raised again when it can |
 | Anti-Aliasing | Off | smooths the jagged edges of the 3D scene. SMAA keeps textures sharper, FXAA smooths more (also fine texture detail). Text, menus, the inventory, map and movies are never touched. Needs Hardware 3D Rendering. Costs more the higher the Internal Resolution; well above the window it is hardly needed |
 | Dithering | Off | reduces colour banding (visible steps in smooth gradients: dark fog, light falling off on walls, glows), which a CRT hid on the PS2. On keeps the 3D scene finer than the 256 levels a screen shows and spreads the in-between shades as a fine, fixed pattern. Deband also smooths the wider steps baked into some textures, softening faint texture detail a little. Text and other 2D are not dithered; menus, the inventory, map and movies stay exactly as with Off. With On, rooms show up to one level brighter than Off, as bright as on the PS2 (Off loses a level when the finished picture is copied). Needs Hardware 3D Rendering. On costs next to nothing; Deband costs about as much as FXAA (more the higher the Internal Resolution) |
 | Smoother Motion | On | smooth in-between frames up to your monitor's rate; gameplay stays at 30 FPS. Off: "vanilla" |
@@ -353,6 +354,12 @@ widescreen, no intro or door animations, fast loading); turn them off for a PS2-
 | HD Textures | On | use a pack in `mods/textures` (next start), see [HD texture packs](#hd-texture-packs) |
 | HD Font | Off | also the pack's font |
 | HD Menus | On | also replacements that redesign menus, title and inventory |
+| Recommended Settings | | measures the graphics card and shows what it would change (APPLY or CANCEL), see [Benchmark and recommended settings](#benchmark-and-recommended-settings) |
+| Run Benchmark | | a 3-minute tour of demanding rooms with your settings and a report, see [Benchmark and recommended settings](#benchmark-and-recommended-settings) |
+
+The defaults above are the built-in ones, which an existing install keeps. A new install picks Anti-Aliasing, Dithering (Deband),
+Smoother Motion Rate, Adaptive Smoother Motion, Dynamic Resolution and HD Textures from a short measurement of the
+graphics card at its first start, see below.
 
 Calibration: turn Brightness until the left square on the black strip is barely visible, Contrast
 until the right square on the white strip is.
@@ -543,6 +550,38 @@ COOP.md, "Settings".
 | Connection | Automatic | or Direct, Server Relay. Automatic: room codes through the co-op server (direct first, then its relay), addresses directly; without a server, as Direct |
 | Co-op Server | US | EU (eu.cvxenhanced.de), US (us.cvxenhanced.de), Custom (then Custom Server: type `host` or `host:port`) or None (Direct Only). Both players need the same server; a change counts from the next session |
 | Host Port, Automatic Port Forwarding | 7140, On | |
+
+## Benchmark and recommended settings
+
+**New installs** (no `recvx.ini` yet): at the very first start the game measures the graphics card for a moment (a
+test pattern drawn off-screen, under a second) and picks Anti-Aliasing, Dithering, Smoother Motion Rate, Adaptive
+Smoother Motion, Dynamic Resolution and HD Textures to suit it and your display: a strong card gets SMAA (and on a
+fast display Display Rate and Deband), a weak one Dynamic Resolution and Adaptive Smoother Motion. They are normal
+settings: change them as you like. An existing install keeps exactly the settings it has, also after updating. When
+RecompLauncher wrote settings before the first start (its settings page), those are kept and only the others are
+picked. `recvx.log` says what was picked (`recommend:` lines).
+
+**Recommended Settings** (SETTINGS > GRAPHICS, PERFORMANCE; old menus: OPTION > ENHANCED SETTINGS > DISPLAY) does
+the same measurement any time at the title screen and lists what it would change; nothing changes until you choose
+APPLY.
+
+**Run Benchmark** (next to it) starts a temporary game at the title and visits ten demanding rooms with their fixed
+cameras, then three over the shoulder, with your current settings: about 3 minutes. Any button (or a tap) cancels it.
+Your saves and settings are not touched: nothing is saved, the game is thrown away afterwards, and the camera it
+switches to is put back. Back at the title it shows the average frame rate, the slowest room, whether the graphics
+card or the processor is the limit and what Recommended Settings would change, and where the report is:
+
+- `benchmark/recvx-benchmark-<date>-<time>.md` in the game's data folder (the folder with `save/`; under
+  RecompLauncher its data folder; on Android `Android/data/de.cvxenhanced.recvx/files/benchmark/`, reachable over a
+  USB cable): the version, system, graphics card, display, every graphics setting, per room the frame times (p50,
+  p95, p99), the game and render threads' and the graphics card's milliseconds, draws and triangles, and the summary;
+- the same as `.csv` (one row per room) for comparing runs.
+
+**COPY REPORT** puts the report on the clipboard; **OPEN FOLDER** (desktop) opens the folder.
+
+**A bug report about performance**: run the benchmark with the settings that run badly, then attach the `.md` file
+(and `recvx.log`) to the issue, or paste the copied report into it. Say what you see (stutter, low frame rate in a
+place) and which device it is.
 
 ## Difficulty select
 
@@ -739,7 +778,7 @@ opened from RecompLauncher on Android, only leaves out its update notice.
 | Linux: "GLIBC_2.xx not found" | glibc 2.34 or newer needed, or build it yourself (BUILDING.md) |
 | Linux: no window or sound, "cannot open shared object" | install the 32-bit OpenGL, X11/Wayland and audio libraries |
 | Linux: the mouse camera stops at the screen's edge | the log's `mouse: look by` line says how the mouse turns the camera. "No relative mode" on X11 means libXi is missing: install it (32-bit build: the 32-bit one, e.g. `lib32-libxi`, `libxi6:i386`) or use the 64-bit build |
-| Low frame rate | lower Internal Resolution, turn on Adaptive Smoother Motion, set a Frame Rate Limit or turn off Smoother Motion; F1 -> Performance |
+| Low frame rate | SETTINGS > GRAPHICS > Recommended Settings; or lower Internal Resolution, turn on Dynamic Resolution or Adaptive Smoother Motion, set a Frame Rate Limit or turn off Smoother Motion; F1 -> Performance. Run Benchmark makes a report to attach to an issue ([Benchmark and recommended settings](#benchmark-and-recommended-settings)) |
 | Too dark | Brightness, Gamma or Fog Intensity |
 | No vibration | turn on OPTION -> VIBRATION with the gamepad connected |
 | Gamepad dead in the second window | Input Devices: Gamepad Only, pick the pad number; check Steam Input |
@@ -751,7 +790,8 @@ opened from RecompLauncher on Android, only leaves out its update notice.
 Every crash writes `recvx-crash.log` into the game's folder: a few KB with the version, the crash
 location and the last messages, IP addresses masked. Attach it to an issue at
 <https://github.com/aikatore/recvx-enhanced-port/issues> and say what you did before. For more
-detail, start with `--log` and attach `recvx.log` too (the whole session, with IP addresses).
+detail, start with `--log` and attach `recvx.log` too (the whole session, with IP addresses). For a slow game, attach
+the benchmark's report ([Benchmark and recommended settings](#benchmark-and-recommended-settings)).
 
 ## Editing recvx.ini
 

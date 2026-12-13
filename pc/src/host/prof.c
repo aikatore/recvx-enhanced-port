@@ -58,6 +58,7 @@ static void charge(void)
 
 int prof_enabled;
 int g_perf_graph;
+void (*prof_tap)(const ProfFrame* f);
 
 void prof_thread(int base_cat) { base = base_cat; last_ns = 0; }
 
@@ -107,6 +108,7 @@ void prof_frame_end(void)
     f.ms[PROF_LOGIC] += sub_sum;
     frame_start = now;
     hist[hist_n++ % HISTORY] = f;
+    if (prof_tap) prof_tap(&f);   /* (before the CSV line resets the image count) */
     if (csv) {
         fprintf(csv, "%llu,%.3f", (unsigned long long)frame_no, f.total);
         for (int i = 0; i < PROF_COUNT; i++) fprintf(csv, ",%.3f", f.ms[i] - (i == PROF_LOGIC ? sub_sum : 0));

@@ -4,6 +4,14 @@
 
 ### Changes
 
+- **Benchmark**: SETTINGS > GRAPHICS > Run Benchmark plays a 3-minute tour of demanding rooms with your settings and
+  saves a report (frame rates per room, graphics card, settings) in the game's `benchmark` folder, to attach to a bug
+  report. Your saves and settings are not touched.
+- **Recommended settings**: a new install picks its graphics settings (anti-aliasing, banding reduction, Smoother
+  Motion rate, dynamic resolution) from a short measurement of the graphics card at the first start; existing installs
+  keep theirs. SETTINGS > GRAPHICS > Recommended Settings shows the recommendation any time before applying it.
+- **Dynamic Resolution** is now a setting (SETTINGS > GRAPHICS): Internal Resolution Auto lowers itself while the
+  graphics card cannot keep up.
 - **RecompLauncher**: the game can be installed, updated and started through RecompLauncher (each release
   carries its `recomplauncher.json`); started from it, the game keeps its data in the launcher's data folder and leaves
   updates to the launcher.

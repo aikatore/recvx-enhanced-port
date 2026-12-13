@@ -5,6 +5,7 @@
   perf_bench.py compare RUN_A RUN_B [--noise RUN_A2] [--rel 10] [--abs-ms 0.5]       (exit 1 on a regression)
   perf_bench.py bench SUITE BIN_A BIN_B --out DIR [...]     (A and B interleaved room by room, then compare)
   perf_bench.py run android APK_LABEL --out DIR --serial S [--install APK] [--dry-run]
+  perf_bench.py report A.csv [B.csv ...]                    (the in-game benchmark's reports side by side, B.. against A)
 
 Suites: quick (~10 min a config: the catalogue's pilot rooms and its worst rooms/cameras, fixed cameras + OTS), full
 (every room file: every camera, then OTS 2 points x 8 facings; hours, resumable), android (the tablet subset through
@@ -644,11 +645,37 @@ def cmd_compare(a_dir, b_dir, opt, out=None):
     print('report: %s/compare.md, compare.csv' % out)
     return 1 if n else 0
 
+# ---------------------------------------------------------------- the in-game benchmark's CSV (pc/glue/bench_glue.c)
+REPORT_COLS = [('frame_p95', 'frame p95 ms'), ('game', 'game ms'), ('render', 'render ms'), ('gpu', 'GPU ms/frame'),
+               ('gpu_img', 'GPU ms/image'), ('shown_fps', 'FPS shown'), ('gpu_busy', 'GPU busy %')]
+
+def read_report(path):
+    """{(room, mode): row} of a recvx-benchmark-*.csv (from a player's report or our own run)"""
+    with open(path, newline='', encoding='utf-8') as f:
+        return {(r['room'], r['mode']): r for r in csv.DictReader(f)}
+
+def cmd_report(paths):
+    """the reports' rooms side by side: each metric of A, then of B.. with the change against A in %; markdown"""
+    reps = [read_report(p) for p in paths]
+    keys = list(reps[0]) + [k for r in reps[1:] for k in r if k not in reps[0]]
+    head = ['room', 'camera'] + ['%s %s' % (n, chr(65 + i)) for _, n in REPORT_COLS for i in range(len(reps))]
+    out = ['| ' + ' | '.join(head) + ' |', '|' + '---|' * len(head)]
+    for k in keys:
+        cells = [(reps[0].get(k) or next(r[k] for r in reps if k in r))['name'] + ' (%s)' % k[0], k[1]]
+        for m, _ in REPORT_COLS:
+            a = num(reps[0][k][m]) if k in reps[0] else float('nan')
+            for i, r in enumerate(reps):
+                v = num(r[k][m]) if k in r else float('nan')
+                cells.append('-' if math.isnan(v) else '%.2f' % v if i == 0 or math.isnan(a) or not a else '%.2f (%+.0f%%)' % (v, (v / a - 1) * 100))
+        out.append('| ' + ' | '.join(cells) + ' |')
+    print('\n'.join('%s: %s' % (chr(65 + i), p) for i, p in enumerate(paths)) + '\n\n' + '\n'.join(out))
+    return 0
+
 # ---------------------------------------------------------------- command line
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('cmd', choices=['run', 'bench', 'compare'])
-    ap.add_argument('args', nargs='+', help='run: SUITE BIN; bench: SUITE BIN_A BIN_B; compare: RUN_A RUN_B')
+    ap.add_argument('cmd', choices=['run', 'bench', 'compare', 'report'])
+    ap.add_argument('args', nargs='+', help='run: SUITE BIN; bench: SUITE BIN_A BIN_B; compare: RUN_A RUN_B; report: CSV [CSV ...]')
     ap.add_argument('--out', help='run folder (run; resumed when it exists) or bench folder (A/, B/ and the comparison)')
     ap.add_argument('--configs', default='default', help='comma list: default, heavy (4x + SMAA + Smoother Motion + HD pack), '
                     'user (--user-ini); "name+key=value" adds ini keys or RECVX_ variables (default: default)')
@@ -677,6 +704,8 @@ def main(argv=None):
     opt.rooms = opt.rooms.split(',') if opt.rooms else None
     if opt.hd_pack is None and os.path.isdir(os.path.join(REPO, 'mods/textures')): opt.hd_pack = os.path.join(REPO, 'mods/textures')
     if opt.confirm is None: opt.confirm = 1 if opt.cmd == 'bench' else 0
+    if opt.cmd == 'report':
+        return cmd_report(opt.args)
     if opt.cmd == 'compare':
         if len(opt.args) != 2: ap.error('compare RUN_A RUN_B')
         return cmd_compare(opt.args[0], opt.args[1], opt, opt.out)

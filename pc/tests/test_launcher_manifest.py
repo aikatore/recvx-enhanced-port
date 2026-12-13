@@ -3,7 +3,8 @@
 "RecompLauncher") against the sources, and in every release archive.
 - the programs are the ones package.sh packs, every option it passes is one host.c takes, every path is under {data}
   (the launcher's data folder: nothing beside the program), every folder an action opens is listed;
-- every settings row writes recvx.ini keys config.c knows, with values in their ranges;
+- every settings row writes recvx.ini keys config.c knows, with values in their ranges, and none of the keys that mark the file as
+  the game's own (recommend.c: a launcher's partial file before the first start keeps the first start's recommended settings);
 - pc/tools/package.sh, run on made-up builds of every desktop kind (a copy of the repository's files with a made-up
   version, so the version's changelog section is not needed), puts the same file at the top of each game archive.
 The schema itself: `uvx check-jsonschema --schemafile https://recomplauncher.com/schema/recomplauncher.json
@@ -59,6 +60,11 @@ for s in m.get('settings', []):
             lo, hi = ranges.get(k, (1, 0))
             check(k in ranges and v.lstrip('-').isdigit() and lo <= int(v) <= hi, f'setting {s["id"]}: {k} = {v} (config.c {k} {lo}..{hi})')
     check(len({json.dumps(c['set'], sort_keys=True) for c in s['choices']}) == len(s['choices']), f'setting {s["id"]}: distinct choices')
+    # the keys that mark recvx.ini as the game's own file (src/host/recommend.c ours[]): a launcher that wrote one would make its
+    # partial file before the first start look like an existing install, and the first start's recommended settings would not run
+    for kv in values:
+        for k in kv:
+            check(k not in ('window_w', 'fixed_cam_version', 'coop_player_id', 'defaults_version'), f'setting {s["id"]}: {k} is the game\'s own marker')
 
 # package.sh on made-up builds
 tmp = tempfile.mkdtemp(prefix='launcher_manifest.')
