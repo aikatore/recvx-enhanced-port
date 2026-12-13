@@ -70,6 +70,11 @@ int main(void)
             rec_decide(&strong, &nets, &r, NULL, 0);
             CHECK(r.adapt && r.dyn_res && !r.hd, "safety nets and HD off kept");
         }
+        {
+            RecInput capped = { 0.0073, 2, 120, 60, 1 };   /* Android's first start: a 60 FPS limit on a 120 Hz display */
+            rec_decide(&capped, &def, &r, NULL, 0);
+            CHECK(!r.rate, "a 60 FPS limit: no Display Rate");
+        }
         CHECK(rec_load(1.0, 2, 0, 0, 1, 0, 60, 0) < rec_load(1.0, 2, 2, 0, 1, 0, 60, 0), "SMAA costs");
         CHECK(rec_load(1.0, 2, 0, 0, 1, 1, 144, 0) > rec_load(1.0, 2, 0, 0, 1, 1, 144, 60), "a frame rate limit saves");
     }

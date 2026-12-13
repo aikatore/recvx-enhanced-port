@@ -306,13 +306,31 @@ static void value_en(const Setting* s, char* b, int n)
 
 static int rec_changes(const RecVals* cur, const RecVals* rec, char* out, int n, int translated);
 static RecInput rec_in;
-static int rec_have;
+static int rec_have, rec_display;   /* the probe's recommendation; the display's numbers (rec_in.hz, fps_cap) */
 static RecVals rec_cur, rec_val;
+
+/* the images a second the settings ask for: Smoother Motion's rate on this display, Frame Rate Limit (render.c); 0 unknown */
+static float wanted_fps(void)
+{
+    double hz = rec_in.hz, ips;
+    int k;
+    RecVals v;
+    if (!rec_display) return 0;
+    rec_get(&v);
+    k = v.rate ? 1 : (int)(hz / 60.0 + 0.5);
+    ips = rec_in.interp ? hz / (k < 1 ? 1 : k) : 30.0;
+    if (rec_in.fps_cap > 0 && ips > rec_in.fps_cap) ips = rec_in.fps_cap;
+    return (float)(ips < 30.0 ? 30.0 : ips);
+}
 
 /* the verdict and the suggestions from what was measured (in English for the report; the result screen's by number) */
 static int verdict(const Stat* a, const Stat* worst)
 {
+    float want = wanted_fps();
+    RecVals v;
+    rec_get(&v);
     if (a->p95 > 40.0f || a->fps < 27.0f) return a->game_p95 > 25.0f || a->render > 25.0f ? 3 : 2;   /* missed game frames */
+    if (want > 0 && a->fps < 0.9f * want) return v.adapt || v.dyn_res ? 1 : 2;   /* missed images (Adaptive or Dynamic Resolution: by design) */
     if (worst->busy > 90.0f || a->busy > 75.0f) return 1;   /* runs, close to the limit (busy: at the clock the GPU chose) */
     return 0;
 }
@@ -350,8 +368,8 @@ static void write_report(void)
     }
     MD("- Camera Mode (yours, the tour sets its own): %s\n", bm.keep_tps ? (bm.keep_fp ? "First Person" : "Over Shoulder") : "Fixed");
     MD("- Extra Enemies: %d\n\n## Summary\n\n", g_enemy_opts.extra);
-    MD("- Shown frame rate: %.1f FPS (images a second), game frames: p50 %.1f ms, p95 %.1f ms, p99 %.1f ms (33.4 ms is full speed)\n",
-       all.fps, all.p50, all.p95, all.p99);
+    MD("- Shown frame rate: %.1f FPS (images a second; the settings ask for %.0f), game frames: p50 %.1f ms, p95 %.1f ms, p99 %.1f ms (33.4 ms is full speed)\n",
+       all.fps, wanted_fps(), all.p50, all.p95, all.p99);
     MD("- Game thread %.2f ms (p95 %.2f), render thread %.2f ms, GPU %.2f ms per frame and %.2f ms per image (%s), %.0f draws, %.0f triangles\n",
        all.game, all.game_p95, all.render, all.gpu, all.gpu_img, all.gpu > 0 ? "timer queries" : "no timer queries: GPU not measured",
        all.draws, all.tris);
@@ -400,8 +418,10 @@ static void finish(int cancelled)
     prof_tap = bm.keep_tap; prof_enabled = bm.keep_prof; gs_perf_timing = bm.keep_gpu;
     g_bench_hold = 0;
     if (g_bench_save_skipped) settings_save_later();   /* (the settings back as they were: a change from F1 meanwhile is written) */
-    rec_have = rec_probe_ready(&in) && in.probe > 0;
-    if (rec_have) { rec_in = in; rec_get(&rec_cur); rec_decide(&in, &rec_cur, &rec_val, NULL, 0); }
+    rec_display = rec_probe_ready(&in);
+    if (rec_display) rec_in = in;
+    rec_have = rec_display && in.probe > 0;
+    if (rec_have) { rec_get(&rec_cur); rec_decide(&in, &rec_cur, &rec_val, NULL, 0); }
     if (!cancelled) write_report();
     bm.result = cancelled ? 2 : 1;
     host_log("bench: %s, back to the title\n", cancelled ? "cancelled" : "done");

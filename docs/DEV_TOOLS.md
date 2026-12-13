@@ -249,6 +249,12 @@ cd /tmp/bench && __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50
 `RECVX_BENCH=1` starts it at the first title menu without the question (`=2` also exits after the result screen; `=3`
 opens Recommended Settings' screen there, `=4` the benchmark's question), `RECVX_BENCH_ROOMS=n` keeps the first n rooms.
 
+Measured (2026-12-13, headless 1280x720, default settings, other programs loading the machine): the AMD iGPU
+(radeonsi, Mesa 26.2) 59.9 FPS shown of 60, GPU busy 31 %; the RTX 4090 60.0 FPS, 21 %. Dynamic Resolution on the
+iGPU at a handheld's heavy load (1440p window: Auto 3x, SMAA, Display Rate at 144 Hz): off 84 FPS of 144 ("the graphics
+card is the limit"), on 142 FPS (3x -> 2x -> 1x within the first seconds): the first start's detection turns it on
+for weak GPUs only (a stable resolution is worth more where the GPU keeps up).
+
 ## Recommended settings
 
 `gs_gpu_probe`: an off-screen 1920 x 1080 target, a full-screen pass with 8 texture reads per pixel, timed between two

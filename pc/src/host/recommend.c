@@ -98,7 +98,8 @@ void rec_decide(const RecInput* in, const RecVals* cur, RecVals* out, char* why,
     }
     if (rec_load(k, s, 2, 0, in->interp, 0, in->hz, in->fps_cap) <= FIT) out->aa = 2;
     else if (rec_load(k, s, 1, 0, in->interp, 0, in->hz, in->fps_cap) <= FIT) out->aa = 1;
-    if (in->interp && in->hz > 75 && rec_load(k, s, out->aa, 0, 1, 1, in->hz, in->fps_cap) <= FIT) out->rate = 1;
+    if (in->interp && in->hz > 75 && (!in->fps_cap || in->fps_cap > 75) &&   /* (a 60 FPS limit: Display Rate would add nothing) */
+        rec_load(k, s, out->aa, 0, 1, 1, in->hz, in->fps_cap) <= FIT) out->rate = 1;
     if (rec_load(k, s, out->aa, 2, in->interp, out->rate, in->hz, in->fps_cap) <= RICH) out->dith = 2;
     load = rec_load(k, s, out->aa, out->dith, in->interp, out->rate, in->hz, in->fps_cap);
     if (load > 0.45) out->adapt = 1;   /* a safety net where a heavy room could run out */
