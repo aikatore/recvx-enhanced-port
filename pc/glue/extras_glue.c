@@ -86,12 +86,14 @@ static int hub_gen = -1;
 static int hub_here(void) { return hub_gen >= 0 && hub_gen == enemy_room_gen; }
 static int extras_on(void) { return pc_extra_objects() || hub_here(); }
 
-/* a hub prop used (the action button facing it): for now logged (docs/HUB.md M3 opens the hub's screens here) */
+/* a hub prop used (the action button facing it): the terminal opens the HUB TERMINAL, the locker the look (hub_glue.c) */
+void hub_prop_open(int prop);
 static void hub_prop_used(int prop)
 {
     static const char* const name[HUB_PROPS] = { "the terminal", "the locker" };
     host_log("hub: %s used (player %.1f %.1f %.1f ay %d)\n", prop >= 0 && prop < HUB_PROPS ? name[prop] : "?", plp->px, plp->py,
              plp->pz, plp->ay & 0xFFFF);
+    hub_prop_open(prop);
 }
 
 static int is_tw(int e) { return ex[e].type == placer_type_find("typewriter"); }

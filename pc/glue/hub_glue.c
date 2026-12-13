@@ -16,6 +16,7 @@
 #include "../../decomp/include/ps2/veronica/prog/system.h"
 
 int coop_hub_plat(void);                /* coop_glue.c: PoseExt.plat and caps of this build */
+int pc_new_menu_on(void);               /* pause_glue.c: the new menu (the hub's screens are its pages) */
 int coop_hub_caps(void);
 int my_chr(void);                       /* coop_look.c: our look ("Character Model", as played) */
 
@@ -31,6 +32,7 @@ static struct {
     int quit_lobby;                     /* the pause menu's last pick: RETURN TO LOBBY */
     int go;                             /* the title starts a game at once: 1 the hub's, 2 a game from the hub (hub_title_go) */
     int out;                            /* frames outside the hall's boxes */
+    int switching;                      /* a hall switch asked (HALLS): its INSTANCE puts us on a spawn point there */
     HubModel model;                     /* the look we announced */
     uint16_t seq;                       /* our pose counter */
     int posed;                          /* lx, ly, lz: our last pose's place (a jump from it: own_pose) */
@@ -228,7 +230,7 @@ static void own_pose(void)
         p.motion = (uint16_t)plp->mtn_no;
         p.frame = (uint16_t)(((unsigned)actor_frame(plp) >> 12) & 0xFFFF);   /* (16.16 -> frames x 16) */
     }
-    p.flags = (uint8_t)((plp->spd != 0 ? HUB_PF_MOVING : 0) | (sys->st_flg & 0x8 ? HUB_PF_MENU : 0));
+    p.flags = (uint8_t)((plp->spd != 0 && (sys->sp_flg & 0x2) ? HUB_PF_MOVING : 0) | (sys->st_flg & 0x10000008 ? HUB_PF_MENU : 0));   /* (0x10000000: OPTION, the hub's screens) */
     p.seq = hub.seq++;
     /* a jump (back on a spawn point from out of the hall; a test aid's warp): the hub's speed check would refuse every pose
        from here on and end the session (50 bad poses a minute, HUB.md 3.11). ENTER into our own hall again: the hub
@@ -242,21 +244,225 @@ static void own_pose(void)
     hubc_pose(&p);
 }
 
-/* what the hub told us: M2 logs it (M3/M4 show and answer it); a handoff's password wiped */
+/* ---------------------------------------------------------------- M3: proposals, notes (HUB.md 5.8) */
+static HubAsk asks[HUB_ASKS];           /* incoming, oldest first */
+static int n_asks;
+static struct { int state; uint32_t cid, pid; int kind; uint8_t id[16]; char name[16]; } out;   /* ours (HUB_OUT_*) */
+static char note[TR_TEXT_MAX];          /* hub_note */
+static int note_age = 1000, listing;
+
+const char* hub_who(const char* name, const uint8_t id[16], char* o, int n)
+{
+    char sfx[5];
+    hub_id_suffix(id, sfx);
+    snprintf(o, (size_t)n, "%s#%s", name && name[0] ? name : tr("Player"), sfx);
+    return o;
+}
+void hub_note_set(const char* t) { tr_snprintf(note, sizeof(note), "%s", t); note_age = 0; host_log("hub: note: %s\n", t); }
+const char* hub_note(int* age) { if (age) *age = note_age; return note; }
+int hub_listing(int set) { if (set >= 0) listing = set != 0; return listing; }
+int hub_asks(const HubAsk** a) { *a = asks; return n_asks; }
+int hub_out(char* who, int n) { if (who && n) hub_who(out.name, out.id, who, n); return out.state; }
+
+static void ask_drop(int i) { memmove(&asks[i], &asks[i + 1], (size_t)(n_asks - i - 1) * sizeof(asks[0])); n_asks--; }
+static int ask_find(uint32_t pid) { for (int i = 0; i < n_asks; i++) if (asks[i].pid == pid) return i; return -1; }
+
+void hub_ask_answer(uint32_t pid, int how)
+{
+    int i = ask_find(pid);
+    char who[40];
+    if (i < 0) return;
+    hubc_reply(pid, how == HUB_ANS_ACCEPT);
+    hub_who(asks[i].name, asks[i].id, who, sizeof(who));
+    host_log("hub: %s %s's %s\n", how == HUB_ANS_ACCEPT ? "accepted" : how == HUB_ANS_MUTE ? "declined and muted" : "declined", who,
+             asks[i].kind == HUB_K_JOIN ? "join request" : "invite");
+    if (how == HUB_ANS_MUTE) hub_set_mark(asks[i].id, HUB_MARK_MUTE, 1);
+    if (how == HUB_ANS_ACCEPT && asks[i].kind == HUB_K_INVITE) {   /* we join the inviter's game: its room comes as HUBE_HANDOFF */
+        char t[TR_TEXT_MAX];
+        if (out.state == HUB_OUT_WAIT) hubc_cancel();   /* (ours, if any, goes: one game at a time) */
+        memset(&out, 0, sizeof(out));
+        out.state = HUB_OUT_HANDOFF; out.pid = pid; out.kind = HUB_K_INVITE;
+        memcpy(out.id, asks[i].id, 16); memcpy(out.name, asks[i].name, sizeof(out.name));
+        tr_snprintf(t, sizeof(t), tr("Waiting for %s's game..."), who);
+        hub_note_set(t);
+    }
+    /* (accepting a join request to our listed game: we host it already, in the title lobby or a game. TODO(M4): its
+       handoff, hubc_handoff(pid, g_coop.room, g_coop.password), from the lobby's flow) */
+    ask_drop(i);
+}
+
+static int propose_ok(void)
+{
+    if (out.state) { hub_note_set(tr("Cancel your other request first.")); return 0; }
+    if (hubc_restricted()) { hub_note_set(tr("You cannot do this on this hub.")); return 0; }
+    return 1;
+}
+static void out_set(int cid, int kind, const uint8_t id[16], const char* name)
+{
+    char who[40], t[TR_TEXT_MAX];
+    memset(&out, 0, sizeof(out));
+    out.state = HUB_OUT_WAIT; out.cid = (uint32_t)cid; out.kind = kind;
+    memcpy(out.id, id, 16); snprintf(out.name, sizeof(out.name), "%s", name);
+    tr_snprintf(t, sizeof(t), tr("Waiting for %s..."), hub_who(name, id, who, sizeof(who)));
+    hub_note_set(t);
+}
+
+int hub_ask_join(uint32_t game_id, const uint8_t host[16], const char* name)
+{
+    int cid;
+    if (!propose_ok()) return 0;
+    if (!(cid = hubc_propose_join(game_id))) { hub_note_set(tr("That game is gone.")); return 0; }
+    out_set(cid, HUB_K_JOIN, host, name);
+    host_log("hub: asked to join game %u\n", game_id);
+    return 1;
+}
+
+int hub_invite_player(const uint8_t id[16], const char* name)
+{
+    int cid;
+    if (!propose_ok()) return 0;
+    if (!(cid = hubc_invite(id))) { hub_note_set(tr("That player is gone.")); return 0; }
+    out_set(cid, HUB_K_INVITE, id, name);
+    host_log("hub: invited a player\n");
+    return 1;
+}
+
+void hub_out_cancel(void)
+{
+    if (!out.state) return;
+    if (out.state == HUB_OUT_WAIT) hubc_cancel();
+    /* (an accepted one ends when either side leaves the hub, or after the handoff time; TODO(M4): its CANCEL then) */
+    memset(&out, 0, sizeof(out));
+    hub_note_set(tr("Request cancelled."));
+}
+
+static const char* answer_text(int a)
+{
+    switch (a) {
+    case HUB_A_BUSY: return "%s is busy. Try again later.";
+    case HUB_A_TIMEOUT: return "%s did not answer.";
+    case HUB_A_CANCELLED: return "%s cancelled.";
+    case HUB_A_GONE: return "%s left the hub.";
+    case HUB_A_FULL: return "%s's game is full.";
+    case HUB_A_INCOMPATIBLE: return "%s plays another game version.";
+    case HUB_A_RESTRICTED: return "You cannot do this on this hub.";
+    case HUB_A_SERVER: return "The hub restarted.";
+    }
+    return "%s declined.";
+}
+
+/* the error codes of HUB.md 3.10 as the game shows them */
+const char* hub_error_text(int code, uint32_t d, char* o, int n)
+{
+    const char* s = "No reply from the hub server.";
+    switch (code) {
+    case HUB_E_VERSION: tr_snprintf(o, (size_t)n, tr("The hub speaks version %d; this game %d. Update the game."), hubc_hub_version(), HUB_VERSION); return o;
+    case HUB_E_BANNED: tr_snprintf(o, (size_t)n, tr("You are banned from this hub (%d h left)."), (int)((d + 3599) / 3600)); return o;
+    case HUB_E_FULL: s = "The hub is full. Try again later."; break;
+    case HUB_E_RATE: s = "Too many requests. Wait a moment."; break;
+    case HUB_E_NAME: s = "Choose another player name."; break;
+    case HUB_E_NO_GAME: s = "That game is gone."; break;
+    case HUB_E_RESTRICTED: s = "You cannot do this on this hub."; break;
+    case HUB_E_TOO_MANY: s = "Too many games from your address."; break;
+    case HUB_E_HALL: s = "The hub expects another hall version. Update the game."; break;
+    case HUB_E_HALL_FULL: s = "This hall is full."; break;
+    case HUB_E_HALLS_FULL: s = "No new hall can open now."; break;
+    case HUBC_E_RESOLVE: s = "The hub server's name does not resolve."; break;
+    case HUBC_E_KEY: case HUBC_E_BAD_HUB: s = "This is not the hub server it claims to be."; break;
+    case HUBC_E_BYE: s = "The hub server ended the connection."; break;
+    }
+    tr_snprintf(o, (size_t)n, "%s", tr(s));
+    return o;
+}
+
+/* what the hub told us: proposals queued for their prompt, answers and refusals as notes; a handoff's password wiped */
 static void events(void)
 {
     HubEvent e;
+    char who[40], t[TR_TEXT_MAX];
     while (hubc_event(&e)) {
         switch (e.type) {
-        case HUBE_INSTANCE: host_log("hub: in hall %d\n", e.hall); break;
-        case HUBE_FAIL: host_log("hub: refused: code %d detail %u\n", e.code, e.detail); break;
-        case HUBE_RECONNECTED: host_log("hub: reconnected\n"); break;
-        case HUBE_PROPOSAL: host_log("hub: a proposal (kind %d) from %s: declined (answering comes with M3)\n", e.kind, e.name); hubc_reply(e.pid, 0); break;
+        case HUBE_INSTANCE:
+            host_log("hub: in hall %d\n", e.hall);
+            tr_snprintf(t, sizeof(t), tr("Hall %d"), e.hall);
+            hub_note_set(t);
+            if (hub.switching && pc_hub_on() && hub.started && hub.gen == enemy_room_gen && plp) {   /* a switch: the new hall's
+                                                    speed check starts at a spawn point (HUB.md 2.4), so we stand on one */
+                put_on_spawn();
+                hub.posed = 0;
+            }
+            hub.switching = 0;
+            break;
+        case HUBE_FAIL:
+            host_log("hub: refused: code %d detail %u\n", e.code, e.detail);
+            if (e.code == HUB_E_RATE && e.detail > 0 && e.detail < 600 && !(out.state && e.detail == out.cid))
+                tr_snprintf(t, sizeof(t), tr("You can change halls again in %d s."), (int)e.detail);
+            else hub_error_text(e.code, e.detail, t, sizeof(t));
+            hub_note_set(t);
+            if (out.state == HUB_OUT_WAIT && e.detail == out.cid) memset(&out, 0, sizeof(out));   /* (our proposal refused) */
+            if (e.code == HUB_E_HALL_FULL || e.code == HUB_E_HALLS_FULL || e.code == HUB_E_RATE) hub.switching = 0;
+            break;
+        case HUBE_RECONNECTED: host_log("hub: reconnected\n"); n_asks = 0; memset(&out, 0, sizeof(out)); break;   /* (proposals end with a restart) */
+        case HUBE_PROPOSAL:
+            hub_who(e.name, e.id, who, sizeof(who));
+            if (n_asks == HUB_ASKS) { host_log("hub: a proposal from %s: declined (%d waiting)\n", who, n_asks); hubc_reply(e.pid, 0); break; }
+            memset(&asks[n_asks], 0, sizeof(asks[0]));
+            asks[n_asks].pid = e.pid; asks[n_asks].kind = e.kind; asks[n_asks].plat = e.plat; asks[n_asks].has_setup = e.has_setup;
+            memcpy(asks[n_asks].id, e.id, 16);
+            snprintf(asks[n_asks].name, sizeof(asks[0].name), "%s", e.name);
+            asks[n_asks].setup = e.setup;
+            asks[n_asks].until = net_ms() + 60000;   /* (the hub's proposal_timeout default; its CLOSED TIMEOUT ends it anyway) */
+            n_asks++;
+            host_log("hub: %s from %s\n", e.kind == HUB_K_JOIN ? "a join request" : "an invite", who);
+            tr_snprintf(t, sizeof(t), tr(e.kind == HUB_K_JOIN ? "%s asks to join your game." : "%s invites you to a game."), who);
+            hub_note_set(t);
+            if (pc_hub_on()) hub_menu_request(HM_INVITES, NULL);   /* (the prompt: the pause opens on it) */
+            /* TODO(M4): outside the hub (hosting a Public game): the title lobby's row above START GAME; in a game the note
+               as a toast and PAUSE > CO-OP > REQUESTS (that row is in, pause_glue.c) */
+            break;
+        case HUBE_RESULT:
+            if (!out.state || e.cid != out.cid) break;
+            out.pid = e.pid;
+            hub_who(out.name, out.id, who, sizeof(who));
+            if (e.answer == HUB_A_ACCEPT) {
+                out.state = out.kind == HUB_K_JOIN ? HUB_OUT_HANDOFF : HUB_OUT_HOST;
+                host_log("hub: our %s was accepted\n", out.kind == HUB_K_JOIN ? "join request" : "invite");
+                tr_snprintf(t, sizeof(t), tr(out.kind == HUB_K_JOIN ? "Waiting for %s's game..." : "%s accepted your invite."), who);
+                hub_note_set(t);
+                /* TODO(M4): an accepted invite: hub_leave_for(HUB_LEAVE_HOST) with Listing Private, then hubc_handoff(pid,
+                   room code, password) once the lobby's room code exists (HUB.md 3.8 "Flow, invite") */
+            } else {
+                host_log("hub: our proposal: answer %d\n", e.answer);
+                tr_snprintf(t, sizeof(t), tr(answer_text(e.answer)), who);
+                hub_note_set(t);
+                memset(&out, 0, sizeof(out));
+            }
+            break;
+        case HUBE_CLOSED: {
+            int i = ask_find(e.pid);
+            if (i >= 0) { host_log("hub: a proposal to us closed: %d\n", e.answer); ask_drop(i); }   /* (cancelled, the proposer left, TIMEOUT) */
+            if (out.state && e.pid == out.pid && e.answer != HUB_A_ACCEPT) {
+                hub_who(out.name, out.id, who, sizeof(who));
+                tr_snprintf(t, sizeof(t), tr(answer_text(e.answer)), who);
+                hub_note_set(t);
+                memset(&out, 0, sizeof(out));
+            }
+            break;
+        }
+        case HUBE_HANDOFF:   /* the host's room for our accepted join or invite, checked by the client (HUB.md 3.8) */
+            host_log("hub: the host's room arrived\n");
+            /* TODO(M4): hub_leave_for(HUB_LEAVE_JOIN), then the title's JOIN with this code and password ("From the hub") */
+            hub_note_set(tr("The host's game is ready."));
+            break;
+        case HUBE_BAD_HANDOFF: hub_note_set(tr("The host's game sent no usable join information.")); memset(&out, 0, sizeof(out)); break;
         default: host_log("hub: event %d\n", e.type); break;
         }
         memset(&e, 0, sizeof(e));   /* (a handoff's password: not kept) */
         __asm__ __volatile__("" ::: "memory");
     }
+    for (int i = n_asks - 1; i >= 0; i--)   /* (a CLOSED that never came: gone 5 s after its time) */
+        if (net_ms() > asks[i].until + 5000) ask_drop(i);
+    if (note_age < 1000) note_age++;
 }
 
 /* test aids of the hub (only with RECVX_HUB_TEST=1, docs/ARCHITECTURE.md):
@@ -329,6 +535,10 @@ void hub_frame(void)
     if (hubc_state() != HUBC_OFF) { hubc_tick(now); events(); }   /* (also while hosting from the hub: M4) */
     if (!pc_hub_on() || !sys || !plp) return;
     if (!hubc_motion_len) hubc_motion_len = ghost_motion_len;
+    if (hub.started && hub.gen == enemy_room_gen && (sys->st_flg & 0x10000000) && hub_room_here(sys->stg_no, sys->rom_no) && !hub.out) {
+        own_pose();   /* the pause (OPTION: the hub's screens) does not stop the hub: we stand there "in a menu" for the others */
+        return;
+    }
     if (!hub_room_here(sys->stg_no, sys->rom_no) || !in_session_game() || !rom || !(sys->sp_flg & 0x2)) return;
     if (hub.gen != enemy_room_gen) {   /* the room is in: we stand on a spawn point (as the hub checks the first pose) */
         hub.gen = enemy_room_gen;
@@ -371,13 +581,89 @@ void hub_frame(void)
 int coop_ghost_motion_len(int m);
 static int ghost_motion_len(int m) { return coop_ghost_motion_len(m); }
 
+/* ---------------------------------------------------------------- M3: opening the hub's screens
+   The pause menu (OPTION in a game, pause_glue.c) hosts them: hub_menu_request remembers the page, hub_pad presses the
+   game's OPTION button (pad bit 0x8000, Select: system.c bhCheckSubTask opens OPTION on its press) until OPTION opened and
+   pc_new_menu_entry took the page (hub_menu_take). Only with the new menu (Menu Style Legacy has no hub screens). */
+static struct { int page, age; uint8_t id[16]; } want_menu;
+
+void hub_menu_request(int page, const uint8_t id[16])
+{
+    want_menu.page = page;
+    want_menu.age = 0;
+    memset(want_menu.id, 0, 16);
+    if (id) memcpy(want_menu.id, id, 16);
+}
+int hub_menu_take(uint8_t id[16])
+{
+    int p = want_menu.page;
+    if (id) memcpy(id, want_menu.id, 16);
+    want_menu.page = HM_NONE;
+    return pc_hub_on() ? p : HM_NONE;
+}
+
+/* the action button facing a ghost within 12 units (in front, +-45 degrees): its player (HUB.md 5.6 "A ghost") */
+static int ghost_faced(uint8_t id[16])
+{
+    HubGhostView g[8];
+    int n = hubc_ghosts(g, 8, net_ms());
+    for (int i = 0; i < n; i++) {
+        float dx = g[i].x - plp->px, dz = g[i].z - plp->pz, d2 = dx * dx + dz * dz, a, da;
+        if (d2 > 12 * 12 || fabsf(g[i].y - plp->py) > 12) continue;
+        a = atan2f(-dx, -dz) * 65536.0f / 6.2831853f;   /* (the game's ay: forward is (-sin, -cos), zonzon.c bhKaidanAtrCheck) */
+        da = fmodf(a - (float)(plp->ay & 0xFFFF) + 65536.0f * 2 + 32768.0f, 65536.0f) - 32768.0f;
+        if (fabsf(da) > 8192) continue;
+        memcpy(id, g[i].id, 16);
+        return 1;
+    }
+    return 0;
+}
+
+/* extras_glue.c: a hub prop used (the action button facing it) */
+void hub_prop_open(int prop) { hub_menu_request(prop == 1 ? HM_LOCKER : HM_TERMINAL, NULL); }
+
 /* weapon_glue.c wpn_pad (the last of pad.c's PC input steps): in the hub no aiming (and so no shot), no status screen,
-   no map; the status button opens the hub's menu (M3: the HUB TERMINAL; for now PAUSE's place: logged) */
+   no map; the status button opens the HUB TERMINAL, the action button facing a ghost its menu, and a screen asked for
+   (hub_menu_request) presses OPTION's button for it */
 unsigned int hub_pad(unsigned int pad)
 {
     static unsigned int was;
+    static int pressed;
+    unsigned int edge;
     if (!pc_hub_on()) return pad;
-    if ((pad & 0x4000) && !(was & 0x4000)) host_log("hub: the hub menu (HUB TERMINAL: M3)\n");
+    edge = pad & ~was;
     was = pad;
-    return pad & ~(0x10u | 0x2000u | 0x4000u);   /* (0x100 stays: without aiming it is the action button, the props' use) */
+    if (!pc_new_menu_on()) want_menu.page = HM_NONE;   /* (Menu Style Legacy: its OPTION has no hub pages) */
+    else if (sys && plp && (sys->sp_flg & 0x2) && hub_room_here(sys->stg_no, sys->rom_no)) {   /* (in play in the hub's room) */
+        uint8_t id[16];
+        if (edge & 0x4000) { host_log("hub: the status button: the HUB TERMINAL\n"); hub_menu_request(HM_TERMINAL, NULL); }
+        else if ((edge & 0x100) && !(pad & 0x10) && ghost_faced(id)) {
+            host_log("hub: a ghost's menu\n");
+            hub_menu_request(HM_PLAYER, id);
+            pad &= ~0x100u;   /* (not also the room's action) */
+        }
+    }
+    pad &= ~(0x10u | 0x2000u | 0x4000u);   /* (0x100 stays: without aiming it is the action button, the props' use) */
+    if (want_menu.page && ++want_menu.age > 90) want_menu.page = HM_NONE;   /* (OPTION could not open: a door, a fade) */
+    if (want_menu.page && !pressed) { pad |= 0x8000; pressed = 1; }   /* (OPTION opens on the press: every other frame) */
+    else pressed = 0;
+    return pad;
+}
+
+/* ---------------------------------------------------------------- M3: MULTIPLAYER > HUB (lobby_glue.c) */
+const char* hub_start(void)
+{
+    char host[128];
+    hub_host(host, sizeof(host));
+    if (!host[0]) return "Choose a co-op server first.";
+    if (hub_enter()) return "No reply from the hub server.";
+    return NULL;
+}
+void hub_cancel(void) { hub_off(1); hub.go = 0; }
+/* HALLS: a switch (2.4) with our look; the hub answers INSTANCE (a note) or FAIL (its text) */
+void hub_switch_hall(int hall) { host_log("hub: to hall %d\n", hall); hub.switching = 1; hubc_enter(hall, &hub.model); }
+int hub_ready(void)
+{
+    int st = hubc_state();
+    return st == HUBC_READY || st == HUBC_IN_HALL ? 1 : st == HUBC_FAILED || st == HUBC_OFF ? -1 : 0;
 }

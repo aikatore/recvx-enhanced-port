@@ -113,7 +113,7 @@ struct HubCli {
     float jitter;                       /* ms, smoothed |delay - lowest delay| */
     /* halls */
     HubHallView halls[HUB_HALLS_MAX];
-    int n_halls;
+    int n_halls, halls_cap, halls_new;  /* the last HALLS' capacity (players per hall) and its flag 1 (a new hall can open) */
     uint64_t t_halls;
     /* list */
     HubGame games[HUB_LIST_MAX];
@@ -506,6 +506,8 @@ static void on_halls(HubCli* c, const HubMsg* m)
         c->halls[i].closing = (m->e.hall_list[i].flags & HUB_HF_CLOSING) != 0;
     }
     c->n_halls = m->n;
+    c->halls_cap = m->capacity;
+    c->halls_new = m->hflags & 1;
     ev_simple(c, HUBE_HALLS, 0, 0);
 }
 
@@ -924,6 +926,7 @@ int hubc_halls(HubHallView* out, int max)
     if (n > 0) memcpy(out, cur->halls, n * sizeof(*out));
     return n > 0 ? n : 0;
 }
+int hubc_halls_cap(int* can_new) { if (can_new) *can_new = cur->halls_new; return cur->halls_cap; }
 
 void hubc_enter(int hall, const HubModel* m)
 {
@@ -1225,6 +1228,43 @@ int hub_fake_start(const char* host, int port, int n)
     return made;
 }
 
+/* what the fakes do besides walking (M3's screens; test aid, docs/ARCHITECTURE.md): RECVX_HUB_FAKE_ACT="ms:what,..." at ms
+   after they started: pubN (the first N fakes list a game each, their setups spread over the enumerations), invite (fake
+   01 invites the game's player), unpub (they unlist); RECVX_HUB_FAKE_ANSWER=accept|decline: how they answer the game
+   player's invites (else they leave them to time out). Called with fake i selected. */
+static void fake_act(int i, uint64_t t)
+{
+    static const char* act = (const char*)-1;
+    static uint64_t done;               /* the last action's time taken */
+    HubEvent e;
+    const char* ans = getenv("RECVX_HUB_FAKE_ANSWER");
+    if (act == (const char*)-1) act = getenv("RECVX_HUB_FAKE_ACT");
+    while (hubc_event(&e))
+        if (e.type == HUBE_PROPOSAL && ans && (!strcmp(ans, "accept") || !strcmp(ans, "decline"))) hubc_reply(e.pid, !strcmp(ans, "accept"));
+    for (const char* a = act; a && *a; a = strchr(a, ',') ? strchr(a, ',') + 1 : NULL) {
+        uint64_t at = strtoull(a, NULL, 10);
+        const char* w = strchr(a, ':');
+        if (!w || at <= done || at > t) continue;
+        w++;
+        if (!strncmp(w, "pub", 3) && i < atoi(w + 3)) {
+            HubPublish g;
+            memset(&g, 0, sizeof(g));
+            g.setup.game_type = (uint8_t)(i % 2);
+            g.setup.difficulty = (uint8_t)(i % 3);
+            g.setup.changes = (uint8_t)(i * 2 % 7);
+            g.setup.extra = (uint8_t)(i % 4);
+            g.setup.rando = (uint8_t)(i % 4);
+            g.used = 1; g.max = 2; g.state = (uint8_t)(i % 2);
+            hubc_publish(&g);
+        } else if (!strncmp(w, "unpub", 5)) hubc_unpublish();
+        else if (!strncmp(w, "invite", 6) && i == 0) {
+            uint8_t id[16];
+            if (hub_my_id(id)) hubc_invite(id);   /* (the game's identity: g_hub's) */
+        }
+        if (i == n_fakes - 1) done = at;   /* (every fake saw it) */
+    }
+}
+
 /* each fake walks a circle of 12 units through its spawn point (inside the hall's bounds, hub_hall.h) (where the hub's spawn check wants the first pose),
    at 15 units a second (walking: below the hub's speed limit), the walk motion's frames running on */
 void hub_fake_tick(uint64_t now)
@@ -1247,6 +1287,7 @@ void hub_fake_tick(uint64_t now)
         p.frame = (uint16_t)((now / 33) % 32 * 16);
         hubc_pose(&p);
         tick(fakes[i], now);
+        fake_act(i, now - t_fakes);
     }
     hubc_select(o == &game_cli ? NULL : o);
 }

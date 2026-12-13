@@ -610,7 +610,7 @@ void wpn_draw(void)
     unsigned int* iv;
     int icons, d, any = 0;
     char t[96], k[32];
-    if (pc_hub_on()) hub_tags_draw();   /* (the co-op hub: the other players' name tags, hub_ghost.c) */
+    if (pc_hub_on()) { hub_tags_draw(); hub_prompt_draw(); }   /* (the co-op hub: the other players' name tags, hub_ghost.c) */
     icons = pc_item_icons(ICON_USER, wheel || ms.open);
     if (!wheel || !plp) return;
     iv = inv();
