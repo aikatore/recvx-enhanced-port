@@ -758,7 +758,7 @@ The hub room itself forces none of this: its entry script is replaced as a whole
   intervals, then held.
 * A ghost is posed and drawn with no effect on the game: no work in `ene[]`, `ply`, `sys->obwp`, no collision, no
   sound in v1: the hub is silent apart from the BGM (D10; ghost footsteps later).
-* **Draw budget**: the nearest **N** ghosts (setting "Players Drawn": 4, 8, 16, 32; default 16 until M2 measures,
+* **Draw budget**: the nearest **N** ghosts (setting "Players Drawn": 4, 8, 16, 32; default 16 until M2 measures (M2: 16 stays, 6.7),
   then the measured value) within the camera's view; farther or more are not drawn (their names neither).
 
 ### 5.4 The ghost pool and model cache (new, `pc/glue/hub_ghost.c`)
@@ -959,6 +959,18 @@ the hub sends to a client (the sealed frames before sealing: `hub_server.c hub_t
 ones on the wire) is scanned for the other clients' address bytes (either order, as text, with the port): none, and no
 datagram goes from one client to another.
 
+**Proofs (M2, 7.2)**: `identity_check.sh` (intro, play, door, fx, water, tour, spawn, movie) native and
+`RECVX_NATIVE3D=0` against main (384820d, and again after merging main 55d4447) on i686 and x86_64, and i686 against
+x86_64: every frame, stream and sample identical. The all-scenes sweep (541 scenes; vanilla, cast + imports, extra
+enemies; i686 and x86_64): every scene's result the same as the baselines' (the stuck, battle-game, not-reached and
+time-out scenes and the cast config's one crash, scene 519, are main's too). 30 minutes in the hub with 16 and with 31
+fake players (32 in the hall) on i686 and x86_64, walking, put on another spawn point every 10 s, the status button now
+and then: alive, no crash, no session lost; memory flat (i686 about 330..380 MB, x86_64 390..440 MB; a run under heavy
+outside load held more, once, for its render queue). ctest (all, and the network tests in a namespace) on i686 and
+x86_64; `hub_sandbox_check.sh` on both. Windows i686/x64 and the Android arm64 debug APK build. Not done: the tablet (it
+cannot reach a hub on this machine, the network tests stay in a namespace, and there is no offline ghost mode: M5). The
+soak found one bug, fixed: after the out-of-hall respawn the hub refused every pose and ended the session.
+
 ## 6. The hub room
 
 ### 6.1 What it is
@@ -1051,7 +1063,7 @@ in the south-east corner the player cannot reach (walking there stops at z 19); 
 The room is a retail one: 6,151 room-model triangles in 100 nodes (the census' heaviest retail room, RM_2030, has
 13,639), 9 fixed cuts, 27 lights, 73 walls, 6.2 MB expanded; plus the two props (two room-model pieces, 2 + 3 textures,
 59 KB of the placer's model memory). Over Shoulder sees the whole hall: it is drawn as in the story, and the gate (6.7)
-measures it. The ghost budget of 5.4 is unchanged.
+measures it. The ghost budget of 5.4 is unchanged; the draw budget N measured in M2 (6.7): 16 by default, 24 safe on the iGPU.
 
 ### 6.4 Hall bounds and spawn points
 
@@ -1114,6 +1126,50 @@ Gate passed on the AMD iGPU: every hub figure at or below the reference's, no mi
 33.8 ms) in either room. (Before the repair the iGPU's hub stand had one interval of 35.2 ms, a late vblank, not a
 missed frame; the repaired runs have none.) The tablet run belongs to M2/M5 (with ghosts). Raw: `--profile` CSVs and
 logs of the runs, not kept in the repository.
+
+**M2 results (the ghosts, the draw budget N)**: i686 (the merge with main 55d4447), 1280x960 offscreen, AMD iGPU
+`AMD Ryzen 7 9800X3D 8-Core Processor (radeonsi, raphael_mendocino, ACO, DRM 3.64, 7.3.8-1-cachyos) / 4.6 (Core Profile)
+Mesa 26.2.4-arch1.1`, a local `recvx-hub` with 31 fake players in the hall (they walk circles through the spawn points in
+a spread of looks: Claire, the player files, Alfred Ashford, an import nobody has), 100 s per row after the room is in,
+"Players Drawn" set as given (the drawn count is what was in view; the triangles are `actor_model_tris`' count of the
+ghosts drawn). OTS: over the shoulder at a spawn point facing the crowd; fixed: the room's camera there (it sees more of
+the hall). **The machine was shared**: other agents ran games and qemu during these runs (load 5..34), which is what the
+frames over 35 ms and the p99 game/render times show (the reference room RM_2030 has them too, see the gate rows); the
+GPU times are the iGPU's own:
+
+| Case | ghosts drawn (triangles) | interval p50 / p99 ms | game thread p50 ms | render thread p50 / p99 ms | GPU ms mean / worst 10 s |
+|---|---|---|---|---|---|
+| no ghosts | 0 | 33.37 / 33.41 | 0.09 | 0.20 / 0.40 | 1.19 / 1.21 |
+| OTS, N 4 | 4 (5,965) | 33.37 / 33.41 | 0.28 | 0.65 / 1.01 | 14.33 / 17.24 (close-ups) |
+| OTS, N 8 | 8 (11,863) | 33.37 / 37.53 | 0.55 | 1.45 / 6.71 | 8.74 / 9.91 |
+| OTS, N 16 | 16 (23,184) | 33.37 / 34.55 | 0.54 | 2.87 / 7.09 | 7.11 / 9.11 |
+| OTS, N 24 / 32 | 17 in view (24,500) | 33.37 / 34.66 | 0.57 | 3.1 / 8.1 | 7.2 / 9.2 |
+| fixed, N 8 | 8 (11,863) | 33.37 / 34.59 | 0.50 | 1.59 / 5.49 | 11.54 / 13.20 |
+| fixed, N 16 | 16 (23,909) | 33.37 / 34.91 | 0.55 | 3.36 / 9.26 | 12.08 / 22.04 |
+| fixed, N 24 / 32 | 24 in view (39,300) | 33.37 / 34.6 | 0.6 | 4.2..4.9 / 9.8..12.3 | 13.06..14.00 / 21.08..25.96 |
+
+What the ghosts cost: the game thread almost nothing (posing a ghost is a few matrices; the native renderer does the
+drawing), the render thread about 0.15..0.2 ms per drawn ghost, the iGPU a few ms for the first ones (their fill: a
+nearby ghost is large on the screen) and little more per ghost after that; 24 ghosts at 39,300 triangles stay at about
+13..14 ms of GPU per frame (worst 10 s: 21..26 ms), inside the 33.3 ms of a 30 Hz frame. The 40,000-triangle budget
+(5.4) ends the list at about 24..28 player-file ghosts, before the iGPU is at its limit. **Measured N: 16** stays the
+default ("Players Drawn" 16; its worst GPU 10 s under 23 ms); 24 is safe on this iGPU (32 draws at most the budget's
+~24..28); Android keeps 8 until the tablet is measured (M5: the tablet cannot reach a local hub, and there is no offline
+ghost mode; not measured in M2).
+
+Gate with 16 ghosts (16 fakes, Players Drawn 16), 300 s each, the same load, against RM_2030 at the same time:
+
+| Case | interval p50 / p99 / max ms, frames > 35 ms | game p50 / p99 ms | render p50 / p99 ms | GPU mean / worst 10 s ms |
+|---|---|---|---|---|
+| hub, stand (7.5 drawn) | 33.37 / 34.61 / 37.38, 32 | 0.29 / 2.44 | 1.12 / 4.67 | 10.83 / 13.47 |
+| RM_2030, stand | 33.37 / 34.31 / 36.77, 34 | 0.06 / 1.39 | 0.59 / 2.47 | 11.94 / 23.00 |
+| hub, walk (8.9 drawn, up to 16) | 33.37 / 34.81 / 39.67, 71 | 0.23 / 2.39 | 1.15 / 6.17 | 11.40 / 25.20 |
+| RM_2030, walk | 33.37 / 36.85 / 50.11, 363 | 0.09 / 2.89 | 0.49 / 4.55 | 6.65 / 10.99 |
+
+With the same outside load the hub with 16 ghosts misses no more frames than the reference room (fewer when walking);
+its p50 is the reference's and its p99 within 10 % of it (34.61 / 34.31, 34.81 / 36.85). The gate's "no frame over
+33.3 ms" could not be shown on this shared machine (the reference misses frames the same way); repeat it on an idle
+machine with M5's tablet run. (A first round during a heavier load, load ~23, gave the same picture.)
 
 ### 6.8 Parked: our own recreation of the RPD main hall
 
