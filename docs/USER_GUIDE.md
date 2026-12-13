@@ -645,7 +645,7 @@ ADDRESS, **JOIN**); the host then picks **START THE GAME**.
 
 F3 offers the same in a small window, also during a game. Everything else: COOP.md.
 
-### The co-op hub (in development)
+### The co-op hub
 
 A 3D lobby where you meet other players and find or start games without passing codes around (HUB.md). Title menu
 -> **MULTIPLAYER** -> **HUB** (the first row; it needs a **Co-op Server**: EU, US or Custom). "Connecting to the
@@ -681,9 +681,17 @@ your game hands the new code over by itself.
   one and one with a room password are never listed. Only games of a compatible build are shown.
 - **Back to the hub**: after a game that came from the hub ends, after CLOSE LOBBY or LEAVE in its lobby, after a failed
   join (with its reason), and with PAUSE > RETURN TO LOBBY. RETURN TO TITLE leaves the hub for good.
-- **Privacy**: nobody in the hub sees your internet address. Only after you accepted (or your request was accepted) the
-  two games connect through the co-op server as in any co-op game, and then the partner's game knows your address (the
-  hub prompts do not say it again).
+- **Privacy**: the hub never shows anyone's internet address: only the hub server talks to the players in it, and it
+  passes on no address. Only after you accepted (or your request was accepted) the two games connect through the
+  co-op server as in any co-op game, and then the partner's game knows your address (the hub prompts do not say it
+  again; Hide IP Addresses keeps it off your screen as before). The hub sees what any server sees (your address, your
+  name and tag, your look and position in the hall, who asked whom) and keeps nothing but the operators' bans.
+- **Mute, hide, ban**: **MUTE** a player and their invites and requests never reach you (they get no answer); **HIDE**
+  also stops drawing them. Both are kept on your device (HUB TERMINAL > SETTINGS > Muted and hidden players lists and lifts them).
+  The server's operators can ban a player from the hub or hide their name for everyone.
+- **Which hub**: EU and US are the project's hubs; your game checks their keys, so another server cannot pretend to
+  be them. A Custom co-op server's hub is used as it answers (no such check).
+- **Android**: the same, by touch ([ANDROID.md](ANDROID.md#the-co-op-hub)).
 
 ## HD texture packs
 

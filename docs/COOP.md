@@ -327,6 +327,13 @@ address before that: the hub has no address field, and the co-op server's introd
 * **Back into the hub**: a lobby or game that came from the hub (CLOSE LOBBY, LEAVE, a failed join, the game's end,
   RETURN TO LOBBY) returns to the hub instead of the title menu, once the co-op session is off.
 * Checks: `pc/tools/hub_check.sh` (ctest `hub_check`, label disc), [HUB.md](HUB.md) 5.15.
+* **Privacy** (as for the player in [USER_GUIDE.md](USER_GUIDE.md)): no hub message has an address field, so nobody in
+  the hub learns another player's address; after an acceptance the two games meet through the co-op server exactly as
+  with a typed code, and from then on the partner sees the address as in any co-op session (Hide IP Addresses as
+  before). Mute (local, silent decline), hide (local, not drawn) and the operators' global ban / hide by player ID:
+  [HUB.md](HUB.md) 3.10.
+* **Which hub is real**: the official hubs' static keys are pinned per key index (`hub_pin_ok`, [HUB.md](HUB.md) 3.3);
+  the server manager makes, rotates, exports and backs up the keys ([SERVER.md](SERVER.md#the-co-op-hub-on-the-official-hosts)).
 
 ## In the game
 

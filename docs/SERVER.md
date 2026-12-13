@@ -14,7 +14,8 @@ when no direct path works.
 - Direct P2P co-op (`ip:port#CODE`) does not use the server at all.
 - The co-op **hub** (the 3D lobby: presence, the public game list, join requests and invites) is a separate
   server, `recvx-hub` on UDP 48400 next to this one: [HUB.md](HUB.md) section 2 (build, configuration, deployment,
-  metrics, moderation). The sessions it brokers run on this server as any other.
+  metrics, moderation). The sessions it brokers run on this server as any other. Deploying it on the official
+  hosts: [The co-op hub on the official hosts](#the-co-op-hub-on-the-official-hosts).
 
 ## For players
 
@@ -48,6 +49,31 @@ An older version that saves the file drops the new keys; the next start reads `c
 The port 7141 is implied when the address has none. The password is never saved. With
 **Automatic** the games punch a direct path and use the relay only if that fails; **Server Relay**
 always relays. How to host and join step by step: [COOP.md](COOP.md).
+
+## The co-op hub on the official hosts
+
+`recvx-hub` (UDP 48400) runs on the same VPS as this server, installed and updated by the server manager
+(`/work/Projekte/recvx-server-manager/`, its README "The hub"; [HUB.md](HUB.md) 2.7, 3.3). The game verifies the official
+hubs by **pinned keys**: `HUB_EU_PK[2][32]` and `HUB_US_PK[2][32]` in `pc/src/net/hub_proto.c` (declared in
+`hub_proto.h`), one entry per line of the hub's key file (key index 0 and 1). Until they are filled every hub key is
+taken as offered. Deploy steps, per host (EU and US):
+
+1. Server manager: **Edit** the server: **Hub** on, **Hub port** 48400; run the shown bootstrap lines again on the
+   VPS (they open UDP 48400 in ufw and reserve the port from Linux's ephemeral range).
+2. **Hub** page: **Install hub X.Y.Z and start** (needs a release with a `recvx-hub-*-linux-x86_64.tar.gz`; the CI
+   server job packages it). The hub makes its key (index 0) on the server at the first start; the manager shows its
+   public key under **Keys**.
+3. **Generate next key** (index 1, kept for the next rotation) and **Back up hub keys** (a 0600 copy in the
+   manager's data directory, for a reinstalled server: **Restore hub keys** before its hub first starts).
+4. **Export pins** on both hosts' Hub pages: replace the line `const uint8_t HUB_EU_PK[2][32], HUB_US_PK[2][32];` in
+   `pc/src/net/hub_proto.c` with the two shown definitions (EU and US), in the release commit of the version that
+   first ships the hub. No real key belongs into the repository before that.
+5. Release as usual; the released games then accept only those keys from `eu.` / `us.cvxenhanced.de`.
+
+**Rotating a key** later: **Generate next key** only if there is none yet (else it is already pinned), ship a release
+whose pins hold both keys (Export pins), wait until players updated, then **Switch to next key** (a reload: no restart,
+nobody is dropped). Games that pin only the old key cannot reach the hub afterwards. The next rotation makes a new key
+for the line no longer in use and starts over.
 
 ## Building
 
