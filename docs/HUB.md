@@ -1,6 +1,6 @@
 # Co-op hub (specification)
 
-Status: **M0 design**; built so far: M1a (server), M1b (client net layer), M1c (the room), M2 (the game mode and the ghosts: 5.13), M3 (the screens: 5.14), M4 (join, invite, listing, the way back: 5.15), M5 (the keys in the server manager, the docs, the tablet run, the release
+Status: **M0 design**; built so far: M1a (server), M1b (client net layer), M1c (the room), M2 (the game mode and the ghosts: 5.13), M3 (the screens: 5.14), M4 (join, invite, listing, the way back: 5.15), M6 (the host stays in the hub until it accepts: 5.17), M5 (the keys in the server manager, the docs, the tablet run, the release
 checklist: 2.7, 3.3, 5.16, 7.5); the "as built" notes say where the code differs. This document is the contract between the parallel milestones
 (server, client net layer, room, game mode); a change to a layout or rule here comes first, the code follows. The
 user's decisions of 2026-12-12 are binding and quoted where they apply ("D1".."D10", see the end). Related:
@@ -832,12 +832,12 @@ use is caught in `pc_extras_scd1`'s place (a hub branch of the same hook in `eve
 
 | Row | Content |
 |---|---|
-| CREATE GAME | Listing (Public / Private), then CREATE: leaves for the title lobby as host (5.7). |
+| CREATE GAME | Listing (Public / Private), GAME SETUP and BIORAND (the next game's), then CREATE: the game is open and listed while the host stays in the hub; an accepted request leaves for the title lobby as host (5.7, as built M6: 5.17). |
 | PUBLIC GAMES | The list (pages of 12): host `Name#XXXX`, Game Type, Difficulty, changes, BioRand, extra enemies, In lobby / In game, the host's system. A row: ASK TO JOIN (then "Waiting for ..." with CANCEL). BioRand game and this device cannot generate (Android): "Needs a PC to generate this BioRand game." greyed. |
 | INVITES | Incoming (ACCEPT / DECLINE / MUTE) and outgoing (CANCEL), with time left. |
 | HALLS | The open halls with their player counts ("Hall 2: 30/32"), this one marked, full ones greyed ("Full", not choosable), and NEW HALL while one can open; choosing one switches (2.4; the player reappears at a spawn point there), refusals show their text. Refreshed every 2 s while open. |
 | PLAYERS | This hall's roster: name, look, version mark, hosting mark; INVITE, MUTE / UNMUTE, HIDE / UNHIDE. |
-| SETTINGS | CO-OP (the ui_rows CO-OP page, as PAUSE > SETTINGS > CO-OP), HUB (Players Drawn; Name Tags; Muted and hidden players), GAME SETUP and BIORAND: these work only from the title flow today (the lobby's Edit Game Setup), so they say "Opens with Create Game." and go there. |
+| SETTINGS | CO-OP (the ui_rows CO-OP page, as PAUSE > SETTINGS > CO-OP), HUB (Players Drawn; Name Tags; Muted and hidden players), GAME SETUP and BIORAND (as built M6: the next game's setup in the pause, as CREATE GAME's, 5.17; before M6 they said "Opens with Create Game."). |
 | BACK | |
 
 * **The locker** (`HUB_PROP_LOCKER`, 6.5; the model select): opens "Character Model" (the lobby's 3D model page, GAME SETUP > CHARACTERS's
@@ -850,11 +850,12 @@ use is caught in `pc_extras_scd1`'s place (a hub branch of the same hook in `eve
 
 Game setup and BioRand generation only work from the title flow (locked in a game), so starting leaves the hub:
 
-* **Host** (CREATE GAME, or an accepted invite): LEAVE (presence ends, the session stays), `hub_return` set,
+* **Host** (as built M6, 5.17: an accepted join request to the game CREATE GAME opened in the hub, an accepted invite,
+  or OPEN LOBBY; before M6 CREATE GAME itself): LEAVE (presence ends, the session stays), `hub_return` set,
   `bhReturnTitle` with a pending action that opens MULTIPLAYER's lobby as host at once (HOST GAME's path) with
   Listing as chosen (an invite: Private). The lobby is the existing one: Edit Game Setup (incl. BIORAND), START GAME,
   CLOSE LOBBY. While Public it PUBLISHes; requests show in the lobby (5.8). CLOSE LOBBY, or the session ending, goes back
-  into the hub.
+  into the hub (as built M6: a host whose hosting failed stays on MULTIPLAYER with the reason, 5.17).
 * **Guest** (a HANDOFF_IN): LEAVE, `hub_return` set, `bhReturnTitle` with a pending JOIN: the JOIN page's code and
   password filled from the handoff (not saved, not shown: the code row shows "From the hub"), the connection the
   Co-op Server in effect, then the existing join. A failed join comes back to the hub with the reason.
@@ -1042,7 +1043,7 @@ scrolling, a scroll bar):
 
 * **HUB TERMINAL**: CREATE GAME, PUBLIC GAMES, INVITES (the waiting count), HALLS ("Hall 1"), PLAYERS, SETTINGS, CLOSE /
   BACK; the panel: the hall, the players in it, the waiting invites and requests, our own request.
-* **CREATE GAME**: Listing (Private / Public; Public clears a room password: "Public games have no password."), CREATE:
+* **CREATE GAME** (M3; changed in M6: 5.17): Listing (Private / Public; Public clears a room password: "Public games have no password."), CREATE:
   `hub_leave_later(HUB_LEAVE_HOST)`; at the title `pc_title_mouse` sees `hub_pending() == HUB_LEAVE_HOST` and opens
   MULTIPLAYER's lobby hosting at once (HOST GAME's path, `nm_hub_host`), Listing as chosen. (This is the first half of
   M4's "title pending actions"; publishing the Public game is M4's.)
@@ -1227,6 +1228,71 @@ are declined by its game (not specified).
   put back, as `recvx.log` and `recvx-crash.log`; the room file the hub made (`mods/import/hub/RM_1900.hub`) and its
   folders were removed; the app folder's hash list equals the one before, and the previously installed APK was
   installed again (same SHA-256).
+
+### 5.17 As built (M6): the host stays in the hub; the CREATE GAME bounce
+
+**The bug** (user, M5's build): CREATE GAME in the terminal threw the player to the title, then "something clicked
+through" and the player was back in the hub. Two causes, reproduced headless with the user's settings (Co-op Server
+Custom 127.0.0.1, Connection Via Server, `coop_port` 7141) and a local `recvx-hub` and `recvx-server`:
+* the title stopped at PRESS START: `hub_title_waiting` (which lets `host.c pc_skip_intro_press_start` pass it) covered
+  the hub's own start and the way back, not a pending host lobby or join; `--skip-intro`'s one pass was spent at boot
+  (the M3/M4 tests entered by `RECVX_HUB` at boot, so their first title still had it: the tests passed). The hub's
+  session closed there after 3 s ("nothing to broker": a pending action was no reason to keep it), and an idle title
+  ran its attract demo;
+* past it, the lobby could not host: the user's co-op port is the port of the co-op server on the same machine ("Port
+  7141 is in use"); the session ended, `nm_frame` sent the lobby from the hub back into the hub (`hub_back`), and the
+  reason was a hub note set at the title whose 5 s ran out while the hub's room loaded.
+
+Fixed: the title passes PRESS START for a pending `HUB_LEAVE_HOST` / `HUB_LEAVE_JOIN` too (no synthetic press: the same
+skip as the hub's own start, so nothing leaks into the next screen; a normal start and RETURN TO TITLE outside the hub
+still show PRESS START), a pending action keeps the session, a host whose hosting failed stays on MULTIPLAYER with the
+reason (HOST GAME tries again, an accepted guest still waits for the room; BACK and the BACK row go into the hub,
+`hub_back`), and the reason for coming back into the hub (a failed join) is shown once we stand in the hub.
+
+**The host stays in the hub** (user): CREATE GAME no longer leaves. Its page (`hub_menu.c HP_CREATE`):
+
+| Row | |
+|---|---|
+| Listing | Public / Private (Public needs a co-op server: "Public games need a co-op server.") |
+| GAME SETUP | the next game's setup ("Normal, 3 changes"): the pause's row screen at level 4 in the new context `SC_HUB` (`setup_glue.c setup_hub_open`): the host's lobby's rows and values (they live where the lobby's do, so the lobby that opens later starts with them; Game Type starts as the lobby rule BIORAND, the last used, at each hub entry); START GAME is not there; CHECK FOR UPDATES and PASTE SEED STRING say "Opens in your lobby." (their dialogs and the clipboard's answer are the title's); OVERVIEW says "BioRand: generates in your lobby at START GAME (about 20 s)." |
+| BIORAND | BioRand's category of the same (Off / Ready / Generates in your lobby) |
+| CREATE | `hub_game(1)`: our game is open, we stay ("Your game is listed. You stay in the hub until you accept a request.") |
+| (open) a state line, CANCEL GAME | "Listed: waiting for requests." / "Open: invite players under PLAYERS."; CANCEL GAME: `hub_game(0)`, unlisted |
+| OPEN LOBBY | the lobby at once (`hub_leave_later(HUB_LEAVE_HOST)`: CREATE before M6), to generate BioRand, start alone or share the code |
+
+SETTINGS' GAME SETUP and BIORAND open the same screen. The terminal's CREATE GAME row shows Listed / Open, its panel
+the game's state.
+
+**Listing without a room** (protocol): a PUBLISH carries the setup, versions and `used`/`max`/`state`, never a room code
+(3.7), and the hub's `on_publish` needs only a live session; the room code goes only into the HANDOFF after an
+acceptance (3.8). So a game listed from the hub fits the existing messages: no server change, `HUB_VERSION` stays 1,
+co-op protocol 63 and the rendezvous protocol unchanged. `hub_glue.c host_frame` publishes while `hub.game` and Listing
+Public (`state` 0, "In lobby": a game waiting to start; `used` 1), on the way through the title and in the lobby until
+its room code exists; then the lobby's own listing (`pub_want`) goes on in the same session, so the listing and its
+`game_id` stay. An invite from a host with a listed game carries its setup (the hub's `PROPOSAL_IN` flag 1, as M1a
+built it).
+
+**Flows** (`hub_glue.c`):
+* a join request to our listed game: the prompt (5.8) in the hub. DECLINE / MUTE: we stay, still listed. ACCEPT:
+  `give_add(pid)` and `hub_leave_later(HUB_LEAVE_HOST)`: the title (no stop at PRESS START) opens the host's lobby,
+  `nm_hub_host` keeps the hub's Game Type and Listing, it hosts, and at its room code `host_frame` hands the room to the
+  guest (M4's path, as for an accepted invite); the guest waits in the hub ("Waiting for Ann#AB12's game...") and joins;
+* our invite accepted while our game is open: the same, Listing as the game's (not forced Private);
+* an invite to us accepted (we join another game) or a handoff for our own request: our game ends (unlisted);
+* leaving the hub (RETURN TO TITLE, a join) ends it; a hub restart ends proposals as before (the listing is published
+  again with the session).
+* hosting fails in the lobby after an acceptance: MULTIPLAYER shows the reason, the game is still open (listed until
+  BACK into the hub, where it stays listed, or HOST GAME again; the guest's proposal waits for the room until
+  `handoff_timeout`).
+
+**Tests**: `hub_check.sh` (every case's A now stays in the hub until it accepts: checked in order, "our game in the hub
+opened (Public)", "our game is listed", the request, the acceptance, "leaving for a game we host"); D: declined, A still
+in the hub and listed, then CANCEL GAME (`RECVX_HUB_DO ...:uncreate`) unlists it; V: A's listed game invites B, B's
+prompt has the setup, A's lobby opens Public, B joins; Z: the user's bug, A's co-op port is the co-op server's: A stays
+on MULTIPLAYER with "Port 47141 is in use", no way back into the hub; every way through the title (to the host's lobby,
+to the join, back into the hub) reaches the next screen within 4 s (no PRESS START stop). P uses OPEN LOBBY
+(`lobbypub`). Test aids: `create`/`createpub` open the game in the hub, `uncreate`, `lobby`/`lobbypub` (OPEN LOBBY).
+A prompt page that opened itself now also closes when its proposal ended elsewhere (a test aid's answer, a timeout).
 
 ## 6. The hub room
 
