@@ -113,6 +113,11 @@ int  hub_back(const char* why);
    one: a re-handoff after the host's room was lost); 0 none. The caller wipes pw after use */
 int  hub_join_take(char code[9], char* pw, int npw);
 int  hub_leaving(void);                 /* hub_leave_later waits: the hub's pages close (hub_menu.c) */
+/* M6: our game opened in the hub (CREATE GAME): we stay in the hub; Listing Public lists it with its setup (no room yet),
+   Private takes our invites; an accepted join request or invite opens its lobby (hub_leave_later HOST), which hosts and
+   hands the room over. set 1 open (0: refused, the note says why), 0 CANCEL GAME, -1 read */
+int  hub_game(int set);
+int  hub_game_listed(void);             /* ... and the hub lists it now */
 /* the lobby's row above START GAME (HUB.md 5.8): the oldest join request waiting ("Name#XXXX" into who), 0 none */
 int  hub_request_waiting(char* who, int n, uint32_t* pid);
 

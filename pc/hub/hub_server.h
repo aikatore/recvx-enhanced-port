@@ -20,6 +20,7 @@ typedef struct HubConfig {
     int key_index;          /* the line of key_file in use: 0 or 1 (rotation, HUB.md 3.3) */
     int region, max_players;
     int halls, players_per_hall, hall_fill, switches_per_min, switch_cooldown;
+    int halls_min, halls_open_at;   /* (M6) halls always open (clamped to halls); open one more at this % of the open places */
     int ghosts_k, pose_hz, poses_hz;
     int sessions_per_ip, hello_per_sec, hello_total_per_sec, msgs_per_sec, in_kbps, out_kbps, total_out_kbps;
     int list_per_min, proposals_per_min, pending_per_target, proposal_timeout, handoff_timeout, decline_cooldown;
@@ -75,6 +76,7 @@ typedef struct HubStats {
     unsigned long long hellos, auths, sessions_total, dgrams_in, dgrams_out, bytes_in, bytes_out, poses_bytes;
     unsigned long long drop_hello_rate, drop_msg_rate, drop_in_bw, drop_out_bw, drop_total_bw, drop_invalid, drop_auth,
         drop_replay, drop_cookie, drop_banned, drop_busy, drop_pose_bounds, drop_pose_speed, drop_reserved;
+    unsigned long long model_held;   /* MODEL over its budget: held, the last applied later (counted per message held) */
     unsigned long long halls_full, switch_ok, switch_full, switch_rate;
     unsigned long long props[11];   /* proposals by result (HUB_A_*; 0 unused) */
     unsigned long long handoffs, published_total, log_suppressed, kicked, ended[5];   /* ended by BYE reason */

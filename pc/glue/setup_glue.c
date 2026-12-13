@@ -309,7 +309,10 @@ const char* setup_row_lock(const MenuRow* m)
                            || (m->kind == ML_ACTION && (m->arg == SA_BIO_RANDOM || m->arg == SA_BIO_PASTE || m->arg == SA_BIO_CHECK))))
         return "Set when the game started.";
     if (!BIORAND_GENERATES && m->kind == ML_BIO) return BIORAND_NO_PACK;   /* (the pack's options, read-only) */
-    if (c == SC_LOBBY_HOST && g_coop.start >= 3 && m->kind == ML_VAR && (m->arg == SV_GAME_TYPE || m->arg == SV_DIFFICULTY))
+    if (c == SC_HUB && m->kind == ML_ACTION && (m->arg == SA_BIO_CHECK || m->arg == SA_BIO_PASTE))   /* (their dialogs and the
+                                                    clipboard's answer are the title's: the lobby's GAME SETUP has them) */
+        return "Opens in your lobby.";
+    if ((c == SC_LOBBY_HOST || c == SC_HUB) && g_coop.start >= 3 && m->kind == ML_VAR && (m->arg == SV_GAME_TYPE || m->arg == SV_DIFFICULTY))
         return "Set by the save: Start From is a save.";
     if (m->ref && !strcmp(m->ref, "Quick Start")) {   /* (proposal §2.2, §2.4) */
         if (c == SC_INGAME) return "Only before the game starts.";
@@ -648,6 +651,8 @@ int setup_info(const MenuRow* m, int line, char* buf, int n, unsigned int* col)
     boxed = k;
     /* below the box, grey: BioRand's state or the seed the modifiers use, and when rules can change */
     if (ctx() == SC_NEWGAME && gs.type) snprintf(lines[k++], 128, "%s", tr(bio_ready() ? "BioRand: ready." : BIORAND_GENERATES ? "BioRand: will generate at start (about 20 s)." : BIORAND_NO_PACK));
+    else if (ctx() == SC_HUB && gs.type)   /* (generating needs the title's screens: in the lobby, after an acceptance) */
+        snprintf(lines[k++], 128, "%s", tr(bio_ready() ? "BioRand: ready." : BIORAND_GENERATES ? "BioRand: generates in your lobby at START GAME (about 20 s)." : BIORAND_NO_PACK));
     else if (eo()->rand || eo()->place || eo()->extra || eo()->cast || look_now() == 2) snprintf(lines[k++], 128, tr("Enemy Randomizer Seed: %d"), eo()->seed);
     snprintf(lines[k++], 128, "%s", tr(guest() ? "Set by the host; your look (YOU) is yours." : ctx() == SC_INGAME ? "Rules apply from the next room."
                                                                                     : "Rules can also be changed later from the pause menu."));
@@ -889,6 +894,21 @@ void setup_lobby_close(void)
     ui_rows_picker(0);
     g_setup_ctx = SC_NEWGAME;
 }
+
+/* the co-op hub's CREATE GAME (hub_menu.c, M6): the next game's setup edited in the hub, in the pause's row screen (level
+   4), as the host's lobby edits it (every value lives where the lobby's does, so the lobby that opens after an
+   acceptance starts with it); START GAME is not there and BioRand's dialogs are locked ("Opens in your lobby."): they
+   need the title. cat: the category to show first (-1 OVERVIEW). setup_hub_close when the row screen is left */
+void setup_hub_open(int cat)
+{
+    g_setup_ctx = SC_HUB;
+    gs.flow = gs.pasting = 0;
+    gs.bio_loaded = 0;
+    ui_rows_open(MS_SETUP, "HUB TERMINAL>CREATE GAME>GAME SETUP");
+    if (cat >= 0) ui_rows_goto(cat, NULL);
+    host_log("setup: GAME SETUP in the hub (the next game's)\n");
+}
+void setup_hub_close(void) { if (g_setup_ctx == SC_HUB) g_setup_ctx = SC_NEWGAME; }
 
 /* the host's Game Type in the lobby (not saved, as NEW GAME's; the lobby starts it as the old lobby rule BIORAND, ini biorand) */
 void setup_lobby_type(int on) { gs.type = on != 0; }

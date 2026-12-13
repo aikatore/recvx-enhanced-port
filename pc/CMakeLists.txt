@@ -614,6 +614,10 @@ if(TARGET recvx-hub)
     # them (no invisible wall) and never be put back on a spawn point (no walkable spot outside hub_hall.h's boxes)
     add_test(NAME hub_walk COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tools/hub_walk_check.sh $<TARGET_FILE_DIR:recvx>)
     set_tests_properties(hub_walk PROPERTIES SKIP_RETURN_CODE 77 LABELS disc TIMEOUT 1200 RUN_SERIAL TRUE)
+    # hub_locker (HUB.md 5.14): the locker's 3D picker; browsing announces nothing, a confirmed look once, cancel nothing,
+    # MODEL at most once in 3 s
+    add_test(NAME hub_locker COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tools/hub_locker_check.sh $<TARGET_FILE_DIR:recvx>)
+    set_tests_properties(hub_locker PROPERTIES SKIP_RETURN_CODE 77 LABELS disc TIMEOUT 1200 RUN_SERIAL TRUE)
 endif()
 # hub_check (docs/HUB.md 7.2 M4): join requests, invites, declines, timeouts, the re-handoff, the way back into the hub,
 # the listing and the IP privacy end to end: two games per case with a local recvx-hub and recvx-server in a namespace

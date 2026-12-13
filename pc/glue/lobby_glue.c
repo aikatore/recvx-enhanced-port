@@ -905,9 +905,37 @@ static void studio_light(void)
     njCnkSetSimpleLight(0.5f, -0.6f, -0.62f);
 }
 
+/* The co-op hub's locker (pc_hub_look_*, below) draws the picker inside a game, over PAUSE: whatever the scene changes is
+   the game's state there (the room's screen, aspect, 3D flags and lights), so it is kept here and put back by scene_end,
+   and the hub's room draws unchanged once the pause closes. At the title nothing is kept (as before: nothing to keep). */
+static int pv_hub;                      /* the picker is the hub's locker: our preview in slot 1 (slot 0 is our player's look) */
+extern CNK_LIGHT NaCnkLightEs, NaCnkLightEm[6], NaCnkLightSs, NaCnkLightSm[6];
+extern CNK_LIGHTING NaCnkLighting[4];
+extern unsigned int Ps2_njControl3D_flag;
+extern VU1_COLOR NaCnkAmbientFunctionEm, NaCnkAmbientFunctionSm, NaCnkAmbientEs, NaCnkAmbientEm, NaCnkAmbientSs, NaCnkAmbientSm;
+static struct {
+    NJS_SCREEN sc;
+    float aw, ah;
+    unsigned int c3d;
+    CNK_LIGHT es, em[6], ss, sm[6];
+    CNK_LIGHTING lt[4];
+    VU1_COLOR afe, afs, aes, aem, ass, asm_;
+} scene_keep;
+
 static void scene_begin(void)
 {
     NJS_SCREEN sc = { 500.0f, 640.0f, 480.0f, 320.0f, 240.0f };
+    if (pv_hub) {
+        scene_keep.sc = _nj_screen_;
+        scene_keep.aw = fNaViwAspectW; scene_keep.ah = fNaViwAspectH;
+        scene_keep.c3d = Ps2_njControl3D_flag;
+        scene_keep.es = NaCnkLightEs; scene_keep.ss = NaCnkLightSs;
+        memcpy(scene_keep.em, NaCnkLightEm, sizeof(scene_keep.em));
+        memcpy(scene_keep.sm, NaCnkLightSm, sizeof(scene_keep.sm));
+        memcpy(scene_keep.lt, NaCnkLighting, sizeof(scene_keep.lt));
+        scene_keep.afe = NaCnkAmbientFunctionEm; scene_keep.afs = NaCnkAmbientFunctionSm;
+        scene_keep.aes = NaCnkAmbientEs; scene_keep.aem = NaCnkAmbientEm; scene_keep.ass = NaCnkAmbientSs; scene_keep.asm_ = NaCnkAmbientSm;
+    }
     cam_keep = cam.mtx;
     cam.mtx = (float(*)[16])&view;   /* bhPutModel draws with cam.mtx */
     njSetScreen(&sc);
@@ -926,9 +954,20 @@ static void scene_end(void)
 {
     cam.mtx = cam_keep;
     if (cam.mtx) njSetMatrix(NULL, cam.mtx);
+    if (!pv_hub) return;
+    njSetScreen(&scene_keep.sc);   /* (its derived state too: the screen matrix, the VU1's projection and offset) */
+    njSetAspect(scene_keep.aw, scene_keep.ah);
+    njControl3D(scene_keep.c3d);
+    NaCnkLightEs = scene_keep.es; NaCnkLightSs = scene_keep.ss;
+    memcpy(NaCnkLightEm, scene_keep.em, sizeof(scene_keep.em));
+    memcpy(NaCnkLightSm, scene_keep.sm, sizeof(scene_keep.sm));
+    memcpy(NaCnkLighting, scene_keep.lt, sizeof(scene_keep.lt));
+    NaCnkAmbientFunctionEm = scene_keep.afe; NaCnkAmbientFunctionSm = scene_keep.afs;
+    NaCnkAmbientEs = scene_keep.aes; NaCnkAmbientEm = scene_keep.aem; NaCnkAmbientSs = scene_keep.ass; NaCnkAmbientSm = scene_keep.asm_;
 }
 
 /* njReleaseTextureAll took everything (ps2_NaTextureFunction.c) */
+void pc_hub_look_close(void);
 void pc_lobby_textures_released(void)
 {
     int k;
@@ -938,6 +977,7 @@ void pc_lobby_textures_released(void)
         pv[k].tex_gone = 1;
         pv_release(&pv[k], k);
     }
+    pc_hub_look_close();   /* (the hub's locker: a soft reset from it; nothing of it is left for the title) */
 }
 
 /* ---------------------------------------------------------------- saves */
@@ -2099,8 +2139,9 @@ static void draw_previews(void)
     chr = lb.step == 6 && lb.pick >= 0 && lb.pick < appear_count() ? appear_at(lb.pick) : appear_choice(g_coop.chr, played);   /* (a game's row: the look in use) */
     if (lb.step != 6 && !mp_set && joining() && pc_biorand_appear(played) >= 0) chr = pc_biorand_appear(played);   /* a guest's random look (D19): the host's seed + its slot */
     if (chr != lb.want_chr || played != lb.want_ply) { lb.want_chr = chr; lb.want_ply = played; lb.chr_stable = 0; }
-    if (++lb.chr_stable >= 8 || pv[0].chr < 0) pv_set(0, appear_played(lb.want_chr, lb.want_ply), lb.want_ply);   /* ("As played (cutscene)": that character's cutscene model) */
-    pv_set(1, partner && g_coop.peer_lchr >= 0 && g_coop.peer_lchr <= COOP_CHR_MAX ? g_coop.peer_lchr : -1, 0);
+    if (++lb.chr_stable >= 8 || pv[pv_hub].chr < 0) pv_set(pv_hub, appear_played(lb.want_chr, lb.want_ply), lb.want_ply);   /* ("As played (cutscene)": that character's cutscene model) */
+    if (pv_hub) sx[1] = sx[0];   /* (the hub's locker: ours in slot 1, where ours stands at the title) */
+    else pv_set(1, partner && g_coop.peer_lchr >= 0 && g_coop.peer_lchr <= COOP_CHR_MAX ? g_coop.peer_lchr : -1, 0);
     lb.spin += 1;
     {
         float h = pv_top(0) > pv_top(1) ? pv_top(0) : pv_top(1), want = 500.0f / 1.0f * (h + 3.0f) / 260.0f;
@@ -2227,7 +2268,7 @@ void pc_lobby_models(const Setting* s, int c)
 
 static void mp_close(void)
 {
-    for (int k = 0; k < 2; k++) pv_release(&pv[k], k);   /* (the lobby's loads its own again) */
+    for (int k = pv_hub; k < 2; k++) pv_release(&pv[k], k);   /* (the lobby's loads its own again; the hub's: slot 1 alone) */
     lb = mp_keep;
     mp_set = NULL;
     g_lobby_io.list_on = 0;
@@ -2251,13 +2292,12 @@ static void look_preview(int chr, float x, float y)
     text(x, y + 32, t, 0.44f, 0xFFC8C8C2);
 }
 
+static void mp_page(int bands);
 /* the new menu's look picker (mockup 09): the look under the cursor left with its name, the list right of it, help with
    the look's voice and animations below, the button bar; on the screen's title plate */
 static void mp_frame_new(void)
 {
     const char* head = !g_appear_per ? "YOUR LOOK" : lb.pick_c ? "CHRIS'S LOOK" : "CLAIRE'S LOOK";
-    int n = appear_count(), chr = lb.pick >= 0 && lb.pick < n ? appear_at(lb.pick) : -1;
-    char g[40];
     float x;
     if (gs_screen) pc_title_word_newgame(320.0f, 6.0f, 0xFFFFFFFF, 192);
     else mp_word(320.0f, 6.0f, 0xFFFFFFFF, 192, 1.0f);
@@ -2272,6 +2312,21 @@ static void mp_frame_new(void)
     x += text_w(tr("CHARACTERS"), 0.45f);
     arrow(x + 12, 51, 1, 0xFFA0A09B);
     text(x + 20, 44, head, 0.45f, 0xFFA0A09B);
+    mp_page(0);
+}
+
+/* the page under the heading: the model and its name, the list, the help, the button bar (bands: its dark band and lines
+   first, as the hub's locker draws it under the hub page's own heading) */
+static void mp_page(int bands)
+{
+    int n = appear_count(), chr = lb.pick >= 0 && lb.pick < n ? appear_at(lb.pick) : -1;
+    char g[40];
+    float x;
+    if (bands) {
+        rect(0, 62, 640, 480, 0x90000000, Z_DIM + 0.0005f);
+        rect(20, 60, 620, 61, 0x80FFFFFF, Z_FRONT);
+        rect(214, 66, 215, 374, 0x60FFFFFF, Z_FRONT);
+    }
     draw_previews();
     if (chr >= 0) text_c(112, 70, appear_name(chr), 0.5f, 0xFFFFFFFF);
     draw_models();
@@ -2281,7 +2336,9 @@ static void mp_frame_new(void)
         text(20, 390, appear_name(chr), w > 380 ? 0.55f * 380 / w : 0.55f, 0xFFFFFFFF);
         look_preview(chr, 412, 390);
     }
-    text_wrap(20, 408, 380, lb.pick < 0 ? cast_list_game_help() : "Your look in play and in cutscenes; your partner sees it too. Confirm: use this look. Cancel: keep the one you have.",
+    text_wrap(20, 408, 380, lb.pick < 0 ? cast_list_game_help()
+                            : pv_hub ? "Your look here and in your next games. Other players see it when their game has it (an import of yours they lack shows as Claire)."
+                            : "Your look in play and in cutscenes; your partner sees it too. Confirm: use this look. Cancel: keep the one you have.",
               0.42f, 0xFFC8C8C2, 3);
     rect(20, 452, 620, 453, 0x80FFFFFF, Z_FRONT);
     x = ui_hint(20, 458, ui_glyph(UG_OK, g, sizeof(g)), "Use This Look", 0);
@@ -2313,6 +2370,52 @@ static void mp_frame(void)
     text_wrap(24, 390, gs_screen || g_new_menu ? 400 : 584, row_help(lb.row), 0.5f, 0xFFA0D0FF, 3);
     if ((gs_screen || g_new_menu) && lb.pick >= 0 && lb.pick < appear_count()) look_preview(appear_at(lb.pick), 440, 388);   /* (the voice and animations) */
     AdvEasySetTextureList(0);
+}
+
+/* ---------------------------------------------------------------- the co-op hub's locker (docs/HUB.md 5.14)
+   The locker's CHARACTER MODEL page (hub_menu.c HP_LOOK) is this picker, run inside the hub's game as a page of PAUSE
+   (OPTION's task: the game's font, its darkened picture behind, the room's textures pushed): the list, its games' check
+   boxes, the imports shown or hidden, the pages, the mouse, touch and keys as at the title. The preview is slot 1's: the
+   co-op partner's display actor and buffers (pv[1], pvb[1]; co-op is off in the hub); slot 0 is our own player's look and
+   is never touched. Its scene's state is put back (scene_end), and it is released the moment the page ends (before OPTION
+   puts the room's textures back). Browsing shows a look here only: confirm sets the Character Model setting (Claire's
+   Model with separate looks) once, so the hub hears our look once (hub_glue.c own_look); cancel changes nothing. */
+void pc_hub_look_open(const Setting* s)
+{
+    if (!s) return;
+    pv_hub = 1;
+    pc_lobby_models(s, 0);
+}
+
+int pc_hub_look_up(void) { return pv_hub && mp_set; }
+
+void pc_hub_look_close(void)
+{
+    if (!pv_hub) return;
+    if (mp_set) mp_close();
+    pv_hub = 0;
+    host_log("hub: the locker's preview released\n");
+}
+
+/* a frame's input (hub_menu.c: PAUSE's buttons, Escape and the mouse as the hub's page took it, touch taps among them):
+   1 the picker ended (confirmed: the setting set; or cancelled), its preview released */
+int pc_hub_look_input(int port, int esc, unsigned int ok, unsigned int cancel, const MouseTake* m)
+{
+    if (!pc_hub_look_up()) return 1;
+    mt = *m;
+    g_lobby_io.list_on = 1;
+    if (esc) back();
+    else pick_input(Pad[port].press, Pad[port].Rept, ok, cancel);
+    if (!mp_end) return 0;
+    pc_hub_look_close();
+    return 1;
+}
+
+void pc_hub_look_draw(void)
+{
+    if (!pc_hub_look_up()) return;
+    font_ok = (sys->ss_flg & 0x40) != 0;
+    mp_page(1);
 }
 
 /* ---------------------------------------------------------------- the new MULTIPLAYER screens
@@ -2629,7 +2732,8 @@ static int nm_activate(int r)
     }
     case NR_HOST:
         if (g_coop.conn == COOP_CONN_SERVER && !g_coop.server[0]) { say("Always Relay needs a co-op server: set it in Co-op Settings."); CallSystemSe(0, 1); return 0; }
-        setup_lobby_type(biorand_setting() && biorand_pack());   /* (the old lobby rule BIORAND: the Game Type it starts with) */
+        if (!nm_hub_host || !hub_game(-1)) setup_lobby_type(biorand_setting() && biorand_pack());   /* (the old lobby rule BIORAND: the
+                                                       Game Type it starts with; a game set up in the co-op hub keeps its own) */
         lb.role = 0;
         if (!nm_hub_host) hub_listing(0);   /* (HOST GAME: Private by default, D2; from the hub's CREATE GAME: as chosen there) */
         nm_hub_host = 0;
@@ -2640,7 +2744,7 @@ static int nm_activate(int r)
     case NR_JOINPG: CallSystemSe(0, 3); nm_page(NP_JOIN); return 0;
     case NR_COOPSET: CallSystemSe(0, 3); nm_settings(NULL); return 0;
     case NR_CONN: CallSystemSe(0, 3); nm_settings("Connection"); return 0;
-    case NR_BACK: CallSystemSe(0, 0); return 1;
+    case NR_BACK: CallSystemSe(0, 0); hub_back(NULL); return 1;   /* (from the co-op hub, after a failed HOST GAME: into the hub) */
     case NR_CODE: case NR_PW: case NR_ROOMPW: case NR_NAME: nm_text_open(r); return 0;
     case NR_CHAR: CallSystemSe(0, 3); setup_lobby_open(lb.role || nm.page == NP_JOIN, MC_CHARACTERS, 1); nm.sub = NS_SETUP; return 0;   /* (a guest's view: YOU its own) */
     case NR_SETUP: case NR_GSETUP: CallSystemSe(0, 3); setup_lobby_open(r == NR_GSETUP, -1, 0); nm.sub = NS_SETUP; return 0;
@@ -2690,7 +2794,7 @@ static int nm_activate(int r)
 /* Cancel: 1 back to the title */
 static int nm_back(void)
 {
-    if (nm.page == NP_MENU) { CallSystemSe(0, 0); return 1; }
+    if (nm.page == NP_MENU) { CallSystemSe(0, 0); hub_back(NULL); return 1; }   /* (a lobby from the co-op hub: the title enters it again) */
     if (nm.page == NP_JOIN) { CallSystemSe(0, 0); nm_page(NP_MENU); return 0; }
     return nm_activate(lb.role ? NR_LEAVE : NR_CLOSE);
 }
@@ -2936,7 +3040,12 @@ static int nm_frame(void)
             nm_shut();   /* (any page over the lobby: BioRand's dialogs too) */
             if (g_coop.status[0]) say(coop_shown(g_coop.status));
             nm_page(lb.role ? NP_JOIN : NP_MENU);
-            nm.to_hub = hub_back(g_coop.status[0] ? coop_shown(g_coop.status) : NULL);   /* (from the co-op hub: back there, with why) */
+            /* a guest from the co-op hub: back there, with why. The host stays: its session ends here only when hosting
+               failed (its own CLOSE LOBBY left this page already), e.g. "Port 7141 is in use" with a co-op server on the
+               same machine; bounced into the hub the reason went by unseen. MULTIPLAYER shows it, HOST GAME tries again
+               (an accepted guest still waits for the room), BACK goes into the hub (nm_back) */
+            if (lb.role) nm.to_hub = hub_back(g_coop.status[0] ? coop_shown(g_coop.status) : NULL);
+            else if (hub_return_shown()) host_log("lobby: hosting for the hub failed: %s\n", g_coop.status);
         }
     } else nm.off = 0;
     /* what we chose, for the partner's screen (the old lobby's notes; READY in front of a guest's) */

@@ -652,15 +652,14 @@ A 3D lobby where you meet other players and find or start games without passing 
 hub..." (CANCEL stops it), then you walk the Antarctic mansion's hall among the other players of your hall. Nothing
 here touches your saves: you have no items or weapons, nobody can hurt you, and the others are only drawn.
 
-- **The terminal** (the desk with the computer in the corner by the right-hand door, "Create Game" above it), the action button in front of it, or the status button
-  anywhere, or PAUSE -> **HUB**: the **HUB TERMINAL**. **CREATE GAME** (Listing Public or Private, then CREATE: your
-  lobby opens at the title as for HOST GAME; GAME SETUP and BIORAND are set up there), **PUBLIC GAMES** (the games
+- **The terminal** (the desk with the computer in the corner by the right-hand door, "Create Game" above it), the
+  action button in front of it, or the status button anywhere, or PAUSE -> **HUB**: the **HUB TERMINAL**. **CREATE GAME** (see "Your game in the hub" below), **PUBLIC GAMES** (the games
   other players list for anyone, a page of 12; choose one to ask its host), **INVITES** (invites and join requests to
-  you, and your own request with CANCEL), **HALLS** ("Hall 2: 30/32"; a full hall cannot be chosen; NEW HALL opens an
-  empty one; you appear at the entrance), **PLAYERS** (this hall's players: INVITE, MUTE, HIDE), **SETTINGS** (CO-OP,
-  Players Drawn, Name Tags, Muted and hidden players; GAME SETUP and BIORAND open with Create Game).
-- **The lockers** (the left wall, "Change Character" above them): **Your Look**, the Character Model setting; it changes at once, the others see it
-  if their game has that look (else Claire).
+  you, and your own request with CANCEL), **HALLS** ("Hall 2: 30/32"; a full hall cannot be chosen; the hub opens
+  more halls by itself as they fill up; you appear at the entrance), **PLAYERS** (this hall's players: INVITE, MUTE, HIDE), **SETTINGS** (CO-OP,
+  Players Drawn, Name Tags, Muted and hidden players; GAME SETUP and BIORAND as in CREATE GAME).
+- **The lockers** (the left wall, "Change Character" above them): the 3D look picker, as at the title (the Character Model setting): browse and turn
+  the models; confirm puts the look on, cancel keeps yours. The others see it if their game has that look (else Claire).
 - **Another player**: the action button facing them opens their page: INVITE, MUTE, HIDE.
 - **An invite or a join request** opens a question: ACCEPT, DECLINE (chosen first) or MUTE, with the time left; joining
   asks once more: "Do you really want to join Name#XXXX's lobby?". Muted players never ask; hidden ones are also not
@@ -669,10 +668,22 @@ here touches your saves: you have no items or weapons, nobody can hurt you, and 
   has a gold "Game" mark.
 - The lobby of HOST GAME has **Listing**: Private (the default) or Public (needs a co-op server, no room password).
 
+**Your game in the hub.** HUB TERMINAL -> **CREATE GAME**: **Listing** (Public: listed under PUBLIC GAMES for anyone to
+ask; Private: for the players you invite), **GAME SETUP** and **BIORAND** (the game you host next, as in your lobby's
+Edit Game Setup; it starts as you last set it up; a BioRand game is generated later in your lobby, at START GAME),
+then **CREATE**: your game is open and you stay in the hub, walking around. When a request comes, you get the
+ACCEPT / DECLINE / MUTE question: DECLINE keeps you in the hub and your game listed; ACCEPT takes you to your lobby
+(through the title, without a stop there), which opens with that setup, makes the room on the co-op server and hands it
+to the player, who joins. An invite you send while your game is open works the same way, and the invited player sees
+your game's setup. **CANCEL GAME** on the same page closes your game; leaving the hub closes it too. **OPEN LOBBY** goes
+to your lobby at once (to generate BioRand first, start alone or share the room code). If your lobby cannot host (for
+example "Port 7141 is in use": a co-op server on the same computer uses your co-op port; change Port in Co-op Settings),
+you stay on MULTIPLAYER with the reason: HOST GAME tries again, BACK returns to the hub.
+
 **Joining and inviting.** Ask to join a public game, or invite a player: once the other side accepts, the games pass the
 room code and password to each other (sealed: not even the hub can read them) and you join through the co-op server as
-with a typed code; the JOIN page shows "From the hub" instead of the code. An invite you sent opens your lobby (Private)
-when it is accepted; the guest joins as soon as its room code exists. If the co-op server loses your room meanwhile,
+with a typed code; the JOIN page shows "From the hub" instead of the code. An invite you sent opens your lobby (Private,
+or as your open game is listed) when it is accepted; the guest joins as soon as its room code exists. If the co-op server loses your room meanwhile,
 your game hands the new code over by itself.
 
 - **Requests to your game** come in your lobby as a **REQUESTS** row above START GAME (ACCEPT, DECLINE, MUTE), and during
