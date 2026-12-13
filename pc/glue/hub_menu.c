@@ -768,7 +768,7 @@ void hub_prompt_draw(void)
         float pw = 0, x;
         for (int i = 0; i < 3; i++) pw += pc_ui_text_w(p[i], 0.42f) + (i ? 18 : 0);
         x = 320 - pw / 2;
-        pc_ui_rect(x - 12, 46, x + pw + 12, 66, 0xA0000000, 0.5f);
+        pc_ui_rect(x - 12, 46, x + pw + 12, 66, 0xA0000000, 0.25f);   /* (behind the arrows, which draw at 0.3) */
         for (int i = 0; i < 3; i++) {   /* (Arabic: from the right) */
             const char* q = p[lang_rtl_text() ? 2 - i : i];
             if (i) { pc_ui_arrow(x + 7, 56, lang_rtl_text() ? -1 : 1, 0xFFC8C8C2); x += 18; }
