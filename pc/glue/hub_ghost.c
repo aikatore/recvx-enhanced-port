@@ -23,6 +23,7 @@ void coop_ghost_put(void);
 void pc_ui_text(float x, float y, const char* s, float sc, unsigned int argb);   /* lobby_glue.c (640 x 480) */
 float pc_ui_text_w(const char* s, float sc);
 void pc_ui_raw(int on);
+void pc_ui_tight_apos(int on);           /* lobby_glue.c: a name's apostrophe without the font's wide cell */
 int bhCheckCutArea(float px, float pz, char flr_no);   /* cut.h */
 int spawn_pool_free(void);              /* spawn_glue.c */
 
@@ -51,7 +52,9 @@ static int src_ok;                      /* the shared skeleton is loaded (hub_gh
 /* this frame's ghosts (hub_ghost_frame at the hand-off; drawn in the next frame's bhAllDrawModel) */
 static struct Ghost { HubGhostView v; int slot; } gh[GHOSTS_MAX];
 static int gh_n, drawn, last_drawn, last_tris;
-static struct { float x, y, sc, w, a; char text[HUB_NAME_LEN + 8]; } tags[GHOSTS_MAX];   /* x, y: its top left (640 x 480) */
+static struct { float x, y, sc, w, a, gw; char text[HUB_NAME_LEN + 8]; } tags[GHOSTS_MAX];   /* x, y: its top left (640 x 480);
+                                                   gw: the width of the host's "Game" mark after the name (0 none: HUB.md 5.5) */
+#define TAG_GAME() tr_ctx("Game", "name tag")
 static int tags_n;
 
 int hub_ghost_drawn(void) { return last_drawn; }
@@ -191,7 +194,11 @@ static void tag_add(const HubGhostView* g, float sx, float sy)
     hub_id_suffix(g->id, sfx);
     snprintf(tags[tags_n].text, sizeof(tags[0].text), "%s#%s", g->name, sfx);
     pc_ui_raw(1);   /* (a name: never translated) */
+    pc_ui_tight_apos(1);
     w = pc_ui_text_w(tags[tags_n].text, sc);
+    tags[tags_n].gw = g->rflags & HUB_RF_HOSTING ? pc_ui_text_w(TAG_GAME(), sc * 0.8f) + 10 * sc : 0;   /* (the host of a listed game) */
+    w += tags[tags_n].gw;
+    pc_ui_tight_apos(0);
     pc_ui_raw(0);
     tags[tags_n].x = sx - w / 2;
     tags[tags_n].y = sy - h;
@@ -268,8 +275,14 @@ void hub_ghost_draw(void)
 void hub_tags_draw(void)
 {
     pc_ui_raw(1);   /* (names: never translated) */
-    for (int i = 0; i < tags_n; i++)
-        pc_ui_text(tags[i].x, tags[i].y, tags[i].text, tags[i].sc, ((unsigned int)(tags[i].a * 255.0f) & 0xFF) << 24 | 0xFFFFFF);
+    pc_ui_tight_apos(1);
+    for (int i = 0; i < tags_n; i++) {
+        unsigned int a = ((unsigned int)(tags[i].a * 255.0f) & 0xFF) << 24;
+        float gx = lang_rtl_text() ? tags[i].x : tags[i].x + tags[i].w - tags[i].gw + 10 * tags[i].sc;   /* (Arabic: the mark first) */
+        pc_ui_text(lang_rtl_text() && tags[i].gw ? tags[i].x + tags[i].gw : tags[i].x, tags[i].y, tags[i].text, tags[i].sc, a | 0xFFFFFF);
+        if (tags[i].gw) pc_ui_text(gx, tags[i].y + 3 * tags[i].sc, TAG_GAME(), tags[i].sc * 0.8f, a | 0xD6B668);   /* (gold, as the menus' marks) */
+    }
+    pc_ui_tight_apos(0);
     pc_ui_raw(0);
 }
 

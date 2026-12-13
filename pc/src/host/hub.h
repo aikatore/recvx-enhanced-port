@@ -4,6 +4,10 @@
    the rule acts; nothing changes outside the hub), the frame hand-off. Game thread unless said otherwise. */
 #ifndef RECVX_HUB_H
 #define RECVX_HUB_H
+#include <stdint.h>
+#ifndef __cplusplus
+#include "../net/hub_proto.h"   /* (HubSetup; overlay.cpp needs none of the hub's types) */
+#endif
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -28,6 +32,7 @@ int hub_enter(void);
 /* leaving the hub (any time in it): presence ends; the game goes to the title (bhReturnTitle), which then does the action.
    HOST / JOIN / GAME set hub_return: when that game or lobby ends the player comes back into the hub (D6) */
 void hub_leave_for(int action);
+void hub_leave_later(int action);        /* the same from the hub's screens (OPTION): at the next hand-off in play */
 /* the action the title has to do after hub_leave_for (HUB_LEAVE_HOST / JOIN for M4's lobby flow; -1 none), taken once */
 int hub_pending(void);
 /* the game was started from the hub: PAUSE shows RETURN TO LOBBY (HUB.md 5.10) */
@@ -45,6 +50,57 @@ int  hub_title_go(void);                /* lobby_glue.c pc_title_mouse: 1 start 
 int  hub_new_game(void);                /* coop_glue.c pc_quick_start: the hub's new game set up (room, empty bag); 1 = it is one */
 void hub_frame(void);                   /* libgraph.c, the frame hand-off: the network, our pose, the rules */
 unsigned int hub_pad(unsigned int pad); /* weapon_glue.c wpn_pad's end: no aiming, firing, status screen or map in the hub */
+
+/* ---------------------------------------------------------------- M3: the screens (HUB.md 5.6, 5.8; pc/glue/hub_menu.c)
+   The HUB TERMINAL, the locker's look, a ghost's menu and the prompts are pages of the PAUSE menu (pause_glue.c, the
+   game's OPTION task, which does not stop the hub: hub_frame runs at every hand-off). The terminal, the locker, the
+   status button, the action button facing a ghost and an incoming proposal open the pause on their page. */
+enum { HM_NONE, HM_TERMINAL, HM_LOCKER, HM_PLAYER, HM_INVITES };
+void hub_menu_request(int page, const uint8_t id[16]);   /* open the pause on page (HM_PLAYER: the player id) at the next frame */
+int  hub_menu_take(uint8_t id[16]);     /* pause_glue.c pc_new_menu_entry: the page asked for (HM_*), taken once */
+/* pause_glue.c: the hub's pages in the pause (0: none up); input returns the next OPTION level as pause_input does */
+int  hub_menu_up(void);
+void hub_menu_open(int page, const uint8_t id[16], int from_pause);
+void hub_menu_close(void);
+int  hub_menu_input(int port, int esc);
+void hub_menu_draw(void);
+void hub_prompt_draw(void);             /* in play (weapon_glue.c wpn_draw, after the tags): the note line at the top */
+
+#ifndef __cplusplus
+/* incoming proposals (HUBE_PROPOSAL; HUB.md 5.8): queued, one prompt at a time */
+#define HUB_ASKS 8
+typedef struct HubAsk {
+    uint32_t pid;
+    int kind, plat, has_setup;          /* kind: 1 a join request to our game, 2 an invite */
+    uint8_t id[16];
+    char name[16];                      /* "Name#XXXX" is made by hub_who */
+    HubSetup setup;
+    uint64_t until;                     /* net_ms: unanswered, it times out (the hub's TIMEOUT, 60 s by default) */
+} HubAsk;
+int  hub_asks(const HubAsk** a);        /* the queue, oldest first */
+void hub_ask_answer(uint32_t pid, int how);   /* HUB_ANS_*; a muted proposer is declined and muted */
+#endif
+enum { HUB_ANS_DECLINE, HUB_ANS_ACCEPT, HUB_ANS_MUTE };
+/* our own proposal (at most one, HUB.md 3.8) */
+enum { HUB_OUT_NONE, HUB_OUT_WAIT, HUB_OUT_HANDOFF, HUB_OUT_HOST };   /* asked; a join accepted: the host's game; an invite accepted: we host */
+int  hub_out(char* who, int n);         /* HUB_OUT_*; who: "Name#XXXX" */
+int  hub_ask_join(uint32_t game_id, const uint8_t host[16], const char* name);   /* ASK TO JOIN; 0 not sent (the note says why) */
+int  hub_invite_player(const uint8_t id[16], const char* name);   /* INVITE; 0 not sent */
+void hub_out_cancel(void);
+/* "Name#XXXX" of a name and an ID (a hidden name "Player") */
+const char* hub_who(const char* name, const uint8_t id[16], char* out, int n);
+/* the line the hub's screens show (a refusal, a result): translated, with its age in frames (> 150: gone) */
+const char* hub_note(int* age);
+void hub_note_set(const char* translated);
+/* a HUB_E_* / HUBC_E_* code as the player reads it (HUB.md 3.10), translated */
+const char* hub_error_text(int code, uint32_t detail, char* out, int n);
+/* CREATE GAME's and the host lobby's "Listing": 0 Private (the default, not saved), 1 Public (HUB.md 5.9). Publishing: M4 */
+int  hub_listing(int set);              /* -1: just read */
+/* MULTIPLAYER > HUB (lobby_glue.c): the hub entered (0) or why not (the text), hub_cancel ends a start before the game did */
+const char* hub_start(void);
+void hub_cancel(void);
+void hub_switch_hall(int hall);          /* HALLS: change to hall (HUB_HALL_NEW: a new one) */
+int  hub_ready(void);                   /* 1 connected, -1 failed (hub_error_text of hubc_error), 0 still connecting */
 
 /* pc/glue/hub_ghost.c */
 void hub_ghost_frame(void);             /* hub_glue.c hub_frame (the hand-off, in the hub's room): the next frame's ghosts, their models loaded */

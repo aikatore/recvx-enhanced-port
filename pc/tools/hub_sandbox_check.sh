@@ -39,13 +39,16 @@ sleep 0.5
 fails=0
 check() { if [ "$1" = 1 ]; then echo "ok:   $2"; else echo "FAIL: $2"; fails=$((fails + 1)); return 1; fi; }
 sums() { (cd "$1" && find . | LC_ALL=C sort && find . -type f | LC_ALL=C sort | xargs sha256sum); }
-# game NAME SECS [VAR=value...]: one game entering the hub (its folder $tmp/NAME, save folder in it)
+# game NAME SECS [VAR=value...]: one game entering the hub (its folder $tmp/NAME, save folder in it), SECS of play at 30
+# frames a second: it ends at that presented frame (RECVX_EXIT_FRAME), not by the clock, so a loaded machine (a parallel
+# ctest) only makes it slower; the clock's limit (four times as long, plus a minute) is the safety net
 game() {
     name=$1; secs=$2; shift 2
     d="$tmp/$name"
     env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy RECVX_SKIP_MOVIES=1 RECVX_UPDATE_CHECK=0 RECVX_MODS="$d/mods" \
-        RECVX_HUB=127.0.0.1:48400 RECVX_HUB_FAKE=2 "$@" \
-        timeout -s KILL "$secs" "$bin/recvx" "$iso" --skip-intro --size 320x240 --save-dir "$d/save" --log="$d/log.txt" > "$d/out.txt" 2>&1
+        RECVX_HUB=127.0.0.1:48400 RECVX_HUB_FAKE=2 RECVX_EXIT_FRAME=$((secs * 30)) "$@" \
+        timeout -s KILL $((secs * 4 + 60)) "$bin/recvx" "$iso" --skip-intro --size 320x240 --save-dir "$d/save" --log="$d/log.txt" > "$d/out.txt" 2>&1
+    grep -q 'test: exit at frame' "$d/log.txt" || echo "note: $name ended by the clock, not at its frame"
 }
 # a save folder as a player's is after a first visit of the hub (recvx.ini written, the hub identity made), plus a save
 mkdir -p "$tmp/prep/save" "$tmp/prep/mods"
@@ -100,7 +103,7 @@ for w in give spawn teleport save box load noclip unlock f2 f3 hurt poison dead 
     grep -q "test: hub try $w " "$tmp/tries/log.txt" || check 0 "tries: $w was not tried"
 done
 check "$(grep -q 'cheat: request .* refused: not in the co-op hub' "$tmp/tries/log.txt" && echo 1)" "tries: the F2 requests refused"
-check "$(grep -q 'hub: the hub menu' "$tmp/tries/log.txt" && echo 1)" "tries: the status button opens the hub's menu (stub), not the status screen"
+check "$(grep -q 'hub: the status button: the HUB TERMINAL' "$tmp/tries/log.txt" && grep -q 'hub menu: HUB TERMINAL' "$tmp/tries/log.txt" && echo 1)" "tries: the status button opens the HUB TERMINAL, not the status screen"
 check "$(grep -q 'test: hub state' "$tmp/tries/log.txt" && ! grep -q 'test: warp\|teleporting' "$tmp/tries/log.txt" && echo 1)" "tries: no warp"
 
 run aids 30 RECVX_HUB_STATE=1 RECVX_TELEPORT="400:0:6:0" RECVX_WARP="1:90:30:2:2:0" RECVX_SPAWN="90:1" RECVX_EQUIP="90:3:10" RECVX_INF_AMMO=1
@@ -111,16 +114,17 @@ l="$tmp/lobby/log.txt"
 check "$(grep -q 'hub: a new game from the hub' "$l" && echo 1)" "lobby: a plain game started from the hub"
 check "$(grep -q 'hub: the game from the hub ended: back into the hub' "$l" && [ "$(grep -c 'hub: in hall' "$l")" -ge 2 ] && echo 1)" "lobby: back into the hub after it"
 
-# ghosts touch nothing (5.2b): the same walk through the crowd at the east spawn points to the terminal, and its use,
+# ghosts touch nothing (5.2b): the same walk through the crowd at the east spawn points to the terminal, and its use
+# (the action button facing it opens the HUB TERMINAL, not a ghost's menu: the prop wins),
 # alone and among 31 fake players: every position the same, the terminal used both times
-walk="RECVX_WARP=1:90:30:96:92:49152 RECVX_INPUT=520:up,580:-,620:cross,624:-,640:cross,644:-,660:cross,664:-"
+walk="RECVX_WARP=1:90:30:96:92:49152 RECVX_INPUT=520:up,580:-,620:cross,624:-,700:select,704:-"   # (the terminal: its HUB TERMINAL opens, Select closes it)
 run alone 40 RECVX_HUB_TEST=1 RECVX_HUB_FAKE=0 $walk
 run crowd 40 RECVX_HUB_TEST=1 RECVX_HUB_FAKE=31 $walk
 # (from hub frame 60 on: before the warp each run stands on a spawn point of its own)
 pos() { grep -v "state frame [0-5][0-9] " "$1" | sed -n 's/.*test: hub state frame \([0-9]*\) room [^ ]* pos \([^ ]* [^ ]* [^ ]*\) .*/\1 \2/p'; }
 pos "$tmp/alone/log.txt" > "$tmp/alone.pos"; pos "$tmp/crowd/log.txt" > "$tmp/crowd.pos"
 check "$([ "$(wc -l < "$tmp/alone.pos")" -ge 15 ] && cmp -s "$tmp/alone.pos" "$tmp/crowd.pos" && echo 1)" "ghosts: the walk among 31 ghosts as alone (no collision)" || diff "$tmp/alone.pos" "$tmp/crowd.pos" | head
-check "$(grep -q 'hub: the terminal used' "$tmp/alone/log.txt" && grep -q 'hub: the terminal used' "$tmp/crowd/log.txt" && grep -q 'test: hub ghosts 31 in the hall, [1-9]' "$tmp/crowd/log.txt" && echo 1)" "ghosts: the terminal used among them"
+check "$(grep -q 'hub menu: HUB TERMINAL' "$tmp/alone/log.txt" && grep -q 'hub menu: HUB TERMINAL' "$tmp/crowd/log.txt" && grep -q 'test: hub ghosts 31 in the hall, [1-9]' "$tmp/crowd/log.txt" && echo 1)" "ghosts: the terminal used among them"
 
 # out of the hall and back (5.2b): put outside its boxes again and again (a test warp into the pocket south-east of the
 # hall, which a walk never reaches), the player comes back on a spawn

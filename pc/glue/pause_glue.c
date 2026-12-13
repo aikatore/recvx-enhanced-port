@@ -89,7 +89,13 @@ int pc_new_menu_entry(void)
     pause_sel = 0;
     coop_page = coop_show = coop_leave = 0;
     ui_device(1, 0);   /* (the button bar: the device that opened OPTION) */
-    if (pc_in_game()) { host_log("menu: pause\n"); return 0; }
+    if (pc_in_game()) {
+        uint8_t id[16];
+        int hp = hub_menu_take(id);   /* the co-op hub: its terminal, the locker, a ghost or a prompt opened it (hub_menu.c) */
+        if (hp) { hub_menu_open(hp, id, 0); host_log("menu: pause on the hub's page %d\n", hp); return 0; }
+        host_log("menu: pause\n");
+        return 0;
+    }
     ui_rows_open(MS_SETTINGS, "OPTION");
     host_log("menu: settings\n");
     return 4;
@@ -117,7 +123,7 @@ int pc_new_menu_level4(int port, int flag)
     if (flag && options_button()) { CallSystemSe(0, 0); AdvWork.OptFadeType = 0; return -1; }
     title_plate();
     r = ui_rows_run(port, flag);
-    if (r == UR_BACK) { AdvWork.OptFadeType = 0; return pc_in_game() ? 0 : -1; }
+    if (r == UR_BACK) { AdvWork.OptFadeType = 0; ui_rows_only(-1); return pc_in_game() ? 0 : -1; }   /* (only: the hub's CO-OP) */
     if (r == UR_CLOSE) { AdvWork.OptFadeType = 0; return -1; }
     if (r > UR_LEVEL && r <= UR_LEVEL + 3) {
         AdvWork.OptIndex = r - UR_LEVEL;   /* (KEY CONFIG edits OptionDef[OptIndex]) */
@@ -134,6 +140,8 @@ void pc_new_menu_closed(void)
     int w;
     if (!g_new_menu) return;
     ui_rows_close();
+    ui_rows_only(-1);
+    hub_menu_close();
     w = ui_rows_window();
     if (!w) w = after;
     after = 0;
@@ -145,12 +153,13 @@ void pc_new_menu_closed(void)
 }
 
 /* ---------------------------------------------------------------- PAUSE */
-enum { I_RESUME, I_CAMERA, I_SETTINGS, I_SETUP, I_COOP, I_SPOILER, I_CHEATS, I_TITLE, I_LOBBY, I_N };
-static const char* const items[I_N] = { "RESUME", "Camera", "SETTINGS", "GAME SETUP", "CO-OP", "SPOILER LOG", "CHEATS AND TOOLS", "RETURN TO TITLE", "RETURN TO LOBBY" };
+enum { I_RESUME, I_CAMERA, I_SETTINGS, I_HUB, I_SETUP, I_COOP, I_SPOILER, I_CHEATS, I_TITLE, I_LOBBY, I_N };
+static const char* const items[I_N] = { "RESUME", "Camera", "SETTINGS", "HUB", "GAME SETUP", "CO-OP", "SPOILER LOG", "CHEATS AND TOOLS", "RETURN TO TITLE", "RETURN TO LOBBY" };
 static const char* const item_help[I_N] = {
     "Back to the game.",
     "Switch between the fixed cameras, the over-the-shoulder camera and first person (F5).",
     "How you like to play: gameplay, camera, controls, display, graphics, audio, language and co-op.",
+    "The hub's terminal without walking to it: games, invites, halls, players and the hub's settings.",
     "This game's rules: enemies, characters and co-op rules. Changes apply from the next room.",
     "Your co-op session: partner and connection, trading, addresses, leaving.",
     "Where BioRand put the items, room by room (F8).",
@@ -173,6 +182,7 @@ static int item_shown(int i)
 {
     if (pc_hub_on() && (i == I_SETUP || i == I_SPOILER || i == I_CHEATS)) return 0;   /* the co-op hub: no rules, no tools (HUB.md 5.2b) */
     if (i == I_LOBBY) return hub_return_shown();   /* a game from the hub (HUB.md 5.10) */
+    if (i == I_HUB) return pc_hub_on();   /* the HUB TERMINAL (HUB.md 5.6) */
     return i != I_COOP || coop_on;
 }
 static const char* item_locked(int i)
@@ -212,6 +222,7 @@ static void move(int dir)
     CallSystemSe(0, 2);
 }
 
+static int coop_first(void);   /* PAUSE > CO-OP's first row (below) */
 /* returns the next OPTION level */
 static int pick(int i)
 {
@@ -224,7 +235,8 @@ static int pick(int i)
     case I_SETTINGS: CallSystemSe(0, 3); ui_rows_open(MS_SETTINGS, "PAUSE"); host_log("menu: settings\n"); return 4;
     case I_SETUP: CallSystemSe(0, 3); ui_rows_open(MS_SETUP, "PAUSE"); host_log("menu: game setup\n"); return 4;
     case I_CHEATS: CallSystemSe(0, 3); ui_rows_open(MS_CHEATS, "PAUSE"); host_log("menu: cheats and tools\n"); return 4;
-    case I_COOP: CallSystemSe(0, 3); coop_page = 1; coop_sel = 0; coop_leave = 0; host_log("menu: co-op\n"); return 0;
+    case I_HUB: CallSystemSe(0, 3); hub_menu_open(HM_TERMINAL, NULL, 1); return 0;
+    case I_COOP: CallSystemSe(0, 3); coop_page = 1; coop_sel = coop_first(); coop_leave = 0; host_log("menu: co-op\n"); return 0;
     case I_SPOILER: CallSystemSe(0, 3); after = AFTER_SPOILER; return -1;
     case I_TITLE: CallSystemSe(0, 3); hub_quit_pick(0); pc_options_quit_open(); return 0;
     case I_LOBBY: CallSystemSe(0, 3); hub_quit_pick(1); pc_options_quit_open(); return 0;
@@ -244,20 +256,23 @@ static int item_at(float x, float y)
    TRADE ITEMS (the trade key once OPTION has closed), Show Addresses (with Hide IP Addresses: not saved), REMOVE PARTNER
    (host), LEAVE (a guest) or END SESSION (the host; both ask with a second press), Co-op Window (F3) for the rest; on the
    right the partner, ping and the connection. Co-op does not pause. */
-enum { C_TRADE, C_SHOW, C_KICK, C_LEAVE, C_WINDOW, C_BACK, C_N };
+enum { C_REQUESTS, C_TRADE, C_SHOW, C_KICK, C_LEAVE, C_WINDOW, C_BACK, C_N };
 static int coop_shown_row(int i)
 {
+    const HubAsk* a;
+    if (i == C_REQUESTS) return hub_asks(&a) > 0;   /* join requests to our Public game (HUB.md 5.8; they come with M4's listing) */
     if (i == C_SHOW) return g_coop.hide_ip;
     if (i == C_KICK) return g_coop.host && (g_coop.state == COOP_CONNECTED || g_coop.state == COOP_LOST);
     return 1;
 }
 static const char* coop_label(int i)
 {
-    static const char* const l[C_N] = { "TRADE ITEMS", "Show Addresses", "REMOVE PARTNER", "", "Co-op Window (F3)", "BACK" };
+    static const char* const l[C_N] = { "REQUESTS", "TRADE ITEMS", "Show Addresses", "REMOVE PARTNER", "", "Co-op Window (F3)", "BACK" };
     if (i == C_LEAVE) return coop_leave ? (g_coop.host ? "END SESSION: PRESS AGAIN" : "LEAVE: PRESS AGAIN") : g_coop.host ? "END SESSION" : "LEAVE";
     return l[i];
 }
 static const char* const coop_help[C_N] = {
+    "Players who ask to join your game from the co-op hub: accept or decline.",
     "Trade with your partner (also the trade key): stand next to each other, then choose what to give and take.",
     "Hide IP Addresses is on: show the addresses here until you leave the pause menu.",
     "Remove your partner and reopen their place. They can rejoin with the same code.",
@@ -265,6 +280,7 @@ static const char* const coop_help[C_N] = {
     "The co-op window (F3): every co-op option, with the controller too. Opens when you leave this menu.",
     "Back to the pause menu.",
 };
+static int coop_first(void) { return coop_shown_row(C_REQUESTS) ? C_REQUESTS : C_TRADE; }
 static float coop_y(int i) { int k = 0; for (int j = 0; j < i; j++) k += coop_shown_row(j); return PY0 + k * PDY + (i == C_BACK ? 14 : 0); }
 static void coop_move(int dir) { do coop_sel = (coop_sel + dir + C_N) % C_N; while (!coop_shown_row(coop_sel)); CallSystemSe(0, 2); }
 static int coop_pick(int i)
@@ -273,6 +289,7 @@ static int coop_pick(int i)
     ap->OptFadeType = 0;
     if (i != C_LEAVE) coop_leave = 0;
     switch (i) {
+    case C_REQUESTS: CallSystemSe(0, 3); coop_page = 0; hub_menu_open(HM_INVITES, NULL, 1); return 0;
     case C_TRADE: CallSystemSe(0, 3); after = AFTER_TRADE; return -1;
     case C_SHOW: coop_show ^= 1; CallSystemSe(0, 2); return 0;
     case C_KICK: g_coop.request = COOP_REQ_KICK; CallSystemSe(0, 0); host_log("menu: co-op: remove partner\n"); return 0;
@@ -328,6 +345,16 @@ static int pause_input(int port)
     unsigned int ok = (sys->keytype & 3) < 3 ? AdvGetOkButton() : 0xC0, cancel = (sys->keytype & 3) < 3 ? AdvGetCancelButton() : 0x20;
     int esc = esc_edge(), hit;
     float x;
+    {   /* the co-op hub: a prompt or a screen asked for while the pause is up opens here; its pages take the input (and
+           the mouse's presses, which a take here would have used up: hub_menu.c) */
+        uint8_t id[16];
+        int hp = hub_menu_take(id);
+        if (hp) { coop_page = 0; hub_menu_open(hp, id, !hub_menu_up()); }
+        if (hub_menu_up()) {
+            if (options_button()) { CallSystemSe(0, 0); AdvWork.OptFadeType = 0; return -1; }
+            return hub_menu_input(port, esc);
+        }
+    }
     menu_mouse_take(&mt);
     x = mx(mt.x, 0);
     ui_device(press, mt.moved || mt.left || mt.right || esc);
@@ -402,6 +429,7 @@ static void pause_draw(void)
     char t[96], g[40];
     float x;
     pc_ui_rect(0, 0, 640, 480, 0xC8000000, 0.015f);   /* the picture darkened */
+    if (hub_menu_up() && !pc_options_quit_up()) { hub_menu_draw(); AdvEasySetTextureList(0); return; }   /* the co-op hub's pages (hub_menu.c) */
     text_m(PX - 4, 24, "PAUSE", 1.35f, 0xFFFFFFFF);
     if (coop_on) text_m(PX, 64, "The game keeps running.", 0.48f, C_LOCK);
     if (pc_options_quit_up()) { AdvEasySetTextureList(0); return; }   /* (the question alone: the font's text would show through its box) */

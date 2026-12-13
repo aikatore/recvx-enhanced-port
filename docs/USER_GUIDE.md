@@ -645,6 +645,33 @@ ADDRESS, **JOIN**); the host then picks **START THE GAME**.
 
 F3 offers the same in a small window, also during a game. Everything else: COOP.md.
 
+### The co-op hub (draft: in development)
+
+A 3D lobby where you meet other players and find or start games without passing codes around (HUB.md). Title menu
+-> **MULTIPLAYER** -> **HUB** (the first row; it needs a **Co-op Server**: EU, US or Custom). "Connecting to the
+hub..." (CANCEL stops it), then you walk the Antarctic mansion's hall among the other players of your hall. Nothing
+here touches your saves: you have no items or weapons, nobody can hurt you, and the others are only drawn.
+
+- **The terminal** (the monitor bank on the right wall), the action button in front of it, or the status button
+  anywhere, or PAUSE -> **HUB**: the **HUB TERMINAL**. **CREATE GAME** (Listing Public or Private, then CREATE: your
+  lobby opens at the title as for HOST GAME; GAME SETUP and BIORAND are set up there), **PUBLIC GAMES** (the games
+  other players list for anyone, a page of 12; choose one to ask its host), **INVITES** (invites and join requests to
+  you, and your own request with CANCEL), **HALLS** ("Hall 2: 30/32"; a full hall cannot be chosen; NEW HALL opens an
+  empty one; you appear at the entrance), **PLAYERS** (this hall's players: INVITE, MUTE, HIDE), **SETTINGS** (CO-OP,
+  Players Drawn, Name Tags, Muted and hidden players; GAME SETUP and BIORAND open with Create Game).
+- **The locker** (the left wall): **Your Look**, the Character Model setting; it changes at once, the others see it
+  if their game has that look (else Claire).
+- **Another player**: the action button facing them opens their page: INVITE, MUTE, HIDE.
+- **An invite or a join request** opens a question: ACCEPT, DECLINE (chosen first) or MUTE, with the time left; joining
+  asks once more: "Do you really want to join Name#XXXX's lobby?". Muted players never ask; hidden ones are also not
+  drawn. Both lists stay on this device (recvx.ini).
+- Names carry a 4-character tag (`Ann#AB12`) that tells two players of one name apart; a player hosting a public game
+  has a gold "Game" mark.
+- The lobby of HOST GAME has **Listing**: Private (the default) or Public (needs a co-op server, no room password).
+
+Not yet in this build: an accepted invite or request does not start the game yet (the next step), and a Public game is
+not listed yet.
+
 ## HD texture packs
 
 HD texture packs made for the PCSX2 emulator for SLUS-20184 work as they come.

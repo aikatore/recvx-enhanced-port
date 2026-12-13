@@ -1,6 +1,6 @@
 # Co-op hub (specification)
 
-Status: **M0 design**; built so far: M1a (server), M1b (client net layer), M1c (the room), M2 (the game mode and the ghosts: 5.13); the "as built" notes say where the code differs. This document is the contract between the parallel milestones
+Status: **M0 design**; built so far: M1a (server), M1b (client net layer), M1c (the room), M2 (the game mode and the ghosts: 5.13), M3 (the screens: 5.14); the "as built" notes say where the code differs. This document is the contract between the parallel milestones
 (server, client net layer, room, game mode); a change to a layout or rule here comes first, the code follows. The
 user's decisions of 2026-12-12 are binding and quoted where they apply ("D1".."D10", see the end). Related:
 [COOP.md](COOP.md) (the 2-player co-op this brokers, its security model), [SERVER.md](SERVER.md) (the rendezvous
@@ -876,6 +876,9 @@ strings where they exist).
 
 As built (M2): RETURN TO LOBBY, its help "Leave this game for the co-op hub.", its question "Return to the co-op hub?"
 and "Not in the hub." (the locked cheats page, the F2 window's refusal) have their rows; the rest comes with M3's screens.
+As built (M3): every text of the hub's screens has its row in every language (about 130; ctest `menu_tr` reads
+`hub_menu.c` and `hub_glue.c` now; ctest `lang`: the Japanese and Korean rows use only the fonts' letters, Arabic without
+the Arabic comma and alef madda, which its font lacks, and its "Host: %s %s. Players: %d/%d. %s." in display order).
 
 ### 5.13 As built (M2): the game mode, the sandbox, the ghosts
 
@@ -948,7 +951,8 @@ or head project into the screen (+ 60 px).
 font after the 3D (`weapon_glue.c wpn_draw` -> `hub_tags_draw`): smaller (0.30..0.52) and fainter over the far half;
 with a fixed camera only for ghosts in the area of the current cut (`bhCheckCutArea`: the walls and stairs between hide
 the ghost, so its tag goes too); a tag that would cover a nearer one's is lifted once above it, else left out; "Nearby"
-(`hub_name_tags = 1`): the nearest 4. Not yet: the host's "game" mark (M3, with its translated word).
+(`hub_name_tags = 1`): the nearest 4. The host of a listed game (`RF_HOSTING`) gets a small gold "Game" after its name
+(M3; `tr_ctx("Game", "name tag")`, before the name in Arabic).
 
 **Tests**: `pc/tools/hub_sandbox_check.sh` (ctest `hub_sandbox`, label disc: the disc and `unshare -rn`, else skipped)
 tries every rule in game and shows each refused (`RECVX_HUB_TRY`, every game button), the aids inert without
@@ -970,6 +974,111 @@ outside load held more, once, for its render queue). ctest (all, and the network
 x86_64; `hub_sandbox_check.sh` on both. Windows i686/x64 and the Android arm64 debug APK build. Not done: the tablet (it
 cannot reach a hub on this machine, the network tests stay in a namespace, and there is no offline ghost mode: M5). The
 soak found one bug, fixed: after the out-of-hall respawn the hub refused every pose and ended the session.
+
+### 5.14 As built (M3): the screens
+
+`pc/glue/hub_menu.c` (the pages), `pc/glue/hub_glue.c` (opening them, proposals, notes, texts), `pause_glue.c` (their
+host), `lobby_glue.c` (MULTIPLAYER > HUB, Listing), `hub_client.c` (`hubc_halls_cap`, the fakes' test aids). Every change
+outside the hub is behind `pc_hub_on()` or shows only with a hub session (the PAUSE rows), so the game without the hub is
+the same (the proofs below).
+
+**Where the screens live (deviation from 5.6).** Not a takeover in the spoiler log's way but **pages of PAUSE** (the
+game's OPTION task in a game, drawn in level 0's place): PAUSE already drives the gamepad, the keyboard, the mouse and the
+touch pad (a virtual gamepad plus taps as the mouse), has its button bar, its RTL mirroring and the SETTINGS row screen at
+level 4 (the terminal's CO-OP is `ui_rows_only(MC_COOP)` there, as the lobby's). OPTION does not stop the hub: `hub_frame`
+runs at every hand-off, and in OPTION our pose goes on standing with `HUB_PF_MENU` (else the hub would stop listing us
+after 5 s), our look is announced at once. The world is not drawn behind the pages (OPTION has pushed the room's textures;
+PAUSE shows the darkened OPTION picture, as everywhere). Opening: `hub_menu_request(page)` remembers the page and `hub_pad`
+presses OPTION's button (pad bit 0x8000, every other frame until OPTION opened, at most 3 s), `pc_new_menu_entry` takes it
+(`hub_menu_take`). Only with the new menu (Menu Style Legacy's OPTION has no such pages; the hub is entered there only by
+`--hub`). Leaving the hub from a page (CREATE GAME) waits for OPTION to close: `hub_leave_later`, done at the next
+hand-off in play (`bhReturnTitle` inside OPTION broke its drawing: a crash found by the `create` run).
+
+| Opened by | Page |
+|---|---|
+| the terminal (`HUB_PROP_TERMINAL`, `extras_glue.c hub_prop_used` -> `hub_prop_open`), the status button (`hub_pad`, 0x4000), PAUSE > HUB | HUB TERMINAL (from PAUSE: BACK returns to PAUSE, else it closes) |
+| the locker (`HUB_PROP_LOCKER`) | CHARACTER MODEL |
+| the action button facing a ghost within 12 units, +-45 degrees (`ghost_faced`; the game's forward is (-sin ay, -cos ay)) | that player's page (CANCEL closes). A prop in front wins: the press goes on to the room, and the ghost's menu opens only when no prop took it within 3 frames (`hub_sandbox_check.sh` walks to the terminal among 31 ghosts) |
+| an incoming proposal (`HUBE_PROPOSAL` in the hub) | INVITES with the prompt over it (also when PAUSE is already up; at level 4 it waits for PAUSE) |
+| PAUSE > CO-OP > REQUESTS (only while a proposal waits: hosting a Public game outside the hub, M4) | INVITES |
+
+**The pages** (rows: hm_row; menu pages in PAUSE's rows with the right panel, list pages over the whole width, 22 px rows,
+scrolling, a scroll bar):
+
+* **HUB TERMINAL**: CREATE GAME, PUBLIC GAMES, INVITES (the waiting count), HALLS ("Hall 1"), PLAYERS, SETTINGS, CLOSE /
+  BACK; the panel: the hall, the players in it, the waiting invites and requests, our own request.
+* **CREATE GAME**: Listing (Private / Public; Public clears a room password: "Public games have no password."), CREATE:
+  `hub_leave_later(HUB_LEAVE_HOST)`; at the title `pc_title_mouse` sees `hub_pending() == HUB_LEAVE_HOST` and opens
+  MULTIPLAYER's lobby hosting at once (HOST GAME's path, `nm_hub_host`), Listing as chosen. (This is the first half of
+  M4's "title pending actions"; publishing the Public game is M4's.)
+* **PUBLIC GAMES**: "Page 1/3" (Left / Right, L1 / R1: `hubc_list(page)`; refreshed on opening, on a page change and every
+  10 s), then the page's games: `Name#XXXX` and the setup in the viewer's language ("Easy, BioRand, 2 changes, Extra
+  Enemies 1, Enemy Randomizer: Mild"; an unknown value "?"); the help line the host's system, build, players and In lobby /
+  In game. Muted and hidden hosts' games are left out; a BioRand game this build cannot generate (Android) and another
+  `COOP_VERSION` are greyed with their reason. A game: "Do you really want to join Name#XXXX's lobby?" (NO first), YES:
+  `hub_ask_join` -> `hubc_propose_join`, the note "Waiting for Name#XXXX...". The compatibility filter is the hub's (3.7:
+  only equal `COOP_VERSION` / `RDV_VERSION`) plus these.
+* **INVITES**: the incoming ones ("Invite, 52 s left" / "Join request, ...": a row opens the prompt) and our own ("Waiting
+  for ...", Confirm: CANCEL, `hubc_cancel`). "No invites or requests." when empty.
+* **HALLS**: `hubc_halls_req` on opening and every 2 s; "Hall 2: 30/32" (`hubc_halls_cap`: the HALLS' capacity and its
+  "a new hall can open" flag, new in `hub_client.h`), ours "You are here", full or closing ones greyed "Full"; NEW HALL while
+  one can open. A choice: `hub_switch_hall` -> `hubc_enter(hall, our look)`; at its INSTANCE we are put on a spawn point of
+  the new hall (its speed check starts there, 2.4); refusals as notes ("You can change halls again in 6 s.", "This hall is
+  full.", "No new hall can open now.").
+* **PLAYERS**: the hall's roster without us: `Name#XXXX`, the look (a player file's name, a catalogue entry's or an
+  import's key, else Claire), "Game" for a host, "other game version", Muted / Hidden; a row opens the player's page.
+* **A player's page**: INVITE (`hub_invite_player`), MUTE / UNMUTE, HIDE / UNHIDE (`hub_set_mark`; HIDE also mutes; the
+  lists are recvx.ini's `hub_mute` / `hub_hide`); the panel: name, look, hosting, version, marks.
+* **SETTINGS**: CO-OP (SETTINGS > CO-OP alone), Players Drawn (4 / 8 / 16 / 32, `hub_players_drawn`), Name Tags (On /
+  Nearby / Off, `hub_name_tags`), Muted and hidden players (a list: Confirm unmutes and unhides), GAME SETUP and BIORAND
+  ("Opens with Create Game.": they go to CREATE GAME). Players Drawn and Name Tags are the hub's own rows (written with
+  `settings_save_later`), not rows of the settings table: no other screen changes.
+* **CHARACTER MODEL** (the locker): Your Look, the Character Model setting (Claire's Model with separate looks) stepped
+  with Left / Right as the pause menu's look rows step it (the 3D picker needs the title's mode 30); our player wears it at
+  once and MODEL goes out at once (`own_look`, also in OPTION). The setting is saved as usual (5.2a: a setting, not a save).
+* **Prompts** (5.8): ACCEPT / DECLINE / MUTE with DECLINE chosen first, the setup and "52 s left", "+2 more"; ACCEPT on an
+  invite asks "Do you really want to join Name#XXXX's lobby?" (NO first; NO declines); Cancel closes the dialog (the
+  proposal stays under INVITES until it times out). A prompt that opened PAUSE closes it when answered. MUTE declines and
+  mutes. Queue: 8 (more are declined at once); a proposal ends with its CLOSED, else 5 s after its 60 s.
+* **The note line**: refusals and answers ("Ann#AB12 declined.", "That game is gone.", the `HUB_E_*` texts of 3.10, all in
+  `hub_error_text`) on the pages above the help, and in play at the top for 5 s (`hub_prompt_draw`).
+* **The apostrophe**: the game font's `'` sits at the left of a whole cell ("Ann' s"); the hub's texts draw it with a
+  narrow advance (`pc_ui_tight_apos`, `lobby_glue.c`), the other menus are unchanged.
+
+**MULTIPLAYER > HUB** (5.1): the first row of the new MULTIPLAYER ("Meet other players, find and create games."). Without a
+co-op server: "Choose a co-op server first." `hub_start` (`hub_enter`), then "Connecting to the hub..." with CANCEL
+(`hub_cancel`); connected (`hub_ready`): the hub's game starts as the title's new game (`pc_lobby` returns 2); failed: the
+error's text on the help line (10 s without a reply: "No reply from the hub server."). **Listing** (5.9): a value row of the
+host's lobby after Room Password: Private by default (HOST GAME sets it, not saved), Public locked without a server room
+("Public games need a co-op server."), Public clears the room password (the room opens again), a password typed makes it
+Private.
+
+**Not specified, not built**: a Report row (no reporting in v1: moderation is local mute / hide and the operator's ban).
+
+**TODO(M4)** (marked in the code): accepting a join request to our listed game sends the handoff from the lobby
+(`hubc_handoff(pid, room, password)`); an accepted invite of ours leaves for the host's lobby (Private) and hands off once
+the room code exists; a `HUBE_HANDOFF` leaves for the title's JOIN with that code ("From the hub"); publishing from the
+lobby and in game; outside the hub the prompts as the lobby's row above START GAME and a toast in game (PAUSE > CO-OP >
+REQUESTS is in); CLOSE LOBBY back into the hub.
+
+**Test aids**: `RECVX_HUB_FAKE_ACT` (fakes publish games, invite us), `RECVX_HUB_FAKE_ANSWER` (they accept or decline our
+invites), `RECVX_HUB_FAKE_STILL` (they stand on their spawn points), docs/ARCHITECTURE.md. The screen tours of M3 (each a
+local `recvx-hub` under `unshare -rn`): terminal, prompt, decline (and mute), locker, ghost, status (and halls), mp
+(MULTIPLAYER > HUB), mpfail (no hub answering), create (CREATE GAME to the host's lobby), tags, inputs (the keyboard's
+Down / Return / Escape, `RECVX_MENU_MOUSE` clicks, `RECVX_TOUCH_SCRIPT` taps on the pages: it found the pages' clicks used
+up by PAUSE's own mouse take, fixed); the terminal and prompt tours in all eleven languages (Arabic mirrored).
+
+**Proofs (M3, 7.2)**, after merging main 95e6b08, against main's build: `identity_check.sh` (intro, play, door, fx, water,
+tour, spawn, movie) native and `RECVX_NATIVE3D=0` on i686, native on x86_64, and i686 against x86_64: every frame, stream
+and sample identical. `layout_check.sh` MENU=legacy and MENU=new: 0 differ; `screens_check.sh` MENU=new, MENU=legacy and
+MENU=new in Arabic (`language = ar`, the imported languages): 0 differ (the legacy menus and the game's screens are
+unchanged; the new MULTIPLAYER page and the host's lobby differ by design: the HUB and Listing rows). ctest `menu_tr`
+(now reading `hub_menu.c` and `hub_glue.c`) and `lang`; ctest all on i686 and x86_64 and the network tests in a namespace;
+`hub_sandbox_check.sh` 21/21 on both (its walk among 31 ghosts now opens the terminal: a prop wins over a ghost's menu).
+`hub_sandbox` made robust under a parallel ctest: its games end at a frame (`RECVX_EXIT_FRAME`), the clock is only a net,
+and it runs alone (`RUN_SERIAL`). Windows i686 and x64 and the Android arm64 debug APK build. Not done: the tablet (as M2:
+no hub reachable from it here); touch was driven by the desktop's touch simulation. No shared game logic changed (every
+change is behind `pc_hub_on()` or a hub session), so no all-scenes sweep.
 
 ## 6. The hub room
 
