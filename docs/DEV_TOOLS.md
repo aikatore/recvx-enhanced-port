@@ -146,7 +146,7 @@ pc/tools/perf_bench.py bench quick old/recvx build64/pc/recvx --out /tmp/bench-0
 # or one run per version, compared later (a run folder is resumed when the command is given again):
 pc/tools/perf_bench.py run quick build64/pc/recvx --out runs/v0.8.5 --configs default,heavy
 pc/tools/perf_bench.py run quick build64/pc/recvx --out runs/v0.8.5-again --configs default,heavy
-pc/tools/perf_bench.py compare runs/v0.8.4 runs/v0.8.5 --noise runs/v0.8.5-again
+pc/tools/perf_bench.py compare runs/v0.8.4 runs/v0.8.5 --noise runs/v0.8.5-again --confirm 1   # (flagged rooms re-run on both)
 ```
 
 `compare` (and `bench`) print a markdown report, write `compare.md` and `compare.csv` (into B's folder or the bench
@@ -174,19 +174,27 @@ folder) and exit with 1 when something regressed.
 ## Thresholds and noise
 
 A metric regresses when B is worse than A by more than `--rel` (10 %) **and** more than its absolute step: `--abs-ms`
-(0.5 ms) for the times, 10 draws, 200 triangles, 0.5 MB uploads, 2 MB switch uploads, 10 images a second. Repeats
-raise the relative threshold to the measured noise (the 90th percentile of the relative differences between repeats of
-the same camera): `--repeat 2` in a run or bench, or `compare --noise RUN` with a second run of A. Fixed cameras are
-compared one by one; third person per room (the mean over its facings: the follow camera eases and enemies move, so a
-facing never shows quite the same picture twice). On the iGPU two runs of the same build differ by a few % in GPU
-time and by up to ~15 % in CPU times under background load, which the absolute steps absorb.
+(0.5 ms) for the times, 10 draws, 200 triangles, 0.5 MB uploads, 2 MB switch uploads. Images a second are listed but
+not judged (they also follow other programs on the GPU; the GPU's own ms do not). Fixed cameras are compared one by
+one; third person per room (the mean over its facings: the follow camera eases and enemies move, so a facing never
+shows quite the same picture twice).
+
+Each side counts with its best try of a camera (repeats and confirmation runs): background work only ever adds time.
+Repeats raise the relative threshold to the measured noise (the 90th percentile of the relative differences between
+repeats 0 and 1 of the same camera): `--repeat 2` in a run or bench, or `compare --noise RUN` with a second run of A.
+**Confirmation** (`--confirm N`; `bench` 1, `compare` 0): the rooms with a regression run once more on both binaries
+(interleaved, as `<room>.r100`, ...; `compare` takes the binaries named in the run folders), then the comparison is
+made again. This is what keeps short spikes out: other programs on the GPU are invisible to the load average, and a
+single camera of a single run can take twice its GPU time.
 
 ## Machine load
 
 The load average is sampled every 2 s. Before each room the tool waits while load1 is above `--max-load` (default
 the larger of 4 and a quarter of the CPU threads; at most `--max-wait` s, then it runs anyway); rooms whose mean load
-was above it are marked noisy, run once more at the end (`--reruns`), and the quieter try is kept. Regressions found
-only on noisy samples are listed but do not fail the comparison. State the `gl:` line and the load with every number.
+was above it are marked noisy, run again at the end (`--reruns` times, 1 by default), and the quieter try is kept.
+Regressions found only on noisy samples are listed but do not fail the comparison. On a shared machine set
+`--max-load` to what it idles at (the 16-thread development machine with other agents' builds: 10) rather than letting
+every room wait. State the `gl:` line and the load with every number.
 
 ## Android (`android` suite, the tablet)
 

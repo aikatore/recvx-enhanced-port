@@ -209,6 +209,7 @@ class Run:
                 self.meta.update(bin=os.path.abspath(binp), bin_sha256=sha256(binp), git_describe=git_describe(binp))
             self.meta['settings'] = {c: self.config(c)[0] for c in opt.configs}
             self.save_meta()
+        self.meta['max_load'] = opt.max_load   # (noisy is judged against the latest --max-load)
 
     def save_meta(self):
         json.dump(self.meta, open(os.path.join(self.out, 'meta.json'), 'w'), indent=1)
@@ -316,7 +317,7 @@ class Run:
                 if not o: continue
                 rows.append(dict({'config': rm['config'], 'mode': rm['mode'], 'room': rm['room'], 'rep': int(key.rsplit('.r', 1)[1]),
                                   'seg': k, 'res': m[-1] if m else '?', 'load_mean': rm['load_mean'], 'load_max': rm['load_max'],
-                                  'noisy': int(rm['noisy'])}, **o))
+                                  'noisy': int(rm['load_mean'] > self.opt.max_load)}, **o))
         self.meta['loadavg_end'] = open('/proc/loadavg').read().strip()
         self.meta['finished'] = time.strftime('%Y-%m-%d %H:%M:%S')
         self.meta['failed'] = {k: v for k, v in self.state.items() if v != 'done'}
@@ -390,7 +391,7 @@ def run_suite(runs, opt, plan):
             run.record(k, why)
             print('%s %s %s (load %s) %s' % (run.label, k, why, open('/proc/loadavg').read().split()[0], time.strftime('%H:%M:%S')), flush=True)
     for _ in range(opt.reruns):
-        noisy = [it for it in items if any(r.state.get(keyof(*it)) == 'done' and json.load(open(r.raw(keyof(*it)) + '/meta.json'))['noisy'] for r in runs)]
+        noisy = [it for it in items if any(r.state.get(keyof(*it)) == 'done' and json.load(open(r.raw(keyof(*it)) + '/meta.json'))['load_mean'] > opt.max_load for r in runs)]
         if noisy: print('%d noisy items: once more' % len(noisy), flush=True)
         for it in noisy:
             k = keyof(*it)
@@ -521,7 +522,8 @@ def run_android(opt):
 # metric: (lower is better?, absolute threshold). ms metrics use --abs-ms, counts their own.
 METRICS = {'frame_p50': (1, 'ms'), 'frame_p95': (1, 'ms'), 'frame_p99': (1, 'ms'), 'game': (1, 'ms'), 'game_p95': (1, 'ms'),
            'game_p99': (1, 'ms'), 'render': (1, 'ms'), 'render_p95': (1, 'ms'), 'gpu': (1, 'ms'), 'gpu_img': (1, 'ms'),
-           'r_draws': (1, 10), 'r_tris': (1, 200), 'texup_mb': (1, 0.5), 'switch_texup_mb': (1, 2.0), 'shown_fps': (0, 10)}
+           'r_draws': (1, 10), 'r_tris': (1, 200), 'texup_mb': (1, 0.5), 'switch_texup_mb': (1, 2.0),
+           'shown_fps': (0, None)}   # (None: listed, not judged: images a second also follow other programs on the GPU; GPU ms do not)
 
 def load_run(d):
     """{key: {metric: [value per rep]}}, noisy keys. Fixed cameras compare one by one; OTS per room (a facing does not
@@ -534,8 +536,14 @@ def load_run(d):
         if r['noisy'] == '1': noisy.add(k)
         a = acc.setdefault(k, {}).setdefault(int(r['rep']), {})
         for m in METRICS: a.setdefault(m, []).append(num(r[m]))
-    out = {k: {m: [statistics.fmean(rep[m]) for _, rep in sorted(reps.items())] for m in METRICS} for k, reps in acc.items()}
+    out = {k: {m: {i: statistics.fmean(rep[m]) for i, rep in reps.items()} for m in METRICS} for k, reps in acc.items()}
     return out, noisy
+
+def best(v, lower):
+    """the best of the repeats (and confirmation runs): background work only ever adds time, so the quickest try is
+    the one closest to the build's own cost"""
+    v = [x for x in v.values() if not math.isnan(x)]
+    return (min(v) if lower else max(v)) if v else float('nan')
 
 def noise_of(pairs):
     """per metric: the 90th percentile of |x - y| / mean over (x, y) repeat pairs, in % (0 without pairs)"""
@@ -549,20 +557,21 @@ def compare(a_dir, b_dir, rel=10.0, abs_ms=0.5, noise_dir=None):
     """rows of per-key deltas, flagged regressions, the noise thresholds used"""
     A, na = load_run(a_dir)
     B, nb = load_run(b_dir)
-    pairs = [{m: v[m][:2] for m in METRICS} for run in (A, B) for v in run.values() if len(v['game']) >= 2]
+    # repeats 0 and 1 (--repeat 2), not the confirmation runs (100+: only the flagged rooms, so not a fair sample)
+    pairs = [{m: [v[m][0], v[m][1]] for m in METRICS} for run in (A, B) for v in run.values() if {0, 1} <= set(v['game'])]
     if noise_dir:
         N, _ = load_run(noise_dir)
-        pairs += [{m: [A[k][m][0], N[k][m][0]] for m in METRICS} for k in A if k in N]
+        pairs += [{m: [A[k][m][0], N[k][m][0]] for m in METRICS} for k in A if k in N and 0 in A[k]['game'] and 0 in N[k]['game']]
     noise = noise_of(pairs)
     rows = []
     for k in sorted(set(A) & set(B)):
         for m, (lower, thr) in METRICS.items():
-            a, b = statistics.median(A[k][m]), statistics.median(B[k][m])
+            a, b = best(A[k][m], lower), best(B[k][m], lower)
             if math.isnan(a) or math.isnan(b): continue
             lim_rel = max(rel, noise[m])
             thr = abs_ms if thr == 'ms' else thr
             worse = (b - a) if lower else (a - b)
-            reg = worse > thr and worse > abs(a) * lim_rel / 100
+            reg = thr is not None and worse > thr and worse > abs(a) * lim_rel / 100
             rows.append({'config': k[0], 'mode': k[1], 'room': k[2], 'seg': k[3], 'metric': m, 'a': round(a, 3), 'b': round(b, 3),
                          'delta': round(b - a, 3), 'delta_pct': round((b - a) / a * 100, 1) if a else float('nan'),
                          'threshold_pct': round(lim_rel, 1), 'regression': int(reg), 'noisy': int(k in na or k in nb)})
@@ -576,7 +585,7 @@ def report_md(a_dir, b_dir, rows, noise, unmatched, rel, abs_ms):
     for k in ('label', 'version_line', 'git_describe', 'bin_sha256', 'gl_line', 'egl_vendor', 'size', 'configs', 'loadavg_start', 'loadavg_end'):
         out.append('| %s | `%s` | `%s` |' % (k, ma.get(k, ''), mb.get(k, '')))
     out += ['', 'Thresholds: a metric regresses when B is worse than A by more than max(%g %%, the repeat noise) and more '
-            'than its absolute step (ms metrics %g ms; draws 10, triangles 200, uploads 0.5 MB, switch uploads 2 MB, fps 10).' % (rel, abs_ms),
+            'than its absolute step (ms metrics %g ms; draws 10, triangles 200, uploads 0.5 MB, switch uploads 2 MB; images a second are listed, not judged).' % (rel, abs_ms),
             'Repeat noise (p90 of the repeats\' relative differences, %%): ' + ', '.join('%s %.1f' % (m, v) for m, v in noise.items()), '',
             '## Suite means (B vs A)', '', '| metric | A | B | delta % |', '|---|---|---|---|']
     for m in METRICS:
@@ -591,8 +600,39 @@ def report_md(a_dir, b_dir, rows, noise, unmatched, rel, abs_ms):
     if unmatched: out += ['', 'Only in one run (not compared): ' + ', '.join('/'.join(k) for k in unmatched[:40])]
     return '\n'.join(out) + '\n', len(regs)
 
+def confirm(a_dir, b_dir, opt, rows):
+    """the rooms with a regression once more on both binaries (interleaved; confirmation runs .r100, .r101, ...), so a
+    spike from other programs on the CPU or the GPU (which the load average does not see) is not taken for a
+    regression: compare takes each side's best try. False when nothing was re-run."""
+    flagged = sorted({(r['config'], r['mode'], r['room']) for r in rows if r['regression']})
+    if not flagged: return False
+    runs = []
+    for d in (a_dir, b_dir):
+        with open(os.path.join(d, 'meta.json')) as f: m = json.load(f)
+        if not os.path.exists(m.get('bin', '')):
+            print('confirm: %s is gone, nothing re-run' % m.get('bin')); return False
+        o = argparse.Namespace(**vars(opt))
+        o.size, o.gpu, o.hd_pack, o.user_ini = m['size'], m['gpu'], m['hd_pack'], m['user_ini']
+        run = Run(d, m['bin'], o, m['label'])
+        with open(os.path.join(d, 'plan.json')) as f: run.plan = json.load(f)
+        runs.append(run)
+    print('confirm: %d rooms with a regression once more' % len(flagged), flush=True)
+    for i, (cfg, mode, room) in enumerate(flagged):
+        rep = 100
+        while any('%s/%s/%s.r%d' % (cfg, mode, room, rep) in r.state for r in runs): rep += 1
+        k = '%s/%s/%s.r%d' % (cfg, mode, room, rep)
+        for run in (runs if i % 2 == 0 else runs[::-1]):
+            wait_load(opt)
+            why = run.run_room(k, run.plan[room], mode, cfg)
+            run.record(k, why)
+            print('%s %s %s (load %s)' % (run.label, k, why, open('/proc/loadavg').read().split()[0]), flush=True)
+    for run in runs: run.finalize(run.plan)
+    return True
+
 def cmd_compare(a_dir, b_dir, opt, out=None):
-    rows, noise, unmatched = compare(a_dir, b_dir, opt.rel, opt.abs_ms, opt.noise)
+    for rnd in range(opt.confirm + 1):
+        rows, noise, unmatched = compare(a_dir, b_dir, opt.rel, opt.abs_ms, opt.noise)
+        if rnd == opt.confirm or not confirm(a_dir, b_dir, opt, rows): break
     md, n = report_md(a_dir, b_dir, rows, noise, unmatched, opt.rel, opt.abs_ms)
     out = out or os.path.join(b_dir, 'compare-vs-' + os.path.basename(os.path.abspath(a_dir)))
     os.makedirs(out, exist_ok=True)
@@ -626,6 +666,8 @@ def main(argv=None):
     ap.add_argument('--rel', type=float, default=10.0, help='compare: relative threshold in %% (raised to the repeat noise)')
     ap.add_argument('--abs-ms', type=float, default=0.5, help='compare: absolute threshold of the ms metrics')
     ap.add_argument('--noise', help='compare: a repeat run of A for the noise threshold')
+    ap.add_argument('--confirm', type=int, help='rounds of re-running the rooms with a regression on both binaries, each '
+                    'side\'s best try counts (bench: 1, compare: 0; compare needs the binaries named in the run folders)')
     ap.add_argument('--serial', default=os.environ.get('ANDROID_SERIAL'), help='android: adb serial')
     ap.add_argument('--adb', default=os.path.join(os.environ.get('ANDROID_HOME', os.path.expanduser('~/.local/opt/android/sdk')), 'platform-tools/adb'))
     ap.add_argument('--install', help='android: `adb install -r` this APK first (never uninstall)')
@@ -634,6 +676,7 @@ def main(argv=None):
     opt.configs, opt.modes = opt.configs.split(','), opt.modes.split(',')
     opt.rooms = opt.rooms.split(',') if opt.rooms else None
     if opt.hd_pack is None and os.path.isdir(os.path.join(REPO, 'mods/textures')): opt.hd_pack = os.path.join(REPO, 'mods/textures')
+    if opt.confirm is None: opt.confirm = 1 if opt.cmd == 'bench' else 0
     if opt.cmd == 'compare':
         if len(opt.args) != 2: ap.error('compare RUN_A RUN_B')
         return cmd_compare(opt.args[0], opt.args[1], opt, opt.out)

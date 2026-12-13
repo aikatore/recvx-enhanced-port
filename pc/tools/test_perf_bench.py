@@ -44,8 +44,8 @@ class Compare(unittest.TestCase):
         fake_run(self.d('a')); fake_run(self.d('b'), scale=4.0, gpu_add=1.0)
         rows, _, _ = pb.compare(self.d('a'), self.d('b'))
         bad = {r['metric'] for r in rows if r['regression']}
-        self.assertTrue({'game', 'game_p99', 'render', 'gpu', 'gpu_img', 'shown_fps'} <= bad, bad)
-        self.assertFalse(bad & {'r_draws', 'r_tris', 'frame_p50'})
+        self.assertTrue({'game', 'game_p99', 'render', 'gpu', 'gpu_img'} <= bad, bad)
+        self.assertFalse(bad & {'r_draws', 'r_tris', 'frame_p50', 'shown_fps'})
         md, n = pb.report_md(self.d('a'), self.d('b'), rows, {m: 0 for m in pb.METRICS}, [], 10, 0.5)
         self.assertGreater(n, 0)
         self.assertIn('## Regressions: %d' % n, md)
@@ -64,11 +64,17 @@ class Compare(unittest.TestCase):
         self.assertTrue(any(r['regression'] and r['noisy'] for r in rows))
 
     def test_repeat_noise_raises_threshold(self):
-        # A's two repeats differ by +-30 %: a 1.6x slower B (+0.6 ms) stays under the noise threshold (~60 %)
-        fake_run(self.d('a'), reps=2, jitter=0.3); fake_run(self.d('b'), scale=1.6)
-        rows, noise, _ = pb.compare(self.d('a'), self.d('b'))
-        self.assertGreater(noise['game'], 50)
+        # A's two repeats differ by +-40 % (noise 80 %; A's best try 0.6 ms): B at 1.0 ms (+67 %) stays under the
+        # noise threshold; without the repeats (A = 1.0 ms flat) a 1.5x B is flagged at the same 0.1 ms step
+        fake_run(self.d('a'), reps=2, jitter=0.4); fake_run(self.d('b'))
+        rows, noise, _ = pb.compare(self.d('a'), self.d('b'), abs_ms=0.1)
+        self.assertGreater(noise['game'], 70)
+        self.assertEqual({r['b'] for r in rows if r['metric'] == 'game'}, {1.0})
+        self.assertEqual({r['a'] for r in rows if r['metric'] == 'game' and r['mode'] == 'fixed'}, {0.6})   # the best repeat
         self.assertFalse([r for r in rows if r['regression'] and r['metric'] == 'game'])
+        fake_run(self.d('a1')); fake_run(self.d('b1'), scale=1.5)
+        rows, noise, _ = pb.compare(self.d('a1'), self.d('b1'), abs_ms=0.1)
+        self.assertTrue([r for r in rows if r['regression'] and r['metric'] == 'game'])
 
     def test_segments(self):
         # a synthetic profile: 80 frames at the entry, then 3 warps of 105 frames; the position jumps at each warp
