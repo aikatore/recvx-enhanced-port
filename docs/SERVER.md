@@ -70,6 +70,11 @@ taken as offered. Deploy steps, per host (EU and US):
    first ships the hub. No real key belongs into the repository before that.
 5. Release as usual; the released games then accept only those keys from `eu.` / `us.cvxenhanced.de`.
 
+**Sizing the halls** (Hub config page, `recvx-hub.conf`; [HUB.md](HUB.md) 2.3, 2.4): `halls` (8) is the
+most halls at once, `players_per_hall` (32) the players in each. Players never open halls: the hub keeps `halls_min` (5)
+open from the start and opens one more whenever the players fill `halls_open_at` (80) % of the open halls' places
+together; a hall above `halls_min` closes again 60 s after it emptied. All four apply on a reload.
+
 **Rotating a key** later: **Generate next key** only if there is none yet (else it is already pinned), ship a release
 whose pins hold both keys (Export pins), wait until players updated, then **Switch to next key** (a reload: no restart,
 nobody is dropped). Games that pin only the old key cannot reach the hub afterwards. The next rotation makes a new key

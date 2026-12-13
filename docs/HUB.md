@@ -97,9 +97,11 @@ default and a ctest checks it equals the defaults.
 | `ban_file` | `bans` next to the config | path | the persistent bans and hides (section 3.10); written by atomic rename; the only file the hub writes |
 | `region` | 0 | 0-255 | sent in WELCOME and list entries (0 unknown, 1 EU, 2 US); for later region choice |
 | `max_players` | 2048 | 1-65535 | sessions at once (~2 KB each). Restart to change |
-| `halls` | 8 | 1-256 | the most hall instances this server hosts at once (D9): at most `halls` x `players_per_hall` players in halls (8 x 32 = 256 by default). Reload: a raise applies at once; a lower value closes the surplus halls to newcomers, and each closes when its last player left |
+| `halls` | 8 | 1-256 | the most hall instances this server hosts at once (D9; the hub opens them, players never: `halls_min`, `halls_open_at`): at most `halls` x `players_per_hall` players in halls (8 x 32 = 256 by default). Reload: a raise applies at once; a lower value closes the surplus halls to newcomers, and each closes when its last player left |
 | `players_per_hall` | 32 | 2-32 | players per hall (D3). Reload: applies to entries from then on (nobody is moved out) |
-| `hall_fill` | 24 | 1-32 | automatic placement (2.4): the fullest open hall below this; when all are at or above it, a new hall opens (if `halls` allows), else the emptiest hall with a free place. Clamped to `players_per_hall` |
+| `halls_min` | 5 | 1-256 | (M6) halls always open: from the start, after a restart and a reload. Clamped to `halls`. A hall above it closes 60 s after its last player left, unless the other open halls would be at `halls_open_at` without it; never below `halls_min` |
+| `halls_open_at` | 80 | 1-100 % | (M6) the hub opens one more hall (up to `halls`) when the players in the halls open to newcomers fill this percent of those halls' places together (2.4). Defaults: 5 open (160 places), a 6th at 128 players, a 7th at 154, an 8th at 180 |
+| `hall_fill` | 24 | 1-32 | automatic placement (2.4): the fullest open hall below this; when all are at or above it, the emptiest hall with a free place. Clamped to `players_per_hall` |
 | `switches_per_min` | 4 | 1-60 | hall switches (2.4) per session and minute |
 | `switch_cooldown` | 10 | 0-600 s | time after an entry or switch before the next switch |
 | `ghosts_k` | 16 | 1-32 | poses per POSES datagram: the nearest K of the hall |
@@ -129,16 +131,18 @@ every hub session (also hosts of Public games outside the hub); halls cap only t
 ### 2.4 Halls, limits, budgets
 
 * **Halls** (hall instances, "Hall 1", "Hall 2", ...): at most `halls` open at once, each with up to
-  `players_per_hall` players. They open on demand and close 60 s after the last player left; their numbers are reused
-  lowest first (1..`halls`).
+  `players_per_hall` players. The hub opens them, players never (M6, user decision): `halls_min` are always open, one
+  more opens when the open halls are filled to `halls_open_at` (below), and a hall above `halls_min` closes 60 s after
+  its last player left (unless the rest would be at the threshold without it). Numbers are reused lowest first
+  (1..`halls`).
 * **Entering is automatic** (D9): ENTER with hall 0 places the player by `hall_fill`. When every hall is full and
   `halls` are open, ENTER gets `FAIL HALLS_FULL` with the hub's capacity in `ref`: the game shows "All halls are full
   (256 players). Trying again..." and repeats ENTER every 30 s (with up to 5 s of random spread, so a full hub is not
   hit in waves) until it gets in or the player cancels (back to MULTIPLAYER). The hub session stays up meanwhile: the
   player can still answer invites, and a Public game stays listed.
-* **Switching**: a player in a hall may move to another (HALLS list, ENTER with that hall's number, or 0xFFFF for a
-  new, empty hall). The target must be open and have a free place (else `FAIL HALL_FULL`, the player stays where it is;
-  a new hall only while fewer than `halls` are open, else `HALLS_FULL`); at most `switches_per_min`, and not within
+* **Switching**: a player in a hall may move to another open one (HALLS list, ENTER with that hall's number). The
+  target must be open and have a free place (else `FAIL HALL_FULL`, the player stays where it is; an older game's
+  NEW HALL, 0xFFFF, gets `HALLS_FULL`: 3.6); at most `switches_per_min`, and not within
   `switch_cooldown` s of the last entry or switch (`FAIL RATE`, `ref` = seconds to wait). A switch leaves the old
   roster, enters the new one and puts the player on a spawn point (the speed check restarts there).
 * **Interest management**: every `1/poses_hz` s each member gets one POSES datagram with the `ghosts_k` nearest other
@@ -152,13 +156,30 @@ every hub session (also hosts of Public games outside the hub); halls cap only t
   (verified by cookie and then by the session MAC). Spoofed traffic can neither create sessions nor drain a real
   session's budget.
 
+**As built (M6): halls.** Players cannot open halls any more (user decision, 2026-12-13): the HALLS page lost NEW HALL,
+and the hub follows its own policy. `halls_min` (5) halls are open from the start, so a hub restart or reload finds them
+at once. **The threshold** is the total: when the players in the open halls (not closing) reach `halls_open_at` (80) %
+of their places together, `players x 100 >= halls_open_at x open x players_per_hall`, one more hall opens (the lowest
+free number, up to `halls`); checked before every placement and on every tick, so a reload that raises `halls_min` or
+`halls` or lowers the threshold acts at once. The rule "every open hall at X %" was not taken: automatic placement fills
+the fullest hall below `hall_fill` first and leaves the others empty, so that rule would wait on halls nobody is sent to
+and never open one while players crowd the first halls; the total follows the crowd and keeps players together (they
+fill the halls that are open; the next opens only when those are mostly taken). An empty hall above `halls_min` closes
+when its 60 s are over unless the remaining open halls would meet the threshold without it (else it would open again at
+once); the empty halls close in the order their 60 s end. Placement (`hall_fill`) is unchanged: with the always-open
+halls empty it still fills hall 1 to `hall_fill`, then hall 2, ..., then the emptiest with a free place. An older game
+that still sends NEW HALL (ENTER 0xFFFF) is answered by 3.6; a closed hall's number is no longer opened by a re-ENTER
+(2.5). `HUB_VERSION` and the wire are unchanged; HALLS' header flag 1 ("a new hall can open") is always 0 now.
+
 ### 2.5 State on restart
 
 The hub keeps only soft state: sessions, halls, poses, the game list and open proposals live in memory and are
 rebuilt by the clients. On a restart every client sees its next sealed datagram answered with `ERROR E_SESSION` (or
 nothing) and reconnects by itself within 2 s (the ERROR is not authenticated, so a client takes it only when no sealed
 datagram follows for 1.5 s, and silence only after 10 s; new handshake; ENTER again with its hall number, the
-automatic choice if that is full (as built: FAIL HALL_FULL to that re-ENTER makes the client send ENTER 0); PUBLISH again;
+automatic choice if that is full (as built: FAIL HALL_FULL to that re-ENTER makes the client send ENTER 0; since M6
+the `halls_min` halls are open again at once, so their players regroup, and a number above them is not opened by a
+re-ENTER: its players are placed automatically and the hub opens more halls by its threshold); PUBLISH again;
 pending proposals end with `CLOSED` reason `R_SERVER` on the client side). A reconnect whose handshake gets no answer
 for 10 s ends as "No reply from the hub server" (the game decides whether to try again). Running co-op games are not affected at
 all. No `--take-over` in v1: a restart costs a reconnect blip of a few seconds (later possible as in `recvx-server`).
@@ -192,8 +213,10 @@ SSH, status-json polled every minute). The hub becomes a second, optional servic
   `net.ipv4.ip_local_reserved_ports` for it.
 * **Hub config page** (beside Server config), from a `HUB_CONF_KEYS` table in the same form as `CONF_KEYS`, validated
   as the hub validates. The first rows, the ones an operator sizes a server with: **Halls per server** (`halls`, 8,
-  1-256), **Players per hall** (`players_per_hall`, 32, 2-32), **Hall fill** (`hall_fill`), with the line "Up to
-  halls x players players in halls (now 256)". Then `max_players` (restart), `listen` (restart), the rate limits and
+  1-256), **Players per hall** (`players_per_hall`, 32, 2-32), (M6) **Halls always open** (`halls_min`, 5, 1-256) and
+  **Open another hall at** (`halls_open_at`, 80 %, 1-100), **Hall fill** (`hall_fill`), with the line "Up to halls x
+  players players in halls (now 256); min(halls_min, halls) halls always open (now 5, 160 places), another opens at
+  halls_open_at % of the open places (now at 128 players)". Then `max_players` (restart), `listen` (restart), the rate limits and
   timeouts of 2.3, `log_level`, `stats_interval`. Push + reload (SIGHUP; `halls` and `players_per_hall` apply without a
   restart, 2.3), push + restart when idle, push + restart now, save only.
 * **Install/update**: archive `recvx-hub-<v>-linux-x86_64.tar.gz` from the same releases (checksum, optional
@@ -436,12 +459,16 @@ else went for 1 s) carries acknowledgements and the round trip: `time` u32 at 0 
 
 ### 3.6 Presence
 
-**ENTER** (c -> s, 52): `hall` u16 at 0 (0 = automatic, 1..`halls` that hall, 0xFFFF a new hall), flags u16 at 2
+**ENTER** (c -> s, 52): `hall` u16 at 0 (0 = automatic, 1..`halls` that hall, 0xFFFF an older game's NEW HALL), flags u16 at 2
 (0), `HubModel` at 4. Answer INSTANCE, then ROSTER messages with every member, then POSES; or `FAIL` `HALL_FULL`,
 `HALLS_FULL` or `RATE` (2.4). ENTER while in a hall is a **switch** (2.4): on success the client drops its ghosts and
 roster and takes the new hall's. A client that sends no POSE for 5 s after INSTANCE stays in the roster but is not in
-anyone's POSES. As built (M1a): ENTER with the number of a hall that is not open (<= `halls`) opens that number again
-when a new hall may open, so the players of a hall regroup in it after a hub restart (2.5); the server's ROSTER
+anyone's POSES. As built (M6): players no longer open halls (2.4). 0xFFFF from a game outside a hall is automatic
+placement (as 0: INSTANCE of the hall it is put in, or `HALLS_FULL` when every hall is full); as a switch it is refused
+with `FAIL HALLS_FULL` (counted `hall_switches_total{result="full"}`, not `halls_full_total`), which those games show as
+"No new hall can open now.", and the player stays in its hall: it asked for an empty hall, and moving it into another
+full one instead would surprise it. ENTER with the number of a hall that is not open gets `HALL_FULL` (as built in M1a
+it opened that number again, for regrouping after a restart; now the `halls_min` halls are there at once, 2.5). The server's ROSTER
 messages carry the current state of each slot they name (never history), so the newest reliable sequence is always
 right (the client rule of 3.11).
 
@@ -484,7 +511,7 @@ u8 at 0, `age` u8 at 1 (how long the server held this pose, 4 ms units, 255 = 1 
 
 **HALLS_REQ** (c -> s, 4 zero; at most once a second, more are dropped) / **HALLS** (s -> c, 8 + n x 4): `n` u16 at 0
 (0..256, the open halls), `halls` u16 at 2 (the most this server opens), `capacity` u8 at 4 (`players_per_hall`), flags
-u8 at 5 (1: a new hall can open now), zero u16 at 6, then n x (`hall` u16, `count` u8, flags u8: 1 full, 2 closing:
+u8 at 5 (1: a new hall can open now; always 0 since M6), zero u16 at 6, then n x (`hall` u16, `count` u8, flags u8: 1 full, 2 closing:
 no newcomers). Sorted by hall number. For the HALLS screen (5.6). At 256 halls: 48 + 8 + 1024 = 1080 bytes.
 
 ### 3.7 Public game list
@@ -661,7 +688,7 @@ Error codes (`HUB_E_*`, in ERROR, FAIL, PUBLISHED):
 | 12 | HALL | "The hub expects another hall version. Update the game." |
 | 13 | AUTH | (bad signature or key; logged, not shown in detail) |
 | 14 | HALL_FULL | "This hall is full." (a switch; the player stays) |
-| 15 | HALLS_FULL | entering: "All halls are full (N players). Trying again..." with CANCEL, ENTER again every 30 s; a switch to a new hall: "No new hall can open now." |
+| 15 | HALLS_FULL | entering: "All halls are full (N players). Trying again..." with CANCEL, ENTER again every 30 s; an older game's NEW HALL as a switch (always refused since M6): "No new hall can open now." |
 
 **Version mismatch**: a HELLO with another `HUB_VERSION` gets ERROR VERSION (24 bytes, frozen layout) at once.
 **Game compatibility** inside one `HUB_VERSION`: players of any build meet in the hub; the list shows only equal
@@ -670,8 +697,8 @@ marks such players ("other game version").
 
 ### 3.11 Validation (every received field)
 
-**Server** (everything from a client): size and type first; AUTH as in 3.3; ENTER `hall` 0, 0xFFFF or an open hall
-<= `halls`, switches by 2.4; `HubModel`
+**Server** (everything from a client): size and type first; AUTH as in 3.3; ENTER `hall` 0, 0xFFFF (3.6: automatic,
+or refused as a switch) or an open hall <= `halls`, switches by 2.4; `HubModel`
 kind 0..3, `num` in range for the kind, key characters and length; names; build; `HubPose`: all three coordinates
 inside the hall bounds of `hall_rev` (a union of boxes, section 6.4) plus 8 units, `motion` < 512, unknown flag bits
 cleared, `emote` forced 0; speed: a distance budget refilled at 45 units/s of server time (running is 31.6) and
@@ -835,7 +862,7 @@ use is caught in `pc_extras_scd1`'s place (a hub branch of the same hook in `eve
 | CREATE GAME | Listing (Public / Private), GAME SETUP and BIORAND (the next game's), then CREATE: the game is open and listed while the host stays in the hub; an accepted request leaves for the title lobby as host (5.7, as built M6: 5.17). |
 | PUBLIC GAMES | The list (pages of 12): host `Name#XXXX`, Game Type, Difficulty, changes, BioRand, extra enemies, In lobby / In game, the host's system. A row: ASK TO JOIN (then "Waiting for ..." with CANCEL). BioRand game and this device cannot generate (Android): "Needs a PC to generate this BioRand game." greyed. |
 | INVITES | Incoming (ACCEPT / DECLINE / MUTE) and outgoing (CANCEL), with time left. |
-| HALLS | The open halls with their player counts ("Hall 2: 30/32"), this one marked, full ones greyed ("Full", not choosable), and NEW HALL while one can open; choosing one switches (2.4; the player reappears at a spawn point there), refusals show their text. Refreshed every 2 s while open. |
+| HALLS | The open halls with their player counts ("Hall 2: 30/32"), this one marked, full ones greyed ("Full", not choosable); choosing one switches (2.4; the player reappears at a spawn point there), refusals show their text. Refreshed every 2 s while open. |
 | PLAYERS | This hall's roster: name, look, version mark, hosting mark; INVITE, MUTE / UNMUTE, HIDE / UNHIDE. |
 | SETTINGS | CO-OP (the ui_rows CO-OP page, as PAUSE > SETTINGS > CO-OP), HUB (Players Drawn; Name Tags; Muted and hidden players), GAME SETUP and BIORAND (as built M6: the next game's setup in the pause, as CREATE GAME's, 5.17; before M6 they said "Opens with Create Game."). |
 | BACK | |
@@ -901,7 +928,7 @@ on the tablet is still open (the test machine's firewall, 5.16).
 
 New rows in `pc/src/host/tr_table.inc` for every language (`test_menu_tr`), `tr_snprintf` with buffers for the longest,
 Arabic right to left: HUB and its help; HUB TERMINAL, CREATE GAME, PUBLIC GAMES, INVITES, PLAYERS, ASK TO JOIN, INVITE,
-ACCEPT, DECLINE, MUTE, UNMUTE, HIDE, UNHIDE, CANCEL, REQUESTS, RETURN TO LOBBY, HALLS, NEW HALL, Full; Listing, Public,
+ACCEPT, DECLINE, MUTE, UNMUTE, HIDE, UNHIDE, CANCEL, REQUESTS, RETURN TO LOBBY, HALLS, NEW HALL (unused since M6), Full; Listing, Public,
 Private, Players Drawn, Name Tags, Nearby, "Muted and hidden players"; "Connecting to the hub...", every `HUB_E_*` text of 3.10,
 the prompt texts of 5.8, "Waiting for %s...", "Waiting for %s's game...", "Needs a PC to generate this BioRand game.",
 "Opens with Create Game.", "Do you really want to join %s's lobby?", "This hall is full.",
@@ -1056,11 +1083,11 @@ scrolling, a scroll bar):
   only equal `COOP_VERSION` / `RDV_VERSION`) plus these.
 * **INVITES**: the incoming ones ("Invite, 52 s left" / "Join request, ...": a row opens the prompt) and our own ("Waiting
   for ...", Confirm: CANCEL, `hubc_cancel`). "No invites or requests." when empty.
-* **HALLS**: `hubc_halls_req` on opening and every 2 s; "Hall 2: 30/32" (`hubc_halls_cap`: the HALLS' capacity and its
-  "a new hall can open" flag, new in `hub_client.h`), ours "You are here", full or closing ones greyed "Full"; NEW HALL while
-  one can open. A choice: `hub_switch_hall` -> `hubc_enter(hall, our look)`; at its INSTANCE we are put on a spawn point of
+* **HALLS**: `hubc_halls_req` on opening and every 2 s; "Hall 2: 30/32" (`hubc_halls_cap`: the HALLS' capacity, new in
+  `hub_client.h`), ours "You are here", full or closing ones greyed "Full". (M6: NEW HALL is gone, players no longer open
+  halls, 2.4; the page lists the open halls and switches between them.) A choice: `hub_switch_hall` -> `hubc_enter(hall, our look)`; at its INSTANCE we are put on a spawn point of
   the new hall (its speed check starts there, 2.4); refusals as notes ("You can change halls again in 6 s.", "This hall is
-  full.", "No new hall can open now.").
+  full."; "No new hall can open now." only answered to an older game's NEW HALL).
 * **PLAYERS**: the hall's roster without us: `Name#XXXX`, the look (a player file's name, a catalogue entry's or an
   import's key, else Claire), "Game" for a host, "other game version", Muted / Hidden; a row opens the player's page.
 * **A player's page**: INVITE (`hub_invite_player`), MUTE / UNMUTE, HIDE / UNHIDE (`hub_set_mark`; HIDE also mutes; the

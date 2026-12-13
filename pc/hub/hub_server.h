@@ -20,6 +20,7 @@ typedef struct HubConfig {
     int key_index;          /* the line of key_file in use: 0 or 1 (rotation, HUB.md 3.3) */
     int region, max_players;
     int halls, players_per_hall, hall_fill, switches_per_min, switch_cooldown;
+    int halls_min, halls_open_at;   /* (M6) halls always open (clamped to halls); open one more at this % of the open places */
     int ghosts_k, pose_hz, poses_hz;
     int sessions_per_ip, hello_per_sec, hello_total_per_sec, msgs_per_sec, in_kbps, out_kbps, total_out_kbps;
     int list_per_min, proposals_per_min, pending_per_target, proposal_timeout, handoff_timeout, decline_cooldown;

@@ -66,7 +66,7 @@ enum { P_UP = 0x1000, P_RIGHT = 0x2000, P_DOWN = 0x4000, P_LEFT = 0x8000, P_STAR
 enum { HP_MAIN, HP_CREATE, HP_GAMES, HP_INVITES, HP_HALLS, HP_PLAYERS, HP_PLAYER, HP_SETTINGS, HP_MARKS, HP_LOOK, HP_N };
 static const char* const page_name[HP_N] = { "HUB TERMINAL", "CREATE GAME", "PUBLIC GAMES", "INVITES", "HALLS", "PLAYERS", "PLAYERS",
                                              "SETTINGS", "Muted and hidden players", "CHARACTER MODEL" };
-enum { R_BACK, R_GO, R_LISTING, R_CREATE, R_GPAGE, R_GAME, R_ASK, R_OUT, R_HALL, R_NEWHALL, R_PLAYER, R_INVITE, R_MUTE, R_HIDE,
+enum { R_BACK, R_GO, R_LISTING, R_CREATE, R_GPAGE, R_GAME, R_ASK, R_OUT, R_HALL, R_PLAYER, R_INVITE, R_MUTE, R_HIDE,
        R_COOPSET, R_DRAWN, R_TAGS, R_SETUP, R_MARK, R_LOOK, R_INFO, R_UNCREATE, R_LOBBY };
 enum { D_NONE, D_PROMPT, D_JOIN };      /* a dialog over the page */
 
@@ -268,14 +268,13 @@ static void build(void)
     }
     case HP_HALLS: {
         HubHallView h[HUB_HALLS_MAX];
-        int can_new = 0, cap = hubc_halls_cap(&can_new), k = hubc_halls(h, HUB_HALLS_MAX), here = hubc_hall();
+        int cap = hubc_halls_cap(NULL), k = hubc_halls(h, HUB_HALLS_MAX), here = hubc_hall();
         for (i = 0; i < k && n_rows < ROWS_MAX - 3; i++) {
             r = hm_row(R_HALL, h[i].hall, NULL, h[i].hall == here ? "The hall you are in." : "Change to this hall: you appear at its entrance.");
             tr_snprintf(r->text, sizeof(r->text), tr("Hall %d: %d/%d"), h[i].hall, h[i].count, cap);
             if (h[i].hall == here) tr_snprintf(r->value, sizeof(r->value), "%s", tr("You are here"));
             else if (h[i].full || h[i].closing) { tr_snprintf(r->value, sizeof(r->value), "%s", tr("Full")); r->lock = hm_lock("This hall is full."); }
         }
-        if (can_new) hm_row(R_NEWHALL, 0, "NEW HALL", "Open a new, empty hall and change to it.");
         if (!k) hm_row(R_INFO, 0, "Connecting to the hub...", "");
         hm_row(R_BACK, 0, "BACK", "Back to the hub terminal.");
         break;
@@ -478,7 +477,6 @@ static int activate(Row* r)
         hub_switch_hall(r->arg);
         CallSystemSe(0, 3);
         return 0;
-    case R_NEWHALL: hub_switch_hall(HUB_HALL_NEW); CallSystemSe(0, 3); return 0;
     case R_PLAYER:
         memcpy(hm.who, roster[r->arg].id, 16);
         snprintf(hm.who_name, sizeof(hm.who_name), "%s", roster[r->arg].name);

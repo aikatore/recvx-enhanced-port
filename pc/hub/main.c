@@ -280,11 +280,11 @@ static void log_key_in_use(const uint8_t keys[2][32], int i)
 
 static void describe(const HubConfig* c, const char* path, const char* what)
 {
-    hub_logf("recvx-hub " RECVX_VERSION ": %s: protocol %d, config %s, port %d, up to %d players (%d per address), %d halls of %d (fill %d), "
+    hub_logf("recvx-hub " RECVX_VERSION ": %s: protocol %d, config %s, port %d, up to %d players (%d per address), %d halls of %d (%d open, another at %d%%, fill %d), "
              "switches %d/min with %d s cooldown, %d ghosts at %d Hz, budgets %d msgs/s, in %d KB/s, out %d KB/s, total out %d KB/s, "
              "session time-out %d s, log %s", what, HUB_VERSION, path ? path : "none", c->port, c->max_players, c->sessions_per_ip, c->halls,
-             c->players_per_hall, c->hall_fill, c->switches_per_min, c->switch_cooldown, c->ghosts_k, c->poses_hz, c->msgs_per_sec, c->in_kbps,
-             c->out_kbps, c->total_out_kbps, c->session_timeout, c->verbose ? "verbose" : "normal");
+             c->players_per_hall, c->halls_min < c->halls ? c->halls_min : c->halls, c->halls_open_at, c->hall_fill, c->switches_per_min,
+             c->switch_cooldown, c->ghosts_k, c->poses_hz, c->msgs_per_sec, c->in_kbps, c->out_kbps, c->total_out_kbps, c->session_timeout, c->verbose ? "verbose" : "normal");
 }
 
 static void proc_info(void)

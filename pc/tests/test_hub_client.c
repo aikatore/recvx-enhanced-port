@@ -549,7 +549,7 @@ static void t_basic(void)
 {
     HubGhostView g[8];
     HubRosterView r[8];
-    HubHallView hv[4];
+    HubHallView hv[8];
     real = 1;
     setup();
     run(300);
@@ -570,7 +570,7 @@ static void t_basic(void)
     CHECK(g[0].motion == 3 && !strcmp(g[0].name, "Bob"));
     /* halls */
     use(0); hubc_halls_req(); run(100);
-    CHECK(hubc_halls(hv, 4) == 1 && hv[0].hall == 1 && hv[0].count == 2);
+    CHECK(hubc_halls(hv, 8) == 5 && hv[0].hall == 1 && hv[0].count == 2 && hv[4].hall == 5 && !hv[4].count);   /* (halls_min: 5 open) */
     /* a locally hidden player is not drawn */
     use(1); { uint8_t id[16]; HubRosterView rv[2]; use(0); hubc_roster(rv, 2); memcpy(id, rv[rv[0].slot == 0 ? 1 : 0].id, 16);
         hub_set_mark(id, HUB_MARK_HIDE, 1); CHECK(hubc_ghosts(g, 8, clk) == 0); hub_set_mark(id, HUB_MARK_HIDE, 0); CHECK(hubc_ghosts(g, 8, clk) == 1); }
