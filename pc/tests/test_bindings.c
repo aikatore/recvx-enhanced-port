@@ -5,6 +5,7 @@
 #include "../src/host/bindings.h"
 #include "../src/host/tps.h"
 #include "../src/host/weapons.h"
+#include "../src/host/lobby.h"
 #include <SDL3/SDL.h>
 #define CHECK(x) do { if (!(x)) { printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #x); return 1; } } while (0)
 #include <stdio.h>
@@ -20,6 +21,7 @@ static int playing = 1;
 int reload_combo_ok(void) { return playing; }
 int pc_keytype(void) { return 0; }
 unsigned touch_pad_id(int* wanted) { *wanted = 0; return 0; }   /* (input/touch.c: no on-screen pad) */
+LobbyIO g_lobby_io;   /* (host/lobby_io.c: text_on) */
 
 static bool keys[SDL_SCANCODE_COUNT];
 static int held(int row, int sc) { memset(keys, 0, sizeof(keys)); if (sc) keys[sc] = 1; return bind_held(row, BIND_KB, keys, 0); }
@@ -43,6 +45,30 @@ int main(void)
         CHECK(!bind_latch_frame(1, keys)[SDL_SCANCODE_X] && bind_latch_frame(1, keys)[SDL_SCANCODE_X]);
         key_ev(SDL_SCANCODE_Z, 1); key_ev(SDL_SCANCODE_Z, 0);   /* outside menus: dropped, the state as it is */
         CHECK(!bind_latch_frame(0, up)[SDL_SCANCODE_Z] && !bind_latch_frame(1, up)[SDL_SCANCODE_Z]);
+        bind_latch_end();
+    }
+    {   /* a text field: the Enter (or Esc) that closes it is no Start (Back) after it closed, held or latched; the next
+           press is (a pad report as pad.c: bind_latch_frame over bind_keys, the keyboard up here) */
+        static const int sc[2] = { SDL_SCANCODE_RETURN, SDL_SCANCODE_ESCAPE };
+        for (int i = 0; i < 2; i++) {
+            g_lobby_io.text_on = 1;
+            CHECK(!bind_latch_frame(1, bind_keys())[sc[i]]);
+            key_ev(sc[i], 1);   /* pressed; the field takes it from the key ring and closes before the next report */
+            g_lobby_io.text_on = 0;
+            key_ev(sc[i], 0);
+            CHECK(!bind_latch_frame(1, bind_keys())[sc[i]]);
+            CHECK(!bind_latch_frame(1, bind_keys())[sc[i]]);
+            g_lobby_io.text_on = 1;   /* the same while it is open: dropped, also when the field closes later */
+            key_ev(sc[i], 1);
+            CHECK(!bind_latch_frame(1, bind_keys())[sc[i]]);
+            g_lobby_io.text_on = 0;
+            key_ev(sc[i], 0);
+            CHECK(!bind_latch_frame(1, bind_keys())[sc[i]]);
+            CHECK(!bind_latch_frame(1, bind_keys())[sc[i]]);
+            key_ev(sc[i], 1); key_ev(sc[i], 0);   /* all up: a new press is seen (Enter on a row opens the field) */
+            CHECK(bind_latch_frame(1, bind_keys())[sc[i]]);
+            CHECK(!bind_latch_frame(1, bind_keys())[sc[i]]);
+        }
         bind_latch_end();
     }
     /* defaults: the layout pad.c had built in */
