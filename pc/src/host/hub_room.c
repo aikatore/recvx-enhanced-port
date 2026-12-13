@@ -238,7 +238,9 @@ static int hub_room_repair(unsigned char* f, uint32_t n)
         static const int off[] = { 71, 20, 23, 34 };   /* the stairs' blocker, a debris slope, the gallery hole's edges */
         for (k = 0; k < 4; k++) WAL(off[k])[0] = 0;
     }
-    ATR(WAL(22), 1, 0, 0, 59.5f, 0, 0, 21, 26, 15);    /* (debris) -> closes the niche behind the stairs */
+    ATR(WAL(22), 1, 0, 0, 59.5f, 0, 15, 21, 26, 3);    /* (debris) -> the back of the niche under the landing (where the
+                                                           cocoon lies in the story, its own cut 6): the niche open, the
+                                                           hollow under the main stairs behind it closed */
     ATR(WAL(16), 1, 1, 1, 82, 32, 14.5f, 6, 10, 2);    /* (debris) -> the east side stair's rails, as walls 42..44 west */
     ATR(WAL(17), 1, 1, 1, 88, 32, 14.5f, 6, 14, 2);
     ATR(WAL(18), 1, 1, 1, 94, 32, 14.5f, 6, 18, 2);
@@ -397,7 +399,7 @@ int hub_room_patch(unsigned char* f, uint32_t n, unsigned char* effs, char* why,
    build and the source (the disc's RM_5820 as read now) match and the content's hash checks; anything else (an older
    build, another disc, a short or damaged file) is made again from the disc and the file replaced (pc_save_file: a
    temporary file renamed over it). A folder that cannot be written: the room is made in memory each run, as before. */
-#define HUB_ROOM_BUILD 2        /* (2: the lobby's light) bump when hub_room_patch / hub_room_repair change what they make (saved copies made again) */
+#define HUB_ROOM_BUILD 3        /* (2: the lobby's light; 3: the niche under the landing open) bump when hub_room_patch / hub_room_repair change what they make (saved copies made again) */
 #define CACHE_HEAD 300
 void import_base_dir(char* out, int n);   /* import.c: the imports' folder (ini import_dir, else <mods>/import) */
 

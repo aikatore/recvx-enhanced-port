@@ -60,7 +60,7 @@ class HubRoom(unittest.TestCase):
 class HubHall(unittest.TestCase):
     """pc/src/net/hub_hall.h, the hall of the retail room RM_5820 the hub uses (docs/HUB.md 6.4)"""
     HALL = Path(__file__).resolve().parents[1] / 'src' / 'net' / 'hub_hall.h'
-    PROPS = [(131.0, 84.0, 139.4, 100.0), (0.5, 82.0, 6.5, 102.0)]   # extras.c hub_lines: the monitor bank, the locker
+    PROPS = [(116.0, 105.0, 136.0, 119.0), (0.1, 90.0, 6.5, 110.0)]   # extras.c hub_lines: the office desk, the lockers
 
     def test_header(self):
         rev, boxes, spawns = build_hub.read_hall(self.HALL)

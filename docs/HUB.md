@@ -827,7 +827,7 @@ Setting "Name Tags" (On / Nearby / Off). Hidden players (local) have neither gho
 Two retail-style triggers (type 3, attr 0, facing direction bits, as the extras' typewriter in `extras_glue.c`) whose
 use is caught in `pc_extras_scd1`'s place (a hub branch of the same hook in `event.c bhControlEvent` before `scd1`):
 
-* **The terminal** (the monitor bank, `HUB_PROP_TERMINAL`, 6.5): opens the **HUB TERMINAL** as a pause takeover in the spoiler log's way
+* **The terminal** (the office desk, `HUB_PROP_TERMINAL`, 6.5): opens the **HUB TERMINAL** as a pause takeover in the spoiler log's way
   (`bhSysCallEvent` pause, drawn in PAUSE's place; but the network keeps running and the hub does not stop):
 
 | Row | Content |
@@ -1306,8 +1306,10 @@ the hub still opens; `hub_room.c hub_room_repair`, the indices are RM_5820's):
   the east; the cracked upper wall of 94) lose the broken strips in place, and the intact half's strips, mirrored, are
   written as new models into the room of hidden node 95 (about 1.8 of its 38.5 KB);
 * walls: the wall closing the main stairs (71), a debris slope (20) and the gallery hole's edges (23, 34) off; debris
-  walls reused as the east side stair's rails (16, 17, 18), the two gallery posts (21, 58) and the niche behind the
-  stairs (22); the pillar's and the gallery rails' walls (8, 35, 48, 49, 50, 52, 53, 54, 55, 19, 25) made whole;
+  walls reused as the east side stair's rails (16, 17, 18), the two gallery posts (21, 58) and the back of the niche
+  under the landing (22: x 59.5..80.5, z 15..18; the niche itself open, where the story's cocoon lies and its cut 6
+  looks; the hollow under the main stairs behind it closed. Until build 3 wall 22 filled the whole niche, z 0..15: an
+  invisible wall the user walked into); the pillar's and the gallery rails' walls (8, 35, 48, 49, 50, 52, 53, 54, 55, 19, 25) made whole;
 * triggers: the east side stair's pair (1 up from the landing facing +x, 6 down from the gallery facing -x), the west
   pair's partner fixed (trigger 4's `prm3` 5);
 * cut masks: cuts 0 and 2 hide the mirrored east front rail and post where they hide the west ones.
@@ -1338,7 +1340,7 @@ The ghosts are drawn with the characters' ambient (`hub_ghost.c`; before, `place
 still set), so they and the player match and the name tags stand over lit figures. The settings act on the hub as on
 any room: Fog Intensity scales the fog (100 % is the look above, which needs no lower setting), Screen Effects hides or
 stretches the vignette, Over Shoulder's Lighting and Fog fades between the cuts' values. The light pass is part of the
-saved copy: `HUB_ROOM_BUILD` 2 (a build 1 file is made again once: "made by another version (1, now 2)"). Before / after
+saved copy: `HUB_ROOM_BUILD` 3 (with the niche of 6.2a; a build 1 or 2 file is made again once: "made by another version (1, now 3)"). Before / after
 screenshots (native and emulated renderer, fixed cuts and Over Shoulder, with fake players):
 `/work/Projekte/recvx-coop-hub/shots/light/` (outside the repository).
 
@@ -1352,13 +1354,32 @@ measures it. The ghost budget of 5.4 is unchanged; the draw budget N measured in
 ### 6.4 Hall bounds and spawn points
 
 `pc/src/net/hub_hall.h` (shared by the server and the game; the layout M1a/M1b use: `HubBox`, `HubSpawn`,
-`hub_hall_boxes` + `HUB_HALL_NBOX`, `hub_hall_spawns` + `HUB_HALL_NSPAWN`): `HUB_HALL_REV` **3** (1 the parked
-recreation, 2 the unrepaired ground floor), the walkable area as 12 boxes: the ground floor in front of, west and east
-of the stairs, the main stairs (y 0..32), the landing (y 32), both side stairs (y 32..44), the gallery's corners, wings
+`hub_hall_boxes` + `HUB_HALL_NBOX`, `hub_hall_spawns` + `HUB_HALL_NSPAWN`): `HUB_HALL_REV` **4** (1 the parked
+recreation, 2 the unrepaired ground floor, 3 without the east arcade's passage: a player walking behind the east
+colonnade, z below 10, was put back on a spawn point), the walkable area as 12 boxes: the ground floor in front of,
+west and east of the stairs (both with the arcade's passage behind the colonnade, z 0..18, and the niche under the
+landing inside the stairs' box), the main stairs (y 0..32), the landing (y 32), both side stairs (y 32..44), the gallery's corners, wings
 and bridge (y 44); **32 spawn points** on the open floor in front of the stairs (8 x 4,
 12 x 10 units apart, facing the stairs), each clear of the room's walls and the props (`pc/tools/test_hub_room.py`
 with the disc) and 8 units or more from the next. The server checks poses against the boxes plus `HUB_HALL_MARGIN`
 (8) (3.11); the client draws ghosts only inside them. A change of the walkable area raises `HUB_HALL_REV`.
+
+**The floor against the boxes** (`pc/tools/hub_walk_check.sh`, ctest `hub_walk`, label disc, with a local `recvx-hub` in a
+namespace): one game in the hub walks 16 paths (warped to each start, up held for 11 s): both arcade passages end to end
+through the niche, into the niche to its back wall, through both colonnades' gaps into the passage, behind the pillars
+along both side walls, both lanes between the pillars, across the front of the stairs and the hall, along the
+entrance wall up to the desk, the gallery's wings and bridge, up the main stairs. Each must reach its line (where the room's collision stops it, not
+before: an invisible wall fails) and never be put back on a spawn point (a walkable spot outside the boxes fails).
+Main's build before this fix failed 6 of them (the niche's wall, the east passage).
+
+**A hall revision change and the deployed hubs**: the game and the hub server compile the same `hub_hall.h`, and the
+INSTANCE message carries the server's `hall_rev` (3.3). A game whose revision differs refuses the instance at once
+(`HUB_E_HALL`: "The hub expects another hall version. Update the game."), so no player ever stands
+in a hall whose bounds the server checks differently: an older server never sees, and so never kicks for, a pose in the
+new area (it would count it as a bad pose, 3.11, and end the session after 50 a minute). The cost: a game and a hub of
+different revisions do not meet at all, so a deployed hub must be updated together with the release that raises
+`HUB_HALL_REV` (rebuild `recvx-hub` and the server manager's image, `docs/SERVER.md`), and players of the older
+release see that message until they update.
 
 ### 6.5 Props and their triggers
 
@@ -1369,8 +1390,17 @@ box (`sys->mwalp`) and a type 3 examine trigger with direction bits (`sys->metcp
 
 | `HUB_PROP_*` | Prop | Model (disc, at runtime) | Where | Used |
 |---|---|---|---|---|
-| `TERMINAL` (0) | bank of six monitors, 8 x 25 x 16 | RM_3190 room-model piece 48 (`monitor_bank`) | east wall, x 135.2, z 92, screens to the hall | from x ~125 facing +x |
-| `LOCKER` (1) | locker door beside a control panel, 6 x 20 x 20 | RM_9140 room-model piece 12 (`control_locker`) | west wall, x 3.5, z 92 | from x ~13 facing -x |
+| `TERMINAL` (0) | the palace office's desk with its computer, papers and pens, the chair behind it, 20 x 13 x 14 | RM_1090 room-model node 4 with its subtree (`office_desk`) | the north-east corner beside the east door, x 126, z 112, its back to the north wall: a reception | from z ~99 facing +z (its front) |
+| `LOCKER` (1) | a row of four grey metal lockers, 20 x 18 x 6.4 | RM_3050 (the training facility's locker room) node 34 (`locker`; the room's single locker, node 59, stands open and empty) | west wall, x 3.3, z 90..110, doors to the hall | from x ~12 facing -x (its front) |
+
+Both clear of the spawn points (the nearest, 108/106 and 24/96..106, stay more than the player's radius off the boxes),
+the doors and the walks of 6.4. Pieces of a room with enemies are fine (the room model's texture list is the first,
+`placer_glue.c`; records still need a room without them). **Labels** (after M5, the user's wish): "Create Game" above the
+desk, "Change Character" above the lockers, drawn as the name tags (`hub_ghost.c prop_labels`: 3 units over the box, in
+range 80, smaller and fainter farther away, only in the current fixed camera's cut or over the shoulder; in the language,
+gold), before the ghosts' tags, which move up out of their way (and do not count against Name Tags' "Nearby" four). The
+name tags' and labels' cut test is `cam.ncut` (it was `sys->cut_no`, which nothing sets: tags showed only for ghosts in
+cut 0's area).
 
 Their use calls `hub_prop_used(prop)` in `extras_glue.c` (M1c: logged `hub: the terminal used`; M3 opens the HUB
 TERMINAL and the look select there). The placer's model memory grew to 320 KB for them (`placer_glue.c KEEP`).
@@ -1489,7 +1519,7 @@ and `hub_room.c`'s donor splice), serve it under its own room number.
 | Interface | Owner | Users | Content |
 |---|---|---|---|
 | `pc/src/net/hub_proto.h/.c` | M1a (first deliverable, within its first commit) | M1b, fuzz | constants, `HUB_*_LEN`, `HubMsg` parse/build (`hub_parse`, `hub_build`), seal/open, handshake derivations, card make/check, handoff seal/open, ID and `#XXXX`; byte layouts of section 3 exactly |
-| `pc/src/net/hub_hall.h` | M1c | M1a, M2 | `HUB_HALL_REV` (2), bounds boxes, 32 spawn points of the hub room (6.4) |
+| `pc/src/net/hub_hall.h` | M1c | M1a, M2 | `HUB_HALL_REV` (4), bounds boxes, 32 spawn points of the hub room (6.4) |
 | `pc/src/net/hub_client.h` | M1b | M2, M3, M4 | below |
 | `pc/src/host/hub_room.h/.c`, the props in `extras.c` / `extras_glue.c` | M1c | M2, M3 | `hub_room_set(on)` (make and serve RM_1900, 6.2), `hub_room_active()`, `hub_room_here(stg, rom)`, `HUB_ROOM_*`; the props `HUB_PROP_TERMINAL` / `HUB_PROP_LOCKER` and their use in `hub_prop_used(prop)` (6.5); entry positions 0..4 (the room's), spawn points from `hub_hall.h` |
 | `pc/glue/hub_glue.c` (`pc_hub_on`, enter/leave, sandbox hooks), `hub_ghost.c` | M2 | M3, M4 | `hub_ghost_draw()`, `hub_enter()`, `hub_leave_for(action)` |
