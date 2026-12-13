@@ -19,6 +19,7 @@ static const struct Key {
     { "port", T_INT, F(port), 1, 65535, NULL, "UDP port (restart to change)" },
     { "listen", T_LISTEN, 0, 0, 0, NULL, "local IPv4 address(es) to listen on, comma-separated; 0.0.0.0 = all (restart to change)" },
     { "key_file", T_PATH, F(key_file), 0, 0, NULL, "the static X25519 secret(s), 1 or 2 lines of 64 hex, mode 0600 (restart to change)" },
+    { "key_index", T_INT, F(key_index), 0, 1, NULL, "the line of key_file in use: 0 the first, 1 the second (a key rotation)" },
     { "ban_file", T_PATH, F(ban_file), 0, 0, NULL, "the persistent bans and hides (the only file the hub writes)" },
     { "region", T_INT, F(region), 0, 255, NULL, "sent in WELCOME and list entries (0 unknown, 1 EU, 2 US)" },
     { "max_players", T_INT, F(max_players), 1, 65535, NULL, "hub sessions at once (restart to change)" },

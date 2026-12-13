@@ -144,10 +144,9 @@ static int same_host(const char* a, const char* b)   /* ASCII, case ignored (DNS
     for (; *a && *b; a++, b++) if ((*a | 32) != (*b | 32)) return 0;
     return !*a && !*b;
 }
-static int pinned_pk(const HubCli* c, int index, const uint8_t** pk)
+static int key_ok(const HubCli* c, int index, const uint8_t spk[32])   /* official hubs: the pinned keys (hub_pin_ok) */
 {
-    *pk = c->pin == 1 ? HUB_EU_PK[index & 1] : c->pin == 2 ? HUB_US_PK[index & 1] : NULL;
-    return *pk && !is_zero(*pk, 32);    /* (a zero entry pins nothing: hub_proto.h) */
+    return !c->pin || hub_pin_ok(c->pin == 1 ? HUB_EU_PK : HUB_US_PK, index, spk);
 }
 
 static void push_ev(HubCli* c, const HubEvent* e)
@@ -267,10 +266,9 @@ static void begin(HubCli* c)
 
 static void on_challenge(HubCli* c, const HubMsg* m)
 {
-    const uint8_t* pin;
     HubMsg a;
     if (c->auth_n || m->nonce != c->nonce) return;   /* (one CHALLENGE per HELLO round: a later one is a copy) */
-    if (pinned_pk(c, m->key_index, &pin) && crypto_verify32(pin, m->spk)) { fail(c, HUBC_E_KEY, 0); return; }   /* (official hubs) */
+    if (!key_ok(c, m->key_index, m->spk)) { fail(c, HUBC_E_KEY, 0); return; }
     memcpy(c->cookie, m->cookie, 16);
     memcpy(c->s_epk, m->epk, 32);
     memcpy(c->s_spk, m->spk, 32);

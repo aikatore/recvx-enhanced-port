@@ -1,6 +1,7 @@
 # Co-op hub (specification)
 
-Status: **M0 design**; built so far: M1a (server), M1b (client net layer), M1c (the room), M2 (the game mode and the ghosts: 5.13), M3 (the screens: 5.14), M4 (join, invite, listing, the way back: 5.15); the "as built" notes say where the code differs. This document is the contract between the parallel milestones
+Status: **M0 design**; built so far: M1a (server), M1b (client net layer), M1c (the room), M2 (the game mode and the ghosts: 5.13), M3 (the screens: 5.14), M4 (join, invite, listing, the way back: 5.15), M5 (the keys in the server manager, the docs, the tablet run, the release
+checklist: 2.7, 3.3, 5.16, 7.5); the "as built" notes say where the code differs. This document is the contract between the parallel milestones
 (server, client net layer, room, game mode); a change to a layout or rule here comes first, the code follows. The
 user's decisions of 2026-12-12 are binding and quoted where they apply ("D1".."D10", see the end). Related:
 [COOP.md](COOP.md) (the 2-player co-op this brokers, its security model), [SERVER.md](SERVER.md) (the rendezvous
@@ -91,7 +92,8 @@ default and a ctest checks it equals the defaults.
 |---|---|---|---|
 | `port` | 48400 | 1-65535 | UDP port |
 | `listen` | 0.0.0.0 | up to 8 IPv4 | one socket each, as `recvx-server` |
-| `key_file` | `key` next to the config | path | the server's static X25519 secret(s): 1 or 2 lines of 64 hex (index 0 and 1, section 3.3). Mode 0600 required, else refused. Missing: generated at first start (index 0) and its public key logged once |
+| `key_file` | `key` next to the config | path | the server's static X25519 secret(s): 1 or 2 lines of 64 hex (line 1 = key index 0, line 2 = index 1, section 3.3). Mode 0600 required, else refused. Missing: generated at first start (index 0) and its public key logged once |
+| `key_index` | 0 | 0-1 | (M5) the line of `key_file` in use. Reload: the key file is read again and this applied (no restart; running sessions keep their keys); an index the file has no line for is refused at start (exit 1) and ignored on a reload (logged, the running key stays) |
 | `ban_file` | `bans` next to the config | path | the persistent bans and hides (section 3.10); written by atomic rename; the only file the hub writes |
 | `region` | 0 | 0-255 | sent in WELCOME and list entries (0 unknown, 1 EU, 2 US); for later region choice |
 | `max_players` | 2048 | 1-65535 | sessions at once (~2 KB each). Restart to change |
@@ -179,7 +181,7 @@ On disk only the `key_file` and `ban_file`.
   ID is 32 hex (or the first 8 when unique online). Answers are text. The server manager gets these as buttons.
 * Health check: a HELLO round trip.
 
-### 2.7 In the server manager (to add in M1a/M5; `/work/Projekte/recvx-server-manager/`, not changed by M0)
+### 2.7 In the server manager (built in M1a, keys in M5; `/work/Projekte/recvx-server-manager/`, its README "The hub")
 
 The manager knows one service per server today (`recvx-server`: the Edit page's **Game port**, the **Server config**
 page built from `rsm/remote.py CONF_KEYS` with key, kind, default, range and "needs a restart", pushed and reloaded over
@@ -204,6 +206,20 @@ SSH, status-json polled every minute). The hub becomes a second, optional servic
   10 minutes ("hub full: raise Halls per server") besides the usual unreachable / restart alerts.
 * **Moderation**: buttons for the OPER commands (ban, unban, hide, unhide, kick, find, bans) on the hub's page, run
   as `recvx-hub-client 127.0.0.1 oper "..."` over SSH with validated arguments.
+
+**As built (M5): the keys in one place.** The Hub page's **Keys** card shows both public keys (index 0 and 1, read with
+`recvx-hub --config ... --keys` every poll; which one the running hub offers comes from `recvx-hub-client hello`) and has:
+**Generate next key** (`recvx-hub --new-key` on the server: the line not in use gets a fresh key; the secret never leaves
+the server; an existing next key is replaced only when ticked), **Switch to next key** (the manager keeps `key_index` per
+server and writes it into every config it pushes; switch = flip it, SIGHUP, check that hello offers the new index within
+5 s, else push the old one back), **Export pins** (the exact C definition `const uint8_t HUB_EU_PK[2][32] = {...};` /
+`HUB_US_PK` of this server by host or region, index 0 and 1, a missing key as zeros, with the instruction where it goes:
+3.3), **Back up hub keys** (optional and explicit: the key file copied into the manager's `data/hub-keys/<id>-<time>.key`,
+directory 0700, file 0600, the public keys and index in a `.json` beside it; never shown on a page or logged) and
+**Restore hub keys** (a backup of any server record back to `~/recvx-hub/key` 0600 of a reinstalled server, its key
+index taken over; only while that hub is stopped or not installed, a key already there kept as `key.replaced-<time>`).
+Install, update, switch and roll back of the hub itself were built in M1a and are proven by the manager's
+`tests/e2e_hub.py` over real SSH (7.5). Deploy steps: 7.5.
 
 ### 2.8 Later: regions and load balancing
 
@@ -351,6 +367,23 @@ WELCOME again; nothing else changes.
 | 34 | 2 | zero |
 
 Requests are retried every 500 ms for up to 10 s (as the rendezvous client); then "No reply from the hub server".
+
+**As built (M5): pins and rotation.** `key_file` line 1 is key index 0, line 2 index 1; `key_index` (2.3) picks the one the
+hub offers in CHALLENGE (before M5 the last line was used). The game's pins are indexed the same way: `HUB_EU_PK[i]` /
+`HUB_US_PK[i]` (`pc/src/net/hub_proto.c`, declared in `hub_proto.h`) is the public key of line i of that server's key
+file, filled in a release commit from the server manager's **Export pins** (2.7). `hub_pin_ok` decides for an official
+host (`eu.` / `us.cvxenhanced.de`): a table of all zeros pins nothing (builds before the servers exist: the key is taken
+as offered); a table with any pin refuses an index whose entry is zero, and a key different from its pin
+(`HUBC_E_KEY`: "This is not the hub server it claims to be."), so an impostor cannot pick the unpinned index. A Custom
+hub is never pinned. A rotation therefore: **Generate next key** (the other line), ship a release whose tables hold both
+keys, wait until players updated, **Switch to next key** (no restart: SIGHUP reads the key file again); players of a
+build that pins only the old key cannot reach the hub after the switch. The next rotation replaces the old line in turn.
+The tools: `recvx-hub --config FILE --keys` prints `index N: HEX (in use|next)` per line (the server manager parses it),
+`--new-key` makes the next key (written to `key.new`, 0600, fsync, renamed) and prints the same; neither needs the hub
+running. The address hashes of bans (`ban ID HOURS ip`) are keyed with a random salt kept in the ban file (`salt HEX`
+line), not with key 0, so they survive a rotation. ctest `hub` (`test_pins`, the ban salt across a changed key 0) and
+`hub_cli` (`--keys`, `--new-key` with index 0 and 1 in use, the switch by SIGHUP with the bans kept, a `key_index`
+without its line refused).
 
 **ERROR** (s -> c, clear, 24 bytes; this layout is frozen across all `HUB_VERSION`s so an old or new client can read
 it): `code` u16 at 8, the server's `HUB_VERSION` u16 at 10, `detail` u32 at 12 (seconds left of a ban, the limit
@@ -601,7 +634,8 @@ sender's interest set, and muted senders' are dropped by the receiver.
   shown. **Hide**: mute and the ghost not drawn, its name not shown anywhere. The UI: PLAYERS list on the PC, and the
   action button facing a ghost (section 5.6). The hub settings beside them: `hub_players_drawn` ("Players Drawn", 5.3)
   and `hub_name_tags` ("Name Tags" 0 On, 1 Nearby, 2 Off, 5.5).
-* **Global** (the server, `ban_file`, lines `ban|hide ID-hex expiry-unix [ip-hash]`): **ban** refuses AUTH (`E_BANNED`,
+* **Global** (the server, `ban_file`, lines `ban|hide ID-hex expiry-unix [ip-hash]`, and since M5 one `salt HEX` line: the
+  key of the address hashes, 3.3): **ban** refuses AUTH (`E_BANNED`,
   `detail` = seconds left) and ends a live session (BYE `B_BANNED`); optional `ip`: a keyed hash of the address (key in
   `key_file`'s secret, never the address itself) is banned with it. **hide** (`WF_RESTRICTED`): the player may walk the
   hub but is shown as "Player" (`RF_HIDDEN`), cannot PUBLISH, PROPOSE or later EMOTE (`RESTRICTED`).
@@ -676,7 +710,7 @@ passwords it brokers, the players' games (memory safety), the hub's availability
 | Position teleport, garbage poses | Server bounds, speed and spawn checks (3.11); the client bounds-checks again and interpolates, so even a lying hub cannot place a ghost outside the hall or make the game index out of range. Ghosts have no collision and no effect on anyone's game. |
 | Name abuse | Restricted character set and length, no other free text anywhere (D4), local hide, global hide replaces the name with "Player". No word filter in v1 (D10). |
 | IP privacy | The hub never sends any address to a client: no address field exists in any hub message. The handoff carries only a room code and password. A player's address reaches the partner only through the rendezvous flow after acceptance (INTRO and punching), as for any co-op session today (with Hide IP Addresses for the screen). Server logs: as `recvx-server` (no addresses at normal level, /24 in verbose). Proofs: ctest `hub_privacy` (every server-to-client plaintext scanned for the other clients' addresses) and `hub_check.sh` (two real games: up to the acceptance neither exchanged a datagram with any address but the hub's and the co-op server's, 5.15). |
-| Malicious hub or operator | It cannot read or forge handoffs (3.8), cannot sign cards, cannot place out-of-bounds ghosts. It can deny service, lie about lists and presence, and see metadata (who proposed to whom, names, IDs, addresses). The official hubs' keys are pinned against DNS hijacking. |
+| Malicious hub or operator | It cannot read or forge handoffs (3.8), cannot sign cards, cannot place out-of-bounds ghosts. It can deny service, lie about lists and presence, and see metadata (who proposed to whom, names, IDs, addresses). The official hubs' keys are pinned against DNS hijacking (by key index; a pinned table refuses an unpinned index: 3.3). |
 | Hub crash takes games down | Separate process and port; games never depend on it once joined; a hub restart only drops presence (2.5). |
 | Hostile datagrams crash the hub or game | Exact sizes, bounded counts, every field validated (3.11); fuzz ctest from M1a on (both directions), ASan/UBSan. |
 | Malicious partner after acceptance | The existing co-op hardening (COOP.md "Security": every datagram checked, allowlists, the hand-in checks) is now facing strangers; acceptance is explicit, Decline is the default button, the joining player confirms once more ("Do you really want to join ...'s lobby?"), and the address exposure after acceptance is documented (section 4, USER_GUIDE.md privacy notes from M5), not shown in the prompt (D10). |
@@ -859,7 +893,8 @@ hub if its game came from the hub, else to its title as today.
 Hub screens are `ui_rows` and the takeover screens of the existing menus: gamepad, keyboard, mouse and touch already
 work there. Interactables use the action button (touch: the existing on-screen action button). The prompt box takes
 touch on its buttons and the pad's confirm/cancel. The ghost budget defaults lower on Android (8) until the tablet gate
-(6.5) says otherwise.
+(6.7) says otherwise. As built: the touch on the hub's pages was checked on the tablet in M5 (5.16); the gate with ghosts
+on the tablet is still open (the test machine's firewall, 5.16).
 
 ### 5.12 Translations
 
@@ -1163,6 +1198,36 @@ tablet and Windows runs (as before: not run here).
 in-game toast names the path "PAUSE, CO-OP, REQUESTS" (the font has no '>'). Invites to a player who hosts outside the hub
 are declined by its game (not specified).
 
+### 5.16 As built (M5): keys, docs, the tablet
+
+* **Dropped from M5** (user, 2026-12-13): own textures and the RPD hall; the hub keeps the repaired retail hall RM_1900
+  (6.2a), the recreation stays parked (6.8).
+* **Keys in one place, the server manager** (2.7, 3.3): `key_index`, `recvx-hub --keys` / `--new-key`, the reload that
+  reads the key file again, strict pins (`hub_pin_ok`), the ban salt; the manager's Keys card (both keys, next key,
+  switch, Export pins, backup and restore). No real key is in the repository: the pin tables stay zero until the release
+  that ships the hub (7.5).
+* **Docs** as built: this file, [COOP.md](COOP.md) (privacy, pins), [SERVER.md](SERVER.md) (deploy steps on the official
+  hosts), [USER_GUIDE.md](USER_GUIDE.md) (privacy: no addresses in the hub, the address after an acceptance as in
+  today's co-op, mute / hide / ban, which hub is real), [ANDROID.md](ANDROID.md) (the hub by touch, Players Drawn 8,
+  the room file it keeps), CHANGELOG (Unreleased > Changes: the hub, the lobby's Listing).
+* **The tablet** (Xiaomi Redmi Pad Pro, Snapdragon 7s Gen 2, `Adreno (TM) 710 / OpenGL ES 3.2 V@0615.98`, the M5
+  debug APK, 120 Hz, internal 2x 1536x1024, Smoother Motion on): planned against a `recvx-hub` and `recvx-server` on the
+  development machine's LAN address with 16 fake players from a PC game. The tablet reached the machine (ICMP) but none
+  of its UDP datagrams arrived (the hub counted no HELLO; the game: "No reply from the hub server."): the machine's
+  firewall takes only established traffic, ICMP and SSH, and was not changed. So the hub with ghosts, the tablet's
+  perf gate with 16 ghosts and a PC-tablet join stay open (they need UDP 48400 and 47141 open towards the test
+  machine, or a test hub on the internet). (The desktop gate with 16 ghosts passed on an idle machine: 6.7.) What ran: the hub room on the tablet without a hub (it stays playable,
+  the HUB TERMINAL shows "No reply from the hub server."): 25 perf reports of 5 s, game 29.5..30.1 fps (no late
+  game frame: vblank lateness at most 1.9 ms), GPU 5.8..11.4 ms a frame, render exec 6.2..18.8 ms a frame (5 s means); and touch on the
+  hub's screens: START (Inventory) opens the HUB TERMINAL, a tap on SETTINGS opens its page (Players Drawn, Name Tags,
+  Muted and hidden players, GAME SETUP, BIORAND), BACK returns, CLOSE closes. Seen there: the touch buttons stay drawn
+  over the pages (as over PAUSE), and the help line shows keyboard key caps (Enter, Esc) after taps. Android keeps
+  Players Drawn 8 (5.11) until the tablet is measured with ghosts.
+* The tablet's files: its `recvx.ini` was replaced by a copy with the LAN co-op server for the run and the original
+  put back, as `recvx.log` and `recvx-crash.log`; the room file the hub made (`mods/import/hub/RM_1900.hub`) and its
+  folders were removed; the app folder's hash list equals the one before, and the previously installed APK was
+  installed again (same SHA-256).
+
 ## 6. The hub room
 
 ### 6.1 What it is
@@ -1363,6 +1428,21 @@ its p50 is the reference's and its p99 within 10 % of it (34.61 / 34.31, 34.81 /
 33.3 ms" could not be shown on this shared machine (the reference misses frames the same way); repeat it on an idle
 machine with M5's tablet run. (A first round during a heavier load, load ~23, gave the same picture.)
 
+**M5: the gate with 16 ghosts on an idle machine** (load 0.6..1.2 throughout; the build of M5, i686, 1280x960 offscreen,
+AMD iGPU `AMD Ryzen 7 9800X3D 8-Core Processor (radeonsi, raphael_mendocino, ACO, DRM 3.64, 7.3.8-1-cachyos) / 4.6 (Core
+Profile) Mesa 26.2.4-arch1.1`, 16 fakes, Players Drawn 16, 300 s each, the M2 scripts):
+
+| Case | interval p50 / p99 / max ms, frames > 35 ms | game p50 / p99 ms | render p50 / p99 ms | GPU mean / worst 10 s ms |
+|---|---|---|---|---|
+| hub, stand (7.2 drawn, up to 9; 10,458 triangles) | 33.37 / 33.41 / 33.56, 0 | 0.13 / 0.26 | 0.64 / 1.28 | 9.15 / 11.22 |
+| RM_2030, stand | 33.37 / 33.41 / 33.45, 0 | 0.05 / 0.10 | 0.47 / 0.83 | 10.60 / 26.34 |
+| hub, walk (2.1 drawn, up to 12) | 33.37 / 33.41 / 33.59, 0 | 0.13 / 0.28 | 0.73 / 1.83 | 6.64 / 9.94 |
+| RM_2030, walk | 33.37 / 33.41 / 33.61, 0 | 0.06 / 0.11 | 0.38 / 1.25 | 6.23 / 11.09 |
+
+**Gate passed on the iGPU**: no late frame at all (every interval within 0.25 ms of the 30 Hz vblank, none over 35 ms),
+p50 and p99 equal to the reference's, GPU time below the reference's when standing and within 0.5 ms of it walking. The
+tablet's gate with ghosts is still open (5.16).
+
 ### 6.8 Parked: our own recreation of the RPD main hall
 
 M1c first built the RPD hall as our own geometry (commits up to `b27c422` on the M1c branch; tools kept in
@@ -1431,7 +1511,7 @@ when `RECVX_HUB_FAKE` is set. They share the game's socket and address, so a hub
 | **M2** game mode + ghosts | `hub_glue.c` (entry/exit, sandbox rules, hub pause), `hub_ghost.c` (pool, cache, budgets, fallback), name tags, RETURN TO LOBBY plumbing (`hub_return`) | `identity_check.sh` native and `RECVX_NATIVE3D=0`, i686 vs x86_64 (the normal game is unchanged: every hook behind `pc_hub_on()`); the all-scenes sweep (vanilla, cast + imports, extra enemies) on i686 and x86_64; 30 minutes crash-free with 16 fake players (`RECVX_HUB_FAKE=16`) and 32 in the instance on i686, x86_64 and the tablet; the measured draw budget N (frame time vs ghosts drawn on the iGPU and the tablet) written into 6.3; perf gate 6.7 with 16 ghosts |
 | **M3** interactables + screens | HUB TERMINAL, locker, ghost menu, prompts, MULTIPLAYER > HUB, Listing row, PAUSE > CO-OP > REQUESTS, translations | `test_menu_tr`; `layout_check.sh` and `screens_check.sh` with the new screens (all languages, Arabic); touch and gamepad on the tablet; legacy menu unchanged (screens check) |
 | **M4** join/invite end to end | title pending actions (host lobby with Listing, guest join with handed-off code), publish/unpublish from the lobby and in game, prompts wired, return to the hub after games and lobbies | `pc/tools/hub_check.sh` (two game instances and a local `recvx-hub` + `recvx-server` under `unshare -rn`, `--coop-conn auto`: request accepted -> co-op session up; declined; timeout; invite with Create Game; re-handoff after a server room loss; return to hub after LEAVE); `coop_crossplay_check.sh` variant through the hub (i686 vs x86_64, arm64 qemu); Windows builds only; existing `coop_*_check.sh` unchanged results |
-| **M5** polish + ship | own textures, atmosphere pass, server manager deployment of both hubs, docs (COOP, SERVER, USER_GUIDE, ANDROID, MENUS, this file to "as built"), CHANGELOG (Unreleased > Changes), tablet run, release checklist (dependency check) | the full test table; perf gate on the final room; a 1-hour public soak on one hub with metrics |
+| **M5** polish + ship | own textures, atmosphere pass, server manager deployment of both hubs, docs (COOP, SERVER, USER_GUIDE, ANDROID, MENUS, this file to "as built"), CHANGELOG (Unreleased > Changes), tablet run, release checklist (dependency check) | the full test table; perf gate on the final room; a 1-hour public soak on one hub with metrics. **As built** (5.16, 7.5): textures dropped (the retail hall stays); the keys in the server manager; docs and CHANGELOG; the tablet run without a hub (firewall); the soak waits for the real servers |
 
 ### 7.3 Risks
 
@@ -1469,6 +1549,42 @@ All of M0's open questions are decided; the answers are worked into the sections
 | 9 | Ghost footsteps | later; the v1 hub is silent apart from the BGM (5.3) |
 | 10 | Prompt wording | soft: "Do you really want to join Name#XXXX's lobby?", no address warning in the prompt; the fact stays documented (4, 5.8) |
 | new | Halls per server | configurable (`halls`, `players_per_hall`), set in the server manager (2.3, 2.7) |
+
+### 7.5 Deploying and releasing the hub (M5)
+
+**What the server manager does, verified here**: its unit tests (68: config keys, operator commands, status parsing,
+the update and restart-when-idle on a fake remote, the alerts, the rollout, the migration, the keys: `--keys`
+parsing, the pins' C lines byte for byte, the secret only on stdin, next key / switch / revert / backup / restore on a
+fake hub) and `tests/e2e_hub.py` over real SSH with a local sshd (a fake `systemctl`/`journalctl` and a fake GitHub;
+the hub binaries of this repository, packaged as `package.sh --hub` does): release check with the hub archive and its
+checksum, hub off (not polled) and on, **install** (the key made on the server, the public key read back), 6 fake
+players in 2 halls of 2, config push + reload, operator commands, **update** 0.9.0 -> 0.9.1 by restart (key and bans
+kept, no alert), **roll back**, then the keys (next key with index 0 still offered, backup 0600 equal to the key file,
+switch by reload, an update keeping `key_index`, restore refused while the hub runs, restore onto a new server record
+with the old key offered again), the hub's web pages (Export pins shown, no secret on any page): **E2E HUB PASSED**.
+Not verified here: a real VPS with systemd and ufw (the fake systemctl stands in), the Portainer deployment of the
+manager, a real GitHub release (none has a hub archive yet).
+
+**Deploy** (per host, EU and US): [SERVER.md](SERVER.md#the-co-op-hub-on-the-official-hosts): Edit > Hub on, the
+bootstrap lines (ufw, reserved port), Install, Generate next key, Back up hub keys, Export pins of both hosts into
+`pc/src/net/hub_proto.c` in the release commit.
+
+**Release checklist** (before "push as X.Y.Z" with the hub):
+
+1. Both hubs installed by the server manager and answering (the Hub page: state ok; `recvx-hub-client HOST hello`
+   from outside: a CHALLENGE), UDP 48400 open at the VPS provider too.
+2. Their next keys made and both hosts' keys backed up (Keys card).
+3. The pins filled from Export pins (EU and US, index 0 and 1) in the release commit; a check before tagging: a
+   desktop build reaches both official hubs (a hub whose key differs from its pin is refused with "This is not the hub
+   server it claims to be.").
+4. CI's server job builds `recvx-hub` (`cmake -S pc/hub`), runs its ctests (`hub`, `hub_fuzz`, `hub_cli`, `hub_load`)
+   and packages `recvx-hub-X.Y.Z-linux-x86_64.tar.gz` with `package.sh --server ... --hub build-hub` (in `SHA256SUMS`;
+   the server manager checks it like the server's archive).
+5. The dependency check of CLAUDE.md (SDL3, ImGui, miniupnpc, libnatpmp, zstd, xxHash, Monocypher (also the hub's
+   pin in `pc/hub/CMakeLists.txt`), bcdec, the GitHub Actions) with the usual proofs for any bump.
+6. Still open from M5 (5.16): the tablet with ghosts (perf gate, a PC-tablet join through the hub) and a 1-hour soak on
+   a real hub with metrics; Android's Players Drawn stays 8 until then.
+7. CHANGELOG: the hub lines are in Unreleased > Changes.
 
 ## Decisions (user, 2026-12-12)
 

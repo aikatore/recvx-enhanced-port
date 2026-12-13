@@ -275,9 +275,14 @@ int hub_handoff_seal(uint8_t blob[HUB_BLOB_LEN], const HubHandoff* h, const uint
 int hub_handoff_open(HubHandoff* h, const uint8_t blob[HUB_BLOB_LEN], const uint8_t my_hsk[32], const HubCard* host,
                      const HubCard* guest, uint32_t pid);
 
-/* official hubs' static public keys (HUB.md 3.3): index 0 current, 1 next. All zero until the
-   servers' keys exist (M5): a zero entry pins nothing. */
+/* official hubs' static public keys (HUB.md 3.3), by the hub's key index: the two lines of its key_file
+   (one in use, the other the next for a rotation). Filled in a release commit from the server manager's
+   "Export pins" (docs/SERVER.md); all zero until then. */
 extern const uint8_t HUB_EU_PK[2][32], HUB_US_PK[2][32];
+/* 1 when a CHALLENGE's static key `spk` of index `index` may be used with this pin table: a table of all
+   zeros pins nothing (a build without pins: taken as offered); otherwise the index must have a non-zero
+   pin equal to spk (an empty slot is refused, so an impostor cannot pick the index nobody pinned) */
+int hub_pin_ok(const uint8_t tab[2][32], int index, const uint8_t spk[32]);
 
 #ifdef __cplusplus
 }

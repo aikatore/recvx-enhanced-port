@@ -148,7 +148,7 @@ UNHIDE; from PLAYERS or the action button facing a ghost); and the prompts (a di
 MUTE, DECLINE chosen first; joining asks "Do you really want to join ...'s lobby?", NO first). List pages (PUBLIC GAMES,
 INVITES, HALLS, PLAYERS, the muted and hidden players) use the whole width in rows of 22 px and scroll; menu pages have the
 pause's rows and its right panel. Value rows change with Left / Right (or their arrows), PUBLIC GAMES also with L1 / R1;
-Cancel, Select, Esc or a right click go back. PAUSE > CO-OP gets **REQUESTS** while a join request waits (HUB.md 5.8).
+Cancel, Select, Esc or a right click go back; on Android taps choose rows and arrows (checked on the tablet in M5, HUB.md 5.16). PAUSE > CO-OP gets **REQUESTS** while a join request waits (HUB.md 5.8).
 The lobby's **Listing** row (host): Private by default (HOST GAME), Public needs a co-op server and no password (setting
 a room password makes it Private); from the hub's CREATE GAME it is what was chosen there.
 

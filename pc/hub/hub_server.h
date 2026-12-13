@@ -17,6 +17,7 @@ typedef struct HubConfig {
     int port, nlisten;
     uint8_t listen[HUB_LISTEN_MAX][4];
     char key_file[HUB_PATH_MAX], ban_file[HUB_PATH_MAX];   /* empty: next to the config file (main.c) */
+    int key_index;          /* the line of key_file in use: 0 or 1 (rotation, HUB.md 3.3) */
     int region, max_players;
     int halls, players_per_hall, hall_fill, switches_per_min, switch_cooldown;
     int ghosts_k, pose_hz, poses_hz;
@@ -45,8 +46,12 @@ typedef struct HubProc {
 extern HubProc hub_proc;
 
 typedef void (*HubSend)(const RdvAddr* to, const uint8_t* buf, int n);
-/* keys: the static X25519 secret(s) of key_file (index 0, optionally 1). 0: out of memory or no randomness */
+/* keys: the static X25519 secret(s) of key_file (index 0, optionally 1); c->key_index the one in use.
+   0: out of memory, no randomness, or key_index not below nkeys */
 int hub_init(const HubConfig* c, const uint8_t keys[][32], int nkeys, HubSend send, uint64_t now);
+/* SIGHUP (main.c reads key_file again): the keys and the index in use from now on; sessions keep the keys
+   they made. 0 (nothing changed): key_index not below nkeys */
+int hub_set_keys(const uint8_t keys[][32], int nkeys, int key_index);
 void hub_reconfig(const HubConfig* c, uint64_t now);   /* SIGHUP: all but port, listen, key_file, max_players */
 void hub_free(void);
 void hub_input(const RdvAddr* from, const uint8_t* buf, int n, uint64_t now);

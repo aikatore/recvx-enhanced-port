@@ -4,6 +4,13 @@
 
 ### Changes
 
+- **Co-op hub**: MULTIPLAYER > **HUB** is a 3D lobby (the Antarctic mansion's hall, made from your disc) where you walk
+  among other players of your hall and find a partner without passing codes around: list your game publicly, ask to
+  join a public game, or invite a player; once the other side accepts, the two games join each other by themselves.
+  Pick your look at the locker, switch halls, mute or hide players. Nobody in the hub sees your internet address, and
+  nothing there touches your saves.
+- **Co-op lobby**: a new **Listing** row (Private / Public, Private by default): a Public game without a room
+  password is listed in the hub, so hub players can ask to join it.
 - **Benchmark**: SETTINGS > GRAPHICS > Run Benchmark plays a 3-minute tour of demanding rooms with your settings and
   saves a report (frame rates per room, graphics card, settings) in the game's `benchmark` folder, to attach to a bug
   report. Your saves and settings are not touched.

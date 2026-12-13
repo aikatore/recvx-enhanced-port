@@ -146,6 +146,14 @@ Debug builds take test aids from the start intent (`RecvxActivity.java`), e.g. a
 `adb shell am start -n de.cvxenhanced.recvx/.RecvxActivity --es recvx_env "RECVX_PERF_LOG=2;RECVX_PROFILE_CSV=/sdcard/Android/data/de.cvxenhanced.recvx/files/p.csv"`
 (the columns: [ARCHITECTURE.md](ARCHITECTURE.md#profiling-and-logging); `RECVX_TPS=1` for third person).
 
+## The co-op hub
+
+MULTIPLAYER > HUB works as on the desktop ([USER_GUIDE.md](USER_GUIDE.md), [HUB.md](HUB.md)): the touch controls walk
+the hall, START (Inventory) or the action button at the terminal opens the HUB TERMINAL, and its rows, arrows and
+the prompts' ACCEPT / DECLINE take taps. **Players Drawn** starts at 8 on Android (16 on the desktop); raise it under
+HUB TERMINAL > SETTINGS when the frame rate allows. The first visit makes the hub's room from your disc and keeps it
+as `mods/import/hub/RM_1900.hub` in the app's folder; nothing else is written there, your saves are not touched.
+
 ## BioRand
 
 BioRand (the randomizer, [BIORAND_INGAME.md](BIORAND_INGAME.md)) is a desktop program: the app can neither

@@ -1,7 +1,9 @@
 /* recvx-hub: the co-op hub server (docs/HUB.md). UDP, IPv4. Settings: defaults < config file <
    RECVX_HUB_PORT < command line; SIGHUP reads the file again (all but port, listen, key_file,
-   max_players, max_games). On disk only the key file (read, or made at the first start) and the
-   ban file (written by atomic rename). SIGTERM: everyone gets a BYE, then it stops. Linux. */
+   max_players, max_games; the key file is read again, and key_index applied). On disk only the key file
+   (read, or made at the first start, or by --new-key) and the ban file (written by atomic rename).
+   SIGTERM: everyone gets a BYE, then it stops. --keys / --new-key: the key file only (a rotation from the
+   server manager, HUB.md 3.3), the hub need not run. Linux. */
 #define _GNU_SOURCE
 #include "hub_server.h"
 #include "monocypher.h"
@@ -71,6 +73,9 @@ static void usage(FILE* f)
                "  -v, --verbose              log sessions, halls and proposals too\n"
                "  -h, --help                 this text\n"
                "  --version                  print the version\n"
+               "  --keys                     print the public keys of key_file (index, key, in use / next) and exit\n"
+               "  --new-key                  make the next key: the line of key_file not in use (key_index) gets a\n"
+               "                             fresh key (added, or replacing the old next key); then as --keys\n"
                "Every config key is also a flag (flags override the file):\n", HUB_CONFIG_PATH);
     hub_config_help(f);
 }
@@ -131,14 +136,16 @@ static void resolve(char* out, const char* name, const char* dflt, const char* c
 
 static int hexval(int c) { return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1; }
 
-/* the static key(s): 1 or 2 lines of 64 hex, mode 0600 (else refused); missing: made now */
-static int read_keys(uint8_t keys[2][32])
+static void hex32(const uint8_t b[32], char out[65]) { int i; for (i = 0; i < 32; i++) sprintf(out + 2 * i, "%02x", b[i]); }
+
+/* the static key(s): 1 or 2 lines of 64 hex, mode 0600 (else refused); missing: made now when `make` */
+static int read_keys(uint8_t keys[2][32], int make)
 {
     struct stat sb;
     FILE* f;
     char line[256];
     int n = 0;
-    if (stat(key_path, &sb) != 0 && errno == ENOENT) {
+    if (make && stat(key_path, &sb) != 0 && errno == ENOENT) {
         uint8_t pk[32];
         char hex[65];
         int fd, i;
@@ -176,6 +183,36 @@ static int read_keys(uint8_t keys[2][32])
     fclose(f);
     if (!n) fprintf(stderr, "%s: no key in it\n", key_path);
     return n;
+}
+
+/* --keys: the public keys, one line each: "index N: HEX (in use|next)" (the server manager reads them) */
+static void print_keys(const uint8_t keys[2][32], int n, int in_use)
+{
+    int i;
+    for (i = 0; i < n; i++) {
+        uint8_t pk[32];
+        char hex[65];
+        crypto_x25519_public_key(pk, keys[i]);
+        hex32(pk, hex);
+        printf("index %d: %s (%s)\n", i, hex, i == in_use ? "in use" : "next");
+    }
+}
+
+/* --new-key: the line not in use gets a fresh key; written to a temporary file (0600, fsync) and renamed */
+static int new_key(uint8_t keys[2][32], int in_use)
+{
+    char tmp[600], text[2 * 65];
+    int fd, i, ok;
+    if (!rdv_random(keys[1 - in_use], 32)) { fprintf(stderr, "no randomness for the key\n"); return 0; }
+    for (i = 0; i < 2; i++) { hex32(keys[i], text + 65 * i); text[65 * i + 64] = '\n'; }
+    snprintf(tmp, sizeof(tmp), "%s.new", key_path);
+    unlink(tmp);
+    fd = open(tmp, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+    ok = fd >= 0 && write(fd, text, sizeof(text)) == (ssize_t)sizeof(text) && fsync(fd) == 0;
+    if (fd >= 0) ok &= close(fd) == 0;
+    crypto_wipe(text, sizeof(text));
+    if (!ok || rename(tmp, key_path) != 0) { fprintf(stderr, "%s: cannot write the new key: %s\n", key_path, strerror(errno)); unlink(tmp); return 0; }
+    return 2;
 }
 
 static void read_bans(void)
@@ -232,6 +269,15 @@ static int open_sockets(const HubConfig* c)
     return 1;
 }
 
+static void log_key_in_use(const uint8_t keys[2][32], int i)
+{
+    uint8_t pk[32];
+    char hex[65];
+    crypto_x25519_public_key(pk, keys[i]);
+    hex32(pk, hex);
+    hub_logf("recvx-hub: static key index %d in use: %s", i, hex);
+}
+
 static void describe(const HubConfig* c, const char* path, const char* what)
 {
     hub_logf("recvx-hub " RECVX_VERSION ": %s: protocol %d, config %s, port %d, up to %d players (%d per address), %d halls of %d (fill %d), "
@@ -263,13 +309,28 @@ int main(int argc, char** argv)
     HubConfig c;
     const char* path;
     uint8_t keys[2][32];
-    int i, nk;
+    int i, nk, keycmd = 0;
     uint64_t last_tick = 0, last_sec = 0, last_stats;
     struct timespec wall;
     for (i = 1; i < argc; i++)
         if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) { usage(stdout); return 0; }
         else if (!strcmp(argv[i], "--version")) { puts("recvx-hub " RECVX_VERSION); return 0; }
+        else if (!strcmp(argv[i], "--keys") || !strcmp(argv[i], "--new-key")) {   /* (taken out: no config key of that name) */
+            keycmd = argv[i][2] == 'k' ? 1 : 2;
+            memmove(argv + i, argv + i + 1, (size_t)(argc - i) * sizeof(*argv));
+            argc--; i--;
+        }
     if (load(&c, argc, argv, &path)) { fprintf(stderr, "recvx-hub: not started (configuration errors above)\n"); return 2; }
+    if (keycmd) {   /* no hub: the key file only (made when missing, as at a first start) */
+        resolve(key_path, c.key_file, "key", path);
+        nk = read_keys(keys, 1);
+        flush_log();
+        if (nk && c.key_index >= nk) { fprintf(stderr, "%s: key_index %d but only %d key(s)\n", key_path, c.key_index, nk); nk = 0; }
+        if (nk && keycmd == 2) nk = new_key(keys, c.key_index);
+        if (nk) print_keys((const uint8_t(*)[32])keys, nk, c.key_index);
+        crypto_wipe(keys, sizeof(keys));
+        return nk ? 0 : 1;
+    }
     signal(SIGPIPE, SIG_IGN);
     signal(SIGTERM, on_signal);
     signal(SIGINT, on_signal);
@@ -280,7 +341,9 @@ int main(int argc, char** argv)
     hub_proc.version = RECVX_RELEASE;
     hub_proc.started_at = (double)wall.tv_sec;
     hub_proc.start_ms = now_ms();
-    if (!(nk = read_keys(keys))) { flush_log(); return 1; }
+    if (!(nk = read_keys(keys, 1))) { flush_log(); return 1; }
+    if (c.key_index >= nk) { fprintf(stderr, "%s: key_index %d but only %d key(s) (recvx-hub --new-key makes the next one)\n", key_path, c.key_index, nk); return 1; }
+    log_key_in_use(keys, c.key_index);
     if (!hub_init(&c, (const uint8_t(*)[32])keys, nk, send_to, now_ms())) { fprintf(stderr, "out of memory or no randomness\n"); return 1; }
     crypto_wipe(keys, sizeof(keys));
     read_bans();
@@ -336,6 +399,17 @@ int main(int argc, char** argv)
                 hub_logf("recvx-hub: port, listen, key_file, max_players and max_games keep their values until a restart");
             n.port = c.port; n.nlisten = c.nlisten; memcpy(n.listen, c.listen, sizeof(c.listen)); n.max_players = c.max_players;
             n.max_games = c.max_games; memcpy(n.key_file, c.key_file, sizeof(n.key_file));
+            {   /* the key file again (a next key made by --new-key), key_index applied; a bad file keeps the keys */
+                uint8_t k2[2][32];
+                int n2 = read_keys(k2, 0);
+                if (n2 && n.key_index < n2 && hub_set_keys((const uint8_t(*)[32])k2, n2, n.key_index)) {
+                    if (n.key_index != c.key_index) log_key_in_use(k2, n.key_index);
+                } else {
+                    hub_logf("recvx-hub: key_index %d: the key file has no such key, the keys stay as they were", n.key_index);
+                    n.key_index = c.key_index;
+                }
+                crypto_wipe(k2, sizeof(k2));
+            }
             c = n;
             resolve(ban_path, c.ban_file, "bans", np2);
             hub_reconfig(&c, now_ms());
