@@ -43,6 +43,7 @@ void pc_ui_dialog_btns(float y0, float y1, float z, const char* l1, const char* 
 int pc_ui_dialog_btns_hit(float y1, const char* const* b, int n, float x, float y);
 int coop_hub_caps(void);                /* coop_glue.c: COOP_CAP_BIORAND_GEN when this build generates BioRand games */
 int pad_kb_start(void);
+void ui_no_gt(char* t);                /* ui_rows.c: a menu path's " > " as ", " */
 
 enum { P_UP = 0x1000, P_RIGHT = 0x2000, P_DOWN = 0x4000, P_LEFT = 0x8000, P_START = 0x800, P_SELECT = 0x100, P_L1 = 0x4, P_R1 = 0x8 };   /* Pad[] bits */
 /* the pause menu's layout (pause_glue.c) */
@@ -762,19 +763,16 @@ void hub_prompt_draw(void)
     if (w > 560) w = 560;
     pc_ui_rect(320 - w / 2 - 12, 18, 320 + w / 2 + 12, 46, 0xA0000000, 0.5f);
     pc_ui_text(320 - w / 2, 22, nt, w >= 560 ? 0.5f * 560 / pc_ui_text_w(nt, 0.5f) : 0.5f, age > 120 ? ((unsigned)(255 * (150 - age) / 30) << 24) | 0xD6B668 : C_GOLD);
-    if (!pc_hub_on() && hub_request_waiting(NULL, 0, NULL)) {   /* a toast outside the hub: where to answer (HUB.md 5.8), as
-                                                    PAUSE > CO-OP > REQUESTS with the font's arrows (it has no '>') */
-        const char* p[3] = { tr("PAUSE"), tr("CO-OP"), tr("REQUESTS") };
-        float pw = 0, x;
-        for (int i = 0; i < 3; i++) pw += pc_ui_text_w(p[i], 0.42f) + (i ? 18 : 0);
-        x = 320 - pw / 2;
-        pc_ui_rect(x - 12, 46, x + pw + 12, 66, 0xA0000000, 0.25f);   /* (behind the arrows, which draw at 0.3) */
-        for (int i = 0; i < 3; i++) {   /* (Arabic: from the right) */
-            const char* q = p[lang_rtl_text() ? 2 - i : i];
-            if (i) { pc_ui_arrow(x + 7, 56, lang_rtl_text() ? -1 : 1, 0xFFC8C8C2); x += 18; }
-            pc_ui_text(x, 49, q, 0.42f, 0xFFC8C8C2);
-            x += pc_ui_text_w(q, 0.42f);
-        }
+    if (!pc_hub_on() && hub_request_waiting(NULL, 0, NULL)) {   /* a toast outside the hub: where to answer (HUB.md 5.8),
+                                                    "PAUSE, CO-OP, REQUESTS" as the helps write a menu path (ui_no_gt: the
+                                                    font has no '>'; in game its arrows draw as specks) */
+        char t[TR_TEXT_MAX];
+        float pw;
+        tr_snprintf(t, sizeof(t), "%s > %s > %s", tr(lang_rtl_text() ? "REQUESTS" : "PAUSE"), tr("CO-OP"), tr(lang_rtl_text() ? "PAUSE" : "REQUESTS"));
+        ui_no_gt(t);
+        pw = pc_ui_text_w(t, 0.42f);
+        pc_ui_rect(320 - pw / 2 - 12, 46, 320 + pw / 2 + 12, 66, 0xA0000000, 0.5f);
+        pc_ui_text(320 - pw / 2, 49, t, 0.42f, 0xFFC8C8C2);
     }
     pc_ui_tight_apos(0);
     pc_ui_raw(0);

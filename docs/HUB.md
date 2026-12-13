@@ -1122,7 +1122,7 @@ another version, which never sees a game.
 
 **Requests outside the hub** (5.8): the host's lobby shows **REQUESTS** (`NR_REQ`, the oldest's `Name#XXXX`) above START
 GAME; Confirm opens ACCEPT / DECLINE / MUTE (DECLINE first; `pc_ui_dialog_btns`). In a game the note "Name#XXXX asks to
-join your game." with a line PAUSE > CO-OP > REQUESTS under it (the font's arrows; `hub_prompt_draw` now also outside the
+join your game." with a line "PAUSE, CO-OP, REQUESTS" under it (a menu path as the helps write it; `hub_prompt_draw` now also outside the
 hub, drawn only while a hub session has a fresh note). An invite to a player who hosts outside the hub is declined by its
 game at once (no game is left for another).
 
@@ -1146,6 +1146,22 @@ with its free place; A's end), P (a password unlists for good); in every case an
 the joins no pointer on the wire (`RECVX_COOP_PTRSCAN`) and, up to the acceptance, no address but the hub's and the
 co-op server's in either game (the IP privacy of 5.2b end to end; the wire scan is ctest `hub_privacy`). `RECVX_BIN2`
 runs B on another build: i686 against x86_64 both ways is the crossplay through the hub.
+
+**Proofs (M4, 7.2)**, against main's build (0aa0ee0): `identity_check.sh` (intro, play, door, fx, water, tour, spawn, movie)
+native and `RECVX_NATIVE3D=0` on i686, native on x86_64, and i686 against x86_64: every frame, stream and sample identical.
+`layout_check.sh` and `screens_check.sh` (MENU=legacy and new): 0 differ. `hub_check.sh` all cases (J D T I R L G P): every
+check passed on i686, and as crossplay with B on x86_64 (A i686) and B on i686 (A x86_64); a join with B on arm64 under qemu
+(the J case by `pair.sh`, the arm64 cross build): B asked, joined A's lobby and A's game in 0/0, "the partner plays on Linux
+arm64", no pointer on the wire. Every `coop_*_check.sh` (13, `coop_crossplay_check` with an x86_64 guest) passes as
+before. ctest on i686 (77) and x86_64 (78, with `hub_check` and `hub_sandbox` and the disc) and the network tests in a
+namespace on both; `menu_tr` and `lang` with the new row ("From the hub"). Windows i686 and x64 and the Android arm64 debug
+APK build. No shared game logic changed (every change runs only with a hub session or a lobby from the hub; the co-op
+receive loop hands on datagrams with the hub's magic from the hub's address only), so no all-scenes sweep. Not done: the
+tablet and Windows runs (as before: not run here).
+
+**Deviations from 5.8**: the host's lobby row's dialog is ACCEPT / DECLINE / MUTE as in the hub (no time left shown); the
+in-game toast names the path "PAUSE, CO-OP, REQUESTS" (the font has no '>'). Invites to a player who hosts outside the hub
+are declined by its game (not specified).
 
 ## 6. The hub room
 
