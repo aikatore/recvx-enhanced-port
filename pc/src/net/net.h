@@ -44,6 +44,9 @@ uint32_t net_ms(void);                                  /* monotonic millisecond
 uint64_t net_us(void);                                  /* monotonic microseconds */
 int  net_local_ip(char* out, int cap);                  /* this PC's LAN address (route to the internet), no traffic */
 int  net_local_port(void);                              /* the open socket's port (host order), 0 when none */
+/* test aid: track every address a datagram went to or came from (off by default); the list as "a.b.c.d:port ..." */
+void net_peers_track(int on);
+const char* net_peers(char* out, int cap);
 
 /* Host port mapping on the router (portmap.c): UPnP IGD, NAT-PMP as fallback, on a background
    thread. start/stop never block; the mapping is removed on stop and at exit. */

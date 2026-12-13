@@ -569,6 +569,11 @@ int hub_menu_input(int port, int esc)
     ui_device(press, m->moved || m->left || m->right || esc);
     x = hm.rtl ? 640 - m->x : m->x;
     hm.frames++;
+    if (hub_leaving()) {   /* (leaving the hub: CREATE GAME, an accepted invite, a handoff; it waits for OPTION to close) */
+        hub_menu_close();
+        AdvWork.OptFadeType = 0;
+        return -1;
+    }
     if (hm.page == HP_GAMES && hm.frames % 300 == 0) hubc_list(hm.gpage);   /* (every 10 s; the hub allows 30 a minute) */
     if (hm.page == HP_HALLS && hm.frames % 60 == 0) hubc_halls_req();   /* (every 2 s, HUB.md 5.6) */
     build();
@@ -750,13 +755,27 @@ void hub_prompt_draw(void)
     int age;
     const char* nt = hub_note(&age);
     float w;
-    if (!nt[0] || age >= 150 || hm.up) return;
+    if (!nt[0] || age >= 150 || hm.up || (!pc_hub_on() && !hubc_state())) return;
     pc_ui_raw(1);
     pc_ui_tight_apos(1);
     w = pc_ui_text_w(nt, 0.5f);
     if (w > 560) w = 560;
     pc_ui_rect(320 - w / 2 - 12, 18, 320 + w / 2 + 12, 46, 0xA0000000, 0.5f);
     pc_ui_text(320 - w / 2, 22, nt, w >= 560 ? 0.5f * 560 / pc_ui_text_w(nt, 0.5f) : 0.5f, age > 120 ? ((unsigned)(255 * (150 - age) / 30) << 24) | 0xD6B668 : C_GOLD);
+    if (!pc_hub_on() && hub_request_waiting(NULL, 0, NULL)) {   /* a toast outside the hub: where to answer (HUB.md 5.8), as
+                                                    PAUSE > CO-OP > REQUESTS with the font's arrows (it has no '>') */
+        const char* p[3] = { tr("PAUSE"), tr("CO-OP"), tr("REQUESTS") };
+        float pw = 0, x;
+        for (int i = 0; i < 3; i++) pw += pc_ui_text_w(p[i], 0.42f) + (i ? 18 : 0);
+        x = 320 - pw / 2;
+        pc_ui_rect(x - 12, 46, x + pw + 12, 66, 0xA0000000, 0.5f);
+        for (int i = 0; i < 3; i++) {   /* (Arabic: from the right) */
+            const char* q = p[lang_rtl_text() ? 2 - i : i];
+            if (i) { pc_ui_arrow(x + 7, 56, lang_rtl_text() ? -1 : 1, 0xFFC8C8C2); x += 18; }
+            pc_ui_text(x, 49, q, 0.42f, 0xFFC8C8C2);
+            x += pc_ui_text_w(q, 0.42f);
+        }
+    }
     pc_ui_tight_apos(0);
     pc_ui_raw(0);
 }

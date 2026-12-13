@@ -32,6 +32,7 @@
 #include "../src/net/biorand_dl.h"
 #include "../src/net/coop_proto.h"
 #include "../src/net/net.h"
+#include "../src/net/hub_proto.h"
 #include "../src/import/import.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -1018,4 +1019,33 @@ int setup_lobby_lines(char out[][128], int max, int view, char* brief, int nb)
     }
     g_setup_ctx = keep;
     return n;
+}
+
+/* the host's game setup as the co-op hub lists it (HubSetup, docs/HUB.md 3.7): the lobby's values (no text: the viewer
+   words it in its own language); changes counted as the GAME SETUP box counts them */
+void coop_hub_opts(uint32_t* opts, uint32_t* opts2);   /* coop_glue.c: the session's Pose.opts / opts2 */
+void setup_hub(HubSetup* h)
+{
+    char mods[MOD_MAX][128];
+    const EnemyOpts* o;
+    int keep = g_setup_ctx, changes;
+    g_setup_ctx = SC_LOBBY_HOST;
+    o = eo();
+    memset(h, 0, sizeof(*h));
+    h->game_type = setup_get(&(MenuRow){ MC_OVERVIEW, NULL, ML_VAR, NULL, SV_GAME_TYPE }) ? 1 : 0;
+    h->difficulty = (uint8_t)(setup_get(&(MenuRow){ MC_OVERVIEW, NULL, ML_VAR, NULL, SV_DIFFICULTY }) % 3);
+    h->start = g_coop.start >= 3;
+    changes = modifiers(mods, 0);
+    for (int i = 0; i < menu_rows_n; i++) {   /* (the co-op rules not at their defaults, as setup_lobby_lines) */
+        const MenuRow* m = &menu_rows[i];
+        int s = menu_setting(m->ref), d;
+        if (m->cat == MC_COOP_RULES && m->kind == ML_SET && s >= 0 && menu_default(s, &d) && val(s) != d) changes++;
+    }
+    h->changes = (uint8_t)(changes < 255 ? changes : 255);
+    coop_hub_opts(&h->opts, &h->opts2);
+    h->extra = (uint8_t)(o->extra >= 0 && o->extra <= 8 ? o->extra : 0);
+    h->rando = (uint8_t)(o->rand ? (o->variety >= 0 && o->variety <= 2 ? o->variety + 1 : 2) : 0);
+    h->cast = o->cast ? 1 : 0;
+    h->seed_hash = h->game_type ? (uint32_t)bio()->Seed : 0;
+    g_setup_ctx = keep;
 }

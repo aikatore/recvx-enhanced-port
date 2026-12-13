@@ -6,6 +6,9 @@
      recvx-hub-client HOST[:PORT] load N [SECS]          N fake players in one process: handshake, ENTER, POSE at pose_hz
                                                          walking a ring; prints sessions lost and the end-to-end pose age
                                                          (one player's POSE until another sees it in POSES), p50/p99/max
+     recvx-hub-client HOST[:PORT] list SECS [COOP_VERSION]  a viewer of the public game list (no ENTER): asks for page 1
+                                                         every second and prints a line "list: T total: ..." whenever it
+                                                         changes (as a game of that co-op version sees it; default 63)
    Linux. */
 #define _GNU_SOURCE
 #include "../src/net/hub_proto.h"
@@ -143,6 +146,8 @@ static int by_slot[257][32];   /* hall, slot -> fake index + 1 */
 static uint32_t* lat;           /* end-to-end ages (ms) */
 static size_t nlat, caplat;
 static unsigned long long poses_rx, lost, errors;
+static int lister, lister_ver = 63;    /* list: the one fake is a viewer of the game list (no ENTER), of that co-op version */
+static char last_list[2048];
 
 static void fake_send(Fake* f, HubMsg* m, uint64_t now)
 {
@@ -192,7 +197,7 @@ static void fake_input(Fake* f, const uint8_t* b, int n, uint64_t now)
         memcpy(a.auth.ipk, f->ipk, 32); memcpy(a.auth.hpk, f->hpk, 32);
         snprintf(a.auth.name, sizeof(a.auth.name), "Load %d", (int)(f - fk));
         snprintf(a.auth.build, sizeof(a.auth.build), "load");
-        a.auth.coop_ver = 63; a.auth.rdv_ver = RDV_VERSION;
+        a.auth.coop_ver = (uint16_t)lister_ver; a.auth.rdv_ver = RDV_VERSION;
         hub_auth_sign(&a, f->isk, m.epk, m.spk);
         s.key = f->k.cs;
         tx(f->fd, o, hub_build(o, sizeof(o), &a, &s));
@@ -220,8 +225,17 @@ static void fake_input(Fake* f, const uint8_t* b, int n, uint64_t now)
         if (f->state != F_AUTH) break;
         f->sid = m.sid;
         f->state = F_ENTER;
+        if (lister) { f->state = F_WALK; break; }   /* (a viewer: no hall) */
         fake_enter(f, now);
         break;
+    case HUB_LIST: {   /* (list) the page, printed when it changed: "name state used/max" per game */
+        char t[2048];
+        int k = snprintf(t, sizeof(t), "list: %u total:", m.total);
+        for (int i = 0; i < m.n && k < (int)sizeof(t) - 64; i++)
+            k += snprintf(t + k, sizeof(t) - (size_t)k, " [%.15s %s %d/%d]", m.e.games[i].name, m.e.games[i].state ? "game" : "lobby", m.e.games[i].used, m.e.games[i].max);
+        if (strcmp(t, last_list)) { printf("%s\n", t); fflush(stdout); snprintf(last_list, sizeof(last_list), "%s", t); }
+        break;
+    }
     case HUB_INSTANCE:
         if (m.hall < 1 || m.hall > 256 || m.slot >= 32) break;
         f->hall = m.hall;
@@ -257,6 +271,16 @@ static void fake_tick(Fake* f, uint64_t now, int pose_hz)
     if (f->state == F_LOST) return;
     if ((f->state == F_HELLO || f->state == F_AUTH) && now - f->sent_ms >= 500) { fake_hello(f, now); return; }
     if (f->state == F_ENTER && now - f->enter_ms >= 300) fake_enter(f, now);
+    if (lister && f->state == F_WALK) {   /* (list) LIST_REQ every second; a KEEPALIVE between keeps the session */
+        if (now - f->sent_ms >= 1000) {
+            HubMsg m;
+            memset(&m, 0, sizeof(m));
+            m.type = HUB_LIST_REQ;
+            m.req = (uint32_t)now | 1;
+            fake_send(f, &m, now);
+        }
+        return;
+    }
     if (f->state >= F_ENTER && f->last_rx && now - f->last_rx >= 9000) { f->state = F_LOST; lost++; return; }
     if (f->state == F_WALK && now - f->sent_ms >= (uint64_t)(1000 / pose_hz)) {
         /* walking a ring of radius 12 through its spawn point (where the first pose must be) at 20 units/s: inside the
@@ -336,7 +360,7 @@ static int load(int n, int secs)
 int main(int argc, char** argv)
 {
     if (argc < 3 || !parse_host(argv[1])) {
-        fprintf(stderr, "usage: recvx-hub-client HOST[:PORT] status|status-json|oper \"CMD\"|hello|load N [SECS]\n");
+        fprintf(stderr, "usage: recvx-hub-client HOST[:PORT] status|status-json|oper \"CMD\"|hello|load N [SECS]|list SECS [COOP_VERSION]\n");
         return 2;
     }
     if (!strcmp(argv[2], "status")) return text_cmd(HUB_STATUS, "", 0);
@@ -344,6 +368,7 @@ int main(int argc, char** argv)
     if (!strcmp(argv[2], "oper") && argc > 3) return text_cmd(HUB_OPER, argv[3], 0);
     if (!strcmp(argv[2], "hello")) return hello();
     if (!strcmp(argv[2], "load") && argc > 3) return load(atoi(argv[3]), argc > 4 ? atoi(argv[4]) : 60);
+    if (!strcmp(argv[2], "list") && argc > 3) { lister = 1; if (argc > 4) lister_ver = atoi(argv[4]); load(1, atoi(argv[3])); return 0; }
     fprintf(stderr, "unknown command %s\n", argv[2]);
     return 2;
 }

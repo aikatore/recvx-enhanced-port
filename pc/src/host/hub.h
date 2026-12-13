@@ -102,6 +102,20 @@ void hub_cancel(void);
 void hub_switch_hall(int hall);          /* HALLS: change to hall (HUB_HALL_NEW: a new one) */
 int  hub_ready(void);                   /* 1 connected, -1 failed (hub_error_text of hubc_error), 0 still connecting */
 
+/* ---------------------------------------------------------------- M4: brokering (HUB.md 3.8, 5.7-5.10)
+   The hub session also lives outside the hub while we host a Public game (it is listed: PUBLISH), while a proposal we
+   host waits for its handoff (and its re-handoffs after a new room code), and while our accepted join waits for the
+   host's room; then it closes. All of it at hub_frame's hand-off. */
+/* the lobby that came from the hub ended (CLOSE LOBBY, LEAVE, a failed join: why, NULL none): 1 the title enters the hub
+   again (hub_title_go, once the co-op session is off) and the lobby closes; 0 it was not the hub's */
+int  hub_back(const char* why);
+/* the guest's lobby: a room code (8 characters + NUL) and password handed by the host's game, taken once (also a newer
+   one: a re-handoff after the host's room was lost); 0 none. The caller wipes pw after use */
+int  hub_join_take(char code[9], char* pw, int npw);
+int  hub_leaving(void);                 /* hub_leave_later waits: the hub's pages close (hub_menu.c) */
+/* the lobby's row above START GAME (HUB.md 5.8): the oldest join request waiting ("Name#XXXX" into who), 0 none */
+int  hub_request_waiting(char* who, int n, uint32_t* pid);
+
 /* pc/glue/hub_ghost.c */
 void hub_ghost_frame(void);             /* hub_glue.c hub_frame (the hand-off, in the hub's room): the next frame's ghosts, their models loaded */
 void hub_ghost_draw(void);              /* placer_glue.c placer_draw (bhAllDrawModel): the ghosts posed and drawn */

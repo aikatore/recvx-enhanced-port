@@ -294,8 +294,10 @@ static uint8_t my_plat(void)
     return (uint8_t)((test_android() ? COOP_OS_ANDROID : os) | arch << 4);
 }
 static int can_generate(void) { return BIORAND_GENERATES && !test_android(); }
+int hubc_input(const NetAddr* from, const uint8_t* b, int n);   /* net/hub_client.h: the co-op hub's datagrams on our socket */
 int coop_hub_plat(void) { return my_plat(); }   /* (hub_glue.c: who we are on the hub, as in co-op) */
 int coop_hub_caps(void) { return can_generate() ? COOP_CAP_BIORAND_GEN : 0; }
+void coop_hub_opts(uint32_t* o, uint32_t* o2) { *o = coop_on && is_host ? tx.opts : 0; *o2 = coop_on && is_host ? tx.opts2 : 0; }   /* (setup_glue.c setup_hub) */
 
 static unsigned int* flag_block(void) { return sys->ev_flg; }
 int in_session_game(void) { return (sys->tk_flg & 0x80) && !(sys->ss_flg & 0x400000); }   /* game task, not the attract demo */
@@ -4624,6 +4626,7 @@ static void receive(void)
         uint64_t arr = net_rx_us();
         count++;
         bytes += n;
+        if (hubc_input(&from, buf, n)) continue;   /* the co-op hub's (one socket; HUB.md 5.1: listed games, handoffs) */
         if (rdv_active()) {   /* server messages, punches, relayed/encrypted game datagrams (from becomes rdv_peer) */
             int k = rdv_input(&from, buf, n, sizeof(buf));
             if (k < 0) continue;
