@@ -174,17 +174,16 @@ void hub_title(void)
 
 /* host.c pc_skip_intro_press_start: the title's PRESS START passed at once while a start waits (no attract demo);
    lobby_glue.c pc_title_mouse: the menu is up, the game starts (1 the hub's, 2 a game from the hub), taken once */
-int hub_title_waiting(void) { return hub.go != 0 || hub.back; }
+int hub_title_waiting(void) { return hub.go != 0 || hub.back || hub.pending == HUB_LEAVE_HOST || hub.pending == HUB_LEAVE_JOIN; }
+/* (the host's lobby and the join wait too: without them the title stopped at PRESS START after CREATE GAME, the hub's
+   session closed there after 3 s with nothing to broker, and an idle title ran its attract demo) */
 int hub_title_go(void)
 {
     int g;
     if (hub.back && g_coop.state == COOP_OFF && !g_coop.request) {   /* back into the hub (D6): the session of the game is off */
         hub.back = 0;
-        if (!hub_enter()) {
-            hub.go = 1;
-            if (hub.why[0]) hub_note_set(hub.why);
-        } else host_log("hub: cannot go back into the hub\n");
-        hub.why[0] = 0;
+        if (!hub_enter()) hub.go = 1;   /* (the reason, if any, waits in hub.why until we stand in the hub: hub_frame) */
+        else { host_log("hub: cannot go back into the hub\n"); hub.why[0] = 0; }
     }
     g = hub.go;
     hub.go = 0;
@@ -638,7 +637,7 @@ static void session_frame(void)
         memset(&out, 0, sizeof(out));
         memset(&got, 0, sizeof(got));
     }
-    need = pc_hub_on() || hub.go || hub.back || pub_want() || gives_n() || out.state || got.have;
+    need = pc_hub_on() || hub.go || hub.back || hub.pending >= 0 || pub_want() || gives_n() || out.state || got.have;
     if (need && !pc_hub_on() && pub_want() && (st == HUBC_OFF || st == HUBC_FAILED) && (!tried || net_ms() - tried > 15000)) {
         char host[128];
         tried = net_ms() | 1;   /* (a hub that does not answer: again every 15 s) */
@@ -852,6 +851,8 @@ void hub_frame(void)
         if (!hub.entered) hubc_enter(HUB_HALL_AUTO, &hub.model);
         hub.entered = 1;
         f = 0;
+        if (hub.why[0]) { hub_note_set(hub.why); hub.why[0] = 0; }   /* why we came back (a failed join): shown now, in play
+                                                    (set at the title, its 5 s ran out while the hub's room loaded) */
     }
     f++;
     if (hub_test()) {

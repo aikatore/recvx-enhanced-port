@@ -2640,7 +2640,7 @@ static int nm_activate(int r)
     case NR_JOINPG: CallSystemSe(0, 3); nm_page(NP_JOIN); return 0;
     case NR_COOPSET: CallSystemSe(0, 3); nm_settings(NULL); return 0;
     case NR_CONN: CallSystemSe(0, 3); nm_settings("Connection"); return 0;
-    case NR_BACK: CallSystemSe(0, 0); return 1;
+    case NR_BACK: CallSystemSe(0, 0); hub_back(NULL); return 1;   /* (from the co-op hub, after a failed HOST GAME: into the hub) */
     case NR_CODE: case NR_PW: case NR_ROOMPW: case NR_NAME: nm_text_open(r); return 0;
     case NR_CHAR: CallSystemSe(0, 3); setup_lobby_open(lb.role || nm.page == NP_JOIN, MC_CHARACTERS, 1); nm.sub = NS_SETUP; return 0;   /* (a guest's view: YOU its own) */
     case NR_SETUP: case NR_GSETUP: CallSystemSe(0, 3); setup_lobby_open(r == NR_GSETUP, -1, 0); nm.sub = NS_SETUP; return 0;
@@ -2690,7 +2690,7 @@ static int nm_activate(int r)
 /* Cancel: 1 back to the title */
 static int nm_back(void)
 {
-    if (nm.page == NP_MENU) { CallSystemSe(0, 0); return 1; }
+    if (nm.page == NP_MENU) { CallSystemSe(0, 0); hub_back(NULL); return 1; }   /* (a lobby from the co-op hub: the title enters it again) */
     if (nm.page == NP_JOIN) { CallSystemSe(0, 0); nm_page(NP_MENU); return 0; }
     return nm_activate(lb.role ? NR_LEAVE : NR_CLOSE);
 }
@@ -2936,7 +2936,12 @@ static int nm_frame(void)
             nm_shut();   /* (any page over the lobby: BioRand's dialogs too) */
             if (g_coop.status[0]) say(coop_shown(g_coop.status));
             nm_page(lb.role ? NP_JOIN : NP_MENU);
-            nm.to_hub = hub_back(g_coop.status[0] ? coop_shown(g_coop.status) : NULL);   /* (from the co-op hub: back there, with why) */
+            /* a guest from the co-op hub: back there, with why. The host stays: its session ends here only when hosting
+               failed (its own CLOSE LOBBY left this page already), e.g. "Port 7141 is in use" with a co-op server on the
+               same machine; bounced into the hub the reason went by unseen. MULTIPLAYER shows it, HOST GAME tries again
+               (an accepted guest still waits for the room), BACK goes into the hub (nm_back) */
+            if (lb.role) nm.to_hub = hub_back(g_coop.status[0] ? coop_shown(g_coop.status) : NULL);
+            else if (hub_return_shown()) host_log("lobby: hosting for the hub failed: %s\n", g_coop.status);
         }
     } else nm.off = 0;
     /* what we chose, for the partner's screen (the old lobby's notes; READY in front of a guest's) */
