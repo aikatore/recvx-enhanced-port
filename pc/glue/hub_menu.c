@@ -32,6 +32,7 @@ void host_log(const char* fmt, ...);
 void pc_ui_text(float x, float y, const char* s, float sc, unsigned int argb);
 float pc_ui_text_w(const char* s, float sc);
 void pc_ui_raw(int on);
+void pc_ui_tight_apos(int on);   /* lobby_glue.c: the apostrophe's narrow advance ("Ann's", not "Ann' s") */
 int pc_ui_text_wrap(float x, float y, float w, const char* s, float sc, unsigned int argb, int max_lines);
 int pc_ui_text_wrap_r(float x, float y, float w, const char* s, float sc, unsigned int argb, int max_lines);
 void pc_ui_rect(float x0, float y0, float x1, float y1, unsigned int argb, float z);
@@ -421,7 +422,7 @@ static int activate(Row* r)
         CallSystemSe(0, 3);
         host_log("hub menu: CREATE GAME (%s)\n", hub_listing(-1) ? "Public" : "Private");
         hub_menu_close();
-        hub_leave_for(HUB_LEAVE_HOST);
+        hub_leave_later(HUB_LEAVE_HOST);
         AdvWork.OptFadeType = 0;
         return -1;
     case R_GAME:
@@ -575,7 +576,9 @@ int hub_menu_input(int port, int esc)
         int nb = dialog_texts(l1, l2, sizeof(l1), &b);
         if (!nb) return 0;
         pc_ui_raw(1);
+        pc_ui_tight_apos(1);
         pc_ui_dialog_place(NULL, l1, 0.55f, 4, 0, &y0, &y1);
+        pc_ui_tight_apos(0);
         pc_ui_raw(0);
         hit = pc_ui_dialog_btns_hit(y1, b, nb, m->x, m->y);
         if (hit >= 0 && (m->moved || m->left) && hit != hm.dsel) { hm.dsel = hit; CallSystemSe(0, 2); }
@@ -659,6 +662,7 @@ void hub_menu_draw(void)
     if (!hm.up) return;
     hm.rtl = lang_rtl_text();
     if (!n_rows) build();
+    pc_ui_tight_apos(1);
     s = hm.sel[hm.page];
     text_m(PX - 4, 24, hm.page == HP_LOOK ? "CHARACTER MODEL" : "HUB TERMINAL", 1.0f, 0xFFFFFFFF);
     text_m(PX, 64, "The hub keeps running.", 0.48f, C_LOCK);
@@ -732,6 +736,7 @@ void hub_menu_draw(void)
             pc_ui_raw(0);
         }
     }
+    pc_ui_tight_apos(0);
 }
 
 /* in play in the hub (weapon_glue.c wpn_draw, after the name tags): the last note at the top for 5 s (a proposal came, an
@@ -743,9 +748,11 @@ void hub_prompt_draw(void)
     float w;
     if (!nt[0] || age >= 150 || hm.up) return;
     pc_ui_raw(1);
+    pc_ui_tight_apos(1);
     w = pc_ui_text_w(nt, 0.5f);
     if (w > 560) w = 560;
     pc_ui_rect(320 - w / 2 - 12, 18, 320 + w / 2 + 12, 46, 0xA0000000, 0.5f);
     pc_ui_text(320 - w / 2, 22, nt, w >= 560 ? 0.5f * 560 / pc_ui_text_w(nt, 0.5f) : 0.5f, age > 120 ? ((unsigned)(255 * (150 - age) / 30) << 24) | 0xD6B668 : C_GOLD);
+    pc_ui_tight_apos(0);
     pc_ui_raw(0);
 }

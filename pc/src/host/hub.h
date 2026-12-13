@@ -32,6 +32,7 @@ int hub_enter(void);
 /* leaving the hub (any time in it): presence ends; the game goes to the title (bhReturnTitle), which then does the action.
    HOST / JOIN / GAME set hub_return: when that game or lobby ends the player comes back into the hub (D6) */
 void hub_leave_for(int action);
+void hub_leave_later(int action);        /* the same from the hub's screens (OPTION): at the next hand-off in play */
 /* the action the title has to do after hub_leave_for (HUB_LEAVE_HOST / JOIN for M4's lobby flow; -1 none), taken once */
 int hub_pending(void);
 /* the game was started from the hub: PAUSE shows RETURN TO LOBBY (HUB.md 5.10) */

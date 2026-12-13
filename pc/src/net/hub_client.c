@@ -1230,7 +1230,7 @@ int hub_fake_start(const char* host, int port, int n)
 
 /* what the fakes do besides walking (M3's screens; test aid, docs/ARCHITECTURE.md): RECVX_HUB_FAKE_ACT="ms:what,..." at ms
    after they started: pubN (the first N fakes list a game each, their setups spread over the enumerations), invite (fake
-   01 invites the game's player), unpub (they unlist); RECVX_HUB_FAKE_ANSWER=accept|decline: how they answer the game
+   01, inviteK fake K, invites the game's player), unpub (they unlist); RECVX_HUB_FAKE_ANSWER=accept|decline: how they answer the game
    player's invites (else they leave them to time out). Called with fake i selected. */
 static void fake_act(int i, uint64_t t)
 {
@@ -1257,13 +1257,16 @@ static void fake_act(int i, uint64_t t)
             g.used = 1; g.max = 2; g.state = (uint8_t)(i % 2);
             hubc_publish(&g);
         } else if (!strncmp(w, "unpub", 5)) hubc_unpublish();
-        else if (!strncmp(w, "invite", 6) && i == 0) {
+        else if (!strncmp(w, "invite", 6) && i == (atoi(w + 6) > 0 ? atoi(w + 6) - 1 : 0)) {   /* (inviteK: fake K) */
             uint8_t id[16];
             if (hub_my_id(id)) hubc_invite(id);   /* (the game's identity: g_hub's) */
         }
         if (i == n_fakes - 1) done = at;   /* (every fake saw it) */
     }
 }
+
+/* RECVX_HUB_FAKE_STILL=1 (test aid): the fakes stand on their spawn points (a ghost to face: M3's ghost menu) */
+static int fake_still(void) { static int v = -1; if (v < 0) v = getenv("RECVX_HUB_FAKE_STILL") && *getenv("RECVX_HUB_FAKE_STILL") == '1'; return v; }
 
 /* each fake walks a circle of 12 units through its spawn point (inside the hall's bounds, hub_hall.h) (where the hub's spawn check wants the first pose),
    at 15 units a second (walking: below the hub's speed limit), the walk motion's frames running on */
@@ -1274,7 +1277,7 @@ void hub_fake_tick(uint64_t now)
     if (!t_fakes) t_fakes = now;
     for (int i = 0; i < n_fakes; i++) {
         const HubSpawn* sp = &hub_hall_spawns[i % HUB_HALL_NSPAWN];
-        float r = 12, th = now - t_fakes < 100u * (unsigned)(i + 1) ? 0   /* (its first poses at its spawn point) */
+        float r = 12, th = now - t_fakes < 100u * (unsigned)(i + 1) || fake_still() ? 0   /* (its first poses at its spawn point) */
                                 : (float)(now - t_fakes - 100u * (unsigned)(i + 1)) / 1000.0f * 15 / r;   /* radians: speed / radius */
         HubPose p;
         hubc_select(fakes[i]);

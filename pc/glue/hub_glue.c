@@ -33,11 +33,12 @@ static struct {
     int go;                             /* the title starts a game at once: 1 the hub's, 2 a game from the hub (hub_title_go) */
     int out;                            /* frames outside the hall's boxes */
     int switching;                      /* a hall switch asked (HALLS): its INSTANCE puts us on a spawn point there */
+    int leave_later;                    /* hub_leave_later's action (-1 none): done at the hand-off once OPTION has closed */
     HubModel model;                     /* the look we announced */
     uint16_t seq;                       /* our pose counter */
     int posed;                          /* lx, ly, lz: our last pose's place (a jump from it: own_pose) */
     float lx, ly, lz;
-} hub = { .pending = -1 };
+} hub = { .pending = -1, .leave_later = -1 };
 
 int pc_hub_on(void) { return __atomic_load_n(&hub.on, __ATOMIC_RELAXED); }
 
@@ -110,6 +111,10 @@ void hub_leave_for(int action)
         bhReturnTitle();
     }
 }
+
+/* from the hub's screens (inside the OPTION task, where the title cannot be returned to: bhReturnTitle there broke
+   the pause's drawing): leave at the next hand-off in play, after OPTION closed */
+void hub_leave_later(int action) { hub.leave_later = action; }
 
 int hub_pending(void)
 {
@@ -217,6 +222,14 @@ static void own_model(HubModel* m)
         cast_entry_key(e, m->key, sizeof(m->key));
         if (!hub_model_ok(m)) memset(m, 0, sizeof(*m));   /* (a key the wire cannot carry: Claire) */
     }
+}
+
+/* our look: announced when it changes (the Character Model setting: the locker, SETTINGS) */
+static void own_look(void)
+{
+    HubModel m;
+    own_model(&m);
+    if (memcmp(&m, &hub.model, sizeof(m))) { hub.model = m; hubc_model(&m); host_log("hub: our look: kind %d num %d %s\n", m.kind, m.num, m.key); }
 }
 
 static void own_pose(void)
@@ -535,7 +548,14 @@ void hub_frame(void)
     if (hubc_state() != HUBC_OFF) { hubc_tick(now); events(); }   /* (also while hosting from the hub: M4) */
     if (!pc_hub_on() || !sys || !plp) return;
     if (!hubc_motion_len) hubc_motion_len = ghost_motion_len;
+    if (hub.leave_later >= 0 && !(sys->st_flg & 0x10000000) && (sys->sp_flg & 0x2)) {   /* (OPTION closed, in play again) */
+        int a = hub.leave_later;
+        hub.leave_later = -1;
+        hub_leave_for(a);
+        return;
+    }
     if (hub.started && hub.gen == enemy_room_gen && (sys->st_flg & 0x10000000) && hub_room_here(sys->stg_no, sys->rom_no) && !hub.out) {
+        own_look();   /* (the locker's look: at once) */
         own_pose();   /* the pause (OPTION: the hub's screens) does not stop the hub: we stand there "in a menu" for the others */
         return;
     }
@@ -566,11 +586,7 @@ void hub_frame(void)
     /* out of the hall (a fall, a slip past a wall): back on a spawn point (5.2b) */
     if (!in_hall(plp->px, plp->py, plp->pz, HUB_HALL_MARGIN)) { if (++hub.out > 15) put_on_spawn(); }
     else hub.out = 0;
-    {   /* our look: announced when it changes (the Character Model setting) */
-        HubModel m;
-        own_model(&m);
-        if (memcmp(&m, &hub.model, sizeof(m))) { hub.model = m; hubc_model(&m); host_log("hub: our look: kind %d num %d %s\n", m.kind, m.num, m.key); }
-    }
+    own_look();
     if (!hub.out) own_pose();   /* (outside the hall: none, the hub would refuse it; back on a spawn point it goes on) */
     hub_ghost_frame();   /* the ghosts of the next frame (hub_ghost.c) */
     if ((hub_test() || getenv("RECVX_HUB_STATE")) && (f % 30 == 0 || hub_tried)) state_line(f);   /* (RECVX_HUB_STATE: the lines alone, no test aids) */

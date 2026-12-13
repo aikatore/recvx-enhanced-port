@@ -160,7 +160,12 @@ static int glyph(const char** s, const Sign** sg)
     }
     return c;
 }
-static float glyph_adv(int c, const Sign* sg) { return sg ? sg->w : adv(c); }
+/* the font's apostrophe sits at the left of a whole cell, so "Ann's" reads "Ann' s": pc_ui_tight_apos (the hub's screens,
+   whose texts put names before possessives) draws it with a narrow advance; elsewhere the menus stay as they were */
+static int apos_tight;
+void pc_ui_tight_apos(int on) { apos_tight = on; }
+static int apos_code(void) { const char* q = "'"; return pc_glyph_next(&q); }
+static float glyph_adv(int c, const Sign* sg) { return sg ? sg->w : apos_tight && c && c == apos_code() ? adv(c) * 0.45f : adv(c); }
 
 /* a stroke from a to b, half width h, square ends (in front as the font's letters: their 2D priority) */
 static void seg(float ax, float ay, float bx, float by, float h, unsigned int argb)
