@@ -2385,7 +2385,6 @@ void pc_hub_look_open(const Setting* s)
     if (!s) return;
     pv_hub = 1;
     pc_lobby_models(s, 0);
-    menu_mouse_take(&mt);   /* (the press that opened it is not the list's) */
 }
 
 int pc_hub_look_up(void) { return pv_hub && mp_set; }
@@ -2398,17 +2397,15 @@ void pc_hub_look_close(void)
     host_log("hub: the locker's preview released\n");
 }
 
-/* a frame's input (hub_menu.c, PAUSE's buttons and Escape): 1 the picker ended (confirmed: the setting set; or cancelled),
-   its preview released */
-int pc_hub_look_input(int port, int esc, unsigned int ok, unsigned int cancel)
+/* a frame's input (hub_menu.c: PAUSE's buttons, Escape and the mouse as the hub's page took it, touch taps among them):
+   1 the picker ended (confirmed: the setting set; or cancelled), its preview released */
+int pc_hub_look_input(int port, int esc, unsigned int ok, unsigned int cancel, const MouseTake* m)
 {
-    unsigned int press = Pad[port].press;
     if (!pc_hub_look_up()) return 1;
-    menu_mouse_take(&mt);
-    ui_device(press, mt.moved || mt.left || mt.right || mt.wheel || esc);
+    mt = *m;
     g_lobby_io.list_on = 1;
     if (esc) back();
-    else pick_input(press, Pad[port].Rept, ok, cancel);
+    else pick_input(Pad[port].press, Pad[port].Rept, ok, cancel);
     if (!mp_end) return 0;
     pc_hub_look_close();
     return 1;

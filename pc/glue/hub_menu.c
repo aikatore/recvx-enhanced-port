@@ -189,7 +189,7 @@ static const Setting* look_setting(void)   /* "Character Model" (Claire's Model 
 /* the locker (HP_LOOK) is the title's 3D look picker (lobby_glue.c pc_hub_look_*): its list and preview over PAUSE; confirm
    sets look_setting() once (the hub hears it once: hub_glue.c own_look), cancel leaves it */
 void pc_hub_look_open(const Setting* s);
-int  pc_hub_look_input(int port, int esc, unsigned int ok, unsigned int cancel);   /* 1: ended (and released) */
+int  pc_hub_look_input(int port, int esc, unsigned int ok, unsigned int cancel, const MouseTake* m);   /* 1: ended (and released) */
 void pc_hub_look_draw(void);
 void pc_hub_look_close(void);
 
@@ -578,7 +578,7 @@ int hub_menu_input(int port, int esc)
     }
     if (hm.page == HP_LOOK) {   /* the locker: the picker takes the input; confirmed or cancelled, the page closes (its
                                    sound was the picker's) */
-        if (!pc_hub_look_input(port, esc, ok | P_START, cancel | P_SELECT)) return 0;
+        if (!pc_hub_look_input(port, esc, ok | P_START, cancel | P_SELECT, m)) return 0;
         hub_menu_close();
         if (hm.from_pause) return 0;
         AdvWork.OptFadeType = 0;
