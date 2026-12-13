@@ -330,7 +330,8 @@ static int verdict(const Stat* a, const Stat* worst)
     RecVals v;
     rec_get(&v);
     if (a->p95 > 40.0f || a->fps < 27.0f) return a->game_p95 > 25.0f || a->render > 25.0f ? 3 : 2;   /* missed game frames */
-    if (want > 0 && a->fps < 0.9f * want) return v.adapt || v.dyn_res ? 1 : 2;   /* missed images (Adaptive or Dynamic Resolution: by design) */
+    if (want > 0 && a->fps < 0.9f * want)   /* missed images: the render thread's CPU, else the GPU (Adaptive or Dynamic Resolution: by design) */
+        return a->render > 26.0f ? 3 : v.adapt || v.dyn_res ? 1 : 2;
     if (worst->busy > 90.0f || a->busy > 75.0f) return 1;   /* runs, close to the limit (busy: at the clock the GPU chose) */
     return 0;
 }
@@ -374,7 +375,8 @@ static void write_report(void)
        all.game, all.game_p95, all.render, all.gpu, all.gpu_img, all.gpu > 0 ? "timer queries" : "no timer queries: GPU not measured",
        all.draws, all.tris);
     MD("- GPU busy %.0f %% on average, %.0f %% in the heaviest room (%s); slowest room %s (%.1f FPS). Busy: the GPU's time per game frame at the "
-       "clock it chose (a GPU that has time to spare runs slower)\n", all.busy, worst.busy, wr >= 0 ? room_name(wr) : "-", sr >= 0 ? room_name(sr) : "-", slow.fps);
+       "clock it chose (a GPU that has time to spare runs slower; an executed frame's timestamps also hold the gaps in which the GPU waits "
+       "for the render thread)\n", all.busy, worst.busy, wr >= 0 ? room_name(wr) : "-", sr >= 0 ? room_name(sr) : "-", slow.fps);
     MD("- Verdict: %s\n", verdicts[verdict(&all, &worst)]);
     if (rec_have && rec_changes(&rec_cur, &rec_val, ch, sizeof(ch), 0)) MD("- Recommended Settings would change: %s\n", ch);
     else if (rec_have) MD("- Recommended Settings: your settings match them\n");

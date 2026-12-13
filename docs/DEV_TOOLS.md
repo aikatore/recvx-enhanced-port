@@ -228,7 +228,9 @@ of each, from the room's camera areas in memory: 20 frames to settle, 55 measure
 area, 8 facings: 12 + 24); 10 rooms fixed, 3 over the shoulder, about 3 minutes. Health is kept full, cutscenes are
 skipped, the pad goes to the benchmark (a press cancels). Measured with the player's own settings (vsync and frame rate
 limit included: the frame times are what the player sees; GPU milliseconds are timestamps at the clock the GPU chose,
-so a GPU with time to spare looks slower per frame than in perf_bench's uncapped benchmark mode). Afterwards everything
+so a GPU with time to spare looks slower per frame than in perf_bench's uncapped benchmark mode, and an executed
+frame's two timestamps also hold the gaps in which the GPU waits for the render thread: on the 4090 5-9 ms per executed
+frame against 0.02-0.1 ms per in-between image with a busy CPU; the per-image number is the GPU's own). Afterwards everything
 it changed is put back (third person, the profiler, the GPU timestamps) and `recvx.ini` is not written while it runs
 (`config_save` waits on `g_bench_hold`); the game goes back to the title and is gone with the next new game or load.
 
