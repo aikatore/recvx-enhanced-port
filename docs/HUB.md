@@ -1,6 +1,6 @@
 # Co-op hub (specification)
 
-Status: **M0 design**; built so far: M1a (server), M1b (client net layer), M1c (the room), M2 (the game mode and the ghosts: 5.13), M3 (the screens: 5.14); the "as built" notes say where the code differs. This document is the contract between the parallel milestones
+Status: **M0 design**; built so far: M1a (server), M1b (client net layer), M1c (the room), M2 (the game mode and the ghosts: 5.13), M3 (the screens: 5.14), M4 (join, invite, listing, the way back: 5.15); the "as built" notes say where the code differs. This document is the contract between the parallel milestones
 (server, client net layer, room, game mode); a change to a layout or rule here comes first, the code follows. The
 user's decisions of 2026-12-12 are binding and quoted where they apply ("D1".."D10", see the end). Related:
 [COOP.md](COOP.md) (the 2-player co-op this brokers, its security model), [SERVER.md](SERVER.md) (the rendezvous
@@ -675,7 +675,7 @@ passwords it brokers, the players' games (memory safety), the hub's availability
 | Spam requests and invites | One open proposal per proposer, `proposals_per_min`, `pending_per_target`, `decline_cooldown`, local mute (silent decline), global hide. Prompts never stack: one at a time, the rest queued (section 5.8). |
 | Position teleport, garbage poses | Server bounds, speed and spawn checks (3.11); the client bounds-checks again and interpolates, so even a lying hub cannot place a ghost outside the hall or make the game index out of range. Ghosts have no collision and no effect on anyone's game. |
 | Name abuse | Restricted character set and length, no other free text anywhere (D4), local hide, global hide replaces the name with "Player". No word filter in v1 (D10). |
-| IP privacy | The hub never sends any address to a client: no address field exists in any hub message. The handoff carries only a room code and password. A player's address reaches the partner only through the rendezvous flow after acceptance (INTRO and punching), as for any co-op session today (with Hide IP Addresses for the screen). Server logs: as `recvx-server` (no addresses at normal level, /24 in verbose). Proof still to come (5.2b): a scan of every server-to-client plaintext for the other clients' addresses (M4 `hub_check.sh` or an M1a follow-up). |
+| IP privacy | The hub never sends any address to a client: no address field exists in any hub message. The handoff carries only a room code and password. A player's address reaches the partner only through the rendezvous flow after acceptance (INTRO and punching), as for any co-op session today (with Hide IP Addresses for the screen). Server logs: as `recvx-server` (no addresses at normal level, /24 in verbose). Proofs: ctest `hub_privacy` (every server-to-client plaintext scanned for the other clients' addresses) and `hub_check.sh` (two real games: up to the acceptance neither exchanged a datagram with any address but the hub's and the co-op server's, 5.15). |
 | Malicious hub or operator | It cannot read or forge handoffs (3.8), cannot sign cards, cannot place out-of-bounds ghosts. It can deny service, lie about lists and presence, and see metadata (who proposed to whom, names, IDs, addresses). The official hubs' keys are pinned against DNS hijacking. |
 | Hub crash takes games down | Separate process and port; games never depend on it once joined; a hub restart only drops presence (2.5). |
 | Hostile datagrams crash the hub or game | Exact sizes, bounded counts, every field validated (3.11); fuzz ctest from M1a on (both directions), ASan/UBSan. |
@@ -742,7 +742,7 @@ The hub runs on a **throwaway player state**; nothing of it reaches a save or th
 | **Test aids** (`RECVX_TELEPORT`, `RECVX_WARP`, `RECVX_NOCLIP`, `RECVX_EQUIP`, `RECVX_SPAWN`, `RECVX_INF_*`, `RECVX_INPUT`, ...) stay usable for tests | They are read once in `cheat_glue.c cheat_frame` (`scripted`) and the spawner; in hub mode they act only when the run is a test: `RECVX_HUB_TEST=1` set (the headless checks set it; a player never does). | Clean: one condition in `scripted()` and the spawner's env path. |
 | **Nobody can die or take damage** | `pc_hub_on()` short-cuts the player's damage paths (the hit / poison / grab entry of `player.c` and the `pwksub.c` damage helper: health stays full, no poison, no grab), the death and game-over path never starts, and a fall or a position outside the hall boxes (6.4) puts the player back on a spawn point (`cheat_put_player`, the hub's own). The room has nothing that hurts: no enemies, no effects that damage, no traps (6.2). | Clean for the hub room as it is (nothing can hit); the damage short-cut is a guard in one helper plus the death check. The out-of-bounds return is a per-frame bounds test against `hub_hall.h`. |
 | **Players cannot affect each other** | Ghosts are drawn only (5.3, 5.4): no collision, no hit capsule, no pushing, no sound in v1; a ghost is not an enemy work and not in `ene[]`, `ply` or the object works. All a client sends is its pose and its model choice (3.6); the server checks poses (bounds + margin, speed budget, the first pose at a spawn point, 3.11: M1a `hub_server.c`, ctest `hub`), the client checks them again and draws a ghost only inside the hall boxes. Nothing from the hub starts an event, a sound or an effect in another game. The hub room has no pickups, enemies or switches a player could use (6.2), only the two props, which open local screens. | Clean: built so in M1a/M1b (pose-only protocol, validation both ways); M2's ghost pool must keep ghosts out of every collision list (its proof: a ghost standing in the terminal's trigger box and on the player's path changes nothing). |
-| **IP privacy**: no player's address reaches another player in the hub | All hub traffic goes only to the hub server (its rate limits, 2.3); no hub message has an address field (section 3: the layouts), the handoff carries only a room code and password (3.8); addresses are exchanged only by the existing rendezvous flow (INTRO, punching) after an invite or join request was accepted and the co-op lobby starts (4, "IP privacy"). | Guaranteed by the wire format (M1a `hub_proto.c`: no field can carry an address). **Not yet proven by a test**: M4's `hub_check.sh` (or an M1a follow-up in `test_hub_server.c`) must scan every server-to-client plaintext of a multi-client run for the other clients' address bytes and ports and find none, and check that two hub clients never send each other a datagram before the rendezvous INTRO. |
+| **IP privacy**: no player's address reaches another player in the hub | All hub traffic goes only to the hub server (its rate limits, 2.3); no hub message has an address field (section 3: the layouts), the handoff carries only a room code and password (3.8); addresses are exchanged only by the existing rendezvous flow (INTRO, punching) after an invite or join request was accepted and the co-op lobby starts (4, "IP privacy"). | Guaranteed by the wire format (M1a `hub_proto.c`: no field can carry an address). Proven: ctest `hub_privacy` (M2: every server-to-client plaintext of a multi-client run scanned for the other clients' address bytes and ports, none; no datagram between clients) and `hub_check.sh` (M4: two games, the addresses each exchanged datagrams with up to the acceptance are the hub's and the co-op server's only, 5.15). |
 
 The hub room mirrors these rules (6.2): it has no pickups, no enemies, no doors out, no examine texts or events that could
 be triggered, only stairs and the two props.
@@ -1055,7 +1055,7 @@ Private.
 
 **Not specified, not built**: a Report row (no reporting in v1: moderation is local mute / hide and the operator's ban).
 
-**TODO(M4)** (marked in the code): accepting a join request to our listed game sends the handoff from the lobby
+**TODO(M4)** (done in M4, 5.15): accepting a join request to our listed game sends the handoff from the lobby
 (`hubc_handoff(pid, room, password)`); an accepted invite of ours leaves for the host's lobby (Private) and hands off once
 the room code exists; a `HUBE_HANDOFF` leaves for the title's JOIN with that code ("From the hub"); publishing from the
 lobby and in game; outside the hub the prompts as the lobby's row above START GAME and a toast in game (PAUSE > CO-OP >
@@ -1079,6 +1079,89 @@ unchanged; the new MULTIPLAYER page and the host's lobby differ by design: the H
 and it runs alone (`RUN_SERIAL`). Windows i686 and x64 and the Android arm64 debug APK build. Not done: the tablet (as M2:
 no hub reachable from it here); touch was driven by the desktop's touch simulation. No shared game logic changed (every
 change is behind `pc_hub_on()` or a hub session), so no all-scenes sweep.
+
+### 5.15 As built (M4): join, invite, listing, the way back
+
+`pc/glue/hub_glue.c` (the brokering at every hand-off, `broker`), `lobby_glue.c` (the title's pending actions, the
+request row, the way back), `coop_glue.c` (one socket), `setup_glue.c setup_hub` (`HubSetup`), `hub_menu.c` (the toast).
+Nothing of it runs without a hub session, so the game without the hub is the same (the proofs below). Co-op protocol 63,
+the rendezvous protocol and `HUB_VERSION` are unchanged.
+
+**The session outside the hub** (5.1): `session_frame` keeps it while we are in the hub, while a game of ours is Public
+(`pub_want`: hosting, Listing Public, a co-op server room, no password; outside the hub it connects for that, again every
+15 s while the hub does not answer), while a proposal we host waits for its handoffs, and while our accepted proposal
+waits for the host's room; 3 s with none of these and it closes ("hub: nothing to broker"). The guest closes it once it is
+in the host's lobby (the hub then closes the proposal for both with ACCEPT).
+
+**One socket**: net.c has one UDP socket. While a co-op session runs, its receive loop hands every datagram from the hub's
+address with the hub's magic to `hubc_input` first (`coop_glue.c receive`); the hub client reads the socket only while
+co-op is off (`hubc_own_socket`), and opens one when co-op's end closed it. Hosting binds the co-op port: the hub sees
+that as a NAT rebinding of the session (3.5) and answers there.
+
+**Host side** (3.8 step 4): a join request accepted (the hub's prompt, the lobby's row, PAUSE > CO-OP > REQUESTS) or our
+invite accepted adds the proposal to `gives` (4); at each hand-off, once we host and the co-op server gave a room code,
+`hubc_handoff(pid, g_coop.room, g_coop.password)` seals it for the guest. When the room code changes (the server lost the
+room: "Opening a new one"), the same proposal gets the new code (the **re-handoff**); a proposal leaves `gives` with its
+CLOSED or 125 s after its last handoff. An accepted invite in the hub: Listing Private, `hub_leave_later(HUB_LEAVE_HOST)`,
+and the title opens the lobby hosting (`hub_pending`, `nm_hub_host` 1).
+
+**Guest side**: a `HUBE_HANDOFF` for our proposal is kept (`got`: the code and the password, the newest wins). In the hub
+we leave for `HUB_LEAVE_JOIN` (the hub's pages close themselves, `hub_leaving`); the title opens MULTIPLAYER's JOIN page
+(`nm_hub_host` 2) and the lobby takes the code (`hub_join_take`, once): `g_coop.join` and `g_coop.password` set, the
+code row shows "From the hub", JOIN as if typed. The typed `coop_join` comes back once the join took the code (a handed
+code is never written to recvx.ini); the password is never saved anyway. A newer code while joining (or after a failed
+join, back in the hub) is joined again.
+
+**Listing** (3.7, 5.9): `host_frame` publishes while `pub_want` and the room code exists: `setup_hub` (Game Type,
+Difficulty, Start From, the changes counted as the lobby's GAME SETUP box counts them, the session's `opts`/`opts2`,
+extra enemies, randomizer variety, cutscene cast, BioRand seed), `used` 2 while a partner is in (the hub unlists a full
+game), `state` 1 in game. Private, a password (typed: Listing goes Private, 5.9), CLOSE LOBBY or the session's end
+unpublishes. A refusal (PUBLISHED with an error) shows its text and is not retried until the conditions change.
+Compatibility is the hub's filter (equal `COOP_VERSION` and `RDV_VERSION`, 3.7); `hub_check.sh` watches with a viewer of
+another version, which never sees a game.
+
+**Requests outside the hub** (5.8): the host's lobby shows **REQUESTS** (`NR_REQ`, the oldest's `Name#XXXX`) above START
+GAME; Confirm opens ACCEPT / DECLINE / MUTE (DECLINE first; `pc_ui_dialog_btns`). In a game the note "Name#XXXX asks to
+join your game." with a line "PAUSE, CO-OP, REQUESTS" under it (a menu path as the helps write it; `hub_prompt_draw` now also outside the
+hub, drawn only while a hub session has a fresh note). An invite to a player who hosts outside the hub is declined by its
+game at once (no game is left for another).
+
+**Back into the hub** (5.1, 5.10, D6): `hub_back(why)` when a lobby that came from the hub ends (CLOSE LOBBY, a guest's
+LEAVE, the session's end: the host closed it, a failed join with its reason) and `hub_title` after a game from the hub
+(any end but RETURN TO TITLE); both set `hub.back`, and the title enters the hub once co-op is off (`hub_title_go`), the
+reason as the hub's note.
+
+**Test aids** (with `RECVX_HUB_TEST=1`; ARCHITECTURE.md): `RECVX_HUB_DO` (ask, invite, create, createpub, cancel at a hub
+frame), `RECVX_HUB_ANSWER` (accept / decline / mute / none, after ms), `RECVX_HUB_HOLD` (hold a handoff), `RECVX_HUB_LOBBY`
+(start, solo, close, pw, leave in the lobby), "test: hub peers WHEN (own port N): ..." (every address this game exchanged
+a datagram with so far, `net.c net_peers_track`), "test: hub handed our room" / "test: hub room handed". `recvx-hub-client
+HOST list SECS [COOP_VERSION]`: a viewer of the public list.
+
+**Tests**: `pc/tools/hub_check.sh` (ctest `hub_check`, label disc, alone), each case in its own namespace with a local
+`recvx-hub` and `recvx-server`, two games, Connection Automatic: J (a request accepted, both in 0/0), D (declined), T
+(timeout), I (an invite: A's Private lobby, never listed; CLOSE LOBBY takes both back), R (the re-handoff after a restart
+of the co-op server lost A's room; B joins the new code), L (B's LEAVE back into the hub, A listed again, A's game in
+progress listed "game 1/2", its end back into the hub), G (in game: B's game ends, B back in the hub, A's game listed again
+with its free place; A's end), P (a password unlists for good); in every case another version's viewer sees nothing; in
+the joins no pointer on the wire (`RECVX_COOP_PTRSCAN`) and, up to the acceptance, no address but the hub's and the
+co-op server's in either game (the IP privacy of 5.2b end to end; the wire scan is ctest `hub_privacy`). `RECVX_BIN2`
+runs B on another build: i686 against x86_64 both ways is the crossplay through the hub.
+
+**Proofs (M4, 7.2)**, against main's build (0aa0ee0): `identity_check.sh` (intro, play, door, fx, water, tour, spawn, movie)
+native and `RECVX_NATIVE3D=0` on i686, native on x86_64, and i686 against x86_64: every frame, stream and sample identical.
+`layout_check.sh` and `screens_check.sh` (MENU=legacy and new): 0 differ. `hub_check.sh` all cases (J D T I R L G P): every
+check passed on i686, and as crossplay with B on x86_64 (A i686) and B on i686 (A x86_64); a join with B on arm64 under qemu
+(the J case by `pair.sh`, the arm64 cross build): B asked, joined A's lobby and A's game in 0/0, "the partner plays on Linux
+arm64", no pointer on the wire. Every `coop_*_check.sh` (13, `coop_crossplay_check` with an x86_64 guest) passes as
+before. ctest on i686 (77) and x86_64 (78, with `hub_check` and `hub_sandbox` and the disc) and the network tests in a
+namespace on both; `menu_tr` and `lang` with the new row ("From the hub"). Windows i686 and x64 and the Android arm64 debug
+APK build. No shared game logic changed (every change runs only with a hub session or a lobby from the hub; the co-op
+receive loop hands on datagrams with the hub's magic from the hub's address only), so no all-scenes sweep. Not done: the
+tablet and Windows runs (as before: not run here).
+
+**Deviations from 5.8**: the host's lobby row's dialog is ACCEPT / DECLINE / MUTE as in the hub (no time left shown); the
+in-game toast names the path "PAUSE, CO-OP, REQUESTS" (the font has no '>'). Invites to a player who hosts outside the hub
+are declined by its game (not specified).
 
 ## 6. The hub room
 

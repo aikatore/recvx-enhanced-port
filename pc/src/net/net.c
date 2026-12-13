@@ -271,10 +271,28 @@ int net_tcp_fetch(const NetAddr* to, const char* req, int len, char* buf, int ca
     return *why ? -1 : n;
 }
 
+/* test aid (net_peers_track): every address a datagram went to or came from, in order (the co-op hub's privacy check) */
+static struct { int on, n; NetAddr a[32]; } peers;
+static void peer_seen(uint32_t ip, uint16_t port)
+{
+    int i;
+    for (i = 0; i < peers.n; i++) if (peers.a[i].ip == ip && peers.a[i].port == port) return;
+    if (peers.n < 32) { peers.a[peers.n].ip = ip; peers.a[peers.n].port = port; peers.n++; }
+}
+void net_peers_track(int on) { peers.on = on; }
+const char* net_peers(char* out, int cap)
+{
+    int k = 0;
+    out[0] = 0;
+    for (int i = 0; i < peers.n && k < cap - 24; i++) k += snprintf(out + k, (size_t)(cap - k), "%s%s", i ? " " : "", net_addr_str(&peers.a[i]));
+    return out;
+}
+
 static int raw_send(const NetAddr* to, const void* buf, int len)
 {
     struct sockaddr_in a;
     if (sock == BAD_SOCK) return 0;
+    if (peers.on) peer_seen(to->ip, to->port);
     memset(&a, 0, sizeof(a));
     a.sin_family = AF_INET;
     a.sin_addr.s_addr = to->ip;
@@ -426,6 +444,7 @@ int net_recv(NetAddr* from, void* buf, int cap)
 #endif
     from->ip = a.sin_addr.s_addr;
     from->port = a.sin_port;
+    if (peers.on) peer_seen(from->ip, from->port);
     return n;
 }
 

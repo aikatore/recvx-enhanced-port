@@ -645,7 +645,7 @@ ADDRESS, **JOIN**); the host then picks **START THE GAME**.
 
 F3 offers the same in a small window, also during a game. Everything else: COOP.md.
 
-### The co-op hub (draft: in development)
+### The co-op hub (in development)
 
 A 3D lobby where you meet other players and find or start games without passing codes around (HUB.md). Title menu
 -> **MULTIPLAYER** -> **HUB** (the first row; it needs a **Co-op Server**: EU, US or Custom). "Connecting to the
@@ -669,8 +669,21 @@ here touches your saves: you have no items or weapons, nobody can hurt you, and 
   has a gold "Game" mark.
 - The lobby of HOST GAME has **Listing**: Private (the default) or Public (needs a co-op server, no room password).
 
-Not yet in this build: an accepted invite or request does not start the game yet (the next step), and a Public game is
-not listed yet.
+**Joining and inviting.** Ask to join a public game, or invite a player: once the other side accepts, the games pass the
+room code and password to each other (sealed: not even the hub can read them) and you join through the co-op server as
+with a typed code; the JOIN page shows "From the hub" instead of the code. An invite you sent opens your lobby (Private)
+when it is accepted; the guest joins as soon as its room code exists. If the co-op server loses your room meanwhile,
+your game hands the new code over by itself.
+
+- **Requests to your game** come in your lobby as a **REQUESTS** row above START GAME (ACCEPT, DECLINE, MUTE), and during
+  the game as a note at the top with PAUSE > CO-OP > REQUESTS.
+- **Public** games are listed while they have a free place, in the lobby and during the game; a full game, a Private
+  one and one with a room password are never listed. Only games of a compatible build are shown.
+- **Back to the hub**: after a game that came from the hub ends, after CLOSE LOBBY or LEAVE in its lobby, after a failed
+  join (with its reason), and with PAUSE > RETURN TO LOBBY. RETURN TO TITLE leaves the hub for good.
+- **Privacy**: nobody in the hub sees your internet address. Only after you accepted (or your request was accepted) the
+  two games connect through the co-op server as in any co-op game, and then the partner's game knows your address (the
+  hub prompts do not say it again).
 
 ## HD texture packs
 

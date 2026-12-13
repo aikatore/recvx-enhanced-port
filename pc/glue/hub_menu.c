@@ -43,6 +43,7 @@ void pc_ui_dialog_btns(float y0, float y1, float z, const char* l1, const char* 
 int pc_ui_dialog_btns_hit(float y1, const char* const* b, int n, float x, float y);
 int coop_hub_caps(void);                /* coop_glue.c: COOP_CAP_BIORAND_GEN when this build generates BioRand games */
 int pad_kb_start(void);
+void ui_no_gt(char* t);                /* ui_rows.c: a menu path's " > " as ", " */
 
 enum { P_UP = 0x1000, P_RIGHT = 0x2000, P_DOWN = 0x4000, P_LEFT = 0x8000, P_START = 0x800, P_SELECT = 0x100, P_L1 = 0x4, P_R1 = 0x8 };   /* Pad[] bits */
 /* the pause menu's layout (pause_glue.c) */
@@ -569,6 +570,11 @@ int hub_menu_input(int port, int esc)
     ui_device(press, m->moved || m->left || m->right || esc);
     x = hm.rtl ? 640 - m->x : m->x;
     hm.frames++;
+    if (hub_leaving()) {   /* (leaving the hub: CREATE GAME, an accepted invite, a handoff; it waits for OPTION to close) */
+        hub_menu_close();
+        AdvWork.OptFadeType = 0;
+        return -1;
+    }
     if (hm.page == HP_GAMES && hm.frames % 300 == 0) hubc_list(hm.gpage);   /* (every 10 s; the hub allows 30 a minute) */
     if (hm.page == HP_HALLS && hm.frames % 60 == 0) hubc_halls_req();   /* (every 2 s, HUB.md 5.6) */
     build();
@@ -750,13 +756,24 @@ void hub_prompt_draw(void)
     int age;
     const char* nt = hub_note(&age);
     float w;
-    if (!nt[0] || age >= 150 || hm.up) return;
+    if (!nt[0] || age >= 150 || hm.up || (!pc_hub_on() && !hubc_state())) return;
     pc_ui_raw(1);
     pc_ui_tight_apos(1);
     w = pc_ui_text_w(nt, 0.5f);
     if (w > 560) w = 560;
     pc_ui_rect(320 - w / 2 - 12, 18, 320 + w / 2 + 12, 46, 0xA0000000, 0.5f);
     pc_ui_text(320 - w / 2, 22, nt, w >= 560 ? 0.5f * 560 / pc_ui_text_w(nt, 0.5f) : 0.5f, age > 120 ? ((unsigned)(255 * (150 - age) / 30) << 24) | 0xD6B668 : C_GOLD);
+    if (!pc_hub_on() && hub_request_waiting(NULL, 0, NULL)) {   /* a toast outside the hub: where to answer (HUB.md 5.8),
+                                                    "PAUSE, CO-OP, REQUESTS" as the helps write a menu path (ui_no_gt: the
+                                                    font has no '>'; in game its arrows draw as specks) */
+        char t[TR_TEXT_MAX];
+        float pw;
+        tr_snprintf(t, sizeof(t), "%s > %s > %s", tr(lang_rtl_text() ? "REQUESTS" : "PAUSE"), tr("CO-OP"), tr(lang_rtl_text() ? "PAUSE" : "REQUESTS"));
+        ui_no_gt(t);
+        pw = pc_ui_text_w(t, 0.42f);
+        pc_ui_rect(320 - pw / 2 - 12, 46, 320 + pw / 2 + 12, 66, 0xA0000000, 0.5f);
+        pc_ui_text(320 - pw / 2, 49, t, 0.42f, 0xFFC8C8C2);
+    }
     pc_ui_tight_apos(0);
     pc_ui_raw(0);
 }

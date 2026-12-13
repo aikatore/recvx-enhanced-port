@@ -86,6 +86,9 @@ void pc_ui_dialog_place(const char* l1, const char* l2, float sc2, int lines, fl
 void pc_ui_dialog(float y0, float y1, float z, const char* l1, const char* l2, float sc2, unsigned int col2, int lines,
                   const char* b0, const char* b1, int sel, int glyphs);
 int  pc_ui_dialog_hit(float y1, const char* b0, const char* b1, int glyphs, float x, float y);
+void pc_ui_dialog_btns(float y0, float y1, float z, const char* l1, const char* l2, float sc2, unsigned int col2, int lines,
+                       const char* const* b, int n, int sel);   /* (n buttons: the co-op hub's request, NS_REQ) */
+int  pc_ui_dialog_btns_hit(float y1, const char* const* b, int n, float x, float y);
 /* cast_list.c: the cutscene cast's "Custom" list, at its place (as our model page); 1 back */
 void cast_list_open(int appear, float x0, float x1, float y0, float h, float sc, int rows);   /* appear: "Randomize Character Model"'s list */
 int  cast_list_input(const MouseTake* m, unsigned int press, unsigned int rept, unsigned int ok, unsigned int cancel);
@@ -418,7 +421,8 @@ static int cv_screen;                   /* ... the question about a CHD disc ima
 static int qt_screen;                   /* ... EXIT's question (quit_menu) */
 static int wn_screen;                   /* ... WHAT'S NEW (whatsnew_menu.c), from the corner button */
 static int hb_screen;                   /* ... the co-op hub's game starting (hub_glue.c hub_title_go): a new game at once */
-static int nm_hub_host;                 /* the hub's CREATE GAME: MULTIPLAYER's lobby opens hosting (nm_open) */
+static int nm_hub_host;                 /* from the hub: MULTIPLAYER's lobby opens hosting (1: CREATE GAME, an accepted invite) or
+                                           on the JOIN page for the room the host's game handed over (2) (nm_open) */
 static int bm_screen;                   /* ... the benchmark and Recommended Settings (bench_glue.c) */
 static struct { int sel, going; } qt;   /* EXIT's question: the answer chosen (0 YES, 1 NO); YES given */
 
@@ -595,10 +599,11 @@ void pc_title_mouse(int level, int flag)
         to_screen(&hb_screen);
         return;
     }
-    if (level == 0 && !ex.on && g_new_menu && g_coop.state == COOP_OFF && hub_pending() == HUB_LEAVE_HOST) {   /* the hub's CREATE GAME:
-                                                       MULTIPLAYER's lobby as its host at once (HOST GAME's path), Listing as chosen there */
+    if (level == 0 && !ex.on && g_new_menu && g_coop.state == COOP_OFF && (i = hub_pending()) >= 0) {   /* the hub's CREATE GAME or an
+                                                       accepted invite: MULTIPLAYER's lobby as its host at once (HOST GAME's path),
+                                                       Listing as chosen there; a handoff: the JOIN with the host's room (hub_join_take) */
         static int host_screen;   /* (mode 30 with no screen of ours set: the lobby) */
-        nm_hub_host = 1;
+        nm_hub_host = i == HUB_LEAVE_HOST ? 1 : 2;
         to_screen(&host_screen);
         return;
     }
@@ -2320,17 +2325,24 @@ static void mp_frame(void)
    COOP_REQ_STOP: the session never drops); text fields use the character grid (text_grid.c). Requests, the session and
    the wire are the old lobby's (protocol unchanged); READY is the guest's note (MP_READY). */
 enum { NP_MENU, NP_JOIN, NP_LOBBY };
-enum { NS_NONE, NS_SETTINGS, NS_SETUP, NS_TEXT, NS_FLOW, NS_GEN, NS_ASK, NS_HUB };   /* what is over the page (NS_HUB: connecting to the hub) */
+enum { NS_NONE, NS_SETTINGS, NS_SETUP, NS_TEXT, NS_FLOW, NS_GEN, NS_ASK, NS_HUB, NS_REQ };   /* what is over the page (NS_HUB: connecting to the hub;
+                                                                                          NS_REQ: a join request from the hub, HUB.md 5.8) */
 enum { NR_HUB, NR_HOST, NR_JOINPG, NR_COOPSET, NR_BACK,
        NR_CODE, NR_PW, NR_NAME, NR_CONN, NR_CHAR, NR_ITEMS, NR_FOLLOW, NR_JOIN,
        NR_START, NR_SETUP, NR_FROM, NR_ROOMPW, NR_COPY, NR_SHOWADDR, NR_KICK, NR_CLOSE,
-       NR_READY, NR_GSETUP, NR_GEN, NR_LEAVE, NR_COPYSEED, NR_LISTING };
+       NR_READY, NR_GSETUP, NR_GEN, NR_LEAVE, NR_COPYSEED, NR_LISTING, NR_REQ };
 static struct {
     int page, sub, text;                /* NP_*; NS_*; the row typed on the grid */
     int sel[3];                         /* per page: the row chosen (NR_*) */
     int off;                            /* frames the lobby has been without a session: it ended, back to the page before */
     int ready, asked, show_addr, ask_yes, ask_leave, offered;   /* ask_leave: NS_ASK is a guest's LEAVE */
     int esc, esc_edge;                  /* Esc held (SDL scancode 41), pressed this frame (tracked under the screens over the page too) */
+    /* the co-op hub (HUB.md 5.7, 5.8): the join's code came from it (shown "From the hub"; the typed one kept in join_keep, put
+       back once the join took it: a handed code is not saved); the lobby ends into the hub (hub_back); the request dialog's
+       proposal and button; test aids' frame count */
+    int from_hub, keep_join, to_hub, req_sel, test_f;
+    uint32_t req_pid;
+    char join_keep[sizeof(g_coop.join)];
 } nm;
 int pc_newgame_difficulty(int set);     /* host.c */
 
@@ -2360,6 +2372,7 @@ static int nm_rows(int* r)
         break;
     default:
         if (lb.role == 0) {
+            if (hub_request_waiting(NULL, 0, NULL)) r[n++] = NR_REQ;   /* (a join request from the co-op hub: above START GAME, HUB.md 5.8) */
             r[n++] = NR_START; r[n++] = NR_SETUP;   /* (Start From: in Edit Game Setup's OVERVIEW, as mockup 06) */
             if (srv_room()) r[n++] = NR_ROOMPW;
             r[n++] = NR_LISTING;   /* (Public / Private: HUB.md 5.9) */
@@ -2385,7 +2398,7 @@ static const char* nm_label(int r)
     static const char* const l[] = { "HUB", "HOST GAME", "JOIN GAME", "Co-op Settings", "BACK",
                                      "Room Code or Address", "Password", "Player Name", "Connection", "Your Character", "Starting Items", "Follow Host", "JOIN",
                                      "START GAME", "Edit Game Setup", "Start From", "Room Password", "", "Show Addresses", "REMOVE PARTNER", "CLOSE LOBBY",
-                                     "READY", "Game Setup", "GENERATE THE HOST'S BIORAND GAME", "LEAVE", "COPY THE HOST'S SEED", "Listing" };
+                                     "READY", "Game Setup", "GENERATE THE HOST'S BIORAND GAME", "LEAVE", "COPY THE HOST'S SEED", "Listing", "REQUESTS" };
     if (r == NR_COPY) return srv_room() ? "COPY ROOM CODE" : "COPY JOIN ADDRESS";
     return l[r];
 }
@@ -2403,7 +2416,8 @@ static const char* nm_value(int r, char* buf, int n)
     buf[0] = 0;
     switch (r) {
     case NR_CODE:
-        snprintf(buf, n, "%.*s", n - 1, g_coop.join[0] ? coop_shown(g_coop.join) : "-");
+        if (nm.from_hub) snprintf(buf, n, "%s", tr("From the hub"));   /* (the host's room, handed over: not shown, HUB.md 5.7) */
+        else snprintf(buf, n, "%.*s", n - 1, g_coop.join[0] ? coop_shown(g_coop.join) : "-");
         break;
     case NR_PW: case NR_ROOMPW:
         k = (int)strlen(g_coop.password);
@@ -2419,6 +2433,7 @@ static const char* nm_value(int r, char* buf, int n)
     case NR_FROM: snprintf(buf, n, "%s", g_coop.start >= 3 ? "" : tr("New Game")); if (g_coop.start >= 3) save_label(buf, n, g_coop.start - 3); break;
     case NR_READY: snprintf(buf, n, "%s", tr(nm.ready ? "Yes" : "No")); break;
     case NR_LISTING: snprintf(buf, n, "%s", tr(hub_listing(-1) ? "Public" : "Private")); break;
+    case NR_REQ: hub_request_waiting(buf, n, NULL); break;
     }
     return buf;
 }
@@ -2427,6 +2442,7 @@ static const char* nm_help(int r)
 {
     switch (r) {
     case NR_HUB: return "Meet other players, find and create games.";
+    case NR_REQ: return "Players who ask to join your game from the co-op hub: accept or decline.";
     case NR_LISTING: return "Public: listed in the co-op hub for anyone to ask to join (needs a co-op server, no password). Private: only with the room code.";
     case NR_HOST: return "Open a lobby at once: your partner joins with the room code shown there while you set up the game.";
     case NR_JOINPG: return "Join your partner's lobby with a room code or an address.";
@@ -2490,19 +2506,23 @@ static void nm_text_open(int r)
     }
 }
 
+/* Room Password typed (also the test aid RECVX_HUB_LOBBY "pw"): a password makes the game Private (HUB.md 5.9), the room
+   opens again with it */
+static void nm_room_pw(const char* t)
+{
+    if (!strcmp(t, g_coop.password)) return;
+    snprintf(g_coop.password, sizeof(g_coop.password), "%.63s", t);
+    if (t[0] && hub_listing(-1)) { hub_listing(0); host_log("lobby: a room password: Private\n"); }
+    if (hosting()) { g_coop.request = COOP_REQ_HOST; say("The room opens again with the new password: a new room code."); host_log("lobby: room password changed, the room opens again\n"); }
+}
+
 static void nm_text_take(void)
 {
     const char* t = tg_text();
     switch (nm.text) {
     case NR_CODE: if (t[0]) snprintf(g_coop.join, sizeof(g_coop.join), "%s", t); break;   /* (left empty: the old one stays) */
     case NR_PW: snprintf(g_coop.password, sizeof(g_coop.password), "%.63s", t); break;
-    case NR_ROOMPW:
-        if (strcmp(t, g_coop.password)) {
-            snprintf(g_coop.password, sizeof(g_coop.password), "%.63s", t);
-            if (t[0] && hub_listing(-1)) { hub_listing(0); host_log("lobby: a room password: Private\n"); }   /* (HUB.md 5.9) */
-            if (hosting()) { g_coop.request = COOP_REQ_HOST; say("The room opens again with the new password: a new room code."); host_log("lobby: room password changed, the room opens again\n"); }
-        }
-        break;
+    case NR_ROOMPW: nm_room_pw(t); break;
     default:
         while (*t == ' ') t++;
         if (*t) snprintf(g_coop.name, sizeof(g_coop.name), "%.*s", (int)sizeof(g_coop.name) - 1, t);
@@ -2527,6 +2547,7 @@ static void nm_leave_lobby(void)
     CallSystemSe(0, 0);
     host_log("lobby: LEAVE\n");
     nm_page(NP_JOIN);
+    nm.to_hub = hub_back(NULL);   /* (a lobby from the co-op hub: back into the hub, D6) */
 }
 
 static void nm_close_lobby(void)
@@ -2536,6 +2557,7 @@ static void nm_close_lobby(void)
     CallSystemSe(0, 0);
     host_log("lobby: CLOSE LOBBY\n");
     nm_page(NP_MENU);
+    nm.to_hub = hub_back(NULL);
 }
 
 /* START GAME: 0 not now, 2 a new game, 3 the chosen save */
@@ -2570,7 +2592,7 @@ static void nm_change(int r, int dir)
     case NR_ITEMS: g_coop.items = step_choice(g_coop.items, dir, COOP_ITEMS_HOST, 2, 0); break;
     case NR_FOLLOW: g_coop.follow ^= 1; break;
     case NR_SHOWADDR: nm.show_addr ^= 1; break;
-    case NR_LISTING:   /* (Public: no password; publishing it in the hub: TODO(M4), hubc_publish from the lobby and the game) */
+    case NR_LISTING:   /* (Public: no password; hub_glue.c publishes it while we host, in the lobby and in game) */
         if (nm_lock(r)) { say(nm_lock(r)); CallSystemSe(0, 1); return; }
         hub_listing(!hub_listing(-1));
         if (hub_listing(-1) && g_coop.password[0]) {
@@ -2654,6 +2676,12 @@ static int nm_activate(int r)
         CallSystemSe(0, 3);
         return 0;
     }
+    case NR_REQ:   /* a join request from the co-op hub: ACCEPT / DECLINE / MUTE, DECLINE chosen first (HUB.md 5.8) */
+        if (!hub_request_waiting(NULL, 0, &nm.req_pid)) return 0;
+        nm.sub = NS_REQ;
+        nm.req_sel = 1;
+        CallSystemSe(0, 3);
+        return 0;
     case NR_LEAVE: nm.sub = NS_ASK; nm.ask_yes = 0; nm.ask_leave = 1; CallSystemSe(0, 3); return 0;   /* (asked, as CLOSE LOBBY) */
     default: if (nm_value_row(r)) nm_change(r, 1); return 0;
     }
@@ -2849,7 +2877,8 @@ static void nm_open(void)
     ui_device(1, 0);   /* (the button bar: the device that opened it) */
     if (hosting()) setup_lobby_type(biorand_setting() && biorand_pack());   /* (hosted through F3: the Game Type its rule says) */
     nm_page(session_on() ? NP_LOBBY : NP_MENU);
-    if (nm_hub_host && nm.page == NP_MENU) { host_log("lobby: the hub's CREATE GAME\n"); nm_activate(NR_HOST); }   /* (hub_pending) */
+    if (nm_hub_host == 1 && nm.page == NP_MENU) { host_log("lobby: hosting for the hub\n"); nm_activate(NR_HOST); }   /* (hub_pending) */
+    else if (nm_hub_host == 2 && nm.page == NP_MENU) { host_log("lobby: joining from the hub\n"); nm_page(NP_JOIN); }   /* (nm_frame: hub_join_take) */
     nm_hub_host = 0;
 }
 
@@ -2881,12 +2910,33 @@ static int nm_frame(void)
     }
     font_ok = font_ready();
     if (session_on()) lb.role = !g_coop.host;   /* (F3 may host or join meanwhile) */
+    {   /* the co-op hub (HUB.md 5.7): the host's game handed its room over: we join it, as typed into JOIN GAME (again with a
+           newer one: a re-handoff after the host's room was lost). The code is not saved: the typed one comes back once
+           the join took it (coop_glue.c start copies it) */
+        char code[9], pw[sizeof(g_coop.password)];
+        if (!hosting() && hub_join_take(code, pw, sizeof(pw))) {
+            if (!nm.keep_join) { memcpy(nm.join_keep, g_coop.join, sizeof(nm.join_keep)); nm.keep_join = 1; }
+            snprintf(g_coop.join, sizeof(g_coop.join), "%s", code);
+            snprintf(g_coop.password, sizeof(g_coop.password), "%s", pw);
+            memset(pw, 0, sizeof(pw));
+            if (nm.sub) nm_shut();
+            nm.from_hub = 1;
+            lb.role = 1;
+            hand_items();
+            g_coop.request = COOP_REQ_JOIN;
+            nm_page(NP_LOBBY);
+        } else if (nm.keep_join && !g_coop.request) {
+            memcpy(g_coop.join, nm.join_keep, sizeof(g_coop.join));
+            nm.keep_join = 0;
+        }
+    }
     if (nm.page != NP_LOBBY && session_on() && !g_coop.request && !nm.sub) nm_page(NP_LOBBY);   /* (joined through F3 or --coop-join: its lobby) */
     if (nm.page == NP_LOBBY && !session_on() && !g_coop.request) {   /* the session ended (closed, refused, the host left): the page before */
         if (++nm.off > 2) {
             nm_shut();   /* (any page over the lobby: BioRand's dialogs too) */
             if (g_coop.status[0]) say(coop_shown(g_coop.status));
             nm_page(lb.role ? NP_JOIN : NP_MENU);
+            nm.to_hub = hub_back(g_coop.status[0] ? coop_shown(g_coop.status) : NULL);   /* (from the co-op hub: back there, with why) */
         }
     } else nm.off = 0;
     /* what we chose, for the partner's screen (the old lobby's notes; READY in front of a guest's) */
@@ -2974,6 +3024,32 @@ static int nm_frame(void)
         if (nm.sub == NS_HUB) pc_ui_dialog(y0, y1, 0.303f, q, NULL, 0.5f, 0xFFC8C8C2, 1, "CANCEL", NULL, 0, 0);
         break;
     }
+    case NS_REQ: {   /* a join request from the co-op hub (HUB.md 5.8): ACCEPT / DECLINE / MUTE, DECLINE chosen first */
+        static const char* const b[3] = { "ACCEPT", "DECLINE", "MUTE" };
+        unsigned int press = Pad[AdvWork.PortId].press;
+        char who[40], q[TR_TEXT_MAX];
+        float y0, y1;
+        int hit;
+        uint32_t pid = 0;
+        nm_background();
+        if (!hub_request_waiting(who, sizeof(who), &pid) || pid != nm.req_pid) { nm.sub = NS_NONE; break; }   /* (timed out, cancelled) */
+        tr_snprintf(q, sizeof(q), tr("%s asks to join your game."), who);
+        menu_mouse_take(&mt);
+        pc_ui_tight_apos(1);
+        pc_ui_dialog_place(q, NULL, 0.5f, 1, 0, &y0, &y1);
+        hit = pc_ui_dialog_btns_hit(y1, b, 3, mt.x, mt.y);
+        if (hit >= 0 && (mt.moved || mt.left) && hit != nm.req_sel) { nm.req_sel = hit; CallSystemSe(0, 2); }
+        if (press & BTN_LEFT) { nm.req_sel = (nm.req_sel + 2) % 3; CallSystemSe(0, 2); }
+        else if (press & BTN_RIGHT) { nm.req_sel = (nm.req_sel + 1) % 3; CallSystemSe(0, 2); }
+        else if ((mt.left && hit >= 0) || (press & (AdvGetOkButton() | BTN_START))) {
+            nm.sub = NS_NONE;
+            CallSystemSe(0, nm.req_sel == 0 ? 3 : 0);
+            hub_ask_answer(pid, nm.req_sel == 0 ? HUB_ANS_ACCEPT : nm.req_sel == 2 ? HUB_ANS_MUTE : HUB_ANS_DECLINE);
+        } else if (mt.right || (press & AdvGetCancelButton()) || nm.esc_edge) { nm.sub = NS_NONE; CallSystemSe(0, 0); }   /* (it stays: its row) */
+        if (nm.sub == NS_REQ) pc_ui_dialog_btns(y0, y1, 0.303f, q, NULL, 0.5f, 0xFFC8C8C2, 1, b, 3, nm.req_sel);
+        pc_ui_tight_apos(0);
+        break;
+    }
     case NS_ASK: {   /* CLOSE LOBBY with a partner in it, a guest's LEAVE */
         const char* q = nm.ask_leave ? "Leave the lobby?" : "Close the lobby?";
         const char* q2 = nm.ask_leave ? "The host's lobby stays open." : "Your partner leaves too.";
@@ -2998,6 +3074,24 @@ static int nm_frame(void)
         if (nm.sub == NS_NONE) nm_draw(list, n);
         else nm_background();   /* (opened this frame: its own drawing starts next frame) */
     }
+    if (!r && hub_test() && nm.page == NP_LOBBY && !nm.sub) {   /* test aid (RECVX_HUB_TEST=1, hub_check.sh): RECVX_HUB_LOBBY=
+                                                       "start:F" the host starts F frames after a partner came in, "solo:F" F frames
+                                                       after the lobby opened (with or without one), "close:F" it
+                                                       closes the lobby F frames after it opened, "pw:F" it sets a room password
+                                                       F frames after it opened, "leave:F" a guest leaves F frames after it was in */
+        const char* a = getenv("RECVX_HUB_LOBBY");
+        int in = !strncmp(a ? a : "", "close", 5) || !strncmp(a ? a : "", "pw", 2) || !strncmp(a ? a : "", "solo", 4) || (lb.role ? g_coop.state == COOP_CONNECTED : partner_in());
+        nm.test_f = in ? nm.test_f + 1 : 0;
+        if (a && strchr(a, ':') && nm.test_f == atoi(strchr(a, ':') + 1)) {
+            printf("test: lobby %.5s\n", a);
+            fflush(stdout);
+            if ((!strncmp(a, "start", 5) || !strncmp(a, "solo", 4)) && !lb.role) { nm.asked = 1; r = nm_start(); }
+            else if (!strncmp(a, "close", 5) && !lb.role) nm_close_lobby();
+            else if (!strncmp(a, "pw", 2) && !lb.role) nm_room_pw("secret");
+            else if (!strncmp(a, "leave", 5) && lb.role) nm_leave_lobby();
+        }
+    }
+    if (!r && nm.to_hub) { nm.to_hub = 0; r = 1; }   /* (a lobby from the co-op hub ended: the title enters the hub, hub_back) */
     AdvEasySetTextureList(0);   /* the title's texture list again (the font and the models set theirs) */
     if (r) lobby_close(r != 1);
     return r;
