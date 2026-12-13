@@ -1331,6 +1331,18 @@ to the join, back into the hub) reaches the next screen within 4 s (no PRESS STA
 (`lobbypub`). Test aids: `create`/`createpub` open the game in the hub, `uncreate`, `lobby`/`lobbypub` (OPEN LOBBY).
 A prompt page that opened itself now also closes when its proposal ended elsewhere (a test aid's answer, a timeout).
 
+**Proofs (M6, 7.2)**, with the halls policy (2.4) and the locker's picker (5.14) merged, against main's build (396a632):
+`identity_check.sh` (intro, play, door, fx, water, tour, spawn, movie) native and `RECVX_NATIVE3D=0` on i686 and i686
+against x86_64: every frame, stream and sample identical. `hub_check.sh` all cases (J D T I R L G P V Z): 98 checks ok
+on i686 and as crossplay (A i686, B x86_64). Every `coop_*_check.sh` passes (`coop_crossplay_check` once flagged "pointer
+on the wire" in an EV_ESTATE word of a Zombie while four checks and other agents' runs loaded the machine; alone, with
+this build and with main's, it passes: the scan's heuristic, not a change of this work). ctest on i686 and x86_64
+(`hub_sandbox` 21/21, `hub_locker`, `hub` with `test_models`, `menu_tr`, `lang`) and the network tests in a namespace;
+`layout_check.sh` and `screens_check.sh` (MENU=new and legacy): 0 differ. Windows i686 and x64 and the Android arm64 debug
+APK build. The UI flow by scripted input (terminal, CREATE GAME, GAME SETUP, CREATE, a request, ACCEPT, the lobby with
+the guest in it): `shots/M6/m6_*.png`. No shared game logic changed (everything runs in the hub, with a hub session or
+in a lobby from the hub), so no all-scenes sweep.
+
 ## 6. The hub room
 
 ### 6.1 What it is
