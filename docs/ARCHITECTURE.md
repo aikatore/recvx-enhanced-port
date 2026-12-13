@@ -624,7 +624,7 @@ pair the check waited for the executed frame before it: a quarter of the in-betw
   10 % of the in-between images, and down again after 5 calm seconds when the GPU timestamps (`gs_gpu_times`: an
   executed frame 30 times a second, the in-between images hz / k - 30 times, the other images the rest) say the
   smaller step needs under 80 % of the GPU (without timer queries: after the calm seconds alone). A step down within
-  10 s of a step up doubles the calm seconds needed (up to 80), so a GPU on the edge does not flip every few seconds.
+  10 s of a step up doubles the calm seconds needed (up to 80, until the setting is turned off and on), so a GPU on the edge does not flip every few seconds.
   Below 31 images a second (60 Hz: k = 2) no in-between images are made: each frame's own image, as Smoother Motion
   off. Without adaptive, an overloaded GPU thins the in-between images out unevenly as before (`gs_gpu_ready`).
 - Not affected: frames without in-between images (cuts, menus without Smooth Menus, movies, Smoother Motion off) are

@@ -59,8 +59,9 @@ double render_present_hz(void) { return present_hz(); }   /* (gs_gl.c drs_update
      in-between images (and 3; at 2 % a shared iGPU at 2x went from 57 even images a second to 30). Up: after `wait` calm seconds (5 at first) when the GPU times (timestamps, gs_gpu_times;
      without them this test passes) say one more image a step fits in 80 % of the GPU: an executed frame 30 times a
      second, the in-between images hz / k - 30 times, the other images the rest. A step up that is followed by a step
-     down within 10 s doubles `wait` (up to 80 s), so a GPU at the edge is not flipped back and forth every few
-     seconds; back at the rate's k it is 5 again. RECVX_INTERP_T runs (identity_check) keep k = 1. */
+     down within 10 s doubles `wait` (up to 80 s, kept until the setting is turned off and on), so a GPU at the edge
+     is not flipped back and forth every few seconds (reset to 5 on reaching the rate's k, a slow-GPU model,
+     RECVX_TEST_GPU=18.6:9.4 at 120 Hz Display Rate, flipped 9 times in 40 s). RECVX_INTERP_T runs (identity_check) keep k = 1. */
 static struct {
     int k;                    /* adaptive: the step now (0: off) */
     int over, calm, wait;     /* seconds in a row with images missing / without; calm seconds needed before a step up */
@@ -114,7 +115,6 @@ static void smo_update(uint64_t now, double hz)
         smo.over = 0;
         if (smo.k > cap && ++smo.calm >= smo.wait && smo_load(hz, smo.k - 1) < 0.8) {
             smo.k--; smo.calm = 0; smo.up_at = now;
-            if (smo.k == cap) smo.wait = 5;
         }
     }
     if (smo.k != k0)
