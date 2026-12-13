@@ -4,30 +4,18 @@
 
 ### Changes
 
-- **Co-op hub**: MULTIPLAYER > **HUB** is a 3D lobby (the Antarctic mansion's hall, made from your disc) where you walk
-  among other players of your hall and find a partner without passing codes around: list your game publicly, ask to
-  join a public game, or invite a player; once the other side accepts, the two games join each other by themselves.
-  Pick your look at the locker, switch halls, mute or hide players. Nobody in the hub sees your internet address, and
-  nothing there touches your saves.
-- **Co-op lobby**: a new **Listing** row (Private / Public, Private by default): a Public game without a room
-  password is listed in the hub, so hub players can ask to join it.
+- **Co-op hub**: MULTIPLAYER > **HUB** is a 3D lobby where you meet other players, list your game publicly, ask to
+  join one or invite someone, without passing codes around. The co-op lobby's new **Listing** row (Private by
+  default) puts a game without a room password into the hub.
 - **Benchmark**: SETTINGS > GRAPHICS > Run Benchmark plays a 3-minute tour of demanding rooms with your settings and
   saves a report (frame rates per room, graphics card, settings) in the game's `benchmark` folder, to attach to a bug
   report. Your saves and settings are not touched.
 - **Recommended settings**: a new install picks its graphics settings (anti-aliasing, banding reduction, Smoother
-  Motion rate, dynamic resolution) from a short measurement of the graphics card at the first start; existing installs
+  Motion rate) from a short measurement of the graphics card at the first start; existing installs
   keep theirs. SETTINGS > GRAPHICS > Recommended Settings shows the recommendation any time before applying it.
-- **Dynamic Resolution** is now a setting (SETTINGS > GRAPHICS): Internal Resolution Auto lowers itself while the
-  graphics card cannot keep up.
 - **RecompLauncher**: the game can be installed, updated and started through RecompLauncher (each release
   carries its `recomplauncher.json`); started from it, the game keeps its data in the launcher's data folder and leaves
   updates to the launcher.
-- **CHD disc images**: the game plays from a `.chd` of the disc as well as from an `.iso` (on every platform); the
-  language and Outbreak imports read CHDs too. BioRand still needs the `.iso`. The game offers once to convert a
-  `.chd` to an `.iso` (faster loading, and BioRand works with it); SETTINGS > GAMEPLAY can do it any time.
-- **Over-the-shoulder camera with a gamepad**: the right stick now turns your character by default, the camera staying
-  behind you, and the left stick walks forward and back and turns. The free camera of before is the new setting
-  "Gamepad Camera Style" (THIRD PERSON page).
 - **Faster rendering of alpha-tested strips**: pipes, grates and similar see-through geometry are drawn with far fewer GPU
   draw calls (the Antarctic Base's pipe corridor: about 1,100 -> 150 a frame, in-between images 3,200 -> 470).
 - **Android**: much faster rendering in heavy rooms (e.g. the exhibition hall, the tiger statue elevator, the
