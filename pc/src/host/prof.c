@@ -9,14 +9,17 @@
 #include <stdio.h>
 #include <time.h>
 
-const char* const prof_names[PROF_COUNT] = { "logic", "vu0", "vu1", "gif", "queue", "wait",
-                                             "r_exec", "r_interp", "r_present", "r_idle" };
+const char* const prof_names[PROF_ALL] = { "logic", "vu0", "vu1", "gif", "queue", "wait",
+                                           "r_exec", "r_interp", "r_present", "r_idle",
+                                           "scene", "enemy", "player", "effect", "objitm", "camera", "cutchk", "light",
+                                           "event", "d_enemy", "d_eneobj", "d_effect", "d_objitm", "d_water" };
+float gs_prof_stat[GSP_N];
 
 #define DEPTH 16
 #define HISTORY 512
 static __thread int stack[DEPTH], sp, base;
 static __thread uint64_t last_ns;
-static uint64_t acc[PROF_COUNT], frame_start;   /* categories belong to one thread each; the game thread
+static uint64_t acc[PROF_ALL], frame_start;   /* categories belong to one thread each; the game thread
                                                    takes the render thread's too (atomic) */
 static ProfFrame hist[HISTORY];
 static unsigned hist_n;
@@ -28,7 +31,7 @@ static uint64_t frame_no;
    taking the core, nor by waits in the GL driver */
 static int cpu_on = -1;
 static __thread uint64_t last_cpu;
-static uint64_t acc_cpu[PROF_COUNT];
+static uint64_t acc_cpu[PROF_ALL];
 static uint64_t thread_cpu_ns(void)
 {
 #ifdef CLOCK_THREAD_CPUTIME_ID
@@ -77,11 +80,15 @@ void prof_open_csv(const char* path)
     csv = pc_fopen(path, "w");
     prof_enabled = 1;
     if (!csv) { fprintf(stderr, "profile: cannot write %s\n", path); return; }
+    char g[512];
     fprintf(csv, "frame,total_ms");
     for (int i = 0; i < PROF_COUNT; i++) fprintf(csv, ",%s_ms", prof_names[i]);
     cpu_on = SDL_getenv("RECVX_CPUTIME") && SDL_atoi(SDL_getenv("RECVX_CPUTIME"));
     if (cpu_on) for (int i = 0; i < PROF_COUNT; i++) fprintf(csv, ",%s_cpu_ms", prof_names[i]);
-    fprintf(csv, "\n");
+    /* (appended: older readers keep their columns) */
+    for (int i = PROF_COUNT; i < PROF_ALL; i++) fprintf(csv, ",%s_ms", prof_names[i]);
+    prof_game_columns(g, sizeof(g), 1);
+    fprintf(csv, ",r_draws,r_sprites,r_prims,r_tris,r_cpu_ms,gpu_ms,texup,texup_mb,gpu_img_ms,images%s\n", g);
 }
 
 void prof_frame_end(void)
@@ -93,14 +100,23 @@ void prof_frame_end(void)
     now = last_ns;
     if (!frame_start) frame_start = now;
     f.total = (float)((now - frame_start) / 1e6);
+    float sub[PROF_ALL - PROF_COUNT];
     for (int i = 0; i < PROF_COUNT; i++) f.ms[i] = (float)(__atomic_exchange_n(&acc[i], 0, __ATOMIC_RELAXED) / 1e6);
+    float sub_sum = 0;   /* the game's steps count as logic in the overlay; the CSV's logic column is what they leave */
+    for (int i = PROF_COUNT; i < PROF_ALL; i++) sub_sum += sub[i - PROF_COUNT] = (float)(__atomic_exchange_n(&acc[i], 0, __ATOMIC_RELAXED) / 1e6);
+    f.ms[PROF_LOGIC] += sub_sum;
     frame_start = now;
     hist[hist_n++ % HISTORY] = f;
     if (csv) {
         fprintf(csv, "%llu,%.3f", (unsigned long long)frame_no, f.total);
-        for (int i = 0; i < PROF_COUNT; i++) fprintf(csv, ",%.3f", f.ms[i]);
+        for (int i = 0; i < PROF_COUNT; i++) fprintf(csv, ",%.3f", f.ms[i] - (i == PROF_LOGIC ? sub_sum : 0));
+        char g[512];
         if (cpu_on > 0) for (int i = 0; i < PROF_COUNT; i++) fprintf(csv, ",%.3f", __atomic_exchange_n(&acc_cpu[i], 0, __ATOMIC_RELAXED) / 1e6);
-        fprintf(csv, "\n");
+        for (int i = PROF_COUNT; i < PROF_ALL; i++) fprintf(csv, ",%.3f", sub[i - PROF_COUNT]);
+        for (int i = 0; i < GSP_N; i++) fprintf(csv, i < GSP_CPU_MS || i == GSP_TEXUP || i == GSP_IMAGES ? ",%.0f" : ",%.3f", gs_prof_stat[i]);
+        gs_prof_stat[GSP_IMAGES] = 0;
+        prof_game_columns(g, sizeof(g), 0);
+        fprintf(csv, "%s\n", g);
         if (frame_no % 60 == 0) fflush(csv);
     }
     frame_no++;

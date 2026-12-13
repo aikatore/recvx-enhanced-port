@@ -1870,7 +1870,16 @@ Command-line options override the saved settings for that run.
   threads each have an alternate signal stack (`crash_thread_init`), so a stack overflow is reported too.
 - `--profile[=file]` writes one CSV line per game frame: total frame time and exclusive time in
   game logic, VU0, VU1, GS emulation + GL submission, interpolation, presentation and idle wait.
-  F1 -> Performance shows the same live. The native VU0 programs (`CALCPOINT` single calls and
+  F1 -> Performance shows the same live. Appended columns (the CSV only): on Linux and Android the game's per-frame steps, wrapped
+  at link time (`pc/glue/game_prof.c`, `-Wl,--wrap`): `scene` (`bhMainSequence`; what its steps leave is the room's
+  and the player's draw), `enemy`, `player`, `effect`, `objitm`, `camera`, `cutchk`, `light`, `event` (AI and
+  scripts) and `d_enemy`, `d_eneobj`, `d_effect`, `d_objitm`, `d_water` (draws), each without the VU0/VU1/GIF time
+  inside it (`logic` is what they leave); then the last executed frame's render side (`r_draws`, GS-path
+  `r_sprites` and `r_prims`, native `r_tris`, `r_cpu_ms`, `gpu_ms`, `texup`, `texup_mb`, the last image's
+  `gpu_img_ms`, `images` presented since the previous game frame: GPU times and uploads need `RECVX_PERF_LOG`) and
+  the game's state (`room` file, fixed camera `cut`, `tps` camera, player position, running enemy slots and those
+  within 6 m, live effects, the room's lights, enemy objects). A per-room / per-camera catalogue is built from them
+  (benchmark: vsync off, `RECVX_DISPLAY_HZ=1000`). The native VU0 programs (`CALCPOINT` single calls and
   runs, `CALC_COLOR`, `CLIP_VIEW_VOLUME_ALL`, ...) are not timed separately (two clock reads cost
   as much as the program) and count as game logic; VU0 is the other microprograms.
 - `--profile-samples=file` (Linux, same as `RECVX_PROFILE=file`) samples each thread at 1 kHz of
@@ -1935,7 +1944,7 @@ and game frames for game-state aids, as noted. Co-op test aids (`RECVX_COOP_*`,
 | `RECVX_TELEPORT="f:stg:rom:pos[:case],..."` | teleport at game frame f (into that room case; else ours as it is) |
 | `RECVX_TP_NAME="f:entry:room name,..."` | the teleport lists' room of that name (as the menus show it, e.g. `60:1:Prison: Obs. R`), then their Teleport; frames as `RECVX_TELEPORT`. `RECVX_TP_LIST=1` logs every listed room with its entries (`pc/src/host/teleport.c`) |
 | `RECVX_PLAYER=n`, `RECVX_PLAYER=n:k` | the first (the k-th) teleport switches the played character to `ply_id` n (as the script op `bhPlayerChangeSet`) |
-| `RECVX_WARP="stg:rom:f:x:z:angle,..."` | move the player to x/z f frames after entering that room |
+| `RECVX_WARP="stg:rom:f:x:z:angle[:y:floor],..."` | move the player to x/z f frames after entering that room; with y and floor also to that height and floor number (`flr_no`: a camera area on another floor) |
 | `RECVX_HUB_ROOM=1` | serve the co-op hub's room RM_1900 (made from the disc's RM_5820 when the game first asks for it; [HUB.md](HUB.md#6-the-hub-room)) outside the hub mode, so a teleport `1:1:90:0` (entries 0..4, RM_5820's) reaches it; its terminal and locker log their use (`hub:`) |
 | `RECVX_EQUIP="f:item:count[;f:item:count]"` | equip a weapon at game frame f (again later after `;`), once the player is in play with the weapon down (as the inventory) |
 | `RECVX_BAG="f:eq:item:count,item:count,..."` | at game frame f, the bag from slot 2 on as given and the equipped slot `eq` (after `RECVX_EQUIP` put the weapon in the hand: e.g. the manual glitch's manual, card, bow gun, arrows); after a `;` another `f:eq:...` bag later; `pN` for f: presented frame N (the first game frame after it: one bag per inventory screen) |
@@ -2016,6 +2025,7 @@ and game frames for game-state aids, as noted. Co-op test aids (`RECVX_COOP_*`,
 | `RECVX_VU_AVX=0` | the CALCPOINT run kernel in SSE2 instead of AVX |
 | `RECVX_DUMP_CALCPOINT=n`, `RECVX_DUMP_VU1=n` | dump VU0/VU1 state at the n-th call |
 | `RECVX_EFF_TRACE=1` | log live effects each frame |
+| `RECVX_TPS=0/1` | third person off / on for the run, as `--third-person` (Android: the debug app's `recvx_env`) |
 | `RECVX_TPS_TRACE=1/2`, `RECVX_TPS_AIM_AT=f`, `RECVX_TPS_ORBIT=deg`, `RECVX_ATMOS_TRACE=1` | third person: log free aim (`=2`: aim at the locked enemy, `f` along its hit capsule); turn the view about the player; log light and fog ([THIRDPERSON.md](THIRDPERSON.md)) |
 
 ### Other traces
@@ -2033,7 +2043,9 @@ and game frames for game-state aids, as noted. Co-op test aids (`RECVX_COOP_*`,
 | `RECVX_MOUSE_TRACE=1` | who has the mouse, on each change: captured (third person), OS cursor shown, a menu screen up, the player in control, overlay, focus; and the look motion each game frame takes (`mouse: frame N look dx dy`) |
 | `RECVX_ITEM_TRACE=1` | the bag (equipped slot, lighter slot, slots), the item box's first 16 entries (`sys->itm[64]`) and the metal detector's security boxes (`sys->itm[192]`, `[224]`) whenever a word changes, with the box screen's cursors, by presented frame; in 0/9 also the detector's floor zone (`sys->flr_idx`), its "metal carried" flag (`rm_flg` bit 2) and whether it went off (`ev_flg` bit 53) |
 | `RECVX_PROFILE=file` | sampling profiler (as `--profile-samples`) |
+| `RECVX_PROFILE_CSV=file` | the per-frame CSV, as `--profile=file` (Android: through the debug app's `recvx_env` intent extra, [ANDROID.md](ANDROID.md)) |
 | `RECVX_CPUTIME=1` | with `--profile`: each category's thread CPU time (`*_cpu_ms` columns) besides its wall time |
+| `--profile` + `RECVX_PERF_LOG=s` | the CSV's appended columns ([Profiling and logging](#profiling-and-logging)): the game's steps (Linux), the render side with GPU times and texture uploads, the room, camera cut, enemies and effects per game frame |
 
 ## Tools
 

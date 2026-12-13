@@ -279,6 +279,16 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set_target_properties(recvx PROPERTIES POSITION_INDEPENDENT_CODE OFF)
 endif()
 
+# --profile's game steps (glue/game_prof.c): the game's per-frame functions wrapped at link time, each timed as its
+# own category. GNU ld / lld on Linux and Android (elsewhere the CSV has the columns, at 0).
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" OR ANDROID)
+    set_source_files_properties(glue/game_prof.c PROPERTIES COMPILE_DEFINITIONS RECVX_PROF_WRAP)
+    foreach(fn bhMainSequence bhControlEnemy bhControlPlayer bhControlEffect bhControlObjItm bhControlCamera bhControlLight
+               bhControlEvent bhDrawEnemy bhDrawEneObject bhDrawEffect bhDrawObjItm bhDrawGeneralPurposeWater bhCheckCut)
+        target_link_options(recvx PRIVATE -Wl,--wrap=${fn})
+    endforeach()
+endif()
+
 # ---------------------------------------------------------------- tests
 add_executable(test_vu tests/test_vu.c src/ps2/vu.c)
 target_compile_options(test_vu PRIVATE -std=gnu11 ${RECVX_FP_FLAGS})

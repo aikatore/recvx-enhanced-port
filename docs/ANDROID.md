@@ -137,6 +137,10 @@ waited for the renderer, the frame rate shown, the renderer's milliseconds per g
 image, the buffer swap, the GPU's time, the internal resolution, and the GL calls that can wait for the
 GPU, per game frame. SETTINGS > DISPLAY > Performance Graph shows the frame times on screen.
 
+Debug builds take test aids from the start intent (`RecvxActivity.java`), e.g. a per-frame CSV for a room:
+`adb shell am start -n de.cvxenhanced.recvx/.RecvxActivity --es recvx_env "RECVX_PERF_LOG=2;RECVX_PROFILE_CSV=/sdcard/Android/data/de.cvxenhanced.recvx/files/p.csv"`
+(the columns: [ARCHITECTURE.md](ARCHITECTURE.md#profiling-and-logging); `RECVX_TPS=1` for third person).
+
 ## BioRand
 
 BioRand (the randomizer, [BIORAND_INGAME.md](BIORAND_INGAME.md)) is a desktop program: the app can neither
