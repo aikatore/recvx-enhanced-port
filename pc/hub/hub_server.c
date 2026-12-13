@@ -225,9 +225,11 @@ static Sess* by_sid(uint32_t sid)
 }
 static int idx(const Sess* s) { return (int)(s - ss); }
 
+HubSend hub_tx_plain;
 static void seal_send(Sess* s, uint8_t* b, int n, uint64_t now)
 {
     HubSeal k = { s->sc, s->sid, ++s->tx_ctr, 1 };
+    if (hub_tx_plain) hub_tx_plain(&s->addr, b, n);
     hub_seal_frame(b, n, &k, s->rx_ack, (uint32_t)(s->rx_bits >> 1));
     send_raw(&s->addr, b, n);
     s->last_tx = now;
@@ -656,6 +658,7 @@ static void welcome(Sess* s, uint64_t now)
     snprintf(m.build, sizeof(m.build), "%.11s", hub_proc.version && hub_build_ok(hub_proc.version) ? hub_proc.version : "0");
     m.region = (uint8_t)cfg.region; m.pose_hz = (uint8_t)cfg.pose_hz; m.poses_hz = (uint8_t)cfg.poses_hz; m.ghosts_k = (uint8_t)cfg.ghosts_k;
     m.players_per_hall = (uint8_t)cfg.players_per_hall; m.wflags = s->restricted ? HUB_WF_RESTRICTED : 0;
+    if (hub_tx_plain && (n = hub_build(b, sizeof(b), &m, NULL))) hub_tx_plain(&s->addr, b, n);
     if ((n = hub_build(b, sizeof(b), &m, &k))) send_raw(&s->addr, b, n);
 }
 

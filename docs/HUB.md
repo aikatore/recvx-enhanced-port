@@ -1,6 +1,6 @@
 # Co-op hub (specification)
 
-Status: **M0 design**, nothing of it is built yet. This document is the contract between the parallel milestones
+Status: **M0 design**; built so far: M1a (server), M1b (client net layer), M1c (the room), M2 (the game mode and the ghosts: 5.13); the "as built" notes say where the code differs. This document is the contract between the parallel milestones
 (server, client net layer, room, game mode); a change to a layout or rule here comes first, the code follows. The
 user's decisions of 2026-12-12 are binding and quoted where they apply ("D1".."D10", see the end). Related:
 [COOP.md](COOP.md) (the 2-player co-op this brokers, its security model), [SERVER.md](SERVER.md) (the rendezvous
@@ -758,7 +758,7 @@ The hub room itself forces none of this: its entry script is replaced as a whole
   intervals, then held.
 * A ghost is posed and drawn with no effect on the game: no work in `ene[]`, `ply`, `sys->obwp`, no collision, no
   sound in v1: the hub is silent apart from the BGM (D10; ghost footsteps later).
-* **Draw budget**: the nearest **N** ghosts (setting "Players Drawn": 4, 8, 16, 32; default 16 until M2 measures,
+* **Draw budget**: the nearest **N** ghosts (setting "Players Drawn": 4, 8, 16, 32; default 16 until M2 measures (M2: 16 stays, 6.7),
   then the measured value) within the camera's view; farther or more are not drawn (their names neither).
 
 ### 5.4 The ghost pool and model cache (new, `pc/glue/hub_ghost.c`)
@@ -874,6 +874,103 @@ the prompt texts of 5.8, "Waiting for %s...", "Waiting for %s's game...", "Needs
 game version", "In lobby", "In game", "Player", "Hall %d", the `HubSetup` value names (reuse the existing GAME SETUP
 strings where they exist).
 
+As built (M2): RETURN TO LOBBY, its help "Leave this game for the co-op hub.", its question "Return to the co-op hub?"
+and "Not in the hub." (the locked cheats page, the F2 window's refusal) have their rows; the rest comes with M3's screens.
+
+### 5.13 As built (M2): the game mode, the sandbox, the ghosts
+
+`pc/src/host/hub.h` is the API; `pc/glue/hub_glue.c` the mode and the rules, `pc/glue/hub_ghost.c` the ghosts. No
+decomp change: every hook is port-side, and every one is behind `pc_hub_on()` (the proofs of 7.2: the normal game
+frame-, stream- and audio-identical).
+
+**Entering** (M2's entry until M3's MULTIPLAYER > HUB): `--hub [HOST:PORT]` or `RECVX_HUB=host[:port]` (default: the Co-op
+Server's host on 48400). At each title set-up `lobby_glue.c pc_title_menu_init` calls `hub_title`, which makes the hub's
+room (`hub_room_set(1)`), connects (`hubc_self` with the co-op name, platform and caps; `hubc_connect`) and marks a start;
+PRESS START is passed at once (`host.c pc_skip_intro_press_start`: no attract demo), and the menu's first frame
+(`pc_title_mouse`) goes to mode 30, where `pc_lobby` returns "new game" (Normal). In the new game's set-up
+(`system.c bhSysCallMonitor` -> `coop_glue.c pc_quick_start` -> `hub_new_game`) the stage, room, case, position,
+character (Claire), costume and the empty bag are set, and BioRand's stamp, "Randomize Played as" and co-op's quick
+start are skipped. The room's set-up then runs without the game's enemy, item and cast options (`enemyopt_glue.c
+enemy_room_finished` returns after the extras' props; `enemy_extras_frame` off). At the hand-off after the room is in,
+the player is put on a spawn point (`hub_hall_spawns`, `cheat_put_player`, height and floor set) and ENTER goes out with
+our look.
+
+**Every frame** (`hub_frame` at the hand-off in `libgraph.c`, after `coop_frame`): `hubc_tick`, the hub's events (logged;
+a proposal is declined until M3 answers it), and in the hub's room: health topped up, poison cleared, a death mode
+undone (nothing in the room hurts; this is the guarantee); the screen requests status/item box/map/typewriter/computer
+(`cb_flg 0x64010 | 0x10000 | 0x200000 | 0x400000`) cleared before the game's next frame reads them; 15 frames outside
+the hall's boxes (+ margin) put the player back on a spawn point (no pose goes out while outside; after a jump of more than 30
+units our own hall is entered again, so the hub's speed check starts over at that spawn point instead of refusing every
+later pose and ending the session: 50 bad poses a minute, found by the soak); our look (`my_chr()` as `HubModel`: Claire, a player
+file, a catalogue entry by name, an import by `import:<source>/<id>`) announced when it changes; our pose (position,
+`ay`, the motion and frame of Claire's own set, moving / in a menu) for `hubc_pose`; the ghosts of the next frame
+(`hub_ghost_frame`). The game's y is up, as the hall's: the wire carries `py` as it is.
+
+**The sandbox's hooks** (5.2, 5.2a, 5.2b):
+
+| Rule | Where |
+|---|---|
+| No status/item screen, map, aiming, firing | `weapon_glue.c wpn_pad` (pad.c's last PC input step): in the hub `hub_pad` drops the status (0x4000), map (0x2000) and aim (0x10) bits (without aiming 0x100 is the action button: the props stay usable, no shot); the status button logs "the hub menu" (M3: the HUB TERMINAL); no weapon shortcuts |
+| No quick knife | `knife_glue.c knife_pad` returns at once |
+| No screens from scripts, triggers or tools | the `cb_flg` requests cleared at the hand-off (above) |
+| No cheats, tools, windows | `cheat_glue.c cheat_frame`: every request of the F2 window and its keys refused ("Not in the hub."); `cheat_give` refuses; `pc_noclip`, `pc_unlock_held`, `pc_unlock_examine` off; `cheat_room_warp` refuses (every caller: F2, the test scenes, co-op's follow); `spawn_glue.c spawn` refuses (F2 and `RECVX_SPAWN`); `placer_frame` off; `overlay.cpp overlay_frame` closes the F2, F3, F6 and F9 windows however opened; `settings.c settings_locked`: the Cheats page locked ("Not in the hub."); PAUSE hides GAME SETUP, SPOILER LOG and CHEATS AND TOOLS |
+| No co-op | `coop_glue.c coop_frame` refuses every request but STOP |
+| Test aids only in a test | `cheat_frame` runs `scripted()` (the `RECVX_*` aids) in the hub only with `RECVX_HUB_TEST=1` |
+| No save written | none of the above can open a save screen; the save folder is byte for byte unchanged by a hub visit (`hub_sandbox_check.sh`; recvx.ini changes only on a first visit: the hub identity, a setting) |
+
+**Leaving**: PAUSE > RETURN TO TITLE: at the title `hub_title` ends it (`hub_off`: LEAVE, BYE, the ghosts' models and
+skeleton freed, the room no longer served). `hub_leave_for(HUB_LEAVE_TITLE | HOST | JOIN | GAME)`: presence ends and
+`bhReturnTitle`; HOST / JOIN keep the session and set `hub_return` and a pending action for M4 (`hub_pending()`), GAME
+(a test aid) starts a plain new game from the title as if the hub's lobby had. When a game with `hub_return` ends at the
+title (any way but RETURN TO TITLE: `options_glue.c pc_options_quit_title` -> `hub_quit_done` forgets `hub_return`
+for that one), `hub_title` enters the hub again. PAUSE shows RETURN TO LOBBY below RETURN TO TITLE only then
+(`pause_glue.c I_LOBBY`, `hub_return_shown`), with its own question. The pause keeps the hub going (the hand-off runs).
+
+**Ghosts** (5.3-5.5): the shared skeleton is the co-op partner's work `ply2` (co-op is off in the hub), loaded once with
+Claire's model and motions (`coop_look.c coop_ghost_source`, as a partner playing Claire) and her ponytail held rigid
+(its swing is one head's state). For each ghost in turn: `coop_ghost_pose` (place, `ay`, motion, frame, no blend from the
+ghost before), then Claire herself (`coop_ghost_put`) or `actor_pose` + `actor_draw` of the cached model. Drawn from
+`placer_glue.c placer_draw` (in `bhAllDrawModel`, after the room's objects), lit as players (`bhSetHalfLight`). The
+model cache: `ACTOR_HUB` (= `ACTOR_SLOTS`) .. + `HUB_MODELS` (8) as specified, but **their Disguise works are not a static
+array**: the image's `.bss` is at the end of the 256 MB window (8 more Disguises, 560 KB, did not fit below 0x40000000),
+so they are made in the spawner's pool at the first model's load in the hub's room (the room has no enemies; the pool is
+emptied with them at the next room's set-up, `actor_pool_reset`, and the cache notices that every frame). `actor_glue.c`
+reaches the slots through `slot(who)`; the story's slots and arrays are unchanged. The costs, measured at each load
+(`hub: model N in the cache`): a player file 47..606 KB of pool (the first one with the 560 KB of works), 7..13 textures,
+252..282 KB of texture heap, 1,320..1,630 triangles; Alfred Ashford (catalogue) 168 KB, 17 textures, 340 KB, 2,990
+triangles; the shared Claire 1,430 triangles with her ponytail. A look this game lacks (an import it does not have or
+hides, the Dreamcast Steve without its import, an unknown name), one that fails to load or would break the budget (8
+models, 24 MB, 128 textures, 16 MB) is Claire, and is tried again after 30 s. Per frame at most 40,000 triangles for all
+ghosts (`actor_model_tris`: the strips counted) and the nearest "Players Drawn" (`hub_players_drawn`) whose feet, middle
+or head project into the screen (+ 60 px).
+
+**Name tags**: `Name#XXXX` (`hub_id_suffix`) above the head of each drawn ghost within 80 units, drawn with the game's
+font after the 3D (`weapon_glue.c wpn_draw` -> `hub_tags_draw`): smaller (0.30..0.52) and fainter over the far half;
+with a fixed camera only for ghosts in the area of the current cut (`bhCheckCutArea`: the walls and stairs between hide
+the ghost, so its tag goes too); a tag that would cover a nearer one's is lifted once above it, else left out; "Nearby"
+(`hub_name_tags = 1`): the nearest 4. Not yet: the host's "game" mark (M3, with its translated word).
+
+**Tests**: `pc/tools/hub_sandbox_check.sh` (ctest `hub_sandbox`, label disc: the disc and `unshare -rn`, else skipped)
+tries every rule in game and shows each refused (`RECVX_HUB_TRY`, every game button), the aids inert without
+`RECVX_HUB_TEST`, the save folder unchanged, and the way back into the hub after a game from it (`RECVX_HUB_LEAVE`,
+`RECVX_TEST_TITLE`). ctest `hub_privacy` (`test_hub_client privacy`) is the IP-privacy proof of 5.2b: three clients on
+three addresses with the real hub core walk, list, request, accept and hand off, invite and decline; every plaintext
+the hub sends to a client (the sealed frames before sealing: `hub_server.c hub_tx_plain`, a test hook; the unsealed
+ones on the wire) is scanned for the other clients' address bytes (either order, as text, with the port): none, and no
+datagram goes from one client to another.
+
+**Proofs (M2, 7.2)**: `identity_check.sh` (intro, play, door, fx, water, tour, spawn, movie) native and
+`RECVX_NATIVE3D=0` against main (384820d, and again after merging main 55d4447) on i686 and x86_64, and i686 against
+x86_64: every frame, stream and sample identical. The all-scenes sweep (541 scenes; vanilla, cast + imports, extra
+enemies; i686 and x86_64): every scene's result the same as the baselines' (the stuck, battle-game, not-reached and
+time-out scenes and the cast config's one crash, scene 519, are main's too). 30 minutes in the hub with 16 and with 31
+fake players (32 in the hall) on i686 and x86_64, walking, put on another spawn point every 10 s, the status button now
+and then: alive, no crash, no session lost; memory flat (i686 about 330..380 MB, x86_64 390..440 MB; a run under heavy
+outside load held more, once, for its render queue). ctest (all, and the network tests in a namespace) on i686 and
+x86_64; `hub_sandbox_check.sh` on both. Windows i686/x64 and the Android arm64 debug APK build. Not done: the tablet (it
+cannot reach a hub on this machine, the network tests stay in a namespace, and there is no offline ghost mode: M5). The
+soak found one bug, fixed: after the out-of-hall respawn the hub refused every pose and ended the session.
+
 ## 6. The hub room
 
 ### 6.1 What it is
@@ -912,6 +1009,18 @@ lasting effects stay as they are; the save room theme plays.
   Then wrapped as an all-literal PRS stream (`pc_prs_pack_literals`) and given to the loader for `RM_1900.RDX` by
   `adx.c` from memory. A disc whose RM_5820 cannot be read or changed: the hub does not open (`hub_room_error`).
 * **The repair** (6.2a) runs first, then the changes above.
+* **Saved once** (as built, M2, the user's wish): the result is kept beside the imports, `<import dir>/hub/RM_1900.hub`
+  (`import_base_dir()`: the ini's `import_dir`, else `<mods>/import`; so with `RECOMPLAUNCHER_DATA` and on Android where the
+  imports are), made on the player's machine only. A 300-byte header (`"RVXHUBRM"`, the build `HUB_ROOM_BUILD`, the source's size
+  and FNV-1a 64 hash, the content's size and hash, the hidden effects and the repair flag), then the changed room file as
+  expanded. At hub entry the disc's RM_5820 is read as before and the saved copy used only when the build and the source
+  match and the content's hash checks; an older build, another disc, a short or damaged file: made again and the file
+  replaced (`pc_save_file`: a temporary file renamed over it). A folder that cannot be written: made in memory each run.
+  `HUB_ROOM_BUILD` (`hub_room.c`) is bumped whenever `hub_room_patch` / `hub_room_repair` change what they make (not
+  `import_versions[]`: the hub is not an import source and needs no IMPORT question). Tests: ctest `hub_room` (saved, loaded,
+  refused when of another build or source, short, damaged; a folder that cannot be made) and `hub_sandbox_check.sh` (the
+  first start saves, the next loads; a data folder that cannot be written). The gain is small (the reading and hashing of
+  the source stay: about 35 ms instead of 50 at the first hub entry of a run).
 * The copy is served only while the hub is on (`hub_room_set`, M2 calls it at hub entry and with 0 at its exit); a
   user's `mods/RM_1900.RDX` is never shadowed outside hub mode and never used by it. Test aid until M2:
   `RECVX_HUB_ROOM=1` serves it when the game asks (teleport `1:1:90:0`).
@@ -954,7 +1063,7 @@ in the south-east corner the player cannot reach (walking there stops at z 19); 
 The room is a retail one: 6,151 room-model triangles in 100 nodes (the census' heaviest retail room, RM_2030, has
 13,639), 9 fixed cuts, 27 lights, 73 walls, 6.2 MB expanded; plus the two props (two room-model pieces, 2 + 3 textures,
 59 KB of the placer's model memory). Over Shoulder sees the whole hall: it is drawn as in the story, and the gate (6.7)
-measures it. The ghost budget of 5.4 is unchanged.
+measures it. The ghost budget of 5.4 is unchanged; the draw budget N measured in M2 (6.7): 16 by default, 24 safe on the iGPU.
 
 ### 6.4 Hall bounds and spawn points
 
@@ -1017,6 +1126,50 @@ Gate passed on the AMD iGPU: every hub figure at or below the reference's, no mi
 33.8 ms) in either room. (Before the repair the iGPU's hub stand had one interval of 35.2 ms, a late vblank, not a
 missed frame; the repaired runs have none.) The tablet run belongs to M2/M5 (with ghosts). Raw: `--profile` CSVs and
 logs of the runs, not kept in the repository.
+
+**M2 results (the ghosts, the draw budget N)**: i686 (the merge with main 55d4447), 1280x960 offscreen, AMD iGPU
+`AMD Ryzen 7 9800X3D 8-Core Processor (radeonsi, raphael_mendocino, ACO, DRM 3.64, 7.3.8-1-cachyos) / 4.6 (Core Profile)
+Mesa 26.2.4-arch1.1`, a local `recvx-hub` with 31 fake players in the hall (they walk circles through the spawn points in
+a spread of looks: Claire, the player files, Alfred Ashford, an import nobody has), 100 s per row after the room is in,
+"Players Drawn" set as given (the drawn count is what was in view; the triangles are `actor_model_tris`' count of the
+ghosts drawn). OTS: over the shoulder at a spawn point facing the crowd; fixed: the room's camera there (it sees more of
+the hall). **The machine was shared**: other agents ran games and qemu during these runs (load 5..34), which is what the
+frames over 35 ms and the p99 game/render times show (the reference room RM_2030 has them too, see the gate rows); the
+GPU times are the iGPU's own:
+
+| Case | ghosts drawn (triangles) | interval p50 / p99 ms | game thread p50 ms | render thread p50 / p99 ms | GPU ms mean / worst 10 s |
+|---|---|---|---|---|---|
+| no ghosts | 0 | 33.37 / 33.41 | 0.09 | 0.20 / 0.40 | 1.19 / 1.21 |
+| OTS, N 4 | 4 (5,965) | 33.37 / 33.41 | 0.28 | 0.65 / 1.01 | 14.33 / 17.24 (close-ups) |
+| OTS, N 8 | 8 (11,863) | 33.37 / 37.53 | 0.55 | 1.45 / 6.71 | 8.74 / 9.91 |
+| OTS, N 16 | 16 (23,184) | 33.37 / 34.55 | 0.54 | 2.87 / 7.09 | 7.11 / 9.11 |
+| OTS, N 24 / 32 | 17 in view (24,500) | 33.37 / 34.66 | 0.57 | 3.1 / 8.1 | 7.2 / 9.2 |
+| fixed, N 8 | 8 (11,863) | 33.37 / 34.59 | 0.50 | 1.59 / 5.49 | 11.54 / 13.20 |
+| fixed, N 16 | 16 (23,909) | 33.37 / 34.91 | 0.55 | 3.36 / 9.26 | 12.08 / 22.04 |
+| fixed, N 24 / 32 | 24 in view (39,300) | 33.37 / 34.6 | 0.6 | 4.2..4.9 / 9.8..12.3 | 13.06..14.00 / 21.08..25.96 |
+
+What the ghosts cost: the game thread almost nothing (posing a ghost is a few matrices; the native renderer does the
+drawing), the render thread about 0.15..0.2 ms per drawn ghost, the iGPU a few ms for the first ones (their fill: a
+nearby ghost is large on the screen) and little more per ghost after that; 24 ghosts at 39,300 triangles stay at about
+13..14 ms of GPU per frame (worst 10 s: 21..26 ms), inside the 33.3 ms of a 30 Hz frame. The 40,000-triangle budget
+(5.4) ends the list at about 24..28 player-file ghosts, before the iGPU is at its limit. **Measured N: 16** stays the
+default ("Players Drawn" 16; its worst GPU 10 s under 23 ms); 24 is safe on this iGPU (32 draws at most the budget's
+~24..28); Android keeps 8 until the tablet is measured (M5: the tablet cannot reach a local hub, and there is no offline
+ghost mode; not measured in M2).
+
+Gate with 16 ghosts (16 fakes, Players Drawn 16), 300 s each, the same load, against RM_2030 at the same time:
+
+| Case | interval p50 / p99 / max ms, frames > 35 ms | game p50 / p99 ms | render p50 / p99 ms | GPU mean / worst 10 s ms |
+|---|---|---|---|---|
+| hub, stand (7.5 drawn) | 33.37 / 34.61 / 37.38, 32 | 0.29 / 2.44 | 1.12 / 4.67 | 10.83 / 13.47 |
+| RM_2030, stand | 33.37 / 34.31 / 36.77, 34 | 0.06 / 1.39 | 0.59 / 2.47 | 11.94 / 23.00 |
+| hub, walk (8.9 drawn, up to 16) | 33.37 / 34.81 / 39.67, 71 | 0.23 / 2.39 | 1.15 / 6.17 | 11.40 / 25.20 |
+| RM_2030, walk | 33.37 / 36.85 / 50.11, 363 | 0.09 / 2.89 | 0.49 / 4.55 | 6.65 / 10.99 |
+
+With the same outside load the hub with 16 ghosts misses no more frames than the reference room (fewer when walking);
+its p50 is the reference's and its p99 within 10 % of it (34.61 / 34.31, 34.81 / 36.85). The gate's "no frame over
+33.3 ms" could not be shown on this shared machine (the reference misses frames the same way); repeat it on an idle
+machine with M5's tablet run. (A first round during a heavier load, load ~23, gave the same picture.)
 
 ### 6.8 Parked: our own recreation of the RPD main hall
 

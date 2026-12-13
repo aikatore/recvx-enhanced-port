@@ -83,6 +83,7 @@ const char* import_filter_pattern(int src);
 
 /* where `src`'s files go; whether that folder is there */
 void import_source_dir(int src, char* out, int n);
+void import_base_dir(char* out, int n);   /* the imports' folder itself (ini import_dir, else <mods>/import) */
 int  import_present(int src);
 
 /* the results of the last extraction of `src` (read from its manifest; a language source has none: lang.h) */

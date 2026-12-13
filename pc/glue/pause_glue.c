@@ -26,6 +26,7 @@
 #include "../src/host/biorand.h"
 #include "../src/host/enemies.h"
 #include "../src/host/cast.h"
+#include "../src/host/hub.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -144,8 +145,8 @@ void pc_new_menu_closed(void)
 }
 
 /* ---------------------------------------------------------------- PAUSE */
-enum { I_RESUME, I_CAMERA, I_SETTINGS, I_SETUP, I_COOP, I_SPOILER, I_CHEATS, I_TITLE, I_N };
-static const char* const items[I_N] = { "RESUME", "Camera", "SETTINGS", "GAME SETUP", "CO-OP", "SPOILER LOG", "CHEATS AND TOOLS", "RETURN TO TITLE" };
+enum { I_RESUME, I_CAMERA, I_SETTINGS, I_SETUP, I_COOP, I_SPOILER, I_CHEATS, I_TITLE, I_LOBBY, I_N };
+static const char* const items[I_N] = { "RESUME", "Camera", "SETTINGS", "GAME SETUP", "CO-OP", "SPOILER LOG", "CHEATS AND TOOLS", "RETURN TO TITLE", "RETURN TO LOBBY" };
 static const char* const item_help[I_N] = {
     "Back to the game.",
     "Switch between the fixed cameras, the over-the-shoulder camera and first person (F5).",
@@ -155,6 +156,7 @@ static const char* const item_help[I_N] = {
     "Where BioRand put the items, room by room (F8).",
     "Cheats, items, enemies, teleport and the advanced tools window (F2).",
     "Leave this game for the title screen.",
+    "Leave this game for the co-op hub.",
 };
 #define PX 38.0f
 #define PY0 96.0f
@@ -167,7 +169,12 @@ static const char* const item_help[I_N] = {
 #define C_HELP 0xFFC8C8C2u
 #define C_LOCK 0xFFFFB050u
 
-static int item_shown(int i) { return i != I_COOP || coop_on; }
+static int item_shown(int i)
+{
+    if (pc_hub_on() && (i == I_SETUP || i == I_SPOILER || i == I_CHEATS)) return 0;   /* the co-op hub: no rules, no tools (HUB.md 5.2b) */
+    if (i == I_LOBBY) return hub_return_shown();   /* a game from the hub (HUB.md 5.10) */
+    return i != I_COOP || coop_on;
+}
 static const char* item_locked(int i)
 {
     if (i == I_SPOILER && coop_on) return "Not in co-op: your partner's game runs on.";
@@ -178,7 +185,7 @@ static float item_y(int i)
 {
     int k = 0;
     for (int j = 0; j < i; j++) k += item_shown(j);
-    return PY0 + k * PDY + (i == I_TITLE ? 14 : 0);
+    return PY0 + k * PDY + (i >= I_TITLE ? 14 : 0);
 }
 static int camera_row(void) { return menu_setting("Camera Mode"); }
 static const char* item_text(int i, char* buf, int n)
@@ -219,7 +226,8 @@ static int pick(int i)
     case I_CHEATS: CallSystemSe(0, 3); ui_rows_open(MS_CHEATS, "PAUSE"); host_log("menu: cheats and tools\n"); return 4;
     case I_COOP: CallSystemSe(0, 3); coop_page = 1; coop_sel = 0; coop_leave = 0; host_log("menu: co-op\n"); return 0;
     case I_SPOILER: CallSystemSe(0, 3); after = AFTER_SPOILER; return -1;
-    case I_TITLE: CallSystemSe(0, 3); pc_options_quit_open(); return 0;
+    case I_TITLE: CallSystemSe(0, 3); hub_quit_pick(0); pc_options_quit_open(); return 0;
+    case I_LOBBY: CallSystemSe(0, 3); hub_quit_pick(1); pc_options_quit_open(); return 0;
     }
     return 0;
 }
@@ -434,7 +442,7 @@ static void pause_draw(void)
             pc_ui_rect(mx(PX - 10, 3), y - 3, mx(PX - 10, 3) + 3, y + PDY - 5, C_GOLD, 0.31f);
         }
         text_m(PX, y, item_text(i, t, sizeof(t)), PSC, col);
-        if (i != I_RESUME && i != I_TITLE) pc_ui_arrow(mx(PX + 240, 0), y + 10, rtl ? -1 : 1, col);
+        if (i != I_RESUME && i < I_TITLE) pc_ui_arrow(mx(PX + 240, 0), y + 10, rtl ? -1 : 1, col);
     }
     pc_ui_rect(mx(PANEL_X0, PANEL_X1 - PANEL_X0), 92, mx(PANEL_X0, PANEL_X1 - PANEL_X0) + PANEL_X1 - PANEL_X0, 330, 0x90000000, 0.02f);
     this_game(98);

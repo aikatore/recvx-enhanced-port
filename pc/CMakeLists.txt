@@ -382,8 +382,9 @@ add_executable(test_ntex tests/test_ntex.c src/gs/textures.c)
 target_compile_options(test_ntex PRIVATE -std=gnu11)
 add_test(NAME ntex COMMAND test_ntex)
 
-# the hub room (src/host/hub_room.c, docs/HUB.md 6): the hub version of a room file (scripts, records) on a synthetic room
-add_executable(test_hub_room tests/test_hub_room.c src/host/hub_room.c src/host/parse.c src/net/coop_proto.c src/net/rdv_proto.c)
+# the hub room (src/host/hub_room.c, docs/HUB.md 6): the hub version of a room file (scripts, records) on a synthetic room,
+# and its saved copy (made, loaded, refused when outdated, of another source, short or damaged, a folder not writable)
+add_executable(test_hub_room tests/test_hub_room.c src/host/hub_room.c src/host/fileio.c src/host/parse.c src/net/coop_proto.c src/net/rdv_proto.c)
 target_include_directories(test_hub_room PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(test_hub_room PRIVATE SDL3::SDL3 monocypher m)
 add_test(NAME hub_room COMMAND test_hub_room)
@@ -591,6 +592,15 @@ if(WIN32)
 endif()
 add_test(NAME hub_client COMMAND test_hub_client)
 add_test(NAME hub_handoff COMMAND test_hub_client handoff)
+# hub_privacy (docs/HUB.md 5.2b): three clients with the real hub core; nothing the hub sends to one carries another's
+# address (every sealed frame's plaintext and every unsealed datagram scanned), and no datagram goes between clients
+add_test(NAME hub_privacy COMMAND test_hub_client privacy)
+# hub_sandbox (docs/HUB.md 5.2): the hub's sandbox rules in game, each tried and refused, the save folder unchanged,
+# back into the hub after a game from it; a local recvx-hub in a namespace and the disc (RECVX_ISO; skipped without)
+if(TARGET recvx-hub)
+    add_test(NAME hub_sandbox COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tools/hub_sandbox_check.sh $<TARGET_FILE_DIR:recvx>)
+    set_tests_properties(hub_sandbox PROPERTIES SKIP_RETURN_CODE 77 LABELS disc TIMEOUT 600)
+endif()
 # fuzzing under AddressSanitizer + UBSan: parser, server and client state machines (Linux, GCC/Clang)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set(RDV_SAN -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer)

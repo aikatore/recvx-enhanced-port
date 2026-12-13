@@ -9,6 +9,7 @@
 #include "../../decomp/include/ps2/veronica/prog/sub1.h"
 #include "../src/host/cheat.h"
 #include "../src/host/bindings.h"   /* g_wpn_overlay */
+#include "../src/host/hub.h"
 #include <stdlib.h>
 
 int pad_quick_knife(void);
@@ -89,7 +90,7 @@ unsigned int knife_pad(unsigned int pad)
 {
     unsigned int* iv;
     int held, i, n;
-    if (!sys || !plp) return pad;
+    if (!sys || !plp || pc_hub_on()) return pad;   /* (the co-op hub: no quick knife, hub.h) */
     iv = inv();
     if (state && (plp->mode0 == 3 || plp->hp <= 0 ||iv[0] != (unsigned int)knife_slot || ID(iv[knife_slot]) != KNIFE)) {
         host_log("knife: weapon changed elsewhere, nothing to give back\n");   /* inventory, script, game over */

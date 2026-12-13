@@ -34,6 +34,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+#include "../src/host/hub.h"
 
 void host_log(const char* fmt, ...);
 void pc_ui_text(float x, float y, const char* s, float sc, unsigned int argb);
@@ -391,7 +392,7 @@ static unsigned int screen_pad(unsigned int pad, int hold_press, unsigned int ke
 }
 
 /* pad.c bhSetPad, after trade_pad */
-unsigned int wpn_pad(unsigned int pad)
+static unsigned int wpn_keys(unsigned int pad)
 {
     unsigned int keys = 0, key_press;
     int hold, hold_press, n;
@@ -417,6 +418,9 @@ unsigned int wpn_pad(unsigned int pad)
     }
     return pad;
 }
+/* pad.c bhSetPad, the last of its PC steps: the shortcuts; in the co-op hub none, and no aiming, firing, status screen or map
+   (hub_glue.c hub_pad) */
+unsigned int wpn_pad(unsigned int pad) { return pc_hub_on() ? hub_pad(pad) : wpn_keys(pad); }
 
 /* ---------------------------------------------------------------- drawing */
 static void dim(void)
@@ -606,6 +610,7 @@ void wpn_draw(void)
     unsigned int* iv;
     int icons, d, any = 0;
     char t[96], k[32];
+    if (pc_hub_on()) hub_tags_draw();   /* (the co-op hub: the other players' name tags, hub_ghost.c) */
     icons = pc_item_icons(ICON_USER, wheel || ms.open);
     if (!wheel || !plp) return;
     iv = inv();

@@ -20,6 +20,7 @@
 #include "../src/host/enemies.h"
 #include "../src/host/variants.h"
 #include "../src/host/placer.h"
+#include "../src/host/hub.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -925,7 +926,7 @@ void enemy_room_finished(void)
     coop_room_loaded();
     variant_room();   /* (the slots' enemy variants) */
     extras_room();    /* "Extra Item Boxes and Herbs": their walls and triggers (extras_glue.c) */
-    if (!rom || !sys) return;
+    if (!rom || !sys || pc_hub_on()) return;   /* (the co-op hub: none of the game's enemy, item and cast options, HUB.md 5.1) */
     itemmdl_room();   /* "Show Randomized Item Models" (itemmdl_glue.c) */
     o = enemy_opts();
     scan_script();   /* (it only reads the script: co-op ownership, the test aids) */
@@ -1607,7 +1608,7 @@ void enemy_extras_frame(void)
     floor_test();
     spots_test();
     oob_test();
-    if (!sys || !plp || !rom) return;
+    if (!sys || !plp || !rom || pc_hub_on()) return;   /* (the co-op hub: no extra enemies) */
     if (xtra_gen == enemy_room_gen)   /* (also a guest's: one that dies while the host is elsewhere, the guest's game runs it) */
         for (k = 0; k < xtra_n; k++) {
             const BH_PWORK* ep = &ene[xtra[k].slot];

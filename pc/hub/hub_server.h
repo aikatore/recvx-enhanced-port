@@ -51,6 +51,9 @@ void hub_reconfig(const HubConfig* c, uint64_t now);   /* SIGHUP: all but port, 
 void hub_free(void);
 void hub_input(const RdvAddr* from, const uint8_t* buf, int n, uint64_t now);
 void hub_tick(uint64_t now);                           /* often (every few ms): POSES, resends, time-outs */
+/* test aid (pc/tests/test_hub_client.c privacy): every sealed datagram to a client, as plaintext before it is sealed
+   (WELCOME too); NULL (the default) in recvx-hub */
+extern HubSend hub_tx_plain;
 void hub_shutdown(int seconds, uint64_t now);          /* NOTICE N_SHUTDOWN to everyone (SIGTERM), BYE when 0 */
 
 /* the ban file (lines "ban|hide ID-hex expiry-unix [ip-hash]", HUB.md 3.10): load the text at

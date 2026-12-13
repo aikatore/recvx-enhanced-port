@@ -55,7 +55,9 @@ static int same(const NetAddr* a, const NetAddr* b) { return a->ip == b->ip && a
 
 /* Each test client talks to the hub at its own address (SRV[i], all the same fake hub), so the fake
    network knows who sent a datagram; the client's own address is CLI[i] (NAT rebinding: changed). */
-#define NCLI 2
+#define NCLI 3                          /* (the privacy test's three; the others use ncli 2) */
+static int ncli = 2;
+static uint32_t cli_ip0 = 0xC0A80001;   /* the first client's address (the next ones follow) */
 static NetAddr SRV[NCLI], CLI[NCLI];
 static HubCli* cli[NCLI];
 
@@ -89,7 +91,7 @@ static int wire_seen(const void* needle, int len)
 
 int net_send(const NetAddr* to, const void* buf, int len)
 {
-    for (int i = 0; i < NCLI; i++) if (same(to, &SRV[i])) { enqueue(&CLI[i], to, buf, len); return 1; }
+    for (int i = 0; i < ncli; i++) if (same(to, &SRV[i])) { enqueue(&CLI[i], to, buf, len); return 1; }
     return 0;
 }
 
@@ -462,9 +464,9 @@ static void deliver(void)
     for (int i = 0; i < nn; i++) {
         Pkt* p = &now[i];
         int c;
-        for (c = 0; c < NCLI; c++) if (same(&p->to, &SRV[c])) { if (real) real_input(c, &p->from, p->b, p->n); else srv_input(c, &p->from, p->b, p->n); break; }
-        if (c < NCLI) continue;
-        for (c = 0; c < NCLI; c++)
+        for (c = 0; c < ncli; c++) if (same(&p->to, &SRV[c])) { if (real) real_input(c, &p->from, p->b, p->n); else srv_input(c, &p->from, p->b, p->n); break; }
+        if (c < ncli) continue;
+        for (c = 0; c < ncli; c++)
             if (same(&p->to, &CLI[c])) { HubCli* o = hubc_select(cli[c]); hubc_input(&p->from, p->b, p->n); hubc_select(o); break; }
     }
 }
@@ -473,7 +475,7 @@ static void run(int ms)   /* time passes, frame by frame (16 ms) */
 {
     for (uint64_t end = clk + ms; clk < end;) {
         clk += 16;
-        for (int c = 0; c < NCLI; c++) if (cli[c]) { HubCli* o = hubc_select(cli[c]); hubc_tick(clk); hubc_select(o); }
+        for (int c = 0; c < ncli; c++) if (cli[c]) { HubCli* o = hubc_select(cli[c]); hubc_tick(clk); hubc_select(o); }
         hub_fake_tick(clk);
         if (real) hub_tick(clk); else srv_tick();
         deliver();
@@ -487,24 +489,24 @@ static void use(int c) { hubc_select(cli[c]); }
 static void setup(void)
 {
     char addr[32];
-    for (int c = 0; c < NCLI; c++) {
+    for (int c = 0; c < ncli; c++) {
         if (cli[c]) hubc_free(cli[c]);
         cli[c] = hubc_new();
         SRV[c] = na(0x0A000001, 48400 + c);
-        CLI[c] = na(0xC0A80001 + c, 50000 + c);
+        CLI[c] = na(cli_ip0 + c, 50000 + c);
     }
     nq = nwire = 0;
     memset(nev, 0, sizeof(nev));
     loss_pct = dup_pct = reorder = 0;
     fake_init();
     if (real) real_start();
-    for (int c = 0; c < NCLI; c++) {
+    for (int c = 0; c < ncli; c++) {
         uint8_t seed[32];
         char nm[16];
         use(c);
         rdv_random(seed, 32);
         hubc_test_seed(seed);
-        snprintf(nm, sizeof(nm), c ? "Bob" : "Ann");
+        snprintf(nm, sizeof(nm), c == 2 ? "Cid" : c ? "Bob" : "Ann");
         hubc_self(nm, 0x12, 0, "0.9.3");
         snprintf(addr, sizeof(addr), "10.0.0.1:%d", 48400 + c);
         CHECK(hubc_connect(addr, 0) == 0);
@@ -516,7 +518,7 @@ static void setup(void)
 static HubEvent evlog[NCLI][256];
 static void collect(void)
 {
-    for (int c = 0; c < NCLI; c++) {
+    for (int c = 0; c < ncli; c++) {
         HubCli* o = hubc_select(cli[c]);
         HubEvent e;
         while (hubc_event(&e)) if (nev[c] < 256) evlog[c][nev[c]++] = e;
@@ -1112,13 +1114,119 @@ static void t_tamper(void)
     hubc_select(NULL);
 }
 
+/* ---------------------------------------------------------------- IP privacy (docs/HUB.md 5.2b, 4)
+   Three players on three addresses in one hall with the real hub core: walking (POSES), the roster, halls, a listed
+   game, a join request accepted with its handoff, an invite declined. Everything the hub sends to a client, the sealed
+   frames as their plaintext (hub_tx_plain: before sealing) and the unsealed ones as they cross the wire, is scanned for
+   the other clients' addresses: the 4 address bytes in either order, as text, and address + port as sockaddr bytes.
+   And no datagram ever goes from one client to another: everything a client sends goes to the hub. */
+static struct { NetAddr to; uint8_t b[HUB_DGRAM_MAX]; int n; } plain[20000];
+static int nplain;
+static void plain_out(const RdvAddr* to, const uint8_t* b, int n)
+{
+    if (nplain >= 20000 || n > HUB_DGRAM_MAX) return;
+    memcpy(&plain[nplain].to.ip, to->ip, 4);
+    plain[nplain].to.port = htons(to->port);
+    memcpy(plain[nplain].b, b, n);
+    plain[nplain++].n = n;
+}
+static int holds(const uint8_t* b, int n, const void* needle, int len)
+{
+    for (int k = 0; k + len <= n; k++) if (!memcmp(b + k, needle, len)) return 1;
+    return 0;
+}
+/* a datagram to client `to` that carries another client's address */
+static int leaks(int to, const uint8_t* b, int n)
+{
+    for (int c = 0; c < ncli; c++) {
+        uint8_t ip[4], rev[4], sa[6];
+        char txt[20];
+        if (c == to) continue;
+        memcpy(ip, &CLI[c].ip, 4);
+        for (int i = 0; i < 4; i++) rev[i] = ip[3 - i];
+        memcpy(sa, ip, 4); memcpy(sa + 4, &CLI[c].port, 2);
+        snprintf(txt, sizeof(txt), "%u.%u.%u.%u", ip[0], ip[1], ip[2], ip[3]);
+        if (holds(b, n, ip, 4) || holds(b, n, rev, 4) || holds(b, n, sa, 6) || holds(b, n, txt, (int)strlen(txt))) return 1;
+    }
+    return 0;
+}
+static void t_privacy(void)
+{
+    HubEvent e;
+    HubRosterView rv[4];
+    HubHallView hv[4];
+    uint32_t pid;
+    int n, scanned = 0, leaked = 0, direct = 0, to_hub = 0, posed = 0;
+    real = 1;
+    ncli = 3;
+    cli_ip0 = 0xC6336410;   /* 198.51.100.16.. (distinct bytes: no chance match with a coordinate or a counter) */
+    hub_tx_plain = plain_out;
+    nplain = 0;
+    ready_two();   /* (all three connect; Ann and Bob enter, Ann lists a game) */
+    use(2); hubc_enter(HUB_HALL_AUTO, NULL);
+    run(500);
+    for (int s = 0; s < 60; s++) {   /* everyone walks, asks for the halls, the roster */
+        for (int c = 0; c < 3; c++) {   /* (from a spawn point, as the hub wants the first pose; slowly) */
+            HubPose p = pose_at(hub_hall_spawns[c].x + (float)(s % 8) * 0.5f, hub_hall_spawns[c].z, s);
+            use(c); hubc_pose(&p);
+        }
+        if (s % 20 == 0) for (int c = 0; c < 3; c++) { use(c); hubc_halls_req(); }
+        run(100);
+    }
+    use(2); n = hubc_roster(rv, 4);
+    CHECK(n == 3);
+    use(2); CHECK(hubc_halls(hv, 4) >= 1);
+    { HubGhostView g[4]; use(2); posed = hubc_ghosts(g, 4, clk); CHECK(posed == 2); }
+    pid = join_until_accept();   /* Bob asks to join Ann's game; Ann accepts and hands the room over */
+    CHECK(drain(1, HUBE_RESULT, &e) == 1 && e.answer == HUB_A_ACCEPT);
+    use(0); CHECK(hubc_handoff(pid, "ABCD2345", "pw"));
+    run(400);
+    CHECK(drain(1, HUBE_HANDOFF, NULL) == 1);
+    use(0); n = hubc_roster(rv, 4);   /* Ann invites Cid, who declines */
+    for (int i = 0; i < n; i++) if (!strcmp(rv[i].name, "Cid")) { CHECK(hubc_invite(rv[i].id) != 0); }
+    run(300);
+    CHECK(drain(2, HUBE_PROPOSAL, &e) == 1);
+    use(2); hubc_reply(e.pid, 0);
+    run(300);
+    {   /* (the scan finds what it looks for: Bob's address in a frame to Ann, but not Ann's own) */
+        uint8_t probe[12] = { 0 };
+        memcpy(probe + 3, &CLI[1].ip, 4);
+        CHECK(leaks(0, probe, 12) && !leaks(1, probe, 12));
+    }
+    for (int i = 0; i < nplain; i++)   /* the sealed frames' plaintext */
+        for (int c = 0; c < ncli; c++)
+            if (same(&plain[i].to, &CLI[c])) { scanned++; if (leaks(c, plain[i].b, plain[i].n)) { leaked++; printf("leak: plaintext %d to client %d, type %d\n", i, c, plain[i].b[6]); } }
+    for (int i = 0; i < nwire; i++) {   /* the wire: unsealed frames to clients as they are; nothing between clients */
+        int from_cli = -1, to_cli = -1;
+        for (int c = 0; c < ncli; c++) { if (same(&wire[i].from, &CLI[c])) from_cli = c; if (same(&wire[i].to, &CLI[c])) to_cli = c; }
+        if (from_cli >= 0 && to_cli >= 0) direct++;
+        if (from_cli >= 0 && to_cli < 0) to_hub++;
+        if (to_cli >= 0 && leaks(to_cli, wire[i].b, wire[i].n)) { leaked++; printf("leak: datagram %d to client %d\n", i, to_cli); }
+    }
+    printf("hub_privacy: %d plaintext frames to clients scanned (%d datagrams on the wire, %d from clients, all to the hub)\n", scanned, nwire, to_hub);
+    CHECK(scanned > 300 && nplain < 20000 && nwire < 20000);   /* (the capture held everything) */
+    CHECK(leaked == 0);
+    CHECK(direct == 0);
+    hub_tx_plain = NULL;
+    ncli = 2;
+    cli_ip0 = 0xC0A80001;
+    hubc_select(NULL);
+}
+
 int main(int argc, char** argv)
 {
     int handoff = argc > 1 && !strcmp(argv[1], "handoff");
+    if (argc > 1 && !strcmp(argv[1], "privacy")) {
+        t_privacy();
+        for (int c = 0; c < NCLI; c++) if (cli[c]) hubc_free(cli[c]);
+        hub_free();
+        printf("hub_privacy: %s\n", fails ? "FAILED" : "ok");
+        return fails != 0;
+    }
     if (argc > 2 || getenv("HUB_TEST_VERBOSE")) quiet = 0;
     if (handoff) { t_join(); t_invite(); t_tamper(); }
     else { t_identity(); t_basic(); t_impaired(); t_restart(); t_reenter(); t_rebind(); t_stale(); t_version(); t_hostile(); t_interp(); t_fakes(); }
-    for (int c = 0; c < NCLI; c++) hubc_free(cli[c]);
+    for (int c = 0; c < NCLI; c++) if (cli[c]) hubc_free(cli[c]);
     hub_free();
     printf("%s: %s\n", handoff ? "hub_handoff" : "hub_client", fails ? "FAILED" : "ok");
     return fails != 0;

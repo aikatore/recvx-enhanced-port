@@ -11,6 +11,7 @@
 #include <string.h>
 #include <SDL3/SDL.h>
 #include "pc_parse.h"
+#include "fileio.h"
 #include "../net/coop_proto.h"   /* coop_insn_len_raw: the room script instructions' lengths */
 
 void host_log(const char* fmt, ...);
@@ -142,7 +143,7 @@ static uint32_t rebuild(Mlb* m, uint32_t p, int how, unsigned char* out, uint32_
     }
 }
 
-static int repaired;   /* the last file patched was the disc's RM_5820, now repaired */
+static int repaired;   /* the last file patched (or loaded saved) was the disc's RM_5820, now repaired */
 static int hub_room_repair(unsigned char* f, uint32_t n)
 {
     static Mlb mlb;
@@ -337,6 +338,71 @@ int hub_room_patch(unsigned char* f, uint32_t n, unsigned char* effs, char* why,
 }
 
 /* ---------------------------------------------------------------- serving */
+/* ---------------------------------------------------------------- the saved copy (HUB.md 6.2)
+   Made once from the disc, the hub's room is kept in the data folder beside the imports (import_base_dir()/hub/RM_1900.hub;
+   generated on the player's machine only, as an import): a 300-byte header, then the hub's version of the room file as
+   expanded. Header (little-endian): "RVXHUBRM", the build (HUB_ROOM_BUILD), the source's size and FNV-1a 64 hash, the
+   size and hash of what follows, the count of hidden effects, the repair flag, the 256 effect flags. Used only when the
+   build and the source (the disc's RM_5820 as read now) match and the content's hash checks; anything else (an older
+   build, another disc, a short or damaged file) is made again from the disc and the file replaced (pc_save_file: a
+   temporary file renamed over it). A folder that cannot be written: the room is made in memory each run, as before. */
+#define HUB_ROOM_BUILD 1        /* bump when hub_room_patch / hub_room_repair change what they make (saved copies made again) */
+#define CACHE_HEAD 300
+void import_base_dir(char* out, int n);   /* import.c: the imports' folder (ini import_dir, else <mods>/import) */
+
+uint64_t hub_room_hash(const unsigned char* p, uint32_t n)
+{
+    uint64_t h = 0xCBF29CE484222325ull;
+    while (n--) h = (h ^ *p++) * 0x100000001B3ull;
+    return h;
+}
+
+int hub_room_cache_load(const char* path, uint32_t src_size, uint64_t src_hash, unsigned char* out, uint32_t cap,
+                        unsigned char* effs, int* neff, int* rep, char* why, size_t whyn)
+{
+    unsigned char h[CACHE_HEAD];
+    uint32_t build, ssz, size, ne, rp;
+    uint64_t sh, hash;
+    FILE* f = pc_fopen(path, "rb");
+    int ok = 0;
+    if (!f) { snprintf(why, whyn, "none saved"); return 0; }
+    if (fread(h, 1, CACHE_HEAD, f) != CACHE_HEAD || memcmp(h, "RVXHUBRM", 8)) snprintf(why, whyn, "not a saved hub room");
+    else {
+        memcpy(&build, h + 8, 4); memcpy(&ssz, h + 12, 4); memcpy(&sh, h + 16, 8); memcpy(&size, h + 24, 4);
+        memcpy(&ne, h + 28, 4); memcpy(&rp, h + 32, 4); memcpy(&hash, h + 36, 8);
+        if (build != HUB_ROOM_BUILD) snprintf(why, whyn, "made by another version (%u, now %u)", build, HUB_ROOM_BUILD);
+        else if (ssz != src_size || sh != src_hash) snprintf(why, whyn, "made from another disc's file");
+        else if (size != src_size || size > cap || ne > 256 || rp > 1) snprintf(why, whyn, "damaged header");
+        else if (fread(out, 1, size, f) != size || fgetc(f) != EOF) snprintf(why, whyn, "not the size it says");
+        else if (hub_room_hash(out, size) != hash) snprintf(why, whyn, "damaged");
+        else { memcpy(effs, h + 44, 256); *neff = (int)ne; *rep = (int)rp; ok = 1; }
+    }
+    fclose(f);
+    return ok;
+}
+
+typedef struct { const unsigned char *head, *room; uint32_t n; } CacheOut;
+static int cache_fill(FILE* f, void* ud)
+{
+    const CacheOut* c = ud;
+    return fwrite(c->head, 1, CACHE_HEAD, f) == CACHE_HEAD && fwrite(c->room, 1, c->n, f) == c->n ? 0 : -1;
+}
+int hub_room_cache_save(const char* path, uint32_t src_size, uint64_t src_hash, const unsigned char* room, uint32_t n,
+                        const unsigned char* effs, int neff, int rep)
+{
+    unsigned char h[CACHE_HEAD];
+    uint32_t build = HUB_ROOM_BUILD, ne = (uint32_t)neff, rp = rep ? 1 : 0;
+    uint64_t hash = hub_room_hash(room, n);
+    char dir[1100];
+    CacheOut c = { h, room, n };
+    memset(h, 0, sizeof h);
+    memcpy(h, "RVXHUBRM", 8); memcpy(h + 8, &build, 4); memcpy(h + 12, &src_size, 4); memcpy(h + 16, &src_hash, 8);
+    memcpy(h + 24, &n, 4); memcpy(h + 28, &ne, 4); memcpy(h + 32, &rp, 4); memcpy(h + 36, &hash, 8); memcpy(h + 44, effs, 256);
+    snprintf(dir, sizeof dir, "%s", path);
+    if (strrchr(dir, '/')) { *strrchr(dir, '/') = 0; SDL_CreateDirectory(dir); }
+    return pc_save_file(path, "wb", cache_fill, &c) == 0;
+}
+
 static unsigned char* packed;   /* RM_1900.RDX as the loader reads it (made once a run) */
 static unsigned char eff_hide[256];   /* its effects a script switches: hidden (hub_room_effect_hidden) */
 static uint32_t packed_n;
@@ -358,16 +424,29 @@ int hub_room_set(int on)
             return -1;
         }
         if (!(room = malloc((size_t)len))) { snprintf(err, sizeof err, "out of memory"); return -1; }
-        memcpy(room, rf, (size_t)len);
-        if ((neff = hub_room_patch(room, (uint32_t)len, eff_hide, err, sizeof err)) < 0) {
-            host_log("hub: RM_%04d.RDX of this disc: %s\n", HUB_ROOM_SOURCE, err);
-            free(room);
-            return -1;
+        {   /* the saved copy, if it is this build's and of this disc's file; else made and saved */
+            char path[1100], why[96];
+            uint64_t sh = hub_room_hash(rf, (uint32_t)len);
+            import_base_dir(path, 1000);
+            snprintf(path + strlen(path), sizeof(path) - strlen(path), "/hub/RM_%04d.hub", HUB_ROOM_FILE);
+            if (hub_room_cache_load(path, (uint32_t)len, sh, room, (uint32_t)len, eff_hide, &neff, &repaired, why, sizeof why))
+                host_log("hub: room RM_%04d loaded from %s\n", HUB_ROOM_FILE, path);
+            else {
+                host_log("hub: room RM_%04d made from the disc (the saved one: %s)\n", HUB_ROOM_FILE, why);
+                memcpy(room, rf, (size_t)len);
+                if ((neff = hub_room_patch(room, (uint32_t)len, eff_hide, err, sizeof err)) < 0) {
+                    host_log("hub: RM_%04d.RDX of this disc: %s\n", HUB_ROOM_SOURCE, err);
+                    free(room);
+                    return -1;
+                }
+                if (hub_room_cache_save(path, (uint32_t)len, sh, room, (uint32_t)len, eff_hide, neff, repaired)) host_log("hub: room saved as %s\n", path);
+                else host_log("hub: cannot save %s: made in memory each run\n", path);
+            }
         }
         if ((packed = malloc(PC_PRS_PACKED((uint32_t)len)))) packed_n = pc_prs_pack_literals(room, (uint32_t)len, packed);
         free(room);
         if (!packed) { snprintf(err, sizeof err, "out of memory"); return -1; }
-        host_log("hub: room RM_%04d made from RM_%04d (%d KB, %d story effects hidden, %s), %.1f ms\n", HUB_ROOM_FILE, HUB_ROOM_SOURCE,
+        host_log("hub: room RM_%04d ready from RM_%04d (%d KB, %d story effects hidden, %s), %.1f ms\n", HUB_ROOM_FILE, HUB_ROOM_SOURCE,
                  len >> 10, neff, repaired ? "the hall repaired" : "not the known disc file: the hall as it is", (double)(SDL_GetTicksNS() - t0) / 1e6);
     }
     active = 1;

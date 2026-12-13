@@ -294,6 +294,8 @@ static uint8_t my_plat(void)
     return (uint8_t)((test_android() ? COOP_OS_ANDROID : os) | arch << 4);
 }
 static int can_generate(void) { return BIORAND_GENERATES && !test_android(); }
+int coop_hub_plat(void) { return my_plat(); }   /* (hub_glue.c: who we are on the hub, as in co-op) */
+int coop_hub_caps(void) { return can_generate() ? COOP_CAP_BIORAND_GEN : 0; }
 
 static unsigned int* flag_block(void) { return sys->ev_flg; }
 int in_session_game(void) { return (sys->tk_flg & 0x80) && !(sys->ss_flg & 0x400000); }   /* game task, not the attract demo */
@@ -428,6 +430,7 @@ int pc_manual_in_bag(void)
 /* system.c bhSysCallMonitor: the host's new game has its items (AllItemInit); the guest's: own_restore */
 void pc_quick_start(void)
 {
+    if (hub_new_game()) return;   /* the co-op hub's game: its room, no BioRand, no co-op rules (hub_glue.c) */
     pc_biorand_stamp();   /* the new game's BioRand state into the save words (biorand_glue.c) */
     pc_biorand_appear_new();   /* and "Randomize Played as" */
     if (coop_on && is_host && rule(OPT_QUICK_START)) quick_start();
@@ -5139,6 +5142,7 @@ void coop_frame(void)
         req = t.req;
         pad_test |= t.pad;
     }
+    if (req && req != COOP_REQ_STOP && pc_hub_on()) { host_log("coop: not in the co-op hub\n"); req = 0; }   /* (HUB.md 5.2: no co-op there) */
     if (req == COOP_REQ_STOP) stop();
     else if (req == COOP_REQ_KICK) kick();
     else if (req) start(req);

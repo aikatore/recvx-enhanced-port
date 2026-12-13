@@ -24,6 +24,7 @@
 #include "../src/host/enemies.h"
 #include "../src/host/cast.h"
 #include "../src/host/actors.h"
+#include "../src/host/hub.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -345,7 +346,7 @@ static struct { int open, yes, go; } quit;
 #define Q_Y1 316.0f
 
 void pc_options_quit_open(void) { quit.open = 1; quit.yes = 0; }
-int pc_options_quit_title(void) { int go = quit.go; quit.go = 0; return go; }
+int pc_options_quit_title(void) { int go = quit.go; quit.go = 0; if (go) hub_quit_done(); return go; }   /* (hub_quit_done: RETURN TO TITLE or TO LOBBY, hub.h) */
 
 int pc_options_quit(int port)
 {
@@ -361,13 +362,14 @@ int pc_options_quit(int port)
         quit.open = 0;
         CallSystemSe(0, quit.yes ? 3 : 0);
         if (quit.yes) { quit.go = 1; host_log("options: return to the title\n"); return -1; }
-    } else if (mt.right || (press & (cancel_button() | P_SELECT))) { quit.open = 0; CallSystemSe(0, 0); }
+        hub_quit_pick(0);
+    } else if (mt.right || (press & (cancel_button() | P_SELECT))) { quit.open = 0; hub_quit_pick(0); CallSystemSe(0, 0); }
     return 1;
 }
 
 static void quit_draw(void)
 {
-    pc_ui_dialog(Q_Y0, Q_Y1, 0.19f, "Return to the title screen?",
+    pc_ui_dialog(Q_Y0, Q_Y1, 0.19f, hub_quit_lobby() ? "Return to the co-op hub?" : "Return to the title screen?",
                  coop_on ? "Unsaved progress will be lost. The co-op session ends." : "Unsaved progress will be lost.",
                  coop_on ? 0.5f : 0.6f, 0xFFC0C0C0, 1, "YES", "NO", !quit.yes, 1);
 }

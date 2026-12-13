@@ -23,6 +23,7 @@ extern char g_lang_us_iso[1024];   /* import/lang.c */
 #include "../net/update.h"
 #include "../net/biorand_dl.h"
 #include "../movie/movie.h"
+#include "hub.h"
 void render_loop(void);
 #include <SDL3/SDL.h>
 #ifdef __ANDROID__
@@ -95,6 +96,7 @@ float pc_fog_scale(void) { int i = g_config.fog_intensity; return i <= 0 ? 1e6f 
 int pc_skip_intro_press_start(void)
 {
     static int done;
+    if (hub_title_waiting()) return 1;   /* the co-op hub's game (or a game from it) starts: no PRESS START, no demo (hub.h) */
     if (!g_config.skip_intro || done) return 0;
     done = 1;
     return 1;
@@ -288,6 +290,7 @@ static void usage(void)
         "  --coop-host PORT   online co-op: wait for a partner on this UDP port (F3: co-op window)\n"
         "  --coop-join HOST:PORT#CODE | ROOM  online co-op: join a host, or a room through the co-op server\n"
         "  --coop-server ADDR   co-op server (host or host:port, UDP 7141)  --coop-conn auto|direct|server  --coop-pw PASSWORD\n"
+        "  --hub [HOST:PORT]  enter the co-op hub at the title (default: the co-op server's hub, UDP 48400)\n"
         "  --dev              developer tools (the object placer in the F2 window)\n"
         "  --legacy-menu      the previous menus for this run (OPTION, ENHANCED SETTINGS, the old lobby; docs/MENUS.md)\n"
         "  --new-menu         the new menus for this run (the default) even with Menu Style Legacy\n"
@@ -392,6 +395,11 @@ static void parse_args(int argc, char** argv)
         else if (!strcmp(argv[i], "--coop-join") && i + 1 < argc) { SDL_strlcpy(g_coop.join, argv[++i], sizeof(g_coop.join)); g_coop.request = COOP_REQ_JOIN; }
         else if (!strcmp(argv[i], "--coop-server") && i + 1 < argc) coop_server_set(&g_coop, argv[++i]);   /* (EU, US, none or Custom: as the setting) */
         else if (!strcmp(argv[i], "--coop-pw") && i + 1 < argc) SDL_strlcpy(g_coop.password, argv[++i], sizeof(g_coop.password));
+        else if (!strcmp(argv[i], "--hub")) {   /* (docs/HUB.md 5.1) the next argument its server when it is a host:port, not a disc image */
+            int addr = i + 1 < argc && strchr(argv[i + 1], ':') && !strpbrk(argv[i + 1], "/\\ ");
+            hub_request(addr ? argv[++i] : "");
+        }
+        else if (!strncmp(argv[i], "--hub=", 6)) hub_request(argv[i] + 6);
         else if (!strcmp(argv[i], "--coop-conn") && i + 1 < argc) { i++; g_coop.conn = !strcmp(argv[i], "direct") ? COOP_CONN_DIRECT : !strcmp(argv[i], "server") ? COOP_CONN_SERVER : COOP_CONN_AUTO; }
         else if (!strncmp(argv[i], "--log", 5) && (argv[i][5] == 0 || argv[i][5] == '='))
             SDL_strlcpy(log_path, argv[i][5] ? argv[i] + 6 : "recvx.log", sizeof(log_path));
