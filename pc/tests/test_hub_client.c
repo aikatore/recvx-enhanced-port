@@ -1022,7 +1022,7 @@ static void t_join(void)
     CHECK(!wire_seen(pw, (int)strlen(pw)) && !wire_seen("ABCD2345", 8));   /* the hub never saw them */
     /* a re-handoff with a new code: the newest */
     use(0); CHECK(hubc_handoff(pid, "WXYZ6789", ""));
-    run(300);
+    run(2300);   /* (the hub relays one HANDOFF_IN per proposal every 2 s: HUB.md 3.8) */
     CHECK(drain(1, HUBE_HANDOFF, &e) == 1 && !strcmp(e.room, "WXYZ6789") && !e.password[0]);
     /* a decline */
     use(1); hubc_cancel();

@@ -8,7 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { T_INT, T_BOOL, T_LEVEL, T_LISTEN, T_PATH };
+enum { T_INT, T_BOOL, T_LEVEL, T_LISTEN, T_PATH, T_TEXT };
 static const struct Key {
     const char* key;
     int type, off, lo, hi;
@@ -51,6 +51,7 @@ static const struct Key {
     { "session_timeout", T_INT, F(session_timeout), 5, 120, NULL, "seconds without an authenticated datagram before a session ends" },
     { "log_level", T_LEVEL, F(verbose), 0, 1, NULL, "normal or verbose" },
     { "verbose", T_BOOL, F(verbose), 0, 1, "debug", "yes = log_level verbose" },
+    { "oper_secret", T_TEXT, F(oper_secret), 0, 0, NULL, "empty: OPER from 127.0.0.1 as it is; else every OPER starts with it and a space (RECVX_HUB_OPER_SECRET of recvx-hub-client)" },
     { "stats_interval", T_INT, F(stats_s), 0, 86400, NULL, "seconds between metrics lines in the log (0 = off)" },
 #undef F
 };
@@ -101,10 +102,11 @@ int hub_config_set(HubConfig* c, const char* key, const char* val, char* msg, in
         else { snprintf(msg, cap, "%s: '%s' is not yes or no", k->key, val); return 0; }
         return 1;
     }
-    if (k->type == T_PATH) {   /* relative: to the config file's directory; empty: next to it (main.c) */
+    if (k->type == T_PATH || k->type == T_TEXT) {   /* a path relative: to the config file's directory; empty: next to it (main.c) */
         char* d = (char*)c + k->off;
-        if (val && strlen(val) >= HUB_PATH_MAX) { snprintf(msg, cap, "%s: longer than %d bytes", k->key, HUB_PATH_MAX - 1); return 0; }
-        memset(d, 0, HUB_PATH_MAX);
+        int max = k->type == T_PATH ? HUB_PATH_MAX : HUB_SECRET_MAX;
+        if (val && (int)strlen(val) >= max) { snprintf(msg, cap, "%s: longer than %d bytes", k->key, max - 1); return 0; }
+        memset(d, 0, max);
         if (val) memcpy(d, val, strlen(val));
         return 1;
     }
@@ -218,6 +220,7 @@ void hub_config_help(FILE* f)
         if (keys[i].type == T_LISTEN) snprintf(def, sizeof(def), "0.0.0.0");
         else if (keys[i].type == T_LEVEL) snprintf(def, sizeof(def), "normal");
         else if (keys[i].type == T_BOOL) snprintf(def, sizeof(def), "no");
+        else if (keys[i].type == T_TEXT) snprintf(def, sizeof(def), "empty");
         else if (keys[i].type == T_PATH) snprintf(def, sizeof(def), "%s", keys[i].off == F2(key_file) ? "key" : "bans");
         else snprintf(def, sizeof(def), "%d", *(int*)((char*)&d + keys[i].off));
         fprintf(f, "  %-26s %-24s %s (default %s)\n", flag, keys[i].key, keys[i].help, def);

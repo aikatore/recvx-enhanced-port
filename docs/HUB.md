@@ -108,8 +108,8 @@ default and a ctest checks it equals the defaults.
 | `pose_hz` | 15 | 5-30 | the rate the client sends POSE at (told in WELCOME); more than 1.5x is dropped |
 | `poses_hz` | 15 | 5-30 | POSES per second to each client in a hall |
 | `sessions_per_ip` | 4 | 1-1000 | hub sessions one IPv4 address may hold |
-| `hello_per_sec` | 10 | 1-1000 | pre-session datagrams (HELLO, AUTH) per address, bursts of 2 s |
-| `hello_total_per_sec` | 2000 | 1-1000000 | the same from all addresses (spoofed floods) |
+| `hello_per_sec` | 10 | 1-1000 | pre-session datagrams (HELLO, AUTH, sealed datagrams from an address not the session's) per address, bursts of 2 s; 4096 buckets by a public hash of the address, addresses that collide share one (no refill on a collision) |
+| `hello_total_per_sec` | 2000 | 1-1000000 | AUTHs with a valid cookie from all addresses together (the X25519 work); HELLOs do not count here (one hash each), so HELLOs from forged sources cannot lock real clients out |
 | `msgs_per_sec` | 40 | 10-1000 | sealed datagrams per session (POSE 15 + keepalive + requests), bursts of 2 s |
 | `in_kb_per_sec` | 8 | 1-10000 | per session, KB/s received |
 | `out_kb_per_sec` | 24 | 4-10000 | per session, KB/s sent (POSES are trimmed to fit, never queued) |
@@ -123,6 +123,7 @@ default and a ctest checks it equals the defaults.
 | `games_per_ip` | 2 | 1-100 | listed games per address |
 | `max_games` | 4096 | 1-65535 | |
 | `session_timeout` | 10 | 5-120 s | no authenticated datagram: the session ends (leaves its hall, unlists its game, closes its proposals) |
+| `oper_secret` | empty | text, up to 63 | empty: OPER is answered to 127.0.0.1 alone; set: every OPER must start with it and a space (`recvx-hub-client` sends `RECVX_HUB_OPER_SECRET` from its environment), 2.6 |
 | `log_level`, `verbose`, `stats_interval` | as `recvx-server` | | same log budget (20 lines/s, bursts of 200), no IP beyond /24 in verbose, no IDs in normal level beyond their first 4 hex |
 
 Memory: ~2 KB per session, ~150 bytes per listed game, ~3 KB per hall; at the defaults under 8 MB. `max_players` counts
@@ -200,6 +201,11 @@ On disk only the `key_file` and `ban_file`.
 * Operator commands (type 7 OPER, localhost only, as STATUS; `recvx-hub-client 127.0.0.1 oper "..."`): `ban ID HOURS
   [ip]`, `unban ID`, `hide ID HOURS`, `unhide ID`, `kick ID`, `find NAME` (IDs of sessions with that name), `bans`.
   ID is 32 hex (or the first 8 when unique online). Answers are text. The server manager gets these as buttons.
+* "Localhost only" is the source address 127.x: anything on the hub machine that relays UDP to the hub's port (a proxy,
+  a tunnel, a port forward to localhost) hands STATUS and OPER to everyone it relays for. Do not run one; if one is
+  unavoidable, set `oper_secret` (2.3): OPER then needs `SECRET command` (`RECVX_HUB_OPER_SECRET=SECRET recvx-hub-client
+  127.0.0.1 oper "..."`; wrong or missing: "refused: ..."). STATUS has no secret (metrics only, no IDs or addresses),
+  but its multi-datagram answer would be a reflector behind such a relay.
 * Health check: a HELLO round trip.
 
 ### 2.7 In the server manager (built in M1a, keys in M5; `/work/Projekte/recvx-server-manager/`, its README "The hub")
@@ -446,14 +452,25 @@ Every datagram after the handshake (types 16 and up, WELCOME too) is a sealed fr
 | 20+L | 16 | Poly1305 tag |
 
 AD = bytes 0..19; nonce (24 bytes) = counter (8) \| `sid` (4) \| direction (1: 0 c->s, 1 s->c) \| 11 zero bytes; key
-`k_cs` or `k_sc`. A 64-entry replay window per direction (as `rdv_replayed`). The server accepts a valid frame from a
-new address of the same session (NAT rebinding) and answers there from then on. Overhead 36 bytes.
+`k_cs` or `k_sc`. A 64-entry replay window per direction (as `rdv_replayed`). Overhead 36 bytes.
+
+**NAT rebinding, path validated.** A valid frame from a new address of the same session is processed, but the session
+does not move on it alone: its holder has the keys and could forge any source, and the hub would then stream POSES,
+lists and resends at a victim (and the holder's own address would leave the per-address limits). The new address becomes
+the candidate and gets a probe: a KEEPALIVE whose `time` is a random 32-bit token, then a copy of an already
+acknowledged reliable sequence (a NOTICE; the client drops it as a copy but acknowledges at once, so its next datagram
+is a KEEPALIVE, whose `echo` is the token). A KEEPALIVE from the candidate echoing the token moves the session there.
+Until then everything else still goes to the old address, and the candidate gets no more bytes than it sent (at most
+one probe per 100 ms). No wire change: any client that echoes KEEPALIVE `time` (all do, below) passes.
 
 Inner message: `rseq` u32 at 0 (0 = unreliable; else this direction's reliable sequence, from 1), `ack` u32 at 4
 (highest contiguous reliable sequence received from the other side), `ack_bits` u32 at 8 (bit i: `ack + 2 + i`
 received), then the body at 12. So a datagram is `48 + body` bytes. Reliable messages are delivered at most once, in
 any order (each is complete in itself and keyed by its own ids); at most 32 unacknowledged per direction, resent after
-`max(2 x RTT, 150 ms)` (at most 1 s), and 10 s without an acknowledgement ends the session. KEEPALIVE (sent when nothing
+`max(2 x RTT, 150 ms)` (at most 1 s), and 10 s without an acknowledgement ends the session. The hub holds 64 per
+session: a queue full of the session's own answers ends it; a message caused by another session (PROPOSAL_IN, RESULT,
+CLOSED, HANDOFF_IN, ROSTER) is dropped instead, so no player can flood another off the hub. An `ack` above the highest
+sequence sent is ignored. KEEPALIVE (sent when nothing
 else went for 1 s) carries acknowledgements and the round trip: `time` u32 at 0 (sender ms), `echo` u32 at 4 (the last
 `time` received).
 
@@ -612,7 +629,9 @@ if it does not host yet, goes to Create Game (section 5.7: title lobby, Private)
 exists; B waits in the hub ("Waiting for Ann#AB12's game...") until HANDOFF_IN or the timeout.
 
 **Re-handoff**: if A's room code changes before B joined (the server lost A's room, "Opening a new one"), A sends a
-new HANDOFF for the same `pid` within `handoff_timeout`; B takes the newest that opens.
+new HANDOFF for the same `pid` within `handoff_timeout`; B takes the newest that opens. The hub relays at most one
+HANDOFF_IN per proposal every 2 s and none while B has not acknowledged the last; a HANDOFF meanwhile is held (a newer one
+replaces it) and relayed then, so a burst of HANDOFFs costs B one queued message.
 
 **Handoff blob** (120 bytes): nonce 24 (random) at 0, ciphertext 80 at 24, tag 16 at 104;
 `crypto_aead_lock` with
@@ -629,13 +648,18 @@ one from RESULT / PROPOSAL_IN (whose ID it saw), the blob opens, `kind` 1, versi
 and nothing is joined.
 
 **Why end to end and not "via the hub" in clear.** The hub is the one internet-facing service many strangers talk to;
-if it can read handoffs, a compromised or malicious hub (or its operator's log) can join or hijack every brokered game
-and learn every room password. Sealing the handoff between the two games costs one X25519 and one AEAD per join, all
-from code that is already linked, and the keys are bound to the identity keys whose IDs the players chose to accept.
-The hub can still drop or delay a handoff (denial of service) and knows who brokered with whom (metadata), but cannot
-learn the code or the password, and cannot substitute its own (it cannot sign a card for another player's ID). The room
-code alone would let a hub join a password-less room through the rendezvous server first; the end-to-end check code of
-the co-op session (SERVER.md "What the server can and cannot see") remains the same as today.
+if handoffs crossed it in clear, its logs, a memory dump or a passive tap would hold every brokered room code and
+password. Sealing the handoff between the two games costs one X25519 and one AEAD per join, all from code that is
+already linked, and the keys are bound to the identity keys in the cards. Against a hub that is honest but read (logs,
+backups, a passive observer) that is end to end: it relays the blob and cannot open it, nor forge one for a card it does
+not hold. **Not** against a hub that is itself malicious or compromised: it delivers the cards (PROPOSAL_IN, RESULT) and
+every ID a player sees (roster, list), so it can put a card of its own in place of the partner's, under the partner's
+name and, with about 2^20 tries of a new key, the same `#XXXX` suffix (20 bits), and so receive the handoff (a man in
+the middle). Only a full ID the player already knows (a remembered or muted ID, 3.4) would show the swap. The hub can
+also drop or delay a handoff (denial of service) and knows who brokered with whom (metadata). The room code alone would
+let a hub join a password-less room through the rendezvous server first; the end-to-end check code of the co-op session
+(SERVER.md "What the server can and cannot see") remains the same as today, and is what shows a hub in the middle of
+the co-op session itself.
 
 **Validation by the hub**: `kind` 1..2; `game_id` listed; target ID online and not the proposer; one open proposal as
 proposer per session (a second: `BUSY`); REPLY / HANDOFF only for a `pid` the sender is the right side of, in the
@@ -667,7 +691,7 @@ sender's interest set, and muted senders' are dropped by the receiver.
   and `hub_name_tags` ("Name Tags" 0 On, 1 Nearby, 2 Off, 5.5).
 * **Global** (the server, `ban_file`, lines `ban|hide ID-hex expiry-unix [ip-hash]`, and since M5 one `salt HEX` line: the
   key of the address hashes, 3.3): **ban** refuses AUTH (`E_BANNED`,
-  `detail` = seconds left) and ends a live session (BYE `B_BANNED`); optional `ip`: a keyed hash of the address (key in
+  `detail` = seconds left; checked after the AUTH's signature, so only the ID's owner learns of its ban) and ends a live session (BYE `B_BANNED`); optional `ip`: a keyed hash of the address (key in
   `key_file`'s secret, never the address itself) is banned with it. **hide** (`WF_RESTRICTED`): the player may walk the
   hub but is shown as "Player" (`RF_HIDDEN`), cannot PUBLISH, PROPOSE or later EMOTE (`RESTRICTED`).
 * BYE `reason` (u16 at 0, `seconds` u32 at 4): 0 normal, 1 `B_BANNED`, 2 `B_KICKED`, 3 `B_TIMEOUT`, 4 `B_SHUTDOWN`.
@@ -735,13 +759,13 @@ passwords it brokers, the players' games (memory safety), the hub's availability
 | Threat | Mitigation |
 |---|---|
 | Spoofed identity (acting as another ID) | The ID is the hash of the identity key, AUTH is signed over the cookie and both handshake keys (no replay to another session), cards are signed; clients re-check every card. The display suffix is not an identity: lists remember full IDs (3.4). |
-| Spoofed source address, amplification | HELLO padded to 128, CHALLENGE 96, ERROR 24: no reply to an unverified address is larger than its request; everything after needs the address-bound cookie; per-address and global pre-session buckets; no state is created before a valid AUTH. |
-| Flooding with sessions | `sessions_per_ip`, `max_players`, `hello_per_sec`; AUTH costs the server two X25519 and two signature checks (well under a millisecond): bounded by `hello_total_per_sec` and processed only with a valid cookie. |
-| Spam requests and invites | One open proposal per proposer, `proposals_per_min`, `pending_per_target`, `decline_cooldown`, local mute (silent decline), global hide. Prompts never stack: one at a time, the rest queued (section 5.8). |
+| Spoofed source address, amplification | HELLO padded to 128, CHALLENGE 96, ERROR 24: no reply to an unverified address is larger than its request; everything after needs the address-bound cookie; per-address pre-session buckets (colliding addresses share one), the global one only for AUTHs with a valid cookie; no state is created before a valid AUTH. A session's own holder forging another source (it has the keys) does not move the session: the new address must echo a probe token first and gets no more bytes than it sent until then (3.5), so the per-address limits keep counting the holder's real address. |
+| Flooding with sessions | `sessions_per_ip`, `max_players`, `hello_per_sec`; AUTH costs the server two X25519 and two signature checks (well under a millisecond): bounded by `hello_total_per_sec` and processed only with a valid cookie (checked first, before any budget is charged). |
+| Spam requests and invites | One open proposal per proposer, `proposals_per_min`, `pending_per_target`, `decline_cooldown`, local mute (silent decline), global hide. Prompts never stack: one at a time, the rest queued (section 5.8). One HANDOFF_IN per proposal at a time and at most every 2 s (3.8); a reliable queue full because of another session's messages drops them rather than ending its owner (3.5). |
 | Position teleport, garbage poses | Server bounds, speed and spawn checks (3.11); the client bounds-checks again and interpolates, so even a lying hub cannot place a ghost outside the hall or make the game index out of range. Ghosts have no collision and no effect on anyone's game. |
 | Name abuse | Restricted character set and length, no other free text anywhere (D4), local hide, global hide replaces the name with "Player". No word filter in v1 (D10). |
 | IP privacy | The hub never sends any address to a client: no address field exists in any hub message. The handoff carries only a room code and password. A player's address reaches the partner only through the rendezvous flow after acceptance (INTRO and punching), as for any co-op session today (with Hide IP Addresses for the screen). Server logs: as `recvx-server` (no addresses at normal level, /24 in verbose). Proofs: ctest `hub_privacy` (every server-to-client plaintext scanned for the other clients' addresses) and `hub_check.sh` (two real games: up to the acceptance neither exchanged a datagram with any address but the hub's and the co-op server's, 5.15). |
-| Malicious hub or operator | It cannot read or forge handoffs (3.8), cannot sign cards, cannot place out-of-bounds ghosts. It can deny service, lie about lists and presence, and see metadata (who proposed to whom, names, IDs, addresses). The official hubs' keys are pinned against DNS hijacking (by key index; a pinned table refuses an unpinned index: 3.3). |
+| Malicious hub or operator | It cannot sign cards for another's identity key and cannot place out-of-bounds ghosts. A hub that is only read (logs, backups) cannot read or forge handoffs (3.8); a hub that is itself malicious can swap the cards it delivers for its own (same name, a ground `#XXXX` suffix) and so receive handoffs as a man in the middle, unless the player knows the partner's full ID (3.8). OPER and STATUS answer 127.x only (`oper_secret` against a local relay, 2.6). It can deny service, lie about lists and presence, and see metadata (who proposed to whom, names, IDs, addresses). The official hubs' keys are pinned against DNS hijacking (by key index; a pinned table refuses an unpinned index: 3.3). |
 | Hub crash takes games down | Separate process and port; games never depend on it once joined; a hub restart only drops presence (2.5). |
 | Hostile datagrams crash the hub or game | Exact sizes, bounded counts, every field validated (3.11); fuzz ctest from M1a on (both directions), ASan/UBSan. |
 | Malicious partner after acceptance | The existing co-op hardening (COOP.md "Security": every datagram checked, allowlists, the hand-in checks) is now facing strangers; acceptance is explicit, Decline is the default button, the joining player confirms once more ("Do you really want to join ...'s lobby?"), and the address exposure after acceptance is documented (section 4, USER_GUIDE.md privacy notes from M5), not shown in the prompt (D10). |

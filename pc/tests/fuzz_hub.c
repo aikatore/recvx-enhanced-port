@@ -4,7 +4,9 @@
    so they reach the core's logic; the core's time moves on in between (time-outs, POSES,
    resends). Server to client: every type with random fields and mutated frames through
    hub_parse with the key, as a game parses them. Every clear reply is checked against the
-   amplification rule. libFuzzer-ready: LLVMFuzzerTestOneInput takes one datagram. */
+   amplification rule; sealed datagrams also come from forged sources (never answered with more bytes than they sent)
+   and from another port of the session, whose probe token is echoed now and then (NAT rebinding). libFuzzer-ready:
+   LLVMFuzzerTestOneInput takes one datagram. */
 #include "../hub/hub_server.h"
 #include "../src/net/hub_hall.h"
 #include "monocypher.h"
@@ -20,10 +22,14 @@ static uint8_t got[HUB_DGRAM_MAX];
 static int got_n;
 static uint32_t last_pid, last_game;   /* seen in the hub's answers: proposals and games the fuzzer can then answer / ask */
 static void seen(const RdvAddr* to, const uint8_t* b, int n);
+static long long forged_in, forged_out;   /* bytes from / to the forged sources (203.0.113.200+): out never above in */
+static uint32_t tok[8];                    /* the last path probe token each session's other port got (echoed: a move) */
 static void cap(const RdvAddr* to, const uint8_t* b, int n)
 {
     int t = b[6];
     if ((t == HUB_CHALLENGE || t == HUB_ERROR) && n > last_in) amp_bad++;
+    if (to->ip[3] >= 200) forged_out += n;
+    if (t == HUB_KEEPALIVE && to->port > 40000 && to->ip[3] < 200) seen(to, b, n);
     if (n <= HUB_DGRAM_MAX && (t == HUB_CHALLENGE || t == HUB_WELCOME)) { memcpy(got, b, n); got_n = n; }
     if (t == HUB_PROPOSAL_IN || t == HUB_RESULT || t == HUB_PUBLISHED) seen(to, b, n);
 }
@@ -39,6 +45,7 @@ static void seen(const RdvAddr* to, const uint8_t* b, int n)
             HubMsg m;
             HubSeal s = { cl[i].k.sc, 0, 0, 1 };
             if (hub_parse(b, n, &m, &s) <= 0) return;
+            if (m.type == HUB_KEEPALIVE) { tok[i] = m.time; return; }
             if (m.pid) last_pid = m.pid;
             if (m.game_id) last_game = m.game_id;
             return;
@@ -170,8 +177,15 @@ int main(int argc, char** argv)
         } else if (mode < 8) {   /* a sealed message from a session, plaintext mutated, sealed properly */
             C* c = &cl[rnd() % 8];
             HubSeal s = { c->k.cs, c->sid, ++c->ctr, 0 };
+            RdvAddr from = c->a;
+            int path = (int)(rnd() % 16);   /* 0: a forged source (the session's holder can forge); 1: another port of its own */
             random_msg(&m, ctypes[rnd() % (sizeof(ctypes) / sizeof(ctypes[0]))]);
             if (rnd() % 256 == 0) m.type = HUB_BYE;
+            if (path == 0) { from.ip[3] = (uint8_t)(200 + (c - cl)); from.port = 7; }
+            if (path == 1) {   /* NAT rebinding: the probe's token comes back from there now and then (the session moves) */
+                from.port = (uint16_t)(40001 + rnd() % 2);
+                if (rnd() % 4 == 0) { random_msg(&m, HUB_KEEPALIVE); m.echo = tok[c - cl]; }
+            }
             m.rseq = hub_reliable(m.type) ? ++c->rseq : 0;
             if (rnd() % 8 == 0) m.rseq = rnd() % 64;
             n = hub_build(b, sizeof(b), &m, NULL);
@@ -180,7 +194,8 @@ int main(int argc, char** argv)
             hub_seal_frame(b, n, &s, rnd() % 64, rnd());
             if (rnd() % 16 == 0) b[rnd() % n] ^= 1;   /* sometimes a broken seal */
             last_in = n;
-            hub_input(&c->a, b, n, now);
+            if (path == 0) forged_in += n;
+            hub_input(&from, b, n, now);
         } else {   /* server to client: what a game parses */
             HubSeal s = { key, rnd(), rnd(), 1 };
             random_msg(&m, stypes[rnd() % (sizeof(stypes) / sizeof(stypes[0]))]);
@@ -207,8 +222,9 @@ int main(int argc, char** argv)
         hub_summary(t, sizeof(t));
         printf("%s\n", t);
     }
-    printf("fuzz_hub: %ld inputs, %u sessions, %llu dropped invalid, %llu auth; amplification/bounds violations %d\n", iters, hub_stats()->sessions,
-           hub_stats()->drop_invalid, hub_stats()->drop_auth, amp_bad);
+    if (forged_out > forged_in) amp_bad++;
+    printf("fuzz_hub: %ld inputs, %u sessions, %llu dropped invalid, %llu auth; to forged sources %lld of %lld bytes; amplification/bounds violations %d\n",
+           iters, hub_stats()->sessions, hub_stats()->drop_invalid, hub_stats()->drop_auth, forged_out, forged_in, amp_bad);
     hub_free();
     fclose(nul);
     return amp_bad != 0;

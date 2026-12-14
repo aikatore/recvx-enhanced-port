@@ -6,7 +6,9 @@
    halls_open_at, extras closing when empty but never below halls_min), the roster, interest management, pose bounds and speed,
    the list and its filters, proposals (accept and handoff, decline and its cooldown, every
    time-out, cancel, gone, busy, incompatible, restricted, not yours, a re-handoff), moderation
-   and the ban file, budgets, the config parser against the example, log privacy. */
+   and the ban file, budgets, path validation (a forged source does not move a session; acknowledgements beyond what was
+   sent ignored; NAT rebinding), the shared pre-session buckets, a HANDOFF burst, the config parser against the example,
+   log privacy. */
 #include "../hub/hub_server.h"
 #include "../src/net/hub_hall.h"
 #include "monocypher.h"
@@ -23,10 +25,13 @@ static uint64_t now = 10000000;
 typedef struct { RdvAddr to; uint8_t* b; int n; } Sent;
 static Sent sent[65536];
 static int nsent, last_in, amp_bad;
+static RdvAddr watch;            /* what the hub sent this address: bytes, datagrams by type (the type byte is in the clear) */
+static long watch_bytes, watch_type[64];
 static void cap(const RdvAddr* to, const uint8_t* b, int n)
 {
     int t = n >= 8 ? b[6] : 0;
     if ((t == HUB_CHALLENGE || t == HUB_ERROR) && n > last_in) amp_bad++;   /* a clear reply larger than its request */
+    if (!memcmp(to, &watch, sizeof(watch))) { watch_bytes += n; watch_type[t & 63]++; }
     if (nsent == 65536) return;
     sent[nsent].to = *to;
     sent[nsent].b = malloc(n);
@@ -87,7 +92,7 @@ static HubMsg* first(C* c, int type) { int i; pump(c); for (i = 0; i < c->nin; i
 static HubMsg* last(C* c, int type) { int i; pump(c); for (i = c->nin - 1; i >= 0; i--) if (c->in[i].type == type) return &c->in[i]; return NULL; }
 static int count(C* c, int type) { int i, n = 0; pump(c); for (i = 0; i < c->nin; i++) n += c->in[i].type == type; return n; }
 
-static void csend(C* c, HubMsg* m)
+static int csend(C* c, HubMsg* m)
 {
     uint8_t b[HUB_DGRAM_MAX];
     HubSeal s = { c->k.cs, c->sid, ++c->ctr, 0 };
@@ -99,6 +104,22 @@ static void csend(C* c, HubMsg* m)
     n = hub_build(b, sizeof(b), m, &s);
     CHECK(n > 0);
     input(&c->a, b, n);
+    return n;
+}
+/* sealed from c's address as it is, reading nothing and acknowledging `ack` (a client that does not acknowledge, or
+   lies about it): the bytes sent */
+static int rsend(C* c, HubMsg* m, uint32_t ack)
+{
+    uint8_t b[HUB_DGRAM_MAX];
+    HubSeal s = { c->k.cs, c->sid, ++c->ctr, 0 };
+    int n;
+    if (hub_reliable(m->type) && !m->rseq) m->rseq = ++c->rseq;
+    m->ack = ack;
+    m->ack_bits = 0;
+    n = hub_build(b, sizeof(b), m, &s);
+    CHECK(n > 0);
+    input(&c->a, b, n);
+    return n;
 }
 static void simple(C* c, int type) { HubMsg m; memset(&m, 0, sizeof(m)); m.type = type; csend(c, &m); }
 
@@ -209,6 +230,35 @@ static void pose(C* c, int x, int y, int z)   /* in units */
     csend(c, &m);
 }
 static int in_hall(C* c) { HubMsg* i = last(c, HUB_INSTANCE); return i ? i->hall : 0; }
+
+/* NAT rebinding as the game does it: c's datagrams come from a new port; the hub probes it (a KEEPALIVE with a token,
+   and a copy of an acknowledged sequence, which the game answers with its next KEEPALIVE), and c echoes the token.
+   Before that the new address gets no more bytes than it sent */
+static void rebind(C* c, int port)
+{
+    HubMsg m, *k = NULL;
+    long in = 0;
+    int i;
+    c->a.port = (uint16_t)port;
+    watch = c->a;
+    watch_bytes = 0;
+    clear(c);
+    for (i = 0; i < 20 && !k; i++) {
+        now += 50;
+        hub_tick(now);
+        memset(&m, 0, sizeof(m));
+        m.type = HUB_KEEPALIVE;
+        in += csend(c, &m);
+        k = last(c, HUB_KEEPALIVE);
+    }
+    CHECK(k != NULL && watch_bytes > 0 && watch_bytes <= in);
+    if (!k) return;
+    memset(&m, 0, sizeof(m));
+    m.type = HUB_KEEPALIVE;
+    m.echo = k->time;
+    csend(c, &m);
+    memset(&watch, 0, sizeof(watch));
+}
 
 static HubConfig base(void)
 {
@@ -348,8 +398,15 @@ static void test_handshake(void)
         input(&a.a, buf, n);
         CHECK(first(&a, HUB_ERROR) && a.err == HUB_E_SESSION);
     }
-    /* NAT rebinding: a valid frame from a new port moves the session */
+    /* NAT rebinding: a valid frame from a new port moves the session once that port echoed the hub's probe */
     a.a.port = 5001;
+    now += 1000;
+    simple(&a, HUB_HALLS_REQ);
+    CHECK(first(&a, HUB_HALLS) == NULL);   /* (it went to 5000: not moved by one datagram) */
+    a.a.port = 5000;
+    pump(&a);
+    rebind(&a, 5001);
+    now += 1000;
     simple(&a, HUB_HALLS_REQ);
     CHECK(first(&a, HUB_HALLS) != NULL);
     /* sessions_per_ip and max_players */
@@ -813,12 +870,14 @@ static void test_proposals(void)
               !strcmp(o.code, "K7QMAB23"));
         simple(&b, HUB_KEEPALIVE);   /* the acknowledgement: counted, the proposal stays open for a re-handoff */
         CHECK(!first(&a, HUB_CLOSED) && hub_stats()->props[HUB_A_ACCEPT] == 1);
-        /* a re-handoff for the same pid within handoff_timeout still reaches the guest */
+        /* a re-handoff for the same pid within handoff_timeout still reaches the guest (HANDOFF_GAP_MS after the last) */
         clear(&b);
         memset(&m, 0, sizeof(m));
         m.type = HUB_HANDOFF; m.pid = pid;
         hub_handoff_seal(m.blob, &h, a.hsk, &host, &guest, pid);
         csend(&a, &m);
+        CHECK(first(&b, HUB_HANDOFF_IN) == NULL);
+        step(2100);
         CHECK(first(&b, HUB_HANDOFF_IN) != NULL);
         CHECK(hub_stats()->handoffs == 2 && hub_stats()->props[HUB_A_ACCEPT] == 1);
         /* handoff_timeout after the last handoff: CLOSED ACCEPT to both */
@@ -1112,6 +1171,8 @@ static void test_config(void)
     CHECK(hub_config_text(&c, "nonsense = 1\n", "t", &warn, nul) == 0 && warn == 1);
     CHECK(hub_config_set(&c, "listen", "127.0.0.1, 10.0.0.1", msg, sizeof(msg)) == 1 && c.nlisten == 2);
     CHECK(hub_config_set(&c, "key_file", "/etc/hub.key", msg, sizeof(msg)) == 1 && !strcmp(c.key_file, "/etc/hub.key"));
+    CHECK(hub_config_set(&c, "oper_secret", "s3cret", msg, sizeof(msg)) == 1 && !strcmp(c.oper_secret, "s3cret"));
+    CHECK(hub_config_set(&c, "oper_secret", "0123456789012345678901234567890123456789012345678901234567890123", msg, sizeof(msg)) == 0);
     CHECK(hub_config_set(&c, "log_level", "loud", msg, sizeof(msg)) == 0);
     CHECK(hub_config_set(&c, "port", "48400", msg, sizeof(msg)) == 1 && c.port == 48400);
     fclose(nul);
@@ -1153,6 +1214,178 @@ static void test_log(void)
     remove(path);
 }
 
+/* path validation (review finding: reflection by rebinding): a session's holder forging another source cannot point the
+   hub's traffic at it, nor free its own address of the per-address limits; acknowledgements beyond what was sent are
+   ignored */
+static void test_paths(void)
+{
+    HubConfig cf = base();
+    static C x, y, z;
+    RdvAddr real, victim = A(99, 7);
+    HubMsg m;
+    long in = 0;
+    int i;
+    cf.sessions_per_ip = 1;
+    start(&cf);
+    mkclient(&x, 20, 1, "Mallory"); mkclient(&y, 21, 1, "Yan"); mkclient(&z, 20, 2, "Zed");
+    CHECK(connect_c(&x) == HUB_WELCOME && connect_c(&y) == HUB_WELCOME);
+    enter(&x, HUB_HALL_AUTO); enter(&y, HUB_HALL_AUTO);
+    CHECK(in_hall(&x) && in_hall(&x) == in_hall(&y));
+    pose(&x, hub_hall_spawns[0].x, hub_hall_spawns[0].y, hub_hall_spawns[0].z);
+    pose(&y, hub_hall_spawns[0].x, hub_hall_spawns[0].y, hub_hall_spawns[0].z);
+    real = x.a;
+    x.live = 0;
+    /* x forges the victim's address for 2.5 s: LIST_REQ, HALLS_REQ, KEEPALIVEs acknowledging everything (0xFFFFFFF0) */
+    watch = victim;
+    watch_bytes = 0;
+    memset(watch_type, 0, sizeof(watch_type));
+    x.a = victim;
+    for (i = 0; i < 100; i++) {
+        memset(&m, 0, sizeof(m));
+        m.type = i % 4 == 0 ? HUB_LIST_REQ : i % 4 == 1 ? HUB_HALLS_REQ : HUB_KEEPALIVE;
+        in += rsend(&x, &m, 0xFFFFFFF0u);
+        now += 25;
+        hub_tick(now);
+        if (i % 20 == 0) { HubMsg k; memset(&k, 0, sizeof(k)); k.type = HUB_KEEPALIVE; csend(&y, &k); }
+    }
+    CHECK(watch_bytes <= in && !watch_type[HUB_POSES] && !watch_type[HUB_LIST] && !watch_type[HUB_HALLS]);
+    memset(&watch, 0, sizeof(watch));
+    x.a = real;
+    CHECK(hub_stats()->sessions == 2);
+    CHECK(connect_c(&z) == HUB_ERROR && z.err == HUB_E_FULL);   /* x's address still holds its session */
+    pump(&x);
+    clear(&x);
+    /* an acknowledgement above what was sent does not empty the queue: a reliable message not acknowledged is sent again */
+    {
+        HubMsg k;
+        watch = real;
+        memset(watch_type, 0, sizeof(watch_type));
+        enter(&x, in_hall(&y));   /* (its own hall: a refresh, INSTANCE again) */
+        CHECK(watch_type[HUB_INSTANCE] == 1);
+        memset(&k, 0, sizeof(k));
+        k.type = HUB_KEEPALIVE;
+        rsend(&x, &k, 0xFFFFFFF0u);
+        for (i = 0; i < 100; i++) { now += 5; hub_tick(now); }
+        CHECK(watch_type[HUB_INSTANCE] >= 2);
+        memset(&watch, 0, sizeof(watch));
+    }
+    /* and the honest rebinding still works (in a hall: POSES follow it) */
+    pump(&x);
+    x.live = 1;
+    rebind(&x, 3);
+    clear(&x);
+    pose(&y, hub_hall_spawns[0].x, hub_hall_spawns[0].y, hub_hall_spawns[0].z);
+    step(300);
+    CHECK(first(&x, HUB_POSES) != NULL && hub_stats()->sessions == 2);
+    CHECK(amp_bad == 0);
+}
+
+static int pre_slot(const RdvAddr* a)
+{
+    uint32_t ip = (uint32_t)a->ip[0] << 24 | (uint32_t)a->ip[1] << 16 | (uint32_t)a->ip[2] << 8 | a->ip[3];
+    return (int)(ip * 2654435761u >> 20 & 4095);
+}
+
+/* the pre-session budget: addresses in one bucket share it (no refill on a collision), and HELLOs from forged sources
+   do not use up the total budget a real client's AUTH needs */
+static void test_hello_slots(void)
+{
+    HubConfig cf = base();
+    static C real;
+    RdvAddr p = A(200, 1), q = p;
+    uint8_t buf[HUB_DGRAM_MAX];
+    HubMsg m;
+    int i, n, j;
+    cf.hello_per_sec = 2;
+    cf.hello_total_per_sec = 5;
+    start(&cf);
+    for (j = 0; j < 65536 && (pre_slot(&q) != pre_slot(&p) || !memcmp(q.ip, p.ip, 4)); j++) { q.ip[2] = (uint8_t)(j >> 8); q.ip[3] = (uint8_t)j; }
+    CHECK(j < 65536);
+    memset(&m, 0, sizeof(m));
+    m.type = HUB_HELLO;
+    n = hub_build(buf, sizeof(buf), &m, NULL);
+    {
+        unsigned long long h0 = hub_stats()->hellos;
+        for (i = 0; i < 20; i++) input(i & 1 ? &q : &p, buf, n);   /* alternating: still the one burst of 4 */
+        CHECK(hub_stats()->hellos - h0 == 4);
+    }
+    {
+        unsigned long long h0 = hub_stats()->hellos;
+        mkclient(&real, 210, 1, "Real");
+        for (i = 0; i < 3000; i++) {   /* spoofed sources (none in the real client's bucket: that one is its own business) */
+            RdvAddr r = A(0, 1);
+            rdv_random(r.ip, 4);
+            r.ip[0] |= 1;
+            if (pre_slot(&r) != pre_slot(&real.a)) input(&r, buf, n);
+        }
+        CHECK(hub_stats()->hellos - h0 > 100);
+    }
+    CHECK(connect_c(&real) == HUB_WELCOME);
+    CHECK(amp_bad == 0);
+}
+
+/* a host's HANDOFF burst (one per msgs_per_sec token) does not overflow the guest's queue: one HANDOFF_IN at a time, the
+   newest held; a queue full of the guest's own unacknowledged answers drops another session's messages rather than ending
+   the guest; and a session that ends with proposals open is counted once */
+static void test_handoff_burst(void)
+{
+    HubConfig cf = base();
+    static C a, b, c;
+    HubMsg m, *r;
+    HubHandoff h = { 1, 0, RDV_VERSION, 63, "K7QMAB23", "" };
+    uint32_t game, pid;
+    int i;
+    start(&cf);
+    mkclient(&a, 160, 1, "Host"); mkclient(&b, 161, 1, "Guest"); mkclient(&c, 162, 1, "Other");
+    CHECK(connect_c(&a) == HUB_WELCOME && connect_c(&b) == HUB_WELCOME && connect_c(&c) == HUB_WELCOME);
+    memset(&m, 0, sizeof(m));
+    m.type = HUB_PUBLISH; m.pub.coop_ver = 63; strcpy(m.pub.build, "0.9.3"); m.pub.used = 1; m.pub.max = 2;
+    csend(&a, &m);
+    game = first(&a, HUB_PUBLISHED)->game_id;
+    pid = ask_join(&b, &a, game, 21);
+    reply(&a, pid, HUB_A_ACCEPT);
+    CHECK(pid && first(&b, HUB_RESULT));
+    clear(&b);
+    for (i = 0; i < 75; i++) {
+        memset(&m, 0, sizeof(m));
+        m.type = HUB_HANDOFF; m.pid = pid;
+        snprintf(h.code, sizeof(h.code), "K7QMA%c%c%c", "K7QMAB23"[i / 64 % 8], "K7QMAB23"[i / 8 % 8], "K7QMAB23"[i % 8]);   /* (a valid code each) */
+        hub_handoff_seal(m.blob, &h, a.hsk, &a.card, &b.card, pid);
+        csend(&a, &m);
+    }
+    CHECK(count(&b, HUB_HANDOFF_IN) == 1 && hub_stats()->sessions == 3);
+    step(2100);
+    r = last(&b, HUB_HANDOFF_IN);
+    {
+        HubHandoff o;
+        CHECK(count(&b, HUB_HANDOFF_IN) == 2 && r && hub_handoff_open(&o, r->blob, b.hsk, &a.card, &b.card, pid) && !strcmp(o.code, "K7QMA77Q"));   /* the newest: 74 */
+    }
+    /* b stops acknowledging and fills its queue with its own answers (PUBLISHED); a's handoffs to it are dropped, b stays */
+    b.live = 0;
+    pump(&b);
+    for (i = 0; i < 64; i++) {
+        memset(&m, 0, sizeof(m));
+        m.type = HUB_PUBLISH; m.pub.coop_ver = 63; strcpy(m.pub.build, "0.9.3"); m.pub.used = 1; m.pub.max = 2;
+        rsend(&b, &m, b.rx_ack);
+    }
+    CHECK(hub_stats()->sessions == 3);
+    for (i = 0; i < 4; i++) {
+        memset(&m, 0, sizeof(m));
+        m.type = HUB_HANDOFF; m.pid = pid;
+        hub_handoff_seal(m.blob, &h, a.hsk, &a.card, &b.card, pid);
+        csend(&a, &m);
+        now += 2100;
+        hub_tick(now);
+    }
+    CHECK(hub_stats()->sessions == 3);
+    /* one more of its own: b's queue overflows, b ends; its proposal closes (CLOSED to a), b counted once */
+    memset(&m, 0, sizeof(m));
+    m.type = HUB_PUBLISH; m.pub.coop_ver = 63; strcpy(m.pub.build, "0.9.3"); m.pub.used = 1; m.pub.max = 2;
+    rsend(&b, &m, b.rx_ack);
+    CHECK(hub_stats()->sessions == 2 && hub_stats()->proposals == 0 && first(&a, HUB_CLOSED));
+    CHECK(connect_c(&b) == HUB_WELCOME && hub_stats()->sessions == 3);
+}
+
 int hub_server_tests(void)   /* (stdout unbuffered: FAIL lines survive a crash) */
 {
     FILE* nul = fopen("/dev/null", "w");
@@ -1166,6 +1399,9 @@ int hub_server_tests(void)   /* (stdout unbuffered: FAIL lines survive a crash) 
     test_proposals();
     test_moderation();
     test_budgets();
+    test_paths();
+    test_hello_slots();
+    test_handoff_burst();
     test_models();
     test_config();
     test_log();
