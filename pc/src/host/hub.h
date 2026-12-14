@@ -89,6 +89,9 @@ int  hub_invite_player(const uint8_t id[16], const char* name);   /* INVITE; 0 n
 void hub_out_cancel(void);
 /* "Name#XXXX" of a name and an ID (a hidden name "Player") */
 const char* hub_who(const char* name, const uint8_t id[16], char* out, int n);
+/* "Name#XXXX [1A2B-3C4D]": hub_who and 32 more bits of the ID as hex (the suffix's 20 bits alone are found by trying about
+   a million identities): where it decides whom we join or let in (the prompts, a player's page, our own in SETTINGS) */
+const char* hub_who_long(const char* name, const uint8_t id[16], char* out, int n);
 /* the line the hub's screens show (a refusal, a result): translated, with its age in frames (> 150: gone) */
 const char* hub_note(int* age);
 void hub_note_set(const char* translated);

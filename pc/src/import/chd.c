@@ -501,8 +501,8 @@ void chd_close(Chd* c)
 }
 uint32_t chd_unit(const Chd* c) { return c->unitbytes; }
 
-/* the hunk map (MAME's chd_file::decompress_v5_map) */
-static int read_map(Chd* c, uint64_t mapoff, char* err, int en)
+/* the hunk map (MAME's chd_file::decompress_v5_map); fsize: the file's size (-1 unknown) */
+static int read_map(Chd* c, uint64_t mapoff, int64_t fsize, char* err, int en)
 {
     FILE* f = c->f;
     if (!c->comp[0]) {   /* uncompressed: a u32 per hunk, its offset / hunkbytes (0: never written, zeros) */
@@ -524,7 +524,7 @@ static int read_map(Chd* c, uint64_t mapoff, char* err, int en)
     uint32_t mapbytes = be32(mh);
     uint64_t cur = be48(mh + 4);
     int lb = mh[12], sb = mh[13];
-    uint8_t* cm = mapbytes <= c->nhunk * 16u + 256 ? malloc(mapbytes ? mapbytes : 1) : NULL;
+    uint8_t* cm = mapbytes <= c->nhunk * 16u + 256 && (fsize < 0 || mapbytes <= (uint64_t)fsize - mapoff - 16) ? malloc(mapbytes ? mapbytes : 1) : NULL;   /* (no more than the file holds) */
     if (!cm || fread(cm, 1, mapbytes, f) != mapbytes) { free(cm); snprintf(err, en, "the CHD's hunk map cannot be read"); return 0; }
     Bits s = { cm, mapbytes, 0 };
     Huf hf = { 16, 8 };
@@ -533,7 +533,7 @@ static int read_map(Chd* c, uint64_t mapoff, char* err, int en)
     for (uint32_t i = 0; i < c->nhunk && ok; i++) {   /* the types: run-length coded */
         int v, a = 0, b = 0;
         if (rep) { c->map[12 * i] = (uint8_t)last; rep--; continue; }
-        if ((v = huf_get(&hf, &s)) < 0) ok = 0;
+        if ((v = huf_get(&hf, &s)) < 0 || bits_over(&s)) ok = 0;   /* (past the map's end: damaged) */
         else if (v == 7) { c->map[12 * i] = (uint8_t)last; ok = (a = huf_get(&hf, &s)) >= 0; rep = 2 + (uint32_t)a; }
         else if (v == 8) { c->map[12 * i] = (uint8_t)last; ok = (a = huf_get(&hf, &s)) >= 0 && (b = huf_get(&hf, &s)) >= 0; rep = 2 + 16 + ((uint32_t)a << 4) + (uint32_t)b; }
         else c->map[12 * i] = (uint8_t)(last = v);
@@ -553,6 +553,7 @@ static int read_map(Chd* c, uint64_t mapoff, char* err, int en)
         }
         m[1] = (uint8_t)(len >> 16); m[2] = (uint8_t)(len >> 8); m[3] = (uint8_t)len;
         for (int k = 0; k < 6; k++) m[4 + k] = (uint8_t)(o >> (40 - 8 * k));
+        if (bits_over(&s)) ok = 0;
     }
     free(cm);
     if (!ok && !err[0]) snprintf(err, en, "the CHD's hunk map is damaged");
@@ -564,7 +565,9 @@ Chd* chd_open(FILE* f, char* err, int en)
     uint8_t h[124];
     Chd* c;
     uint64_t mapoff;
+    int64_t fsize;
     err[0] = 0;
+    fsize = !fseeko(f, 0, SEEK_END) ? (int64_t)ftello(f) : -1;
     if (fseeko(f, 0, SEEK_SET) || fread(h, 1, sizeof(h), f) != sizeof(h) || memcmp(h, "MComprHD", 8) || be32(h + 12) != 5) {
         snprintf(err, en, "only CHD version 5 images are read");
         return NULL;
@@ -576,7 +579,9 @@ Chd* chd_open(FILE* f, char* err, int en)
     c->logical = be64(h + 32); mapoff = be64(h + 40); c->meta = be64(h + 48);
     c->hunkbytes = be32(h + 56); c->unitbytes = be32(h + 60);
     if (!c->hunkbytes || c->hunkbytes > (1u << 20) || !c->unitbytes || c->hunkbytes % c->unitbytes || !c->logical ||
-        c->logical > (32ull << 30) || (c->logical + c->hunkbytes - 1) / c->hunkbytes > (1u << 23)) {   /* (the map below: at most 96 MB) */
+        c->logical > (32ull << 30) || (c->logical + c->hunkbytes - 1) / c->hunkbytes > (1u << 23) ||   /* (the map below: at most 96 MB) */
+        (fsize >= 0 && ((c->logical + c->hunkbytes - 1) / c->hunkbytes > (uint64_t)fsize || mapoff >= (uint64_t)fsize))) {   /* (and at
+                                                    least a byte of the file per hunk: a few hundred crafted bytes allocate nothing big) */
         snprintf(err, en, "the CHD's header is damaged");
         goto bad;
     }
@@ -595,7 +600,7 @@ Chd* chd_open(FILE* f, char* err, int en)
         goto bad;
     }
     *c->refs = 1;
-    if (read_map(c, mapoff, err, en)) return c;
+    if (read_map(c, mapoff, fsize, err, en)) return c;
 bad:
     c->f = NULL;   /* (the caller's still) */
     chd_free(c);

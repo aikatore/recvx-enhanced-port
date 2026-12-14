@@ -34,7 +34,8 @@ int chd_to_iso(const char* chd, const char* iso, ChdIsoJob* j, char* err, int en
     if (!(r[0] = pc_disc_open(chd, err, en))) return CHD_ISO_FAIL;
     if (!pc_disc_is_chd(r[0]) || (size = pc_disc_size(r[0])) <= 0) { snprintf(err, en, "not a CHD disc image"); goto end; }
     if (b > s) s = b;
-    snprintf(dir, sizeof(dir), "%.*s", s ? (int)(s - iso) : 1, s ? iso : ".");
+    if (snprintf(tmp, sizeof(tmp), "%s.part", iso) >= (int)sizeof(tmp)) { snprintf(err, en, "the ISO's path is too long"); goto end; }
+    snprintf(dir, sizeof(dir), "%.*s", s ? (int)(s - iso) : 1, s ? iso : ".");   /* (shorter than tmp) */
     avail = pc_disk_free(dir);
     if (avail >= 0 && avail < size + (16 << 20)) {   /* (16 MB to spare: recvx.ini, the log) */
         j->need = size; j->avail = avail;
@@ -44,7 +45,6 @@ int chd_to_iso(const char* chd, const char* iso, ChdIsoJob* j, char* err, int en
     }
     for (k = 1; k < n; k++)
         if (!(r[k] = pc_disc_open(chd, err, en))) { n = k; err[0] = 0; break; }   /* (fewer decoders) */
-    snprintf(tmp, sizeof(tmp), "%s.part", iso);
     if (!(buf = malloc(CHUNK)) || !(hash = malloc(((size_t)(size / CHUNK) + 1) * sizeof(*hash)))) { snprintf(err, en, "out of memory"); goto end; }
     if (!(out = pc_fopen(tmp, "wb"))) { snprintf(err, en, "cannot write %s", tmp); goto end; }
     set64(&j->total, 2 * size);
@@ -115,7 +115,7 @@ const char* chd_iso_mapped(const char* chd)
     return g_chd_iso.iso;
 }
 
-void chd_iso_path(const char* chd, char* out, size_t n)
+int chd_iso_path(const char* chd, char* out, size_t n)
 {
     char name[512];
     char* cwd = SDL_GetCurrentDirectory();   /* the data folder (host.c home_dir; Android: the app's folder), with its separator */
@@ -131,8 +131,9 @@ void chd_iso_path(const char* chd, char* out, size_t n)
     name[m] = 0;
     l = strlen(name);
     if (l > 4 && !SDL_strcasecmp(name + l - 4, ".chd")) name[l -= 4] = 0;
-    snprintf(out, n, "%sdisc/%s.iso", cwd ? cwd : "", l ? name : "disc");
+    m = (size_t)snprintf(out, n, "%sdisc/%s.iso", cwd ? cwd : "", l ? name : "disc");
     SDL_free(cwd);
+    return m < n;
 }
 
 ChdIsoJob g_chd_iso_job;
@@ -146,16 +147,45 @@ static int SDLCALL th_run(void* p)
     return 0;
 }
 
+/* the .part of a conversion that was killed or crashed (several GB) goes: at startup (host.c) and before a conversion.
+   Not while ours runs, and not one written within the last minute (another instance of the game converting) */
+void chd_iso_sweep(void)
+{
+    char dir[1100], p[1400], **l, *cwd;
+    int n, i;
+    SDL_PathInfo pi;
+    SDL_Time now;
+    if (th.t || !SDL_GetCurrentTime(&now)) return;
+    cwd = SDL_GetCurrentDirectory();   /* (chd_iso_path's folder) */
+    i = snprintf(dir, sizeof(dir), "%sdisc", cwd ? cwd : "");
+    SDL_free(cwd);
+    if (i >= (int)sizeof(dir) || !(l = SDL_GlobDirectory(dir, "*.iso.part", 0, &n))) return;
+    for (i = 0; i < n; i++)
+        if (snprintf(p, sizeof(p), "%s/%s", dir, l[i]) < (int)sizeof(p) && SDL_GetPathInfo(p, &pi) && pi.type == SDL_PATHTYPE_FILE &&
+            now - pi.modify_time > SDL_SECONDS_TO_NS(60))
+            SDL_RemovePath(p);
+    SDL_free(l);
+}
+
 int chd_iso_begin(const char* chd)
 {
-    char dir[1100], *s;
+    char dir[1100], base[1024], *s;
+    int k;
     if (th.t) return 0;
-    SDL_strlcpy(th.chd, chd, sizeof(th.chd));
-    chd_iso_path(chd, th.iso, sizeof(th.iso));
-    SDL_strlcpy(dir, th.iso, sizeof(dir));
-    if ((s = strrchr(dir, '/'))) { *s = 0; SDL_CreateDirectory(dir); }
+    chd_iso_sweep();
     memset(&g_chd_iso_job, 0, sizeof(g_chd_iso_job));
     th.end = 0; th.rc = CHD_ISO_FAIL; th.err[0] = 0;
+    SDL_strlcpy(th.chd, chd, sizeof(th.chd));
+    /* (g_chd_iso.iso's size: a longer path would be remembered cut) */
+    if (strlen(chd) >= sizeof(th.chd) || !chd_iso_path(chd, base, sizeof(base))) { SDL_strlcpy(th.err, "the path is too long", sizeof(th.err)); th.end = 1; return 1; }
+    SDL_strlcpy(th.iso, base, sizeof(th.iso));
+    base[strlen(base) - 4] = 0;   /* (".iso" off) */
+    for (k = 2; SDL_GetPathInfo(th.iso, NULL) && strcmp(th.iso, g_chd_iso.iso); k++)   /* another CHD's ISO of that name stays: "X (2).iso" */
+        if (k > 99 || snprintf(th.iso, sizeof(g_chd_iso.iso), "%s (%d).iso", base, k) >= (int)sizeof(g_chd_iso.iso)) {
+            SDL_strlcpy(th.err, "the path is too long", sizeof(th.err)); th.end = 1; return 1;
+        }
+    SDL_strlcpy(dir, th.iso, sizeof(dir));
+    if ((s = strrchr(dir, '/'))) { *s = 0; SDL_CreateDirectory(dir); }
     if (!(th.t = SDL_CreateThread(th_run, "chd2iso", NULL))) { SDL_strlcpy(th.err, SDL_GetError(), sizeof(th.err)); th.end = 1; }
     return 1;
 }

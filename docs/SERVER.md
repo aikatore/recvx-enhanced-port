@@ -55,8 +55,8 @@ always relays. How to host and join step by step: [COOP.md](COOP.md).
 `recvx-hub` (UDP 48400) runs on the same VPS as this server, installed and updated by the server manager
 (`/work/Projekte/recvx-server-manager/`, its README "The hub"; [HUB.md](HUB.md) 2.7, 3.3). The game verifies the official
 hubs by **pinned keys**: `HUB_EU_PK[2][32]` and `HUB_US_PK[2][32]` in `pc/src/net/hub_proto.c` (declared in
-`hub_proto.h`), one entry per line of the hub's key file (key index 0 and 1). Until they are filled every hub key is
-taken as offered. Deploy steps, per host (EU and US):
+`hub_proto.h`), one entry per line of the hub's key file (key index 0 and 1). Until they are filled the game refuses
+both official hubs ("This is not the hub server it claims to be."), and CI's release job fails a tag without them. Deploy steps, per host (EU and US):
 
 1. Server manager: **Edit** the server: **Hub** on, **Hub port** 48400; run the shown bootstrap lines again on the
    VPS (they open UDP 48400 in ufw and reserve the port from Linux's ephemeral range).

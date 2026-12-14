@@ -44,8 +44,8 @@ Convert Disc Image to ISO (shown while the disc is a `.chd`, at the title screen
 the `disc` folder of the game's data folder (next to `save/`; under RecompLauncher its data folder, on Android the
 app's folder), named after the `.chd`; it needs about 1.9 GB free there, and the game says so when it does not fit.
 It takes about 10 seconds on a desktop PC; CANCEL stops it. Every part is checked against the CHD before the file
-gets its name, so a cancel or a crash never leaves a broken ISO (a crash may leave a `.part` file, which the next
-conversion overwrites; delete it if you do not convert again). The `.chd` stays as it is.
+gets its name, so a cancel or a crash never leaves a broken ISO (a `.part` file a crash leaves is deleted at the next
+start). An ISO of that name made from another `.chd` is kept: the new one is named `Name (2).iso`. The `.chd` stays as it is.
 From the next start the game plays from the ISO whenever it is given that `.chd` (picked, `--game`, or by
 RecompLauncher, which keeps passing the `.chd`), as long as both files are unchanged; the imports and BioRand use the
 ISO too. If the ISO is deleted or moved, the game plays the `.chd` again and offers the conversion again.
@@ -662,8 +662,9 @@ here touches your saves: you have no items or weapons, nobody can hurt you, and 
   the models; confirm puts the look on, cancel keeps yours. The others see it if their game has that look (else Claire).
 - **Another player**: the action button facing them opens their page: INVITE, MUTE, HIDE.
 - **An invite or a join request** opens a question: ACCEPT, DECLINE (chosen first) or MUTE, with the time left; joining
-  asks once more: "Do you really want to join Name#XXXX's lobby?". Muted players never ask; hidden ones are also not
-  drawn. Both lists stay on this device (recvx.ini).
+  asks once more: "Do you really want to join Name#XXXX [1A2B-3C4D]'s lobby?". The part in brackets is longer than the
+  tag and much harder to copy: compare it with the one your friend reads out from their hub SETTINGS ("Your ID").
+  Muted players never ask; hidden ones are also not drawn. Both lists stay on this device (recvx.ini).
 - Names carry a 4-character tag (`Ann#AB12`) that tells two players of one name apart; a player hosting a public game
   has a gold "Game" mark.
 - The lobby of HOST GAME has **Listing**: Private (the default) or Public (needs a co-op server, no room password).

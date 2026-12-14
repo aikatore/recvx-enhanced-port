@@ -176,8 +176,8 @@ that still sends NEW HALL (ENTER 0xFFFF) is answered by 3.6; a closed hall's num
 
 The hub keeps only soft state: sessions, halls, poses, the game list and open proposals live in memory and are
 rebuilt by the clients. On a restart every client sees its next sealed datagram answered with `ERROR E_SESSION` (or
-nothing) and reconnects by itself within 2 s (the ERROR is not authenticated, so a client takes it only when no sealed
-datagram follows for 1.5 s, and silence only after 10 s; new handshake; ENTER again with its hall number, the
+nothing) and reconnects by itself within 3 s (the ERROR is not authenticated, so a client takes it only when a second
+one comes at least 0.5 s after the first and no sealed datagram follows for 1.5 s, and silence only after 10 s; new handshake; ENTER again with its hall number, the
 automatic choice if that is full (as built: FAIL HALL_FULL to that re-ENTER makes the client send ENTER 0; since M6
 the `halls_min` halls are open again at once, so their players regroup, and a number above them is not opened by a
 re-ENTER: its players are placed automatically and the hub opens more halls by its threshold); PUBLISH again;
@@ -401,9 +401,11 @@ Requests are retried every 500 ms for up to 10 s (as the rendezvous client); the
 hub offers in CHALLENGE (before M5 the last line was used). The game's pins are indexed the same way: `HUB_EU_PK[i]` /
 `HUB_US_PK[i]` (`pc/src/net/hub_proto.c`, declared in `hub_proto.h`) is the public key of line i of that server's key
 file, filled in a release commit from the server manager's **Export pins** (2.7). `hub_pin_ok` decides for an official
-host (`eu.` / `us.cvxenhanced.de`): a table of all zeros pins nothing (builds before the servers exist: the key is taken
-as offered); a table with any pin refuses an index whose entry is zero, and a key different from its pin
-(`HUBC_E_KEY`: "This is not the hub server it claims to be."), so an impostor cannot pick the unpinned index. A Custom
+host (`eu.` / `us.cvxenhanced.de`): an index whose entry is zero is refused, and so is a key different from its pin
+(`HUBC_E_KEY`: "This is not the hub server it claims to be."), so an impostor cannot pick the unpinned index. A table of
+all zeros (this source tree until the release commit) therefore refuses the official hubs altogether (fail closed: a DNS
+or path attacker posing as them would see room codes and passwords); CI's release job fails a tag whose `hub_proto.c` has
+a table without a non-zero byte (7.5). A Custom
 hub is never pinned. A rotation therefore: **Generate next key** (the other line), ship a release whose tables hold both
 keys, wait until players updated, **Switch to next key** (no restart: SIGHUP reads the key file again); players of a
 build that pins only the old key cannot reach the hub after the switch. The next rotation replaces the old line in turn.
@@ -433,7 +435,9 @@ and only in answer to a datagram at least as large.
 * **Display**: `Name#XXXX`, XXXX = the ID's first 20 bits as 4 characters of `RDV_CODE_CHARS`. The suffix only tells
   apart two players of one name; it is **not** a proof of identity (a key with a chosen suffix takes about 2^20 tries,
   seconds). A player that was muted or hidden stays so by full ID whatever it is called; the UI shows a marker on
-  players the local list knows (muted, hidden).
+  players the local list knows (muted, hidden). Where it decides whom we join or let in (the prompts, a player's page)
+  the game shows `Name#XXXX [1A2B-3C4D]` (`hub_who_long`: 32 more bits of the ID, bytes 3..6, as hex), and SETTINGS shows
+  ours ("Your ID") so friends can compare it.
 * **Card**: what one player's game needs to send the other a secret: `HubCard` (144 bytes): ID 16 at 0, identity
   public key 32 at 16, handoff public key 32 at 48, card signature 64 at 80. A receiver checks the ID is the hash of the
   key and the signature is valid (once per card, cached), whatever the hub says.
@@ -1134,7 +1138,8 @@ scrolling, a scroll bar):
   Character Model setting and MODEL goes out once, cancel changes nothing. `own_look` sends at most one MODEL every 3 s
   (the last look wins), and the hub has a MODEL budget of its own (3.6). ctest `hub_locker` (`hub_locker_check.sh`).
 * **Prompts** (5.8): ACCEPT / DECLINE / MUTE with DECLINE chosen first, the setup and "52 s left", "+2 more"; ACCEPT on an
-  invite asks "Do you really want to join Name#XXXX's lobby?" (NO first; NO declines); Cancel closes the dialog (the
+  invite asks "Do you really want to join Name#XXXX [1A2B-3C4D]'s lobby?" (NO first; NO declines; the long fingerprint of
+  3.4 here and in the prompt's own line); Cancel closes the dialog (the
   proposal stays under INVITES until it times out). A prompt that opened PAUSE closes it when answered. MUTE declines and
   mutes. Queue: 8 (more are declined at once); a proposal ends with its CLOSED, else 5 s after its 60 s.
 * **The note line**: refusals and answers ("Ann#AB12 declined.", "That game is gone.", the `HUB_E_*` texts of 3.10, all in
@@ -1148,7 +1153,8 @@ co-op server: "Choose a co-op server first." `hub_start` (`hub_enter`), then "Co
 error's text on the help line (10 s without a reply: "No reply from the hub server."). **Listing** (5.9): a value row of the
 host's lobby after Room Password: Private by default (HOST GAME sets it, not saved), Public locked without a server room
 ("Public games need a co-op server."), Public clears the room password (the room opens again), a password typed makes it
-Private.
+Private. A Public listing is for one co-op session: when it ends (hosting stops, our game in the hub not open) it is
+Private again (`broker`, "the co-op session ended: Private again"), so a later game hosted another way is never listed.
 
 **Not specified, not built**: a Report row (no reporting in v1: moderation is local mute / hide and the operator's ban).
 
@@ -1199,7 +1205,11 @@ that as a NAT rebinding of the session (3.5) and answers there.
 invite accepted adds the proposal to `gives` (4); at each hand-off, once we host and the co-op server gave a room code,
 `hubc_handoff(pid, g_coop.room, g_coop.password)` seals it for the guest. When the room code changes (the server lost the
 room: "Opening a new one"), the same proposal gets the new code (the **re-handoff**); a proposal leaves `gives` with its
-CLOSED or 125 s after its last handoff. An accepted invite in the hub: Listing Private, `hub_leave_later(HUB_LEAVE_HOST)`,
+CLOSED or 125 s after its last handoff. An entry is bound to the co-op session it was accepted for (`gives_frame`, every
+frame): once we hosted for it (or handed it a code) and hosting stops (the lobby closed, the game over), it goes ("its
+co-op session ended"; our own accepted invite is cancelled at the hub, a join request ends with the hub's
+`handoff_timeout`), so a later game's room code and password are never sealed to a guest accepted for an earlier one
+(`hub_check.sh` case S). An accepted invite in the hub: Listing Private, `hub_leave_later(HUB_LEAVE_HOST)`,
 and the title opens the lobby hosting (`hub_pending`, `nm_hub_host` 1).
 
 **Guest side**: a `HUBE_HANDOFF` for our proposal is kept (`got`: the code and the password, the newest wins). In the hub
@@ -1409,9 +1419,11 @@ are, their colours, which cut shows which) and lasting effects stay; their level
 * **Saved once** (as built, M2, the user's wish): the result is kept beside the imports, `<import dir>/hub/RM_1900.hub`
   (`import_base_dir()`: the ini's `import_dir`, else `<mods>/import`; so with `RECOMPLAUNCHER_DATA` and on Android where the
   imports are), made on the player's machine only. A 300-byte header (`"RVXHUBRM"`, the build `HUB_ROOM_BUILD`, the source's size
-  and FNV-1a 64 hash, the content's size and hash, the hidden effects and the repair flag), then the changed room file as
-  expanded. At hub entry the disc's RM_5820 is read as before and the saved copy used only when the build and the source
-  match and the content's hash checks; an older build, another disc, a short or damaged file: made again and the file
+  and FNV-1a 64 hash, the content's size and MAC, the hidden effects and the repair flag), then the changed room file as
+  expanded. The MAC is BLAKE2b keyed with this install's secret (derived from `hub_identity`'s seed, drawn here when there
+  is none yet) over the header and the room: a file someone shares or crafts never checks, so only a room this game made
+  reaches the retail loader (build 4). At hub entry the disc's RM_5820 is read as before and the saved copy used only
+  when the build and the source match and the MAC checks; an older build, another disc, a short or damaged file: made again and the file
   replaced (`pc_save_file`: a temporary file renamed over it). A folder that cannot be written: made in memory each run.
   `HUB_ROOM_BUILD` (`hub_room.c`) is bumped whenever `hub_room_patch` / `hub_room_repair` change what they make (not
   `import_versions[]`: the hub is not an import source and needs no IMPORT question). Tests: ctest `hub_room` (saved, loaded,
@@ -1772,7 +1784,9 @@ bootstrap lines (ufw, reserved port), Install, Generate next key, Back up hub ke
 2. Their next keys made and both hosts' keys backed up (Keys card).
 3. The pins filled from Export pins (EU and US, index 0 and 1) in the release commit; a check before tagging: a
    desktop build reaches both official hubs (a hub whose key differs from its pin is refused with "This is not the hub
-   server it claims to be.").
+   server it claims to be."). Without pins a build refuses both official hubs (3.3), and CI's release job ("The official
+   hubs' keys are pinned") fails the tag while `HUB_EU_PK` or `HUB_US_PK` has no non-zero byte; normal builds and tests
+   are not affected.
 4. CI's server job builds `recvx-hub` (`cmake -S pc/hub`), runs its ctests (`hub`, `hub_fuzz`, `hub_cli`, `hub_load`)
    and packages `recvx-hub-X.Y.Z-linux-x86_64.tar.gz` with `package.sh --server ... --hub build-hub` (in `SHA256SUMS`;
    the server manager checks it like the server's archive).

@@ -55,9 +55,10 @@ extern ChdIsoMap g_chd_iso;
 int chd_iso_id(const char* path, int64_t* size, int64_t* mtime);   /* a file's size and modification time (0 unknown: a content://
                                                                       URI); 1 ok */
 const char* chd_iso_mapped(const char* chd);                       /* the ISO converted from chd while both are as they were, or NULL */
-void chd_iso_path(const char* chd, char* out, size_t n);           /* where its ISO goes: <data folder>/disc/<its name>.iso */
+int chd_iso_path(const char* chd, char* out, size_t n);            /* where its ISO goes: <data folder>/disc/<its name>.iso; 0: too long */
+void chd_iso_sweep(void);                                          /* <data folder>/disc/'s stale *.iso.part (a conversion killed) deleted */
 /* the title's conversion (glue/chd_menu.c, which cannot include SDL's headers) on a thread of its own: chd_iso_begin starts
-   chd into chd_iso_path's ISO (its folder made), 1 started; chd_iso_end: CHD_ISO_RUNNING while it runs, then its CHD_ISO_*
+   chd into chd_iso_path's ISO (its folder made; one of that name made from another CHD stays: "X (2).iso"), 1 started; chd_iso_end: CHD_ISO_RUNNING while it runs, then its CHD_ISO_*
    (why in err) once, an OK one remembered in g_chd_iso (the caller saves recvx.ini); chd_iso_stop cancels it and waits.
    g_chd_iso_job: its progress */
 #define CHD_ISO_RUNNING (-100)

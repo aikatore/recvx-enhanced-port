@@ -509,6 +509,7 @@ int main(int argc, char** argv)
     {   /* a CHD converted to an ISO before (import/chd.h, glue/chd_menu.c): the ISO played while both are as they were (a
            launcher keeps passing the CHD); recvx.ini's iso keeps naming the CHD */
         const char* iso = chd_iso_mapped(g_config.iso_path);
+        chd_iso_sweep();   /* (a conversion killed in an earlier run: its multi-GB .part) */
         if (iso) {
             host_log("disc: %s was converted: playing %s\n", g_config.iso_path, iso);
             SDL_strlcpy(g_config.iso_path, iso, sizeof(g_config.iso_path));

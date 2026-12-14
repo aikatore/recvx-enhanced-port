@@ -21,7 +21,8 @@ void settings_save_later(void);   /* (settings.h: recvx.ini written soon, on the
 #define RQ_MAX 32                       /* unacknowledged reliable messages per direction (3.5) */
 #define HIST 16                         /* poses kept per ghost (5.3, as CoopPoseHist) */
 #define IN_MAX 32                       /* proposals to us kept at once (pending_per_target <= 32) */
-#define SUSPECT_MS 1500                 /* an ERROR SESSION and nothing sealed since: the session is gone (reconnect) */
+#define SUSPECT_MS 1500                 /* an ERROR SESSION, another one, and nothing sealed since: the session is gone (reconnect) */
+#define REPEAT_MS 500                   /* an unauthenticated ERROR counts only when it comes again at least this much later */
 #define FULL_RETRY_MS 30000             /* ENTER again while every hall is full (2.4), + up to 5 s of spread */
 #define EU_HOST "eu.cvxenhanced.de"     /* (coop.h COOP_EU_SERVER / COOP_US_SERVER: their hubs' keys are pinned) */
 #define US_HOST "us.cvxenhanced.de"
@@ -67,7 +68,8 @@ typedef struct Rq { int used; uint32_t rseq; uint64_t t_first, t_sent; HubMsg m;
 struct HubCli {
     int st, err, hub_ver, restricted, own_socket, reconnect;
     uint32_t err_detail;
-    uint64_t now, t_start, t_sent, t_tx, t_rx, t_suspect;
+    uint64_t now, t_start, t_sent, t_tx, t_rx, t_suspect, t_err;
+    int suspect_n, err_code;            /* ERROR SESSIONs since t_suspect; a connect ERROR seen once at t_err (cli_input) */
     /* where */
     char host[128];
     int port, pin;                      /* pin: 0 none, 1 EU, 2 US */
@@ -171,6 +173,7 @@ static void forget_session(HubCli* c)
     crypto_wipe(c->auth, sizeof(c->auth));
     c->sid = 0;
     c->t_suspect = 0;
+    c->suspect_n = c->err_code = 0;
     c->tx_ctr = c->rx_top = c->rx_win = 0;
     c->tx_rseq = c->rx_ack = c->rx_bits = 0;
     c->ack_due = 0;
@@ -260,6 +263,7 @@ static void begin(HubCli* c)
     hub_card_make(&c->card, c->isk, c->ipk, c->hpk);
     c->st = HUBC_CONNECTING;
     c->auth_n = 0;
+    c->err_code = 0;
     c->t_start = c->now;
     send_hello(c);
 }
@@ -641,6 +645,7 @@ static void on_sealed(HubCli* c, const HubMsg* m)
     int fresh = 1;
     c->t_rx = c->now;
     c->t_suspect = 0;
+    c->suspect_n = 0;
     on_acks(c, m->ack, m->ack_bits);
     if (m->rseq) {
         if (!hub_reliable(m->type)) return;   /* (an unreliable type with a sequence: malformed) */
@@ -711,11 +716,20 @@ static int cli_input(HubCli* c, const uint8_t* b, int n)
             if (m.nonce ? m.nonce != c->nonce : !c->auth_n) return 0;   /* (0: the answer to an AUTH) */
             if (m.code == HUB_E_COOKIE) begin(c);   /* stale: from the top */
             else if (m.code == HUB_E_VERSION) { c->hub_ver = m.version; fail(c, HUB_E_VERSION, m.version); }
-            else if (m.code >= HUB_E_VERSION && m.code <= HUB_E_HALLS_FULL && m.code != HUB_E_SESSION) fail(c, m.code, m.detail);
-        } else if (!m.nonce && m.code == HUB_E_SESSION && !c->t_suspect) c->t_suspect = c->now;
+            else if (m.code < HUB_E_VERSION || m.code > HUB_E_HALLS_FULL || m.code == HUB_E_SESSION) return 1;
+            else if (m.nonce || m.code == HUB_E_AUTH) fail(c, m.code, m.detail);
+            /* an answer to our AUTH (nonce 0) carries nothing an on-path forger could not copy: BANNED, FULL, NAME... end
+               the connect only when the same code comes again REPEAT_MS later (the hub answers every resent AUTH, at most
+               once a second), so one forged datagram cannot */
+            else if (c->err_code == m.code && c->now - c->t_err >= REPEAT_MS) fail(c, m.code, m.detail);
+            else if (c->err_code != m.code) { c->err_code = m.code; c->t_err = c->now; }
+        } else if (!m.nonce && m.code == HUB_E_SESSION) {
+            if (!c->t_suspect) { c->t_suspect = c->now; c->suspect_n = 1; }
+            else if (c->now - c->t_suspect >= REPEAT_MS) c->suspect_n = 2;
+        }
         /* (the hub restarted, 2.5; or someone spoofs its address: the ERROR is not authenticated. So it only
-           counts when no sealed datagram follows for SUSPECT_MS: tick reconnects then. Clients sharing one
-           address all see it; only the one whose session is gone stops hearing the hub) */
+           counts when it comes again REPEAT_MS later and no sealed datagram follows for SUSPECT_MS: tick reconnects
+           then. Clients sharing one address all see it; only the one whose session is gone stops hearing the hub) */
         return 1;
     }
     if (t < 0 || !m.sealed_only || !c->sid || m.sid != c->sid) {
@@ -770,7 +784,7 @@ static void tick(HubCli* c, uint64_t now)
         return;
     }
     if (c->st != HUBC_READY && c->st != HUBC_IN_HALL) return;
-    if (now - c->t_rx > SILENT_MS || (c->t_suspect && now - c->t_suspect >= SUSPECT_MS)) { reconnect(c); return; }
+    if (now - c->t_rx > SILENT_MS || (c->suspect_n == 2 && now - c->t_suspect >= SUSPECT_MS)) { reconnect(c); return; }
     for (int i = 0; i < RQ_MAX; i++) {   /* resends after max(2 x RTT, 150 ms), at most 1 s */
         Rq* q = &c->rq[i];
         int rto = c->rtt * 2 < 150 ? 150 : c->rtt * 2 > 1000 ? 1000 : c->rtt * 2;

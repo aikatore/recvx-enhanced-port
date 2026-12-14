@@ -5,11 +5,14 @@
    off; files it cannot change are refused; the all-literal PRS wrap expands to the same bytes. */
 #include "../src/host/hub_room.h"
 #include "../include/pc_parse.h"
+#include "../src/net/hub_client.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 void host_log(const char* fmt, ...) { (void)fmt; }
+HubLocal g_hub;   /* (hub_room_set's key: unused here) */
+void settings_save_later(void) {}
 void import_base_dir(char* out, int n) { snprintf(out, n, "test_hub_room_tmp"); }
 const unsigned char* actor_room_file(int rm, int* len, unsigned char** scratch, int* cap)
 {
@@ -116,7 +119,7 @@ int main(void)
     /* the saved copy: made and saved, loaded back the same; refused: another build's (the header's build word), another
        source (size or hash), a short file, a damaged byte, no file; a folder that cannot be made: not saved */
     {
-        static unsigned char src[N], out[N], e2[256];
+        static unsigned char src[N], out[N], e2[256], key[32] = { 7, 1, 9 }, other[32] = { 7, 1, 8 };
         const char* path = "test_hub_room_tmp/hub/RM_1900.hub";
         uint64_t sh;
         int ne, rp;
@@ -128,30 +131,31 @@ int main(void)
         memcpy(f, src, N);
         CHECK(hub_room_patch(f, N, effs, why, sizeof why) == 2);
         remove(path);
-        CHECK(!hub_room_cache_load(path, N, sh, out, N, e2, &ne, &rp, why, sizeof why) && strstr(why, "none"));
-        CHECK(hub_room_cache_save(path, N, sh, f, N, effs, 2, 0));
-        CHECK(hub_room_cache_load(path, N, sh, out, N, e2, &ne, &rp, why, sizeof why) && !memcmp(out, f, N) && !memcmp(e2, effs, 256) && ne == 2 && rp == 0);
-        CHECK(!hub_room_cache_load(path, N, sh ^ 1, out, N, e2, &ne, &rp, why, sizeof why) && strstr(why, "another disc"));
-        CHECK(!hub_room_cache_load(path, N - 4, sh, out, N, e2, &ne, &rp, why, sizeof why));
+        CHECK(!hub_room_cache_load(path, key, N, sh, out, N, e2, &ne, &rp, why, sizeof why) && strstr(why, "none"));
+        CHECK(hub_room_cache_save(path, key, N, sh, f, N, effs, 2, 0));
+        CHECK(hub_room_cache_load(path, key, N, sh, out, N, e2, &ne, &rp, why, sizeof why) && !memcmp(out, f, N) && !memcmp(e2, effs, 256) && ne == 2 && rp == 0);
+        CHECK(!hub_room_cache_load(path, key, N, sh ^ 1, out, N, e2, &ne, &rp, why, sizeof why) && strstr(why, "another disc"));
+        CHECK(!hub_room_cache_load(path, key, N - 4, sh, out, N, e2, &ne, &rp, why, sizeof why));
+        CHECK(!hub_room_cache_load(path, other, N, sh, out, N, e2, &ne, &rp, why, sizeof why) && strstr(why, "elsewhere"));   /* (another install's) */
         fp = fopen(path, "rb"); fseek(fp, 0, SEEK_END); sz = ftell(fp); rewind(fp);
         all = malloc((size_t)sz); CHECK(fread(all, 1, (size_t)sz, fp) == (size_t)sz); fclose(fp);
         all[8]++;   /* another build */
         fp = fopen(path, "wb"); fwrite(all, 1, (size_t)sz, fp); fclose(fp);
-        CHECK(!hub_room_cache_load(path, N, sh, out, N, e2, &ne, &rp, why, sizeof why) && strstr(why, "another version"));
+        CHECK(!hub_room_cache_load(path, key, N, sh, out, N, e2, &ne, &rp, why, sizeof why) && strstr(why, "another version"));
         all[8]--; all[sz / 2] ^= 0x40;   /* a damaged byte */
         fp = fopen(path, "wb"); fwrite(all, 1, (size_t)sz, fp); fclose(fp);
-        CHECK(!hub_room_cache_load(path, N, sh, out, N, e2, &ne, &rp, why, sizeof why) && strstr(why, "damaged"));
+        CHECK(!hub_room_cache_load(path, key, N, sh, out, N, e2, &ne, &rp, why, sizeof why) && strstr(why, "damaged"));
         all[sz / 2] ^= 0x40;   /* short */
         fp = fopen(path, "wb"); fwrite(all, 1, (size_t)sz - 100, fp); fclose(fp);
-        CHECK(!hub_room_cache_load(path, N, sh, out, N, e2, &ne, &rp, why, sizeof why) && strstr(why, "size"));
+        CHECK(!hub_room_cache_load(path, key, N, sh, out, N, e2, &ne, &rp, why, sizeof why) && strstr(why, "size"));
         fp = fopen(path, "wb"); fwrite(all, 1, 100, fp); fclose(fp);   /* (a header cut off) */
-        CHECK(!hub_room_cache_load(path, N, sh, out, N, e2, &ne, &rp, why, sizeof why));
-        CHECK(hub_room_cache_save(path, N, sh, f, N, effs, 2, 0) && hub_room_cache_load(path, N, sh, out, N, e2, &ne, &rp, why, sizeof why));   /* (replaced) */
+        CHECK(!hub_room_cache_load(path, key, N, sh, out, N, e2, &ne, &rp, why, sizeof why));
+        CHECK(hub_room_cache_save(path, key, N, sh, f, N, effs, 2, 0) && hub_room_cache_load(path, key, N, sh, out, N, e2, &ne, &rp, why, sizeof why));   /* (replaced) */
         free(all);
         remove(path);
         /* a folder that cannot be made (a file stands where it would be): not saved, nothing else */
         fp = fopen("test_hub_room_tmp/blocked", "wb"); fclose(fp);
-        CHECK(!hub_room_cache_save("test_hub_room_tmp/blocked/RM_1900.hub", N, sh, f, N, effs, 2, 0));
+        CHECK(!hub_room_cache_save("test_hub_room_tmp/blocked/RM_1900.hub", key, N, sh, f, N, effs, 2, 0));
         remove("test_hub_room_tmp/blocked");
         remove("test_hub_room_tmp/hub");
         remove("test_hub_room_tmp");

@@ -89,7 +89,10 @@ share its decoded hunk map (1.4 MB for the US disc as a CD image, decoding it ab
   its own: the folder's free space first (`pc_disk_free`: statvfs, Windows GetDiskFreeSpaceEx; the ISO's size plus
   16 MB), then 8 MB chunks, each decoded by up to 8 threads (logical cores minus 2, readers of their own) and written to
   `<iso>.part` and hashed (XXH3); then the file is read back and every chunk's hash compared, flushed to the disk and
-  renamed to `<data folder>/disc/<chd name>.iso` (`pc_replace_file`); a failure or a cancel deletes the `.part`.
+  renamed to `<data folder>/disc/<chd name>.iso` (`pc_replace_file`; one of that name that is not the remembered ISO,
+  i.e. made from another CHD, stays: `<chd name> (2).iso`; a path too long for recvx.ini fails the conversion); a failure
+  or a cancel deletes the `.part`, and `chd_iso_sweep` (at startup and before a conversion) the `*.iso.part` a killed
+  run left (not one written within the last minute: another instance converting).
   The US CD image: 1.88 GB in 9 s (i686, 14 threads). An ISO made is remembered in recvx.ini (`chd_iso_from = <size>
   <mtime> <chd path>`, `chd_iso_to = <size> <iso path>`); at start (`host.c`, before the disc opens) a disc path that
   is that CHD, with the same size and modification time (a content:// URI: the size), is replaced by the ISO while it

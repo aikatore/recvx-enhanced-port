@@ -359,6 +359,19 @@ jobs:
         with:
           path: dist
           merge-multiple: true
+      - name: The official hubs' keys are pinned
+        run: |
+          # a build without pins refuses eu./us.cvxenhanced.de's hubs (hub_pin_ok fails closed): Export pins into
+          # pc/src/net/hub_proto.c in the release commit (docs/SERVER.md, docs/HUB.md "Release checklist")
+          python3 - <<'EOF'
+          import re, sys
+          s = re.sub(r'/\*.*?\*/', '', open('pc/src/net/hub_proto.c').read(), flags=re.S)
+          for n in ('HUB_EU_PK', 'HUB_US_PK'):
+              m = re.search(n + r'\[2\]\[32\]\s*=\s*\{(.*?)\};', s, re.S)
+              if not m or not any(int(x, 16) for x in re.findall(r'0x([0-9a-fA-F]+)', m.group(1))):
+                  print(f'::error::{n} is not pinned in pc/src/net/hub_proto.c (Export pins, docs/SERVER.md)')
+                  sys.exit(1)
+          EOF
       - name: Release notes and checksums
         run: |
           ver=$(sed -n 's/^project(recvx_pc VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
