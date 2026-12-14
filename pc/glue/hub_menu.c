@@ -197,7 +197,7 @@ void pc_hub_look_close(void);
 static void build(void)
 {
     Row* r;
-    char t[TR_TEXT_MAX], who[40];
+    char t[TR_TEXT_MAX], who[56];
     int i;
     n_rows = 0;
     switch (hm.page) {
@@ -322,6 +322,10 @@ static void build(void)
         tr_snprintf(r->value, sizeof(r->value), "%d", g_hub.n_mute + g_hub.n_hide);
         r = hm_row(R_SETUP, -1, "GAME SETUP", "The game you host next (as CREATE GAME, GAME SETUP)."); r->opens = 1;
         r = hm_row(R_SETUP, MC_BIORAND, "BIORAND", "BioRand's options for your next game (as CREATE GAME, BIORAND)."); r->opens = 1;
+        {   /* ours as the others' prompts show it: read out to a friend, compared there */
+            uint8_t me_id[16];
+            if (hub_my_id(me_id)) { r = hm_row(R_INFO, 0, "Your ID", ""); hub_who_long(g_coop.name, me_id, r->value, sizeof(r->value)); }
+        }
         hm_row(R_BACK, 0, "BACK", "Back to the hub terminal.");
         break;
     case HP_MARKS:
@@ -549,16 +553,16 @@ static int dialog_texts(char* l1, char* l2, int n, const char* const** b)
 {
     const HubAsk* a;
     int i, k = hub_asks(&a);
-    char who[40], t[TR_TEXT_MAX];
+    char who[56], t[TR_TEXT_MAX];
     if (hm.dlg == D_JOIN) {
-        tr_snprintf(l1, (size_t)n, tr("Do you really want to join %s's lobby?"), hub_who(hm.dname, hm.dhost, who, sizeof(who)));
+        tr_snprintf(l1, (size_t)n, tr("Do you really want to join %s's lobby?"), hub_who_long(hm.dname, hm.dhost, who, sizeof(who)));
         l2[0] = 0;
         *b = buttons(yes_no, 2);
         return 2;
     }
     for (i = 0; i < k && a[i].pid != hm.dpid; i++) {}
     if (i == k) { hm.dlg = D_NONE; return 0; }
-    hub_who(a[i].name, a[i].id, who, sizeof(who));
+    hub_who_long(a[i].name, a[i].id, who, sizeof(who));
     tr_snprintf(l1, (size_t)n, tr(a[i].kind == HUB_K_JOIN ? "%s asks to join your game." : "%s invites you to a game."), who);
     l2[0] = 0;
     if (a[i].has_setup) setup_text(&a[i].setup, l2, n);
@@ -671,14 +675,14 @@ int hub_menu_input(int port, int esc)
 /* ---------------------------------------------------------------- drawing */
 static void panel(void)   /* the right panel of the main page (what the hub knows) and a player's page */
 {
-    char t[TR_TEXT_MAX], who[40];
+    char t[TR_TEXT_MAX], who[56];
     float y = 98, x = PANEL_X0 + 16, w = PANEL_X1 - PANEL_X0 - 26;
     const HubAsk* a;
     int st;
     pc_ui_rect(mx(PANEL_X0, PANEL_X1 - PANEL_X0), 92, mx(PANEL_X0, PANEL_X1 - PANEL_X0) + PANEL_X1 - PANEL_X0, 330, 0x90000000, 0.02f);
     if (hm.page == HP_PLAYER) {   /* the player: name, look, version, marks */
         int i, mk = hub_marks(hm.who);
-        text_raw(PANEL_X0 + 10, y, hub_who(hm.who_name, hm.who, who, sizeof(who)), 0.55f, C_GOLD); y += 22;
+        text_raw(PANEL_X0 + 10, y, hub_who_long(hm.who_name, hm.who, who, sizeof(who)), 0.55f, C_GOLD); y += 22;
         for (i = 0; i < n_roster && memcmp(roster[i].id, hm.who, 16); i++) {}
         if (i < n_roster) {
             char lk[64];

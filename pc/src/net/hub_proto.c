@@ -10,8 +10,7 @@ const uint8_t HUB_EU_PK[2][32], HUB_US_PK[2][32];
 
 int hub_pin_ok(const uint8_t tab[2][32], int index, const uint8_t spk[32])
 {
-    static const uint8_t zero[64];
-    if (!crypto_verify64(tab[0], zero)) return 1;   /* (tab[0] and tab[1] are contiguous: the whole table) */
+    static const uint8_t zero[32];
     if (index < 0 || index > 1 || !crypto_verify32(tab[index], zero)) return 0;
     return !crypto_verify32(tab[index], spk);
 }

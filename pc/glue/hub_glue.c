@@ -316,6 +316,12 @@ const char* hub_who(const char* name, const uint8_t id[16], char* o, int n)
     snprintf(o, (size_t)n, "%s#%s", name && name[0] ? name : tr("Player"), sfx);
     return o;
 }
+const char* hub_who_long(const char* name, const uint8_t id[16], char* o, int n)
+{
+    char w[40];
+    snprintf(o, (size_t)n, "%s [%02X%02X-%02X%02X]", hub_who(name, id, w, sizeof(w)), id[3], id[4], id[5], id[6]);   /* (after the suffix's bytes) */
+    return o;
+}
 void hub_note_set(const char* t) { tr_snprintf(note, sizeof(note), "%s", t); note_age = 0; host_log("hub: note: %s\n", t); }
 const char* hub_note(int* age) { if (age) *age = note_age; return note; }
 int hub_listing(int set) { if (set >= 0) listing = set != 0; return listing; }
@@ -327,9 +333,12 @@ static int ask_find(uint32_t pid) { for (int i = 0; i < n_asks; i++) if (asks[i]
 
 /* M4: the proposals we host (a join request to our listed game we accepted, our invite accepted): the room code each
    was handed (HUB.md 3.8 step 4; "" not yet: no room code yet), sent again whenever our room code changes (a re-handoff:
-   the co-op server lost the room and opened a new one) until the hub's handoff_timeout after the last one or its CLOSED */
+   the co-op server lost the room and opened a new one) until the hub's handoff_timeout after the last one or its CLOSED.
+   Each is bound to the co-op session it was accepted for (the one we host then, or the lobby that opens for it): once
+   that session ends (the lobby closed, the game over) the entry goes (gives_frame), so a later game's room code and
+   password are never sealed to a guest accepted for an earlier one */
 #define HUB_GIVES 4
-static struct { uint32_t pid, t; char code[9]; } gives[HUB_GIVES];
+static struct { uint32_t pid, t; int hosted; char code[9]; } gives[HUB_GIVES];
 static void give_add(uint32_t pid)
 {
     int k = 0;
@@ -617,6 +626,23 @@ static int pub_want(void) { return hosting() && pub_ok(); }
    and in its lobby until the room code exists, when pub_want takes over (one game per session: the same listing) */
 static int hub_game_want(void) { return hub.game && pub_ok() && !(hosting() && g_coop.room[0]); }
 
+/* every frame, the hub connected or not: the entries whose co-op session ended go (gives[]). An invite of ours is
+   cancelled at the hub (CLOSED for both); a join request is the guest's: the hub ends it with its handoff_timeout */
+static void gives_frame(uint32_t now)
+{
+    for (int i = 0; i < HUB_GIVES; i++) {
+        if (!gives[i].pid) continue;
+        if (hosting()) { gives[i].hosted = 1; continue; }
+        if ((int32_t)(now - gives[i].t) > 125000) host_log("hub: a proposal we host: no handoff time left\n");   /* (the hub closed it) */
+        else if (!gives[i].hosted && !gives[i].code[0]) continue;   /* (accepted in the hub: its lobby is not open yet) */
+        else {
+            host_log("hub: a proposal we host: its co-op session ended\n");
+            if (out.state == HUB_OUT_HOST && out.pid == gives[i].pid) { hubc_cancel(); memset(&out, 0, sizeof(out)); }
+        }
+        memset(&gives[i], 0, sizeof(gives[i]));
+    }
+}
+
 static void host_frame(uint32_t now)
 {
     int want = (pub_want() && g_coop.room[0]) || hub_game_want();
@@ -685,6 +711,10 @@ static void session_frame(void)
 static void test_answer(void);
 static void broker(uint32_t now)
 {
+    static int was_host;
+    if (was_host && !hosting() && !hub.game && listing) { listing = 0; host_log("hub: the co-op session ended: Private again\n"); }
+    was_host = hosting();   /* (a Public listing is for that one game: the next starts Private, D2, unless chosen again) */
+    gives_frame(now);
     if (hubc_state() != HUBC_OFF) host_frame(now);
     session_frame();
     if (got_at && got.have && pc_hub_on() && (int32_t)(now - got_at) >= (hub_test() && getenv("RECVX_HUB_HOLD") ? atoi(getenv("RECVX_HUB_HOLD")) : 0)) {

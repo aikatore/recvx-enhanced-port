@@ -279,9 +279,10 @@ int hub_handoff_open(HubHandoff* h, const uint8_t blob[HUB_BLOB_LEN], const uint
    (one in use, the other the next for a rotation). Filled in a release commit from the server manager's
    "Export pins" (docs/SERVER.md); all zero until then. */
 extern const uint8_t HUB_EU_PK[2][32], HUB_US_PK[2][32];
-/* 1 when a CHALLENGE's static key `spk` of index `index` may be used with this pin table: a table of all
-   zeros pins nothing (a build without pins: taken as offered); otherwise the index must have a non-zero
-   pin equal to spk (an empty slot is refused, so an impostor cannot pick the index nobody pinned) */
+/* 1 when a CHALLENGE's static key `spk` of index `index` may be used with this pin table: the index must
+   have a non-zero pin equal to spk (an empty slot is refused, so an impostor cannot pick the index nobody
+   pinned). A table of all zeros refuses every key: a build without pins never trusts an official hub's
+   name (fail closed; CI's release job refuses a tag with zero pins) */
 int hub_pin_ok(const uint8_t tab[2][32], int index, const uint8_t spk[32]);
 
 #ifdef __cplusplus

@@ -124,7 +124,7 @@ static struct {
     uint64_t t_poses;
     /* how it lies */
     int freeze_poses;                   /* POSE no longer taken (a ghost's poses lost) */
-    int welcome_other_id, welcome_pph, err_version, err_cookie_once, ignore_all;
+    int welcome_other_id, welcome_pph, err_version, err_cookie_once, ignore_all, mute_auth;
     int swap_card, tamper_blob, replay_blob;
     uint8_t old_blob[HUB_BLOB_LEN];
     int have_old;
@@ -334,6 +334,7 @@ static void srv_input(int via, const NetAddr* from, const uint8_t* b, int n)
         Ses* s = NULL;
         HubMsg w;
         H.auths++;
+        if (H.mute_auth) return;
         cookie_of(from, ck);
         if (H.err_cookie_once || crypto_verify16(ck, m.cookie)) { H.err_cookie_once = 0; srv_error(via, from, HUB_E_COOKIE, 0, 0); return; }
         if (!hub_server_keys(&k, H.ssk, H.spk, H.esk, H.epk, m.epk, m.cookie)) return;
@@ -715,6 +716,49 @@ static void t_version(void)
     H.ignore_all = 1;
     run(10500);
     use(0); CHECK(hubc_state() == HUBC_FAILED && hubc_error(NULL) == HUBC_E_NO_REPLY);
+    hubc_select(NULL);
+}
+
+/* forged unauthenticated ERRORs (anyone on the path can send one from the hub's address): a single one ends neither a
+   connect nor a session, the same code again REPEAT_MS later does; and an official hub's name in a build without pins
+   refuses every key (fail closed) */
+static void t_forged(void)
+{
+    real = 0;
+    setup();
+    H.mute_auth = 1;   /* (AUTH sent, no WELCOME: the client waits in CONNECTING) */
+    run(300);
+    srv_error(0, &CLI[0], HUB_E_BANNED, 0, 0);
+    run(100);
+    use(0); CHECK(hubc_state() == HUBC_CONNECTING);
+    srv_error(0, &CLI[0], HUB_E_FULL, 0, 0);   /* (another code: counts from the start) */
+    run(600);
+    srv_error(0, &CLI[0], HUB_E_BANNED, 0, 0);
+    run(100);
+    use(0); CHECK(hubc_state() == HUBC_CONNECTING);
+    run(500);
+    srv_error(0, &CLI[0], HUB_E_BANNED, 0, 0);   /* the same again, later: the hub means it */
+    run(100);
+    use(0); CHECK(hubc_state() == HUBC_FAILED && hubc_error(NULL) == HUB_E_BANNED);
+    /* ERROR SESSION while the hub is silent: one is not enough, a second one later is */
+    setup();
+    run(300);
+    H.ignore_all = 1;
+    srv_error(0, &CLI[0], HUB_E_SESSION, 0, 0);
+    run(2500);
+    use(0); CHECK(hubc_state() == HUBC_READY);
+    srv_error(0, &CLI[0], HUB_E_SESSION, 0, 0);
+    run(100);
+    use(0); CHECK(hubc_state() == HUBC_CONNECTING);
+    H.ignore_all = 0;
+    run(1500);
+    use(0); CHECK(hubc_state() == HUBC_READY);
+    /* eu.cvxenhanced.de with the zero pins of this source tree: HUBC_E_KEY (the fake resolver: nothing leaves the test) */
+    setup();
+    use(0); CHECK(hubc_connect("eu.cvxenhanced.de", 48400) == 0);
+    run(500);
+    use(0); CHECK(hubc_state() == HUBC_FAILED && hubc_error(NULL) == HUBC_E_KEY);
+    use(1); CHECK(hubc_state() == HUBC_READY);   /* (a custom hub: never pinned) */
     hubc_select(NULL);
 }
 
@@ -1225,7 +1269,7 @@ int main(int argc, char** argv)
     }
     if (argc > 2 || getenv("HUB_TEST_VERBOSE")) quiet = 0;
     if (handoff) { t_join(); t_invite(); t_tamper(); }
-    else { t_identity(); t_basic(); t_impaired(); t_restart(); t_reenter(); t_rebind(); t_stale(); t_version(); t_hostile(); t_interp(); t_fakes(); }
+    else { t_identity(); t_basic(); t_impaired(); t_restart(); t_reenter(); t_rebind(); t_stale(); t_version(); t_forged(); t_hostile(); t_interp(); t_fakes(); }
     for (int c = 0; c < NCLI; c++) if (cli[c]) hubc_free(cli[c]);
     hub_free();
     printf("%s: %s\n", handoff ? "hub_handoff" : "hub_client", fails ? "FAILED" : "ok");

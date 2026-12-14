@@ -26,6 +26,9 @@
 #   G  B joins, A starts; B's game ends (RECVX_TEST_TITLE, as game over "No"): B back in the hub, A's game in progress
 #      listed again with its free place; A's end takes A back into the hub too
 #   P  A's Public lobby (OPEN LOBBY: lobbypub) gets a room password: unlisted at once and never again
+#   S  a stale acceptance: A accepts B's request, its lobby hosts and hands the room over, B holds it (RECVX_HUB_HOLD);
+#      A's CLOSE LOBBY ends that co-op session, A opens another lobby: its room code goes to nobody (the acceptance was
+#      for the closed one), and the closed session's Public listing does not carry over (Private again)
 # B runs RECVX_BIN2 when set (crossplay through the hub: i686 against x86_64; every case checks that no pointer went on
 # the wire, RECVX_COOP_PTRSCAN). CASES="J I" picks cases. The disc (RECVX_ISO) and namespaces are needed: exit 77
 # without. About 3 minutes (cases in parallel; PAR=1 one by one).
@@ -84,6 +87,8 @@ if [ -n "${HUB_CASE:-}" ]; then   # --------------------------------------------
        sleep 1; game B 3000 RECVX_HUB_DO=300:ask RECVX_TEST_TITLE=1900 ;;
     P) game A 1200 RECVX_HUB_DO=150:lobbypub RECVX_HUB_LOBBY=pw:150 & pa=$!
        sleep 1; game B 1200 ;;
+    S) game A 2700 RECVX_HUB_DO=150:createpub,700:lobby RECVX_HUB_ANSWER=accept RECVX_HUB_LOBBY=close:300 & pa=$!   # (700: a hub frame of its second visit; the first ends with the acceptance)
+       sleep 1; game B 2700 RECVX_HUB_DO=300:ask RECVX_HUB_HOLD=50000 ;;
     esac
     wait $pa
     sleep 2   # (the viewers see the last change)
@@ -98,7 +103,7 @@ tmp=""
 [ -n "$out" ] || { tmp=$(mktemp -d); out=$tmp; }
 cleanup() { [ -n "$tmp" ] && { [ -n "${KEEP:-}" ] && echo "kept $tmp" || find "$tmp" -depth -delete; }; }
 trap cleanup EXIT
-cases=${CASES:-J D T I R L G P V Z}
+cases=${CASES:-J D T I R L G P V Z S}
 for c in $([ -z "${CHECK_ONLY:-}" ] && echo "$cases"); do   # (CHECK_ONLY=1: only the checks, over OUT of an earlier run)
     mkdir -p "$out/$c"
     HUB_CASE=$c RECVX_ISO="$iso" unshare -rn sh "$0" "$bin" "$out/$c" > "$out/$c/case.txt" 2>&1 &
@@ -188,5 +193,9 @@ if echo " $cases " | grep -q ' G '; then
 fi
 if echo " $cases " | grep -q ' P '; then
     check "P: listed, then the password unlisted it for good" "grep -q 'A lobby 1/2' $out/P/list.txt && tail -1 $out/P/list.txt | grep -q '^list: 0 total' && grep -q 'a room password: Private' $(lg P A)"
+fi
+if echo " $cases " | grep -q ' S '; then
+    check "S: A handed its first lobby's room, then closed it: the session ended, Private again" "order $(lg S A) 'our room handed to the guest' 'lobby: CLOSE LOBBY' 'its co-op session ended' && grep -q 'the co-op session ended: Private again' $(lg S A)"
+    check "S: A's second lobby hosted, its room handed to nobody" "[ \$(grep -c 'lobby: hosting for the hub' $(lg S A)) = 2 ] && [ \$(grep -c '^test: hub handed our room' $(ot S A)) = 1 ] && ! grep -q 'room arrived again' $(lg S B)"
 fi
 exit $((fails != 0))

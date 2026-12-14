@@ -168,7 +168,8 @@ int main(int argc, char** argv)
     }
     {   /* refused: a damaged header, another codec, a CD image without a data track */
         static const struct { size_t at; uint8_t v; const char* why; } bad[] = {
-            { 12, 4, "version 5" }, { 16, 'X', "codec" }, { 59, 0x13, "header" }, { 63, 0x11, "header" } };
+            { 12, 4, "version 5" }, { 16, 'X', "codec" }, { 59, 0x13, "header" }, { 63, 0x11, "header" },
+            { 35, 0x01, "header" } };   /* (4 GB more: more hunks than the file has bytes, refused before any map is allocated) */
         for (size_t k = 0; k < sizeof bad / sizeof bad[0]; k++) {
             uint8_t b[sizeof chd_dvd_lzma];
             FILE* f = fopen(path, "wb");
