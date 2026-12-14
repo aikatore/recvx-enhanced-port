@@ -2,6 +2,7 @@
      recvx-hub-client 127.0.0.1[:PORT] status            the metrics (Prometheus text; only from the hub machine)
      recvx-hub-client 127.0.0.1[:PORT] status-json       the same and the halls as one JSON object on one line
      recvx-hub-client 127.0.0.1[:PORT] oper "COMMAND"    ban ID HOURS [ip], unban ID, hide ID HOURS, unhide ID, kick ID, find NAME, bans
+                                                         (a hub with oper_secret: RECVX_HUB_OPER_SECRET=it in the environment)
      recvx-hub-client HOST[:PORT] hello                  health check: a HELLO round trip (exit 0: a CHALLENGE came back)
      recvx-hub-client HOST[:PORT] load N [SECS]          N fake players in one process: handshake, ENTER, POSE at pose_hz
                                                          walking a ring; prints sessions lost and the end-to-end pose age
@@ -365,7 +366,12 @@ int main(int argc, char** argv)
     }
     if (!strcmp(argv[2], "status")) return text_cmd(HUB_STATUS, "", 0);
     if (!strcmp(argv[2], "status-json")) return text_cmd(HUB_STATUS, "json", 1);
-    if (!strcmp(argv[2], "oper") && argc > 3) return text_cmd(HUB_OPER, argv[3], 0);
+    if (!strcmp(argv[2], "oper") && argc > 3) {   /* the hub's oper_secret, when it has one, goes first */
+        static char t[HUB_OPER_MAX + 2];
+        const char* sec = getenv("RECVX_HUB_OPER_SECRET");
+        if (sec && *sec) { snprintf(t, sizeof(t), "%s %s", sec, argv[3]); return text_cmd(HUB_OPER, t, 0); }
+        return text_cmd(HUB_OPER, argv[3], 0);
+    }
     if (!strcmp(argv[2], "hello")) return hello();
     if (!strcmp(argv[2], "load") && argc > 3) return load(atoi(argv[3]), argc > 4 ? atoi(argv[4]) : 60);
     if (!strcmp(argv[2], "list") && argc > 3) { lister = 1; if (argc > 4) lister_ver = atoi(argv[4]); load(1, atoi(argv[3])); return 0; }

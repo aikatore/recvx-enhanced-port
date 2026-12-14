@@ -11,6 +11,7 @@
 #define HUB_LISTEN_MAX 8
 #define HUB_CONFIG_PATH "/etc/recvx-hub.conf"
 #define HUB_PATH_MAX 256
+#define HUB_SECRET_MAX 64
 
 typedef struct HubConfig {
     /* the config file keys (hub_config_*; recvx-hub.conf.example explains each; HUB.md 2.3) */
@@ -26,6 +27,7 @@ typedef struct HubConfig {
     int list_per_min, proposals_per_min, pending_per_target, proposal_timeout, handoff_timeout, decline_cooldown;
     int games_per_ip, max_games, session_timeout;
     int verbose, stats_s;
+    char oper_secret[HUB_SECRET_MAX];   /* empty: none (OPER from 127.0.0.1 alone, HUB.md 2.6) */
 } HubConfig;
 void hub_defaults(HubConfig* c);
 

@@ -80,8 +80,9 @@ poses_hz = 15
 # Hub sessions one IPv4 address may hold.
 sessions_per_ip = 4
 
-# Pre-session datagrams (HELLO, AUTH) per address and second (bursts of 2 s), and from all
-# addresses together (spoofed floods).
+# Pre-session datagrams (HELLO, AUTH) per address and second (bursts of 2 s; addresses whose
+# hash bucket collides share one). And AUTHs with a valid cookie from all addresses together per
+# second: only those count there, so spoofed HELLOs cannot lock everyone out.
 hello_per_sec = 10
 hello_total_per_sec = 2000
 
@@ -116,6 +117,15 @@ max_games = 4096
 # Seconds without an authenticated datagram before a session ends (leaves its hall, unlists its
 # game, closes its proposals).
 session_timeout = 10
+
+# --- operator ----------------------------------------------------------------------------------
+
+# STATUS and OPER (recvx-hub-client status / oper) are answered only to 127.0.0.1. Anything on
+# this machine that relays UDP to the hub port (a proxy, a tunnel, a port forward to localhost)
+# makes them reachable from outside: then OPER (ban, kick) needs this secret too. Set it (letters
+# and digits, up to 63) and give it to recvx-hub-client as RECVX_HUB_OPER_SECRET; empty: off.
+# STATUS stays readable to any such relay (metrics only), so do not relay to the hub's own port.
+oper_secret =
 
 # --- log -----------------------------------------------------------------------------------------
 

@@ -2,7 +2,7 @@
 # ctest hub_cli: the recvx-hub binary end to end in a rootless network namespace: a key made at the first start
 # (mode 0600, its public key logged), a key readable by others refused, a bad config refused (exit 2), the
 # example config accepted (halls_min: 5 halls open from the start), out-of-range halls_min / halls_open_at refused,
-# a HELLO round trip, STATUS / status-json / OPER from localhost, a ban written to the ban
+# a HELLO round trip, STATUS / status-json / OPER from localhost (and with oper_secret), a ban written to the ban
 # file by atomic rename and read again after a restart, SIGHUP applying a new `halls`, SIGTERM stopping cleanly, a key
 # rotation (--keys, --new-key, key_index switched by SIGHUP, bans kept).
 # usage: test_cli.sh BIN_DIR SOURCE_DIR   (exit 77 without user namespaces)
@@ -39,6 +39,11 @@ sleep 1.5
 ok $(grep -q "^ban $id [0-9]*$" "$tmp/bans" && [ "$(stat -c %a "$tmp/bans")" = 600 ] && [ ! -e "$tmp/bans.tmp" ] && echo 1) "the ban file written (atomic, 0600)"
 ok $(cli oper "bans" | grep -q "^1 entries" && echo 1) "oper bans"
 ok $(cli oper "find Nobody" | grep -q "nobody online" && echo 1) "oper find"
+echo "oper_secret = s3cret" >> "$tmp/hub.conf"
+kill -HUP "$hub"; sleep 0.4
+ok $(cli oper "bans" | grep -q "^refused" && env RECVX_HUB_OPER_SECRET=s3cret "$bin/recvx-hub-client" 127.0.0.1:48400 oper "bans" | grep -q "^1 entries" &&
+     echo 1) "oper_secret: OPER without it refused, with it (RECVX_HUB_OPER_SECRET) done"
+sed -i '/^oper_secret = s3cret$/d' "$tmp/hub.conf"
 echo "halls = 3" >> "$tmp/hub.conf"
 kill -HUP "$hub"; sleep 0.4
 ok $(cli status | grep -q "^recvxhub_halls_max 3$" && grep -q "reloaded" "$tmp/hub.log" && echo 1) "SIGHUP: halls 3"

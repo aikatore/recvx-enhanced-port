@@ -15,6 +15,8 @@ HubProc hub_proc;
 #define QMAX 64                 /* reliable messages a session holds: WIN in flight, the rest wait */
 #define WIN 32                  /* unacknowledged at once (HUB.md 3.5) */
 #define PRE_N 4096              /* pre-session address buckets (collisions share one: harmless) */
+#define HANDOFF_GAP_MS 2000     /* at most one HANDOFF_IN per proposal this often (the newest held meanwhile) */
+#define PROBE_GAP_MS 100        /* path validation: at most one probe to a candidate address this often */
 #define DECL_N 1024             /* recent declines (decline_cooldown) */
 #define HALL_CLOSE_MS 60000     /* an empty hall closes after this */
 #define POSE_STALE_MS 5000      /* a member without a pose this long is in nobody's POSES */
@@ -54,13 +56,22 @@ typedef struct Sess {
     int pose_fails, switches;
     uint32_t dirty;             /* roster slots this member still has to hear about */
     int game, prop;             /* its listed game, its open proposal as proposer: index + 1 */
+    /* path validation (NAT rebinding): an authentic datagram from another address only makes it a candidate; the
+       session moves there once a KEEPALIVE from it echoes cand_tok, which only went to the candidate (path_new) */
+    RdvAddr cand;
+    uint32_t cand_tok;
+    double cand_credit;         /* bytes the candidate sent, not yet answered: what it may get back (no reflection) */
+    uint64_t cand_ms;
 } Sess;
 
 typedef struct Hall { int open, closing, count, m[32]; uint64_t empty_ms, next_ms, opened_ms; double bytes, rate; } Hall;
 typedef struct Game { uint32_t id; int sess; HubPublish p; uint64_t listed_ms; } Game;
 enum { P_PENDING = 1, P_ACCEPTED, P_HANDED };
-typedef struct Prop { uint32_t pid, cid, game_id, from_sid, to_sid; int kind, state, from, to; uint64_t deadline; } Prop;
-typedef struct Pre { uint32_t ip; double tok; uint64_t last, err_ms; } Pre;
+typedef struct Prop {
+    uint32_t pid, cid, game_id, from_sid, to_sid; int kind, state, from, to; uint64_t deadline;
+    uint64_t ho_ms; int ho_pend; uint8_t ho_blob[HUB_BLOB_LEN];   /* the handoff relay's pace (handoff_flush) */
+} Prop;
+typedef struct Pre { double tok; uint64_t last, err_ms; } Pre;
 typedef struct Decl { uint8_t from[16], to[16]; uint64_t until; } Decl;
 typedef struct Ban { int hide; uint8_t id[16]; int64_t expiry; int has_ip; uint8_t iph[16]; } Ban;
 
@@ -177,22 +188,24 @@ static void send_raw(const RdvAddr* to, const uint8_t* b, int n)
 }
 
 /* the pre-session budget of an address (HELLO, AUTH, ERROR answers, sealed datagrams from an
-   address that is not the session's own): hello_per_sec, bursts of 2 s, and all addresses together */
+   address that is not the session's own): hello_per_sec, bursts of 2 s. Addresses whose bucket collides share it
+   (the hash is public: a refill on a collision would let alternating sources each get a full burst). `all`: the
+   budget of all addresses together as well, charged only by an AUTH whose cookie holds (on_auth): a forged source
+   cannot have one, so spoofed datagrams cannot lock everyone out; the rest costs one hash or MAC each */
 static Pre* pre_of(const RdvAddr* a, uint64_t now)
 {
-    uint32_t ip = ip4(a), h = ip * 2654435761u;
-    Pre* e = &pres[h >> 20 & (PRE_N - 1)];
-    if (e->ip != ip || !e->last) { e->ip = ip; e->tok = 2.0 * cfg.hello_per_sec; e->last = now; e->err_ms = 0; }
+    Pre* e = &pres[ip4(a) * 2654435761u >> 20 & (PRE_N - 1)];
+    if (!e->last) { e->tok = 2.0 * cfg.hello_per_sec; e->last = now; }
     return e;
 }
-static int pre_ok(const RdvAddr* a, uint64_t now)
+static int pre_ok(const RdvAddr* a, int all, uint64_t now)
 {
     Pre* e = pre_of(a, now);
     e->tok = bucket(e->tok, &e->last, now, cfg.hello_per_sec, 2.0 * cfg.hello_per_sec);
-    all_hello = bucket(all_hello, &all_hello_f, now, cfg.hello_total_per_sec, 2.0 * cfg.hello_total_per_sec);
-    if (e->tok < 1 || all_hello < 1) { st.drop_hello_rate++; return 0; }
+    if (all) all_hello = bucket(all_hello, &all_hello_f, now, cfg.hello_total_per_sec, 2.0 * cfg.hello_total_per_sec);
+    if (e->tok < 1 || (all && all_hello < 1)) { st.drop_hello_rate++; return 0; }
     e->tok -= 1;
-    all_hello -= 1;
+    if (all) all_hello -= 1;
     return 1;
 }
 /* ERROR: at most once a second per address and only to a datagram at least as large (24 <= every request) */
@@ -229,12 +242,16 @@ static Sess* by_sid(uint32_t sid)
 static int idx(const Sess* s) { return (int)(s - ss); }
 
 HubSend hub_tx_plain;
-static void seal_send(Sess* s, uint8_t* b, int n, uint64_t now)
+static void seal_to(Sess* s, const RdvAddr* to, uint8_t* b, int n)
 {
     HubSeal k = { s->sc, s->sid, ++s->tx_ctr, 1 };
-    if (hub_tx_plain) hub_tx_plain(&s->addr, b, n);
+    if (hub_tx_plain) hub_tx_plain(to, b, n);
     hub_seal_frame(b, n, &k, s->rx_ack, (uint32_t)(s->rx_bits >> 1));
-    send_raw(&s->addr, b, n);
+    send_raw(to, b, n);
+}
+static void seal_send(Sess* s, uint8_t* b, int n, uint64_t now)
+{
+    seal_to(s, &s->addr, b, n);
     s->last_tx = now;
     s->ack_due = 0;
     s->t_out -= n;
@@ -243,17 +260,25 @@ static void seal_send(Sess* s, uint8_t* b, int n, uint64_t now)
 
 static void sess_end(Sess* s, int bye, uint64_t now, const char* why);
 
+/* what another session's doing sends to s (proposals, their answers, handoffs, roster changes): on a full queue
+   dropped, never the end of s (or one player could flood another off the hub) */
+static int foreign(int t) { return t == HUB_PROPOSAL_IN || t == HUB_RESULT || t == HUB_CLOSED || t == HUB_HANDOFF_IN || t == HUB_ROSTER; }
 /* one message: unreliable at once; reliable into the queue (sent now when inside the window).
    tag: the pid of a HANDOFF_IN (its acknowledgement closes the proposal). 0: the session ended
-   (its queue overflowed: a client that acknowledges nothing) */
+   (its queue overflowed with its own answers: a client that acknowledges nothing) or is ending */
 static int msg(Sess* s, HubMsg* m, uint32_t tag, uint64_t now)
 {
     uint8_t b[HUB_DGRAM_MAX];
     int n;
+    if (!s->sid) return 0;
+    if (hub_reliable(m->type) && s->nq == QMAX) {   /* (before a sequence number is used: no gap the client would wait on) */
+        if (foreign(m->type)) { st.drop_out_bw++; return 1; }
+        sess_end(s, HUB_B_TIMEOUT, now, "no acknowledgements");
+        return 0;
+    }
     m->rseq = hub_reliable(m->type) ? ++s->tx_rseq : 0;
     if (!(n = hub_build(b, sizeof(b), m, NULL))) return 1;
     if (!m->rseq) { seal_send(s, b, n, now); return 1; }
-    if (s->nq == QMAX) { sess_end(s, HUB_B_TIMEOUT, now, "no acknowledgements"); return 0; }
     {
         Rel* r = &s->q[s->nq++];
         memset(r, 0, sizeof(*r));
@@ -522,6 +547,7 @@ static int declined(const uint8_t from[16], const uint8_t to[16], uint64_t now)
 static void sess_end(Sess* s, int bye, uint64_t now, const char* why)
 {
     int i;
+    uint32_t sid;
     if (!s->sid) return;
     if (bye >= 0) {
         HubMsg m;
@@ -531,12 +557,14 @@ static void sess_end(Sess* s, int bye, uint64_t now, const char* why)
     }
     st.ended[bye >= 0 && bye < 5 ? bye : 0]++;
     V("session %s ended: %s", idshort(s->card.id), why);
+    sid = s->sid;
+    s->sid = 0;   /* ending: nothing below sends to it (side() misses it, msg() refuses), nor ends it a second time */
     hall_leave(s, now);
     game_unlist(s);
     for (i = 0; i < cfg.max_players; i++) {
         Prop* p = &props[i];
         if (!p->pid) continue;
-        if ((p->from == idx(s) && p->from_sid == s->sid) || (p->to == idx(s) && p->to_sid == s->sid)) {
+        if ((p->from == idx(s) && p->from_sid == sid) || (p->to == idx(s) && p->to_sid == sid)) {
             prop_close(p, HUB_A_GONE, now);
         }
     }
@@ -549,6 +577,7 @@ static void sess_end(Sess* s, int bye, uint64_t now, const char* why)
 static void acked(Sess* s, uint32_t ack, uint32_t bits, uint64_t now)
 {
     int i, k = 0;
+    if (ack > s->tx_rseq) return;   /* an acknowledgement of what was never sent: ignored (a forged one kept a queue empty) */
     for (i = 0; i < s->nq; i++) {
         Rel* r = &s->q[i];
         uint32_t d = r->rseq - ack - 2;
@@ -722,6 +751,7 @@ static void on_auth(const RdvAddr* from, const uint8_t* buf, int n, HubMsg* q, u
         if (!crypto_verify16(ck, q->cookie) && (eph[0].minute == mi || eph[1].minute == mi)) epk = eph[0].minute == mi ? eph[0].sk : eph[1].sk;
     }
     if (!epk) { st.drop_cookie++; send_error(from, HUB_E_COOKIE, 0, q->nonce, now); V("AUTH with a stale cookie%s%s", WHO(from)); return; }
+    if (!pre_ok(from, 1, now)) return;   /* (the cookie first: only an address that got the CHALLENGE pays, and the total) */
     for (i = 0; i < cfg.max_players; i++)   /* a repeated AUTH (its WELCOME was lost): the same WELCOME */
         if (ss[i].sid && !crypto_verify32(ss[i].epk, q->epk)) {   /* ponytail: a scan, AUTH is rate-limited; an index if it shows */
             HubMsg r;
@@ -736,16 +766,16 @@ static void on_auth(const RdvAddr* from, const uint8_t* buf, int n, HubMsg* q, u
         if (!hub_server_keys(&keys, skeys[kidx], pkeys[kidx], epk, spk_e, q->epk, q->cookie)) { st.drop_auth++; send_error(from, HUB_E_AUTH, 0, q->nonce, now); return; }
         k.key = keys.cs;
         if (hub_parse(buf, n, q, &k) != HUB_AUTH) { st.drop_auth++; crypto_wipe(&keys, sizeof(keys)); send_error(from, HUB_E_AUTH, 0, q->nonce, now); return; }
+        if (!hub_auth_check(q, spk_e, pkeys[kidx])) { st.drop_auth++; crypto_wipe(&keys, sizeof(keys)); send_error(from, HUB_E_AUTH, 0, q->nonce, now); return; }
         hub_id_of(q->auth.ipk, id);
         ip_hash(from, iph);
-        if ((ban = ban_find(0, id, iph, unix_s(now)))) {
+        if ((ban = ban_find(0, id, iph, unix_s(now)))) {   /* (after the signature: only the ID's owner learns of its ban) */
             st.drop_banned++;
             crypto_wipe(&keys, sizeof(keys));
             send_error(from, HUB_E_BANNED, (uint32_t)(ban->expiry - unix_s(now)), q->nonce, now);
             V("a banned player %s%s%s", idshort(id), WHO(from));
             return;
         }
-        if (!hub_auth_check(q, spk_e, pkeys[kidx])) { st.drop_auth++; crypto_wipe(&keys, sizeof(keys)); send_error(from, HUB_E_AUTH, 0, q->nonce, now); return; }
     }
     if (!hub_name_ok(q->auth.name)) { crypto_wipe(&keys, sizeof(keys)); send_error(from, HUB_E_NAME, 0, q->nonce, now); return; }
     if (!hub_build_ok(q->auth.build)) { st.drop_invalid++; crypto_wipe(&keys, sizeof(keys)); send_error(from, HUB_E_AUTH, 0, q->nonce, now); return; }
@@ -1017,10 +1047,16 @@ static void on_publish(Sess* s, HubMsg* q, uint64_t now)
     msg(s, &m, 0, now);
 }
 
+static int newest_first(const void* a, const void* b)   /* by listed_ms, newest first; ties by slot (a stable order) */
+{
+    const Game *x = &games[*(const int*)a], *y = &games[*(const int*)b];
+    return x->listed_ms != y->listed_ms ? (x->listed_ms < y->listed_ms ? 1 : -1) : *(const int*)a - *(const int*)b;
+}
 static void on_list_req(Sess* s, HubMsg* q, uint64_t now)
 {
     static HubMsg m;   /* (large: the entries) */
-    int i, total = 0, idxs[4096], pages, first;   /* ponytail: the newest 4096 listable games are pageable; more is far beyond a hub's size */
+    static int idxs[65536];   /* (max_games <= 65535) */
+    int i, total = 0, pages, first;
     s->t_list = bucket(s->t_list, &s->f_list, now, cfg.list_per_min / 60.0, cfg.list_per_min);
     if (s->t_list < 1) { st.drop_msg_rate++; return; }
     s->t_list -= 1;
@@ -1029,11 +1065,9 @@ static void on_list_req(Sess* s, HubMsg* q, uint64_t now)
     m.req = q->req;
     m.page = q->page;
     for (i = 0; i < cfg.max_games; i++)
-        if (listable(&games[i], s)) {   /* newest first: insertion by listed_ms */
-            int k = total < 4096 ? total++ : 4095;
-            for (; k > 0 && games[idxs[k - 1]].listed_ms < games[i].listed_ms; k--) idxs[k] = idxs[k - 1];
-            idxs[k] = i;
-        }
+        if (listable(&games[i], s)) idxs[total++] = i;
+    qsort(idxs, total, sizeof(int), newest_first);   /* (an insertion sort was O(games^2) a request) */
+    if (total > 4096) total = 4096;   /* ponytail: the newest 4096 listable games are pageable; more is far beyond a hub's size */
     pages = (total + HUB_LIST_MAX - 1) / HUB_LIST_MAX;
     m.pages = (uint16_t)pages;
     m.total = (uint16_t)(total > 65535 ? 65535 : total);
@@ -1134,28 +1168,84 @@ static void on_cancel(Sess* s, HubMsg* q, uint64_t now)
     prop_close(p, HUB_A_CANCELLED, now);
 }
 
+/* the newest HANDOFF of a proposal to its guest: at most one every HANDOFF_GAP_MS and never while the guest has not
+   acknowledged the last (a host sending HANDOFFs in a burst cannot fill the guest's queue); one held meanwhile is
+   replaced by a newer one (the newest room code wins, as the guest takes it) and goes from hub_tick */
+static void handoff_flush(Prop* p, uint64_t now)
+{
+    Sess* guest = p->kind == HUB_K_JOIN ? side(p->from, p->from_sid) : side(p->to, p->to_sid);
+    HubMsg m;
+    int i;
+    if (!p->ho_pend) return;
+    if (!guest) { p->ho_pend = 0; return; }
+    if (p->ho_ms && now - p->ho_ms < HANDOFF_GAP_MS) return;
+    for (i = 0; i < guest->nq; i++)
+        if (guest->q[i].type == HUB_HANDOFF_IN && guest->q[i].tag == p->pid) return;
+    p->ho_pend = 0;
+    p->ho_ms = now;
+    st.handoffs++;
+    memset(&m, 0, sizeof(m));
+    m.type = HUB_HANDOFF_IN;
+    m.pid = p->pid;
+    memcpy(m.blob, p->ho_blob, HUB_BLOB_LEN);   /* passed unchanged: the hub cannot read it */
+    msg(guest, &m, p->pid, now);
+}
 static void on_handoff(Sess* s, HubMsg* q, uint64_t now)
 {
     Prop* p = prop_by_pid(q->pid);
     int host_is_target = p && p->kind == HUB_K_JOIN;
-    Sess* guest;
-    HubMsg m;
     if (!p || (p->state != P_ACCEPTED && p->state != P_HANDED) ||
         (host_is_target ? p->to != idx(s) || p->to_sid != s->sid : p->from != idx(s) || p->from_sid != s->sid)) {
         fail(s, HUB_E_NOT_YOURS, q->pid, now);
         return;
     }
-    guest = host_is_target ? side(p->from, p->from_sid) : side(p->to, p->to_sid);
-    if (!guest) return;
-    st.handoffs++;
-    memset(&m, 0, sizeof(m));
-    m.type = HUB_HANDOFF_IN;
-    m.pid = p->pid;
-    memcpy(m.blob, q->blob, HUB_BLOB_LEN);   /* passed unchanged: the hub cannot read it */
-    msg(guest, &m, p->pid, now);
+    memcpy(p->ho_blob, q->blob, HUB_BLOB_LEN);
+    p->ho_pend = 1;
+    handoff_flush(p, now);
 }
 
 /* ---------------------------------------------------------------- input */
+/* an authentic datagram from an address that is not the session's (NAT rebinding, or its holder forging another
+   source: it has the keys). The session does not move on that alone, or one datagram would point everything the hub
+   sends (POSES, LIST, resends) at a victim, and free the holder's own address of the per-address limits. The address
+   becomes the candidate: it gets a probe, a KEEPALIVE whose time is a random token, plus a copy of an acknowledged
+   reliable sequence (a client acknowledges copies at once, so its next datagram is a KEEPALIVE echoing the token).
+   The session moves when a KEEPALIVE from the candidate echoes it. Until then the candidate gets no more bytes than
+   it sent, and at most one probe every PROBE_GAP_MS; everything else still goes to the session's own address */
+static void path_new(Sess* s, const RdvAddr* from, int t, HubMsg* q, int n, uint64_t now)
+{
+    HubMsg m;
+    uint8_t b[HUB_DGRAM_MAX];
+    int k1 = hub_size(HUB_KEEPALIVE, 0), k2 = hub_size(HUB_NOTICE, 0);
+    if (!s->cand_tok || !same_addr(&s->cand, from)) {
+        s->cand = *from;
+        s->cand_credit = 0;
+        s->cand_ms = 0;
+        do { if (!rdv_random(&s->cand_tok, 4)) s->cand_tok = (uint32_t)now * 2654435761u ^ s->sid; } while (!s->cand_tok);
+    } else if (t == HUB_KEEPALIVE && q->echo == s->cand_tok) {
+        V("session %s moved (NAT rebinding)%s%s", idshort(s->card.id), WHO(from));
+        s->addr = *from;
+        s->cand_tok = 0;
+        q->echo = 0;   /* (no round trip time from it) */
+        return;
+    }
+    s->cand_credit += n;
+    if (s->cand_credit > 4.0 * (k1 + k2)) s->cand_credit = 4.0 * (k1 + k2);
+    if (s->cand_credit < k1 + k2 || (s->cand_ms && now - s->cand_ms < PROBE_GAP_MS)) return;
+    s->cand_credit -= k1 + k2;
+    s->cand_ms = now;
+    memset(&m, 0, sizeof(m));
+    m.type = HUB_KEEPALIVE;
+    m.time = s->cand_tok;
+    m.echo = s->peer_time;
+    if ((n = hub_build(b, sizeof(b), &m, NULL))) seal_to(s, from, b, n);
+    memset(&m, 0, sizeof(m));
+    m.type = HUB_NOTICE;
+    m.rseq = (s->nq ? s->q[0].rseq : s->tx_rseq + 1) - 1;   /* below the oldest unacknowledged: the client has it */
+    if (!m.rseq) m.rseq = 0x80000000u;                      /* (none sent yet: one far behind, a copy as well) */
+    if ((n = hub_build(b, sizeof(b), &m, NULL))) seal_to(s, from, b, n);
+}
+
 static void on_sealed(const RdvAddr* from, const uint8_t* buf, int n, HubMsg* q, uint64_t now)
 {
     Sess* s = by_sid(q->sid);
@@ -1163,10 +1253,10 @@ static void on_sealed(const RdvAddr* from, const uint8_t* buf, int n, HubMsg* q,
     int t;
     if (!s) {   /* unknown or expired (a hub restart): the client reconnects */
         st.drop_auth++;
-        if (pre_ok(from, now)) send_error(from, HUB_E_SESSION, 0, 0, now);
+        if (pre_ok(from, 0, now)) send_error(from, HUB_E_SESSION, 0, 0, now);
         return;
     }
-    if (!same_addr(&s->addr, from) && !pre_ok(from, now)) return;   /* another address pays its own budget for the crypto */
+    if (!same_addr(&s->addr, from) && !pre_ok(from, 0, now)) return;   /* another address pays its own budget for the crypto */
     k = (HubSeal){ s->cs, 0, 0, 0 };
     t = hub_parse(buf, n, q, &k);
     if (t == HUB_BAD_SEAL) { st.drop_auth++; return; }
@@ -1180,7 +1270,7 @@ static void on_sealed(const RdvAddr* from, const uint8_t* buf, int n, HubMsg* q,
     if (s->t_in < n) { st.drop_in_bw++; return; }
     s->t_msg -= 1;
     s->t_in -= n;
-    if (!same_addr(&s->addr, from)) { V("session %s moved (NAT rebinding)%s%s", idshort(s->card.id), WHO(from)); s->addr = *from; }
+    if (!same_addr(&s->addr, from)) path_new(s, from, t, q, n, now);
     s->last_rx = now;
     acked(s, q->ack, q->ack_bits, now);
     if (!s->sid) return;
@@ -1230,15 +1320,15 @@ void hub_input(const RdvAddr* from, const uint8_t* buf, int n, uint64_t now)
     st.bytes_in += n;
     t = hub_parse(buf, n, &q, NULL);
     if (t == HUB_BAD_VERSION && n >= HUB_ERROR_LEN && buf[6] == HUB_HELLO) {   /* another HUB_VERSION: told at once (frozen ERROR) */
-        if (pre_ok(from, now)) send_error(from, HUB_E_VERSION, 0, n >= 12 ? (uint32_t)(buf[8] | buf[9] << 8 | buf[10] << 16 | (uint32_t)buf[11] << 24) : 0, now);
+        if (pre_ok(from, 0, now)) send_error(from, HUB_E_VERSION, 0, n >= 12 ? (uint32_t)(buf[8] | buf[9] << 8 | buf[10] << 16 | (uint32_t)buf[11] << 24) : 0, now);
         V("a client of hub protocol %d%s%s", buf[4] | buf[5] << 8, WHO(from));
         return;
     }
     if (t < 0) { st.drop_invalid++; return; }
     if (hub_reserved(t) && !by_sid(q.sid)) { st.drop_reserved++; return; }
     switch (t) {
-    case HUB_HELLO: if (pre_ok(from, now)) on_hello(from, &q, now); return;
-    case HUB_AUTH: if (pre_ok(from, now)) on_auth(from, buf, n, &q, now); return;
+    case HUB_HELLO: if (pre_ok(from, 0, now)) on_hello(from, &q, now); return;
+    case HUB_AUTH: on_auth(from, buf, n, &q, now); return;   /* (charged there, after its cookie) */
     case HUB_STATUS: if (from->ip[0] == 127) status_reply(from, &q, now); return;   /* this machine only: no amplification */
     case HUB_OPER: if (from->ip[0] == 127) oper_reply(from, &q, now); return;
     case HUB_CHALLENGE: case HUB_ERROR: st.drop_invalid++; return;
@@ -1299,8 +1389,9 @@ void hub_tick(uint64_t now)
     for (i = 0; i < cfg.max_players; i++)
         if (ss[i].sid) sess_tick(&ss[i], now);
     halls_balance(now);
-    for (i = 0; i < cfg.max_players; i++) {   /* proposal time-outs */
+    for (i = 0; i < cfg.max_players; i++) {   /* held handoffs, proposal time-outs */
         Prop* p = &props[i];
+        if (p->pid) handoff_flush(p, now);
         if (!p->pid || now < p->deadline) continue;
         prop_close(p, HUB_A_TIMEOUT, now);   /* (a handed one: CLOSED ACCEPT) */
     }
@@ -1532,10 +1623,14 @@ static void oper_reply(const RdvAddr* from, const HubMsg* q, uint64_t now)
     char cmd[HUB_OPER_MAX + 1], ans[HUB_TEXT_MAX];
     HubMsg m;
     uint8_t b[HUB_DGRAM_MAX];
-    int n;
+    int n, sl = (int)strlen(cfg.oper_secret);
     memcpy(cmd, q->text, q->text_len);
     cmd[q->text_len] = 0;
-    n = hub_oper(cmd, ans, sizeof(ans), now);
+    /* oper_secret: 127.0.0.1 alone is not enough when something on this machine relays UDP (a proxy, a tunnel) */
+    if (sl && (q->text_len <= sl || cmd[sl] != ' ' || memcmp(cmd, cfg.oper_secret, sl))) {
+        LOG("operator: an OPER without the operator secret refused");
+        n = snprintf(ans, sizeof(ans), "refused: this hub needs its operator secret (oper_secret)");
+    } else n = hub_oper(cmd + (sl ? sl + 1 : 0), ans, sizeof(ans), now);
     memset(&m, 0, sizeof(m));
     m.type = HUB_OPER;
     m.text = (const uint8_t*)ans;
