@@ -1396,6 +1396,13 @@ pickups") shows the new item instead of the old one. Picking it up is unchanged 
   arena for at least the original's node count. The spot is moved up or down so the new model's lowest point is where
   the original's was (`rest_shift`; its nodes' rotations are not counted). A spot whose room effect or light follows a
   node the new model lacks keeps its own model.
+- **Small models grow** (2026-12-15, `grow`, always on): a new model whose largest side is under 1.5 units (the green
+  herb pot and the grenade rounds are about 1.5..1.7, the handgun bullets 2.3; an ink ribbon or magnum bullets 1.0, the
+  F. Aid Spray 0.5, keys and mixed herbs 0.3..0.9) is scaled up to 1.5, at most 1.6 times: its vertices, node
+  translations and bounding spheres in the spawn-pool copy, once at the room load (no cost per frame; normals as they
+  are, so it is lit the same). `rest_shift` then puts the grown model's lowest point where the original's was, so it
+  grows up from its floor or shelf. A model with vertex chunks other than 51/41 stays as it is. The pickup's trigger
+  and record are untouched; an item at its own spot is never scaled. The log line gives `size <largest side> x<factor>`.
 - **Lifetime**: the swapped spots' original `ML_WORK`s are put back before the room's textures are released
   (`spawn_release` from `bhReleaseMainTexture`, and on `njReleaseTextureAll`), so the room's own release is the
   original's and nothing points at the copy any more; every frame `itemmdl_check` makes sure a swapped spot's copy is

@@ -82,6 +82,7 @@ static const struct { const char* key; int* val; int lo, hi; } keys[] = {
     { "no_ink_ribbon", &g_config.no_ink_ribbon, 0, 1 },   /* typewriters save without an ink ribbon (co-op: the host's) */
     { "extra_objects", &g_config.extra_objects, 0, 1 },   /* extra item boxes and blue herb planters (co-op: the host's) */
     { "biorand_item_models", &g_config.item_models, 0, 1 },   /* BioRand item spots show the new item's ground model (each player's own) */
+    { "item_glint", &g_config.item_glint, 0, 1 },       /* 1 pickups glint twice as often, 0 as the original (each player's own) */
     { "break_free", &g_config.break_free, 0, 2 },         /* breaking free from a grab pushes every enemy around (co-op: the host's) */
     { "save_system", &g_config.save_system, 0, 1 },     /* 0 native files, 1 memory card */
     { "update_check", &g_config.update_check, 0, 2 },  /* 0 off, 1 ask to install (the old "on"), 2 notify only: the newest version once per start (net/update.h) */

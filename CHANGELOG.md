@@ -8,6 +8,8 @@
   BioRand at most once a day in the background and asks only if there is one: download, later or skip this version.
 - **BioRand spoiler log**: rooms and items show their full names instead of the game's short ones (e.g. "Military
   Training Facility: Diorama room" instead of "T Facility: DR", "First Aid Spray" instead of "F. Aid Spray").
+- **Items**: items on the floor glint twice as often and faint glints are as bright as the rest (GRAPHICS > Item
+  Glint: Brighter, or Original); in BioRand games really small randomized items are drawn a bit bigger.
 - **Co-op hub**: MULTIPLAYER > **HUB** is a 3D lobby where you meet other players, list your game publicly and keep walking around until
   you accept a request, ask to join one or invite someone, without passing codes around. The co-op lobby's new **Listing** row (Private by
   default) puts a game without a room password into the hub.

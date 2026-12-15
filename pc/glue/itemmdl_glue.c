@@ -7,8 +7,9 @@
  * enemy_room_finished, after bhFinishRoom) each changed spot gets a copy of it, realized as room.c bhSetItmMdl does, its
  * textures uploaded (item textures carry their own CLUT: no palette bank of the room is touched) and its O_WORKs from
  * the room arena. An item no floor record has (gunpowder) shows its display model (display_model: the same mesh). The
- * spot moves up or down so the new model rests where the original did (rest_shift). Only the model (and that height) is
- * swapped: id, type, amount and the pickup stay the record's.
+ * spot moves up or down so the new model rests where the original did (rest_shift); a really small one is drawn bigger
+ * first (grow). Only the model (and that height) is swapped: id, type, amount and the pickup stay the record's. The same
+ * file has "Item Glint" (itemmdl_glint), which acts on every pickup.
  *
  * Lifetime: the copy lives in the spawn pool (spawn_glue.c, emptied when the next room is set up, as the room arena is
  * overwritten), its O_WORKs in the room arena, its texture list kept by spawn_keep_texlist (released with the room's,
@@ -44,7 +45,7 @@ int spawn_texlist_kept(const NJS_TEXLIST* l);
 #define HEAP_KEEP (1 << 20)
 #define ROOM_KEEP (512 << 10)
 
-static struct { int spot; ML_WORK orig; float dy; } swapped[SPOTS];
+static struct { int spot; ML_WORK orig; float dy, side, k; } swapped[SPOTS];
 static int nswapped;
 
 /* the swapped spots' own models back (bhReleaseMainTexture before the room's item textures, njReleaseTextureAll) */
@@ -60,6 +61,35 @@ void itemmdl_release(void)
 }
 
 void itemmdl_room_setup(void) { nswapped = 0; }   /* room.c bhSetRoom (spawn_room_setup): the records are set up anew */
+
+/* "Item Glint" (DISPLAY / GRAPHICS, ini item_glint, default 1 Brighter; 0 Original: nothing is touched). A pickup's
+   glint is objitm.c's: a spot with aspd waits ct2 = 60..89 game frames (ct0 1, ct1 counting), then for 8 frames
+   (ct0 2) a light of 0.1 * aspd sweeps once around it (mdflg 0x80, its direction ayp += 8192 a frame; bhDrawObjItm
+   lights the model with it), then waits again. Most pickups have aspd 100; some 5..60, a faint glint (0/11's knife 10,
+   7/10's 5). Brighter adds the same sweep halfway through each wait, so the glint comes twice as often, and lights a
+   faint one as the others (aspd 100: the game only tests it for 0 besides; a spot without a glint keeps none). Only
+   what is drawn: the wait's counters and its rand() are the game's, untouched (the game never has 0x80 set while ct0
+   is 1, so clearing it there is the original state); no extra draw, light or pass. Every frame from biorand_frame
+   (after the frame's control, before the next one's: a one-frame lag). Back to Original, the faint ones get their
+   record's aspd back (objitm.c bhSetItem's). Each player's own; nothing is sent. */
+#define GLINT_ASPD 100
+int pc_item_glint(void);
+void itemmdl_glint(void)
+{
+    static int was;
+    int on = pc_item_glint();
+    if ((!on && !was) || !sys || !rom || !sys->itwp) return;
+    was = on;
+    for (int i = 0; i < rom->itm_n && i < SPOTS; i++) {
+        O_WRK* op = &sys->itwp[i];
+        int k = op->ct1 - op->ct2 / 2;
+        int own = rom->itmp ? rom->itmp[i].aspd : 0;
+        if (own > 0 && own < GLINT_ASPD && (op->aspd == own || op->aspd == GLINT_ASPD)) op->aspd = on ? GLINT_ASPD : own;
+        if (!op->aspd || op->ct0 != 1) continue;   /* (the game's own sweep, or not set up yet) */
+        if (on && k >= 0 && k < 8) { op->mdflg |= 0x80; op->ayp = (k + 1) * 8192; }
+        else op->mdflg &= ~0x80;
+    }
+}
 
 /* every frame (biorand_glue.c biorand_frame, before the frame is drawn): a swapped spot whose copy or texture list is no
    longer held (never expected: the release puts the originals back first) logs and shows its original again */
@@ -77,40 +107,88 @@ void itemmdl_check(void)
     }
 }
 
-/* The model's vertical extent (*lo, *hi) in its own space: chunk vertex lists 51 (ROOM_FORMAT.md) and 41 of every node, the
-   nodes' translations and scales applied (ponytail: their rotations not; item nodes are rarely rotated). 0: none found. */
-static int extent_node(const NJS_CNK_OBJECT* o, float y0, float s, float* lo, float* hi, int depth)
+/* The model's extent (lo[3], hi[3]) in its own space: chunk vertex lists 51 (ROOM_FORMAT.md) and 41 of every node, the
+   nodes' translations applied (not their scales: bhCalcTree draws without them; ponytail: nor their rotations, item
+   nodes are rarely rotated). Returns the
+   vertices found; *odd counts vertex chunks of other kinds. k != 1 (only on our own copy, grow): the model is first
+   scaled by k about its origin: the vertices, the node translations and the bounding spheres (each vertex list once:
+   nodes may share one). Normals stay (a uniform scale), so its lighting is the same. */
+static int extent_node(NJS_CNK_OBJECT* o, const float at[3], float lo[3], float hi[3], float k, int* odd, int depth)
 {
+    static const void* done[256];
+    static int ndone;
     int n = 0;
+    if (!depth) ndone = 0;
     for (; o && depth < 32; o = o->sibling) {
-        float y = y0 + o->pos[1] * s, sc = s * o->scl[1];
-        const unsigned char* p = o->model ? (const unsigned char*)o->model->vlist : NULL;
-        for (int guard = 0; p && p[0] != 0xFF && guard < 64; guard++) {
-            unsigned size = (unsigned)(p[2] | p[3] << 8), count = (unsigned)(p[6] | p[7] << 8);
-            unsigned at = p[0] == 51 ? 64 : 8, step = p[0] == 51 ? 32 : 24;   /* (41: x y z nx ny nz, the display models') */
-            if ((p[0] == 51 || p[0] == 41) && at + 1ull * step * count <= 4 + 4ull * size)
-                for (unsigned v = 0; v < count; v++, n++) {
-                    float vy;
-                    memcpy(&vy, p + at + step * v + 4, 4);
-                    vy = y + vy * sc;
-                    if (!n || vy < *lo) *lo = vy;
-                    if (!n || vy > *hi) *hi = vy;
-                }
-            p += 4 + 4 * size;
+        float p[3];
+        unsigned char* v = o->model ? (unsigned char*)o->model->vlist : NULL;
+        int seen = 0;
+        for (int d = 0; d < ndone && v; d++) seen |= done[d] == v;
+        if (k != 1 && v && !seen) {
+            done[ndone++] = v;   /* (grow: at most 256 nodes) */
+            o->model->center.x *= k; o->model->center.y *= k; o->model->center.z *= k; o->model->r *= k;
         }
-        n += extent_node(o->child, y, sc, lo, hi, depth + 1);
+        for (int a = 0; a < 3; a++) {
+            if (k != 1) o->pos[a] *= k;
+            p[a] = at[a] + o->pos[a];
+        }
+        for (int guard = 0; v && v[0] != 0xFF && guard < 64; guard++) {
+            unsigned size = (unsigned)(v[2] | v[3] << 8), count = (unsigned)(v[6] | v[7] << 8);
+            unsigned at0 = v[0] == 51 ? 64 : 8, step = v[0] == 51 ? 32 : 24;   /* (41: x y z nx ny nz, the display models') */
+            if ((v[0] == 51 || v[0] == 41) && at0 + 1ull * step * count <= 4 + 4ull * size)
+                for (unsigned i = 0; i < count; i++, n++)
+                    for (int a = 0; a < 3; a++) {
+                        float c;
+                        memcpy(&c, v + at0 + step * i + 4 * a, 4);
+                        if (k != 1 && !seen) { c *= k; memcpy(v + at0 + step * i + 4 * a, &c, 4); }
+                        c = p[a] + c;
+                        if (!n || c < lo[a]) lo[a] = c;
+                        if (!n || c > hi[a]) hi[a] = c;
+                    }
+            else ++*odd;
+            v += 4 + 4 * size;
+        }
+        n += extent_node(o->child, p, lo, hi, k, odd, depth + 1);
     }
     return n;
+}
+
+static int extent(const ML_WORK* m, float lo[3], float hi[3], int* odd)
+{
+    static const float zero[3];
+    *odd = 0;
+    return m->objP ? extent_node(m->objP, zero, lo, hi, 1, odd, 0) : 0;
 }
 
 /* how far the new model is moved up or down so that it rests where the original did (its lowest point, on the side
    away from the original's bulk: the floor or shelf the spot is on); 0 when either has no vertices or it is odd */
 static float rest_shift(const ML_WORK* old, const ML_WORK* nw)
 {
-    float lo0 = 0, hi0 = 0, lo1 = 0, hi1 = 0, dy;
-    if (!old->objP || !nw->objP || !extent_node(old->objP, 0, 1, &lo0, &hi0, 0) || !extent_node(nw->objP, 0, 1, &lo1, &hi1, 0)) return 0;
-    dy = hi0 + lo0 < 0 ? hi0 - hi1 : lo0 - lo1;   /* (y grows downward when the original's bulk lies below 0) */
+    float lo0[3], hi0[3], lo1[3], hi1[3], dy;
+    int odd;
+    if (!extent(old, lo0, hi0, &odd) || !extent(nw, lo1, hi1, &odd)) return 0;
+    dy = hi0[1] + lo0[1] < 0 ? hi0[1] - hi1[1] : lo0[1] - lo1[1];   /* (y grows downward when the original's bulk lies below 0) */
     return dy > -20 && dy < 20 ? dy : 0;
+}
+
+/* A really small new model is drawn bigger (always on: only a spot BioRand changed, and only what is drawn; the pickup's
+   trigger is the room's own record). Its largest side is brought up to GROW_FLOOR, by at most GROW_MAX; rest_shift then
+   puts its lowest point where the original's was, so it grows up from the floor or shelf, not into it. A model with a
+   vertex chunk of another kind is left as it is (it would be scaled in part). Returns the factor (1: as it is). */
+#define GROW_FLOOR 1.5f
+#define GROW_MAX   1.6f
+static float grow(ML_WORK* m, float* side)
+{
+    static const float zero[3];
+    float lo[3], hi[3], k;
+    int odd;
+    *side = 0;
+    if (m->obj_num > 256 || !extent(m, lo, hi, &odd) || odd) return 1;
+    for (int a = 0; a < 3; a++) if (hi[a] - lo[a] > *side) *side = hi[a] - lo[a];
+    if (*side <= 0 || *side >= GROW_FLOOR) return 1;
+    k = GROW_FLOOR / *side < GROW_MAX ? GROW_FLOOR / *side : GROW_MAX;
+    extent_node(m->objP, zero, lo, hi, k, &odd, 0);
+    return k;
 }
 
 /* a room effect or light follows a node of spot i that a model of `nodes` nodes does not have (the spot keeps its own;
@@ -158,6 +236,7 @@ static const char* swap(int i, const BrItemModel* m)
         if (!spawn_keep_texlist(nm.texP)) { njReleaseTexture(nm.texP); return "texture list table full"; }
     }
     swapped[nswapped].spot = i;
+    swapped[nswapped].k = grow(&nm, &swapped[nswapped].side);   /* (before the rest: it rests as the original grown) */
     swapped[nswapped].dy = op->ax || op->az ? 0 : rest_shift(&op->mdl[0], &nm);   /* (a tilted spot: as it is) */
     op->py += swapped[nswapped].dy;
     swapped[nswapped++].orig = op->mdl[0];
@@ -237,8 +316,8 @@ void itemmdl_room(void)
         {
             char src[24];
             snprintf(src, sizeof(src), m->room < 0 ? "its display model" : "from RM_%04d", m->room);
-            host_log("items: spot %d (%d) shows %d (%s) at %.0f %.0f floor %d, moved %+.2f to rest as the original\n", i, r->id, give, src, r->px, r->pz,
-                     r->flr_no, sys->itwp[i].py - r->py);
+            host_log("items: spot %d (%d) shows %d (%s) at %.0f %.0f floor %d, moved %+.2f to rest as the original, size %.1f x%.2f\n", i, r->id, give,
+                     src, r->px, r->pz, r->flr_no, sys->itwp[i].py - r->py, swapped[nswapped - 1].side, swapped[nswapped - 1].k);
         }
     }
     if (done || kept || none)

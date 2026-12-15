@@ -22,7 +22,7 @@ under the panel). Eight categories on the left:
 | CAMERA AND HUD | CAMERA (Camera Mode: Fixed / Over Shoulder / First Person, Camera Lighting and Fog), THIRD-PERSON CAMERA (field of view, aiming field of view, shoulder; Advanced ▸ distances, height and shoulder offset), FIRST-PERSON CAMERA (Field of View, HUD, Body), HUD (HUD, position, style, Crosshair) |
 | CONTROLS | TOUCH (Android only: Touch Controls, Size, Opacity, Stick, Look Sensitivity, Vibration on Press, Edit Touch Layout), INPUT (Fixed-camera Movement, devices, Control Type ▸ = the game's KEY CONFIG, Button Icons, Vibration), MOUSE, CONTROLLER (Advanced ▸ dead zones), BUTTONS (Customize Keyboard and Mouse ▸, Customize Controller ▸) |
 | DISPLAY | WINDOW, PICTURE (aspect, brightness, contrast, gamma, Screen Position ▸ = SCREEN SETUP, Monitor Test ▸ = MONITOR ADJUSTMENT), WIDESCREEN, INFO (Show Frame Rate, Performance Graph: F1's Performance section as a panel in the top right corner; not saved) |
-| GRAPHICS | Preset (Original Look / Enhanced / Custom), QUALITY, MOTION, TEXTURE PACK, Advanced ▸ (renderer) |
+| GRAPHICS | Preset (Original Look / Enhanced / Custom), QUALITY (with Item Glint: Original / Brighter; Original Look sets Original), MOTION, TEXTURE PACK, Advanced ▸ (renderer) |
 | AUDIO | volumes, Output (Stereo / Mono, the game's AUDIO SETUP) |
 | LANGUAGE | always shown (Language reads English without an imported one), Import Languages ▸ (IMPORT's LANGUAGES in place) |
 | CO-OP | PERSONAL (Player Name, name tag, ping, hide IP, follow host), HOSTING, CONNECTION (Connection, Co-op Server: EU / US / Custom / None, with Custom its Custom Server) |

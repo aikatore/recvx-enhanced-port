@@ -65,6 +65,7 @@ typedef struct {
     int  no_ink_ribbon;      /* typewriters save without an ink ribbon and use none (in co-op the host's; pc_no_ink_ribbon) */
     int  extra_objects;      /* "Extra Item Boxes and Herbs" (in co-op the host's; pc/glue/extras_glue.c, pc_extra_objects) */
     int  item_models;        /* "Show Randomized Item Models": BioRand item spots show the new item's ground model (pc/glue/itemmdl_glue.c) */
+    int  item_glint;         /* "Item Glint": 1 Brighter (pickups glint twice as often), 0 Original (pc/glue/itemmdl_glue.c itemmdl_glint) */
     int  break_free;         /* "Break Free Pushes Enemies": 0 Off, 1 Auto (with the Enemy Randomizer or Extra Enemies), 2 On
                                 (in co-op the host's; pc/glue/shove_glue.c) */
     int  save_system;        /* 0 native save files (<save_dir>/saves, default), 1 the memory card (<save_dir>/card0) */
