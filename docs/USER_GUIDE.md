@@ -324,6 +324,7 @@ widescreen, no intro or door animations, fast loading); turn them off for a PS2-
 | Cutscene Bars, Camera Vignette, Screen Effects | Full Width | in widescreen: Original (4:3), Full Width or Off |
 | Movie Zoom | Off | enlarges movies in widescreen to cut their black bars, never stretched |
 | Fog Intensity | 100% | 100% as on the PS2, 50% twice as far away, 0% none (also the black fog of dark rooms) |
+| Item Glint | Brighter | items on the floor glint twice as often, and the few with a faint glint glint as brightly as the rest. Original: as on the PS2 (also the Original Look preset). Each player's own |
 | Brightness, Contrast, Gamma | 0, 100%, 1.0 | picture calibration; a test pattern shows while one is selected |
 | Reset Picture Calibration | | back to neutral |
 | Hardware 3D Rendering, Texture Caching | On | faster drawing; leave on |
@@ -355,7 +356,7 @@ until the right square on the white strip is.
 | Import Memory Card Saves | | copies the card's saves into save files |
 | Free Typewriter Saves | Off | typewriters save without an ink ribbon |
 | Extra Item Boxes and Herbs | Off | four more item boxes and eight blue herb planters in some rooms (helps with the randomizers); in co-op the host's |
-| Show Randomized Item Models | On | in a BioRand game an item on the floor looks like the item you will get, where some room of the game has a floor model of it (most items do; files and a few others keep their old look). From the next room; each player's own (also on GAME SETUP > BIORAND and the BIORAND screen's EXTRA OPTIONS) |
+| Show Randomized Item Models | On | in a BioRand game an item on the floor looks like the item you will get, where some room of the game has a floor model of it (most items do; files and a few others keep their old look). A really small one (a key, an ink ribbon, a spray) is drawn up to 1.6 times bigger, standing where the original stood; picking it up is unchanged. From the next room; each player's own (also on GAME SETUP > BIORAND and the BIORAND screen's EXTRA OPTIONS) |
 | Extra Enemies | Off | 1..8: each room that has enemies (not boss rooms, save rooms or the Battle Game) gets a random number of extra enemies from none up to this many, on average half of it; a room keeps its number on every visit and in co-op. They stand only where you can walk and the camera shows, never within 3 m of a door or where you come in, nor at items or typewriters. Fewer where a small room has no more room. With the Enemy Randomizer they follow its selection, rates and Types per Room; without it they are more of the room's own enemies. Killed ones stay dead, also in your saves |
 | Rearranged Enemies | Off | free-roaming enemies start elsewhere in their room |
 | Enemy Randomizer | Off | enemies become other kinds; bosses stay. Enemies a scene needs keep their kind, some only on the first visit (the Bandersnatches that climb into the palace's outer courtyard change on later visits) |

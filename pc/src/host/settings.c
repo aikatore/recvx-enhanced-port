@@ -427,6 +427,8 @@ const Setting g_settings[] = {
     { SP_DISPLAY, "Smooth Menus", V(g_config.menu_smooth), 0, 1, 1, .locked = interp_off,
       .help = "Smooth menu movement and improve menu response. Off keeps the original menu frame rate." },
     { SP_DISPLAY, "Motion Trails", V(g_config.frame_blend), -1, 1, 1, onoff_auto, .help = "Add the original motion trails. Auto turns them off when Smoother Motion is on." },
+    { SP_DISPLAY, "Item Glint", V(g_config.item_glint), 0, 1, 1, (const char* const[]){ "Original", "Brighter" },
+      .help = "Make items on the floor glint twice as often, so they are easier to spot. Original keeps the original glint." },
     { SP_DISPLAY, "Cutscene Bars", V(g_config.cinema_bars), 0, 2, 1, modes3, .help = "Keep cutscene bars at 4:3, extend them across the screen, or hide them. Fades always fill the screen.", .group = "WIDESCREEN" },
     { SP_DISPLAY, "Camera Vignette", V(g_config.screen_filter), 0, 2, 1, modes3, .help = "Keep darkened camera edges at 4:3, extend them across the screen, or hide them." },
     { SP_DISPLAY, "Screen Effects", V(g_config.screen_effects), 0, 2, 1, modes3, .help = "Keep overlays at 4:3, extend them, or hide them. The oil pressure puzzle remains visible." },

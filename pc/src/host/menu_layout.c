@@ -167,6 +167,7 @@ const MenuRow menu_rows[] = {
     { MC_GRAPHICS, NULL, ML_SET, "Anti-Aliasing" },
     { MC_GRAPHICS, NULL, ML_SET, "Dithering", .label = "Banding Reduction", .names = N("Off", "Dithering", "Deband") },
     { MC_GRAPHICS, NULL, ML_SET, "Fog Intensity" },
+    { MC_GRAPHICS, NULL, ML_SET, "Item Glint" },
     { MC_GRAPHICS, "MOTION", ML_SET, "Smoother Motion" },
     { MC_GRAPHICS, NULL, ML_SET, "Smooth Menus", .label = "Smooth Menu Motion" },
     { MC_GRAPHICS, NULL, ML_SET, "Motion Trails" },
@@ -383,7 +384,7 @@ const int menu_rows_n = (int)(sizeof(menu_rows) / sizeof(menu_rows[0]));
 const MenuPreset menu_preset[] = {
     { "Aspect Ratio", 0 }, { "Internal Resolution", 1 }, { "Anti-Aliasing", 0 }, { "Dithering", 0 }, { "Fog Intensity", 100 },
     { "Smoother Motion", 0 }, { "Motion Trails", 1 }, { "Cutscene Bars", 0 }, { "Camera Vignette", 0 }, { "Screen Effects", 0 },
-    { "Lighting and Fog", 0 },
+    { "Lighting and Fog", 0 }, { "Item Glint", 0 },
 };
 const int menu_preset_n = (int)(sizeof(menu_preset) / sizeof(menu_preset[0]));
 

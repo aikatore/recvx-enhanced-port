@@ -1288,6 +1288,7 @@ options: [ENEMIES.md](ENEMIES.md#enemy-options); bindings: [Binding ini format](
 | Smoother Motion, Smooth Menus, Motion Trails | `interpolate`, `smooth_menus`, `frame_blend` (-1 Auto, 0 Off, 1 On) |
 | Cutscene Bars, Camera Vignette, Screen Effects | `cinema_bars`, `screen_filter`, `screen_effects` (0 Original, 1 Stretch, 2 Off) |
 | Movie Zoom, Fog Intensity | `movie_zoom`, `fog_intensity` (0-100) |
+| Item Glint | `item_glint` (0 Original, 1 Brighter: twice as often, faint ones at full strength; `pc/glue/itemmdl_glue.c itemmdl_glint`) |
 | Brightness, Contrast, Gamma | `brightness` (-50-50), `contrast` (50-150), `gamma` (tenths, 5-20) |
 | Hardware 3D Rendering, Texture Caching, Hide Edge Models | `native_3d`, `native_tex`, `model_cull` |
 | HD Textures, HD Font, HD Menus; (no row) pack folder | `hd_textures`, `hd_textures_font`, `hd_textures_ui`, `hd_textures_dir` |

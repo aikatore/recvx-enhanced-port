@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Changes
+
+- **Items**: items on the floor glint twice as often and faint glints are as bright as the rest (GRAPHICS > Item
+  Glint: Brighter, or Original); in BioRand games really small randomized items are drawn a bit bigger.
+
 ## 0.8.4 (2026-12-10)
 
 ### Changes
