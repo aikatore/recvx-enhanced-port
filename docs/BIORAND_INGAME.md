@@ -1300,7 +1300,12 @@ an arrow, the new item's) and **BY SEGMENT** (each segment with its start and en
 icons, then its rooms and their spots; rooms of no segment last) or, without doors, **BY PART**; a **KEY ITEMS ONLY**
 toggle (key item spots highlighted in either case); the room the player is in is marked "(you are here)" and shown
 first on opening; scrolled into a group, its heading stays pinned at the top. Item names are the game's in its language
-(`g_cheat.names`), else BioRand's split at its capitals. Messages instead of the list: no BioRand game, no log in the
+(`g_cheat.names`), else BioRand's split at its capitals. Full names, not the game's short ones (user request 2026-12-15):
+the 18 rooms the save menu names have its short names ("T Facility: DR", "Ant. Base: CR", "Prison: Obs. R"), so the
+spoiler log takes ours (`tp_place_full`, `teleport.c` `full[]`: "Military Training Facility: Diorama room", ...; the
+teleport lists keep the game's), and the English game's short item names are written out (`spoiler_menu.c`
+`full_items`: "F. Aid Spray" First Aid Spray, "M.Gun Bullets", "A.Rifle Bullets", "Sp. Alloy Emblem", "Chem.Storage Key",
+"Sq. Valve Handle", and "Clement {" / "Clement |", the inventory font's alpha and sigma, as Clement Alpha / Sigma). Messages instead of the list: no BioRand game, no log in the
 pack, a file that is not a BioRand log, no spots.
 
 Input: up/down a row, left/right (L2/R2, Page Up/Down) a page, Home/End, L1/R1 the previous/next group, Triangle the

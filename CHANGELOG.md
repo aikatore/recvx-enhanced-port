@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Changes
+
+- **BioRand spoiler log**: rooms and items show their full names instead of the game's short ones (e.g. "Military
+  Training Facility: Diorama room" instead of "T Facility: DR", "First Aid Spray" instead of "F. Aid Spray").
+
 ## 0.8.4 (2026-12-10)
 
 ### Changes

@@ -8,7 +8,8 @@
    image, at the first tp_count() (about 600 MB packed: a few seconds); the table is published
    whole and read-only after that, so any thread may read it.
    Names: the save menu's room name from the game's messages (g_cheat.rooms, by RoomNameSwitch),
-   else a label of ours, else "Room n (RM_SRRC)"; a mods-only room is "Custom room RM_SRRC" or
+   else a label of ours, else "Room n (RM_SRRC)" (the spoiler log: ours first, tp_place_full, as the save menu's
+   names are short ones); a mods-only room is "Custom room RM_SRRC" or
    the name tag in its header (usrname, when it is not the tools' or retail's own tag). */
 #include "../ps2_platform.h"
 #include "../audio/audio.h"
@@ -117,6 +118,20 @@ static const struct { int stg, rom; const char* name; } labels[] = {
     { 9, 31, "Antarctic Base: Self-destruct terminal" }, { 9, 32, "Antarctic Base: Mansion hall (Alexia battle)" },
     { 9, 34, "Cutscene: Wesker and Claire (1)" }, { 9, 35, "Cutscene: Wesker and Claire (2)" },
     { 9, 36, "Cutscene: Wesker and Claire (3)" }, { 9, 37, "Cutscene: Chris fights Wesker" },
+};
+/* ours for the 18 rooms the save menu names (RoomNameSwitch), whose names are its short ones ("T Facility: DR",
+   "Ant. Base: CR", "Prison: Obs. R"): the spoiler log shows these (tp_place_full); the teleport lists keep the game's.
+   From the abbreviation where it is plain (DR the diorama room, Obs. R the observation room, SR a save room, Elev.,
+   T.P. the transport plane), else from a look at the room, as the labels above */
+static const struct { int stg, rom; const char* name; } full[] = {
+    { 0, 1, "Prison: Save room (front)" }, { 0, 4, "Prison: Observation room" }, { 1, 8, "Palace: Save room" },
+    { 2, 7, "Residence: Library (save room)" }, { 3, 4, "Military Training Facility: Diorama room" },
+    { 3, 11, "Military Training Facility: Rest room (save room)" }, { 4, 4, "Airport: Elevator" },
+    { 5, 0, "Transport plane: Cockpit" }, { 6, 0, "Antarctic Base: Transport plane crash site" },
+    { 6, 4, "Antarctic Base: Office (save room)" }, { 7, 2, "Military Training Facility: Diorama room" },
+    { 7, 9, "Military Training Facility: Save room (island painting)" }, { 7, 22, "Military Training Facility: Underground save room" },
+    { 7, 24, "Military Training Facility: Cave (Chris's start)" }, { 8, 4, "Airport: Elevator" },
+    { 9, 4, "Antarctic Base: Office (save room)" }, { 9, 14, "Antarctic Base: Save room" }, { 9, 21, "Antarctic Base: Library (save room)" },
 };
 /* ours, after the save menu's area names; stages 7..9 are Chris's half of the game */
 static const char* const stages[10] = {
@@ -540,6 +555,12 @@ const char* tp_place_name(int stg, int rom)
     if (k && k < SDL_arraysize(g_cheat.rooms) && g_cheat.rooms[k][0]) return g_cheat.rooms[k];
     for (int j = 0; j < (int)SDL_arraysize(labels); j++) if (labels[j].stg == stg && labels[j].rom == rom) return labels[j].name;
     return NULL;
+}
+
+const char* tp_place_full(int stg, int rom)
+{
+    for (int j = 0; j < (int)SDL_arraysize(full); j++) if (full[j].stg == stg && full[j].rom == rom) return full[j].name;
+    return tp_place_name(stg, rom);
 }
 
 const char* tp_room_name(int i, int with_file, char* b, int n)
