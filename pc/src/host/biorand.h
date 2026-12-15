@@ -80,6 +80,17 @@ int  biorand_iso_known(void);         /* the game's disc image path is set */
 int  biorand_generate(const char* seed_string);   /* the private settings.json, then the CLI's thread (biorand_cli_generate):
                                                      1 started, 0 a job runs, -1 settings.json not written,
                                                      -2 the disc image is a CHD (the CLI reads an ISO only) */
+/* The automatic update check (game thread; docs/USER_GUIDE.md "BioRand"): only where BioRand is used, so a player who
+   never opens it is never asked. check: GAME SETUP with Game Type BioRand (NEW GAME, EXTRA > BIORAND, the co-op host's
+   lobby; its START GAME too), the legacy BIORAND screen; at most once a run, and then only when the CLI is installed,
+   the last answered check is a day old (biorand_check_time) and automatic update checks are allowed (Check For Updates
+   not Off, no RECVX_UPDATE_CHECK=0; RecompLauncher does not update BioRand: it runs there too; never on Android). It
+   asks in the background (biorand_dl.h biorand_auto_start) and never waits. offer: 1 once a run, when its answer is a
+   nightly that is neither the installed CLI nor skipped: the caller asks (A BioRand update is available ...) where
+   nothing else is going on. skip: SKIP THIS VERSION (ini biorand_skip; a newer nightly asks again). */
+void biorand_auto_check(void);
+int  biorand_auto_offer(void);
+void biorand_auto_skip(void);
 void biorand_frame(void);             /* game thread, every frame: rifle ammo stacking, Nosferatu's poison ending with him (biorand_glue.c) */
 /* "Show Randomized Item Models" (GAMEPLAY ini biorand_item_models, default 1; pc/glue/itemmdl_glue.c): an item spot whose
    pickup BioRand changed shows the new item's ground model. Its catalogue: per item id the MLB of its first item record

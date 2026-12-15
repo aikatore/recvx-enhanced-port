@@ -804,6 +804,17 @@ is sent, nothing is stored apart from a skipped version (`update_skip` in `recvx
 Started from [RecompLauncher](#recomplauncher), the game never checks for updates or installs one: the
 launcher does. The title and **Check For Updates** say "RecompLauncher keeps this up to date".
 
+**BioRand updates**: the BioRand program (the randomizer's generator, downloaded on first use) is checked only
+when you use BioRand: when GAME SETUP shows Game Type BioRand (NEW GAME, EXTRA > BIORAND, your co-op lobby
+as host), on the old BIORAND screen, and when you start a BioRand game. Then, at most once a day, the game asks
+GitHub in the background whether a newer BioRand is out; nothing waits for it, and no answer (offline, GitHub's
+limit) shows nothing. Only when there is a newer one does the BioRand screen ask: **YES** downloads it (verified,
+as **Check for BioRand Updates** does), **LATER** asks again after the next day's check, **SKIP THIS VERSION**
+until an even newer one is out (`biorand_skip` in `recvx.ini`; the last check's time is `biorand_check_time`).
+A game you start is never held up: an answer that comes later is asked about the next time you open BioRand.
+**Check For Updates** Off turns this off too; RecompLauncher does not update BioRand, so it runs there as well.
+Not on Android, which imports BioRand packs instead.
+
 ## RecompLauncher
 
 [RecompLauncher](https://recomplauncher.com) installs and updates the game from the project's GitHub

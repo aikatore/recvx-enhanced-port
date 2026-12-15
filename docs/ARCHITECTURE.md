@@ -1546,6 +1546,16 @@ What the options do in detail, beyond [USER_GUIDE.md](USER_GUIDE.md#settings):
   RESTART NOW: `SDL_EVENT_QUIT`, and at quit `recvx.ini` is written and the executable started again
   with the same arguments in the starting directory.
   Test aids: [Environment variables](#environment-variables).
+- **BioRand update check** (`biorand.c` `biorand_auto_check` / `_offer` / `_skip`, the thread `biorand_dl.c`
+  `biorand_auto_start`): only where BioRand is used: GAME SETUP with Game Type BioRand (NEW GAME, EXTRA > BIORAND,
+  the co-op host's lobby; `setup_glue.c` `bio_auto`, START GAME), the legacy BIORAND screen's open. Once a run at
+  most, and only with the CLI installed, ini `biorand_check_time` (Unix seconds of the last answered check) a day old,
+  `update_check` not Off and no `RECVX_UPDATE_CHECK=0` (RecompLauncher does not stop it: the launcher does not manage
+  BioRand; Android: never). Its own thread (one API GET into the system's temporary folder, `brdl_temp_file`), so the
+  download/generate jobs never wait for it; errors are logged only, and only an answer sets `biorand_check_time`. A
+  nightly digest other than `biorand_cli_digest` and ini `biorand_skip` is offered once that run, where no other
+  dialog is up: GAME SETUP's flow 6 / the BIORAND screen's `A_AUTO` (YES = the verified install, LATER, SKIP THIS
+  VERSION = `biorand_skip`). Pure decisions `brdl_auto_due` / `brdl_auto_newer`: `test_biorand_dl`.
 - **Unlock With No Key** (F2): locks act as if you carried their key, without it entering your inventory;
   switching it counts at once, also in the current room. Examining a locked door, a card reader or
   the spot for an emblem, plate or jewel uses the key there as the item screen's Use would (or the
@@ -1990,7 +2000,7 @@ and game frames for game-state aids, as noted. Co-op test aids (`RECVX_COOP_*`,
 | `RECVX_SKIP_MOVIES=1` | movies end after 30 game frames without decoding (repeatable test runs) |
 | `RECVX_SKIP_CINE=n` | skip every cutscene after n game frames, as its skip button |
 | `RECVX_MOVIE=n` | play `MV_n.PSS` in place of every movie (e.g. the intro at start-up with `skip_intro = 0`) |
-| `RECVX_UPDATE_CHECK=0` | no update check (no network) and the title's newest version reads "off", as with the setting Off; the headless scripts (`layout_check.sh`, `room_test.sh`, `compare_native.sh`) set it |
+| `RECVX_UPDATE_CHECK=0` | no update check (no network; nor BioRand's automatic check) and the title's newest version reads "off", as with the setting Off; the headless scripts (`layout_check.sh`, `room_test.sh`, `compare_native.sh`) set it |
 | `RECVX_UPDATE_FAKE=v0.7.0` | the title shows this as the newest version, without asking anyone (screenshots; not with `RECVX_UPDATE_CHECK=0` or under RecompLauncher) |
 | `RECVX_UPDATE_FAKE_VERSION=v0.7.0` | the running build counts as this version (the update dialog against real or test releases) |
 | `RECVX_UPDATE_GITHUB_TEST=url` | GitHub's release list from here instead (`RECVX_UPDATE_GITHUB`); a `file:///…` JSON also allows `file://` archives (Linux, curl): a made-up release for the whole install, a missing file for GitHub failing (then the server), a `{"message":…}` file for the rate limit |

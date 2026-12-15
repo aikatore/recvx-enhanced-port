@@ -48,7 +48,8 @@ int pc_ui_text_wrap(float x, float y, float w, const char* s, float sc, unsigned
 void pc_title_word_newgame(float cx, float y, unsigned int col, unsigned int shadow);   /* lobby_glue.c */
 void pc_lobby_models(const Setting* s, int c);   /* lobby_glue.c: the 3D model page for a look row */
 unsigned coop_partner_import_id(void);           /* coop_glue.c: the partner's cast_import_id (the cast's imports, cast_glue.c) */
-void pc_biorand_flow_open(int what, int d);      /* biorand_menu.c: its dialogs for START GAME (1), the update check (2), Import BioRand Pack (4), a message (5) */
+void pc_biorand_flow_open(int what, int d);      /* biorand_menu.c: its dialogs for START GAME (1), the update check (2), Import BioRand Pack (4), a message (5),
+                                                    the automatic update check's offer (6) */
 int  pc_biorand_flow(void);
 void pc_biorand_menu_close(void);
 void overlay_request(int which);                 /* overlay.cpp: an F-key window (4: F9, import) */
@@ -136,6 +137,18 @@ static const char* bio_string(char* buf, int n) { biorand_seed_encode(bio(), buf
 /* the installed pack is this setup's (START GAME plays it as it is) */
 static int bio_ready(void) { char t[BIORAND_SEED_CAP]; return biorand_pack() && (!BIORAND_GENERATES || !strcmp(biorand_seed_string(), bio_string(t, sizeof(t)))); }
 static int bio_at(const MenuRow* m) { return m->kind == ML_BIO ? biorand_opt_find(m->ref) : -1; }
+/* BioRand's automatic update check (biorand.h): GAME SETUP with Game Type BioRand is "the BioRand menu" (NEW GAME's,
+   EXTRA > BIORAND, the co-op host's; never a guest's or in game). The check runs in the background; its offer opens
+   here as GAME SETUP's dialog (flow 6) once it has answered, between two frames of the rows, never over another dialog. */
+static int bio_auto(void)
+{
+    if (!gs.type || gs.flow || (ctx() != SC_NEWGAME && ctx() != SC_LOBBY_HOST)) return 0;
+    biorand_auto_check();
+    if (!biorand_auto_offer()) return 0;
+    gs.flow = 6;
+    pc_biorand_flow_open(6, 0);
+    return 1;
+}
 
 /* ---------------------------------------------------------------- the looks (YOU) */
 static int look_original(void) { return g_appear_per ? appear_choice(g_coop.chr, 0) == 0 && appear_choice(g_coop.chr, 1) == 0 : g_coop.chr == 0; }
@@ -504,6 +517,7 @@ static int start_game(void)
     int d = pc_newgame_difficulty(-1);
     if (ctx() == SC_LOBBY_HOST) return UR_START;   /* (the lobby starts it: a save, or setup_lobby_start) */
     if (ctx() != SC_NEWGAME) return UR_STAY;
+    if (gs.type) biorand_auto_check();   /* (in the background: the game starts as it would; an update is offered next time) */
     if (gs.type && !bio_ready() && !BIORAND_GENERATES) { ui_rows_say(tr(BIORAND_NO_PACK)); CallSystemSe(0, 1); return UR_STAY; }   /* (Android) */
     if (gs.type && !bio_ready()) {   /* BioRand's dialogs: generate (and download it first), then start */
         bio_saved();
@@ -857,6 +871,7 @@ int pc_game_setup(void)
         if (r == 2) { gs.flow = 0; pc_game_setup_close(); host_log("setup: START GAME: BioRand generated, the game starts\n"); return 2; }
         return 0;
     }
+    if (bio_auto()) return 0;
     switch (ui_rows_run(AdvWork.PortId, 1)) {
     case UR_BACK: r = 1; break;
     case UR_START: r = 2; break;
@@ -928,6 +943,7 @@ int setup_flow_frame(void)
    on or off for it), 1 BioRand's dialogs first (setup_flow_frame: generate, then start) */
 int setup_lobby_start(int d)
 {
+    if (gs.type) biorand_auto_check();   /* (in the background: the game starts as it would; an update is offered next time) */
     if (gs.type && !bio_ready()) { bio_saved(); gs.flow = BIORAND_GENERATES ? 1 : 5; pc_biorand_flow_open(gs.flow, d); return 1; }   /* (Android: why not) */
     biorand_game(gs.type);
     sys->gm_mode = d;
@@ -945,10 +961,11 @@ int pc_setup_lobby(void)
         __atomic_store_n(&g_lobby_io.paste_req, 0, __ATOMIC_RELEASE);
         paste_end(g_lobby_io.paste);
     }
-    if (gs.flow) {   /* (Check for BioRand Updates) */
+    if (gs.flow) {   /* (Check for BioRand Updates, the automatic check's offer) */
         if (setup_flow_frame() == 2) { setup_lobby_close(); return 3; }
         return 0;
     }
+    if (bio_auto()) return 0;
     switch (ui_rows_run(AdvWork.PortId, 1)) {
     case UR_BACK: r = 1; break;
     case UR_START: r = 2; break;

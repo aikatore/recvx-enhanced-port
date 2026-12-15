@@ -330,6 +330,8 @@ void config_load(void)
         else if (!strncmp(line, "import_", 7) && import_iso_line(line)) continue;   /* import_<key>_iso */
         else if (sscanf(line, " language = %7s", k) == 1) { for (int l = 0; l < LANG_COUNT; l++) if (!strcmp(k, lang_codes[l])) g_lang = l; continue; }   /* (lang.h) */
         else if (sscanf(line, " biorand_cli_digest = %71s", g_biorand_cli_digest) == 1) continue;   /* the installed BioRand CLI (biorand_dl.h) */
+        else if (sscanf(line, " biorand_skip = %71s", g_biorand_skip) == 1) continue;   /* the automatic BioRand check's SKIP THIS VERSION (biorand_dl.h) */
+        else if (sscanf(line, " biorand_check_time = %lld", &ll[0]) == 1) { g_biorand_check_time = ll[0]; continue; }   /* ... its last answer (Unix seconds) */
         else if (sscanf(line, " update_skip = %31s", g_update_skip) == 1) continue;   /* SKIP THIS VERSION (update.h) */
         else if (sscanf(line, " whatsnew_seen = %31s", g_whatsnew_seen) == 1) continue;   /* WHAT'S NEW opened in this version (changelog.h) */
         else if (sscanf(line, " biorand_seed = %71s", g_biorand_seed) == 1) continue;   /* the BioRand generator's options (biorand_opts.h), checked when used */
@@ -451,6 +453,8 @@ static int write_ini(FILE* f, void* ud)
     if (g_import.dc_steve) fprintf(f, "import_%s_steve = %d\n", import_sources[IMPORT_DREAMCAST].key, g_import.dc_steve);
     if (g_lang) fprintf(f, "language = %s\n", lang_codes[g_lang]);
     if (g_biorand_cli_digest[0]) fprintf(f, "biorand_cli_digest = %s\n", g_biorand_cli_digest);
+    if (g_biorand_skip[0]) fprintf(f, "biorand_skip = %s\n", g_biorand_skip);
+    if (g_biorand_check_time) fprintf(f, "biorand_check_time = %lld\n", (long long)g_biorand_check_time);
     if (g_update_skip[0]) fprintf(f, "update_skip = %s\n", g_update_skip);
     if (g_whatsnew_seen[0]) fprintf(f, "whatsnew_seen = %s\n", g_whatsnew_seen);
     if (g_biorand_seed[0]) fprintf(f, "biorand_seed = %s\n", g_biorand_seed);

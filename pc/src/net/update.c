@@ -41,11 +41,6 @@ static int env_off(void) { const char* e = SDL_getenv("RECVX_UPDATE_CHECK"); ret
 static int ask_github(void)
 {
     const char* url = SDL_getenv("RECVX_UPDATE_GITHUB_TEST");
-#ifdef _WIN32
-    const char* dir = SDL_getenv("TEMP");
-#else
-    const char* dir = SDL_getenv("TMPDIR");
-#endif
     char file[1100];
     char* body = NULL;
     size_t len = 0;
@@ -53,23 +48,7 @@ static int ask_github(void)
     if (!url) url = RECVX_UPDATE_GITHUB;
     cj.allow_file = !strncmp(url, "file:///", 8);
     if (!brdl_url_ok(url, cj.allow_file)) { host_log("update: cannot use %s\n", url); return 0; }
-    if (!dir || !*dir) dir = SDL_getenv("TMP");
-#ifndef _WIN32
-    if (!dir || !*dir) dir = "/tmp";
-#endif
-    if (!dir) return 0;
-    /* the answer in a file of the system's temporary folder (the game's folder may be read-only), one per process; POSIX:
-       made by us (mkstemp) before curl writes it, so no one else's file or link of that name is written through */
-#ifdef _WIN32
-    SDL_snprintf(file, sizeof(file), "%s/recvx-update-%llu.json", dir, (unsigned long long)SDL_GetCurrentThreadID());
-#else
-    {
-        int fd;
-        SDL_snprintf(file, sizeof(file), "%s/recvx-update-XXXXXX", dir);
-        if ((fd = mkstemp(file)) < 0) { host_log("update: cannot create a file in %s\n", dir); return 0; }
-        close(fd);
-    }
-#endif
+    if (!brdl_temp_file(file, sizeof(file), "recvx-update")) return 0;   /* (the system's temporary folder) */
     if (brdl_fetch(&cj, url, file, API_MAX, 1)) body = SDL_LoadFile(file, &len);
     SDL_RemovePath(file);
     if (!body) return 0;   /* (brdl_fetch logged why) */
