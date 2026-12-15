@@ -561,7 +561,7 @@ more):
 | `variants`, `emodel` | enemy variants (the built-in table, `mods/enemies.ini`); "Enemy Models": categories, choices, picks, ini keys |
 | `cast` | the cutscene cast randomizer's picks and the voice lines; which hand pieces of the original character are hidden on a model drawn in its place (`cast_piece_hide`) |
 | `voice_curation` | `pc/tools/voice_curation.py` on a made-up file |
-| `voice_plan`, `voice_plan_game` | `recvx --voice-plan`: refused without a disc; with it the plan's shape, the voice tool's joined sets (each said as ONE line, its later parts quiet) over several seeds and casts, with `RECVX_TEST_MODS=<mods folder with import/umbrella, darkside>` also with the imported models and lines; and a few scenes run headless against the plan, a joined set's later parts quiet in the game too (disc) |
+| `voice_plan`, `voice_plan_game` | `recvx --voice-plan`: refused without a disc; with it the plan's shape, the voice tool's joined sets (each said as ONE line, its later parts quiet) over several seeds and casts (also "All models": a speaker drawn as a monster makes its sounds once per set), with `RECVX_TEST_MODS=<mods folder with import/umbrella, darkside>` also with the imported models and lines; and a few scenes run headless against the plan, a joined set's later parts quiet in the game too, also after a monster's sounds (0030, "All models") (disc) |
 | `placer`, `devcine` | the `--dev` object placer's file; the `--dev` cutscene log |
 | **BioRand, updater** | |
 | `biorand_dl`, `biorand_dl_install` | the BioRand CLI download: SHA-256, the release JSON, the URL allowlist; (Linux) the whole install from a made-up release |

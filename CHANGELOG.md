@@ -33,6 +33,9 @@
 
 ### Fixes
 
+- **Randomize Voice Lines**: a character drawn as a monster (e.g. with Cutscene Models "All models") no longer makes a
+  burst of monster sounds for every piece of a sentence that is split over several voice lines; it makes its sounds once
+  for the whole sentence, as a replaced voice line already did.
 - **Text fields** (player name, room code, password, server, seeds): pressing Enter to confirm no longer opens the
   field again right away, and Esc to cancel no longer also leaves the settings page.
 - **Imported models** (e.g. The Darkside Chronicles' characters) in cutscenes no longer show the original

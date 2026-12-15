@@ -566,10 +566,10 @@ void pc_voice_tick(void)
     if (getenv("RECVX_MOUTH_TRACE")) mouth_trace();
 }
 
-static int creature_line(unsigned seed, int m, int disc, int vid, int sp, int own)
+static int creature_line(unsigned seed, int m, int disc, int vid, int sp, int own, int full)   /* full: a group's parts' time together (0: the line's) */
 {
     unsigned char cand[64];
-    int len[64], room = 0, n = 0, c, i, xb = 0, alt, ms, k, tot, at;
+    int len[64], room = 0, n = 0, c, i, xb = 0, alt, ms, k, tot, at, fill;
     char list[96];
     for (alt = 0; !n && (c = voice_creature(m, alt, &room, cand, 64)) > 0; alt++) {   /* (the programs of the bank found) */
         if (!(xb = snd_xbank_load(room))) continue;
@@ -578,9 +578,10 @@ static int creature_line(unsigned seed, int m, int disc, int vid, int sp, int ow
     }
     if (!n) return 0;
     ms = adx_length_ms(PatId[1], vid);
+    fill = full > ms ? full : ms;   /* (a group: its sounds fill all its parts' time, the later parts stay quiet; the script waits this one's) */
     StopVoice(0);   /* (the line before, as PlayVoiceEx2 stops it; vl, cr cleared) */
     for (k = 0; k < n && cand[k] != cr.last; k++);   /* (the sound before, of this model in this room) */
-    cr.seq_n = voice_creature_plan(seed, room_file_now(), disc, vid, len, n, ms, VOICE_GRACE_MS, cr.last_m == m && k < n ? k : -1, cr.seq, 3);
+    cr.seq_n = voice_creature_plan(seed, room_file_now(), disc, vid, len, n, fill, VOICE_GRACE_MS, cr.last_m == m && k < n ? k : -1, cr.seq, 3);
     for (i = 0, tot = 0, at = 0; i < cr.seq_n; i++) {   /* (programs and lengths; the log's list) */
         cr.len[i] = len[cr.seq[i]]; cr.seq[i] = cand[cr.seq[i]];
         tot += (i ? VOICE_CR_GAP_MS : 0) + cr.len[i];
@@ -589,17 +590,18 @@ static int creature_line(unsigned seed, int m, int disc, int vid, int sp, int ow
     cr.last = cr.seq[cr.seq_n - 1]; cr.last_m = m;
     vl.on = 1; vl.rec = sp; vl.ms = ms; vl.lip = NULL; vl.t0 = SDL_GetTicks();   /* (the script waits the original's time) */
     vl.snd = 2; vl.hush[sp] = 1;
-    if (ms > 0 && ms < VOICE_SHORT_MS && cr.len[0] > ms + VOICE_GRACE_MS) {   /* a gasp, and none of its sounds is as short: quiet */
+    if (fill > 0 && fill < VOICE_SHORT_MS && cr.len[0] > fill + VOICE_GRACE_MS) {   /* a gasp, and none of its sounds is as short: quiet */
         host_log("voices: room %04d record %d: %s's line %d/%d (%d ms) is a short sound and %s has none: quiet\n", room_file_now(), sp, cast_name(own), disc, vid, ms, actor_model(m)->name);
         return 1;
     }
-    host_log("voices: room %04d record %d: %s's line %d/%d (%d ms), shown as %s -> %d of its sounds from RM_%04d bank 3: %s%s\n", room_file_now(), sp,
-             cast_name(own), disc, vid, ms, actor_model(m)->name, cr.seq_n, room, list, ms > 0 && tot > ms + VOICE_GRACE_MS ? ", none shorter: cut" : "");
+    host_log("voices: room %04d record %d: %s's line %d/%d (%d ms), shown as %s -> %d of its sounds from RM_%04d bank 3: %s%s%s\n", room_file_now(), sp,
+             cast_name(own), disc, vid, ms, actor_model(m)->name, cr.seq_n, room, list, fill > ms ? ", for the whole group" : "",
+             fill > 0 && tot > fill + VOICE_GRACE_MS ? ", none shorter: cut" : "");
     cr.xb = xb; cr.k = 0;
     cr_play(cr.seq[0]);
     cr.n = 1;
     cr.end = vl.t0 + (uint64_t)cr.len[0];
-    cr.cap = ms > 0 && tot > ms + VOICE_GRACE_MS ? vl.t0 + (uint64_t)(ms + VOICE_GRACE_MS) : 0;
+    cr.cap = fill > 0 && tot > fill + VOICE_GRACE_MS ? vl.t0 + (uint64_t)(fill + VOICE_GRACE_MS) : 0;
     return 1;
 }
 
@@ -611,20 +613,21 @@ static int creature_line(unsigned seed, int m, int disc, int vid, int sp, int ow
    while one sounds; faded out VOICE_GRACE_MS after the original's end where they go on longer (vl.cap), or before the next
    line where it starts sooner (gap: voice_played_ms, as an inserted line's VOICE_CUT_FADE; its PlayVoiceEx2 would cut them
    hard). 1: done, *ret what pc_voice_on returns (the first file, *ptid its partition; -1 quiet) */
-static int monster_line(unsigned seed, int m, int disc, int vid, int sp, int own, int gap, int* ret, int* ptid)
+static int monster_line(unsigned seed, int m, int disc, int vid, int sp, int own, int gap, int full, int* ret, int* ptid)   /* full: as creature_line's */
 {
-    int files[256], len[256], seq[3], imp = 0, n = voice_monster(m, &imp, files, len, 256), ms, k, i, c, tot = 0, at = 0;
+    int files[256], len[256], seq[3], imp = 0, n = voice_monster(m, &imp, files, len, 256), ms, k, i, c, tot = 0, at = 0, fill;
     char dir[1200], list[96], cut[40] = "";
     if (n <= 0) return 0;
     import_voices_path(imp ? IMPORT_DARKSIDE : IMPORT_UMBRELLA, dir, (int)sizeof dir - 8);
     if (strrchr(dir, '/')) strcpy(strrchr(dir, '/') + 1, "monster");
     if (!adx_folder_partition(MONSTER_PT + imp, dir)) return 0;   /* (the folder gone: the stand-ins) */
     ms = adx_length_ms(PatId[1], vid);
+    fill = full > ms ? full : ms;   /* (a group: all its parts' time, as creature_line) */
     for (k = 0; k < n && files[k] != mq.last; k++);   /* (the sound before, of this model) */
-    c = voice_creature_plan(seed, room_file_now(), disc, vid, len, n, ms, VOICE_GRACE_MS, mq.last_m == m && k < n ? k : -1, seq, 3);
+    c = voice_creature_plan(seed, room_file_now(), disc, vid, len, n, fill, VOICE_GRACE_MS, mq.last_m == m && k < n ? k : -1, seq, 3);
     vl.on = 1; vl.rec = sp; vl.ms = ms; vl.lip = NULL; vl.t0 = SDL_GetTicks();   /* (the script waits the original's time) */
     vl.snd = 1; vl.hush[sp] = 1;
-    if (ms > 0 && ms < VOICE_SHORT_MS && len[seq[0]] > ms + VOICE_GRACE_MS) {   /* a gasp, and none of its sounds is as short: quiet */
+    if (fill > 0 && fill < VOICE_SHORT_MS && len[seq[0]] > fill + VOICE_GRACE_MS) {   /* a gasp, and none of its sounds is as short: quiet */
         host_log("voices: room %04d record %d: %s's line %d/%d (%d ms) is a short sound and %s has none: quiet\n", room_file_now(), sp, cast_name(own), disc, vid, ms, actor_model(m)->name);
         vl.snd = 0;
         *ret = -1;
@@ -638,12 +641,12 @@ static int monster_line(unsigned seed, int m, int disc, int vid, int sp, int own
     }
     mq.n = c; mq.k = 1; mq.pt = MONSTER_PT + imp; mq.last = mq.vid[c - 1]; mq.last_m = m;
     vl.iend = vl.t0 + (uint64_t)tot;
-    vl.cap = ms > 0 && tot > ms + VOICE_GRACE_MS ? vl.t0 + (uint64_t)(ms + VOICE_GRACE_MS) : 0;
+    vl.cap = fill > 0 && tot > fill + VOICE_GRACE_MS ? vl.t0 + (uint64_t)(fill + VOICE_GRACE_MS) : 0;
     if (gap > 0 && tot > gap && (!vl.cap || vl.t0 + (uint64_t)gap < vl.cap + VOICE_FADE_MS))   /* (faded out by the next line's start) */
         vl.cap = vl.t0 + (uint64_t)(gap > VOICE_FADE_MS ? gap - VOICE_FADE_MS : 0);
     if (vl.cap) snprintf(cut, sizeof cut, ", faded out at %d ms", (int)(vl.cap - vl.t0));
-    host_log("voices: room %04d record %d: %s's line %d/%d (%d ms), shown as %s -> %d of its own sounds (%s monster/): %s%s\n", room_file_now(), sp,
-             cast_name(own), disc, vid, ms, actor_model(m)->name, c, imp ? "darkside" : "umbrella", list, cut);
+    host_log("voices: room %04d record %d: %s's line %d/%d (%d ms), shown as %s -> %d of its own sounds (%s monster/): %s%s%s\n", room_file_now(), sp,
+             cast_name(own), disc, vid, ms, actor_model(m)->name, c, imp ? "darkside" : "umbrella", list, fill > ms ? ", for the whole group" : "", cut);
     *ptid = mq.pt;
     *ret = mq.vid[0];
     return 1;
@@ -789,8 +792,23 @@ int pc_voice_on(int vid, int kind, int rec, const unsigned char* next, int* ptid
     own = sure ? cv->chr : cast_character(ene[sp].id, ene[sp].mdlver);   /* (checked by hand: that character's line, also from the twin's record) */
     m = shown_model(sp);
     chr = voice_model_chr(m);
-    if (own >= 0 && chr < 0 && monster_line((unsigned)o->seed, m, disc, vid, sp, own, gap, &lms, ptid)) return lms;   /* (its own sounds) */
-    if (own >= 0 && chr < 0 && creature_line((unsigned)o->seed, m, disc, vid, sp, own)) return -1;   /* (bhVoiceOn plays nothing) */
+    if (own >= 0 && cv && cv->flags & VOICE_PART && vid == want) {   /* (a group's later part right after the part before: what is said in
+        place of its first, a line or an enemy's sounds, takes all their time; before any other rule, the plan's order too: plan_make) */
+        ms = adx_length_ms(PatId[1], vid);
+        gpart = cv->next; vl.gnext = gn;
+        host_log("voices: room %04d record %d: line %d/%d (%d ms), a later part of a group said as one: quiet, the line in place of its first plays on\n", room_file_now(), sp, disc, vid, ms);
+        quiet(sp, ms);
+        vl.snd = vl.iend ? 1 : cr.n ? 2 : 0;   /* (the mouth moves on while that line sounds: its lips, which this part's LipSet does not restart) */
+        vl.part = 1;
+        return -1;
+    }
+    if (own >= 0 && chr < 0) {   /* shown as an enemy: its sounds, for a group's first part once for all the parts (gpart: the later ones quiet) */
+        unsigned short gh = cv && cv->next != 0xFFFF && !(cv->flags & VOICE_PART) ? cv->next : 0xFFFF;
+        if (gh != 0xFFFF) voice_parts();   /* (group_ms) */
+        full = gh != 0xFFFF ? group_ms(disc, vid) : 0;
+        if (monster_line((unsigned)o->seed, m, disc, vid, sp, own, gap, full, &lms, ptid)) { gpart = gh; return lms; }   /* (its own sounds) */
+        if (creature_line((unsigned)o->seed, m, disc, vid, sp, own, full)) { gpart = gh; return -1; }   /* (bhVoiceOn plays nothing) */
+    }
     if (own >= 0 && chr >= 0 && voice_base(chr) == own) KEEP("shown as its own character");   /* (an imported Chris too: his own lines) */
     if (own < 0 || chr < 0) KEEP(own < 0 ? "not a story character" : "shown as a model without lines");
     ms = adx_length_ms(PatId[1], vid);
@@ -800,14 +818,6 @@ int pc_voice_on(int vid, int kind, int rec, const unsigned char* next, int* ptid
         return quiet(sp, ms);
     }
     voice_parts();
-    if (cv && cv->flags & VOICE_PART && vid == want) {   /* (a group's later part: the line in place of its first takes all their time) */
-        gpart = cv->next; vl.gnext = gn;
-        host_log("voices: room %04d record %d: line %d/%d (%d ms), a later part of a group said as one: quiet, the line in place of its first plays on\n", room_file_now(), sp, disc, vid, ms);
-        quiet(sp, ms);
-        vl.snd = vl.iend ? 1 : 0;   /* (the mouth moves on while that line sounds: its lips, which this part's LipSet does not restart) */
-        vl.part = 1;
-        return -1;
-    }
     gpart = cv && cv->next != 0xFFFF && !(cv->flags & VOICE_PART) ? cv->next : 0xFFFF;
     full = gpart != 0xFFFF ? group_ms(disc, vid) : ms;
     if (own >= 2 && plan_find(room_file_now(), ofs, vid, chr, &l))   /* (the plan's line: the same in every playthrough of the seed) */
@@ -941,15 +951,15 @@ static int plan_make(const EnemyOpts* o)
         else if (v->sp < 0) p->res = "no speaker";
         else if (v->own < 0) p->res = "not a story character";
         else {
-            int chr = p->chr = voice_model_chr(p->m);
-            if (chr < 0 && p->m >= 0 && voice_monster(p->m, &k, (int[1]){ 0 }, (int[1]){ 0 }, 1) > 0) { p->kind = "enemy"; p->res = "shown as an imported monster: its own sounds"; }
-            else if (chr < 0 && p->m >= 0 && voice_creature(p->m, 0, &k, (unsigned char[64]){ 0 }, 64) > 0) { p->kind = "enemy"; p->res = "shown as an enemy: its sounds"; }
+            int chr = p->chr = voice_model_chr(p->m), gh = cv && cv->next != 0xFFFF && !(cv->flags & VOICE_PART) ? cv->next : 0xFFFF;
+            if (cv && cv->flags & VOICE_PART && v->vid == want) { gpart_ = cv->next; p->kind = "group_silent"; p->res = "a later part of a group: the line in place of its first plays on"; }
+            else if (chr < 0 && p->m >= 0 && voice_monster(p->m, &k, (int[1]){ 0 }, (int[1]){ 0 }, 1) > 0) { gpart_ = gh; p->kind = "enemy"; p->res = "shown as an imported monster: its own sounds"; }
+            else if (chr < 0 && p->m >= 0 && voice_creature(p->m, 0, &k, (unsigned char[64]){ 0 }, 64) > 0) { gpart_ = gh; p->kind = "enemy"; p->res = "shown as an enemy: its sounds"; }
             else if (chr >= 0 && voice_base(chr) == v->own) {
                 for (k = 0; v->own >= 2 && k < voice_count(chr); k++)
                     if (voice_line(chr, k)->disc == v->disc && voice_line(chr, k)->vid == v->vid) { voice_said_add(&plan_said, voice_line(chr, k)); break; }
                 p->res = "shown as its own character";
             } else if (chr < 0) p->res = p->m >= 0 ? "shown as a model without lines" : p->why ? p->why : "drawn as itself";
-            else if (cv && cv->flags & VOICE_PART && v->vid == want) { gpart_ = cv->next; p->kind = "group_silent"; p->res = "a later part of a group: the line in place of its first plays on"; }
             else {
                 gpart_ = cv && cv->next != 0xFFFF && !(cv->flags & VOICE_PART) ? cv->next : 0xFFFF;
                 full = gpart_ != 0xFFFF ? group_ms(v->disc, v->vid) : p->ms;
@@ -988,9 +998,10 @@ static int plan_find(int room, int ofs, int vid, int chr, const VoiceLine** l)
 
 /* what the plan depends on: the catalogue's key (the room files, the lines checked by hand), the played lengths, the seed
    and the cast options in effect (a co-op guest's: the host's); 0 none yet (the catalogue not read) */
-#define PLAN_FORMAT 4   /* (bump with a change to what the plan picks; 2: the looks and monsters of D20, coop_look_model, cast_want; 3: the
+#define PLAN_FORMAT 5   /* (bump with a change to what the plan picks; 2: the looks and monsters of D20, coop_look_model, cast_want; 3: the
                            imported voice lines, disc 3; 4: a checked line of an Ashford twin said by the other's record, voice_twin;
-                           an imported monster makes the sounds of the game's like it, voice_creature) */
+                           an imported monster makes the sounds of the game's like it, voice_creature; 5: a group's later parts quiet
+                           before any other rule, also after an enemy's sounds in place of its first) */
 static unsigned plan_key(const EnemyOpts* o)
 {
     int imports = import_count(o);
@@ -1173,11 +1184,17 @@ static void voice_end(const char* by)   /* by: what stops an inserted line still
     vl.on = 0; vl.part = 0;
     memset(vl.hush, 0, sizeof vl.hush);
     if (vl.mouth && by) mouth_stop();   /* (a group's next part: the line in place of it plays on, its mouth too) */
+    if (!by) return;   /* (... and so do an enemy's sounds in place of a group: cast_room's voice_room stops them at a room change) */
     if (cr.n) { cr.n = 0; StopSe(CR_SLOT); }   /* (an enemy's sound stops as the line would) */
     mq.n = 0;   /* (an imported monster's next ones start no more) */
 }
 
-static void voice_room(void) { cr.last = -1; mq.last = -1; }
+static void voice_room(void)   /* (after voice_end(NULL): an enemy's sounds stop with the room, its bank goes) */
+{
+    if (cr.n) { cr.n = 0; StopSe(CR_SLOT); }
+    mq.n = 0;
+    cr.last = -1; mq.last = -1;
+}
 
 /* StopVoice (sdfunc.c): VoiceOff, a skip, the line before an enemy's sounds; the slot stops or fades as the game asks */
 void pc_voice_stop(void)

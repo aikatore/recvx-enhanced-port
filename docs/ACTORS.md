@@ -1457,7 +1457,9 @@ group's next part (`voice_curated`, `cast.h`). The rules:
   waits each one's own length): `bhVoiceOn` stops the line before ahead of each `VoiceOn`, so for the part wanted next
   `pc_voice_stop` lets it be (`keep_playing`: ADX slot 1's flag clear for `StopAdx`, put back in `pc_voice_on`). Only
   while the parts follow one another: a later part that another scene says on its own, not right after the part before,
-  is a line of its own. The later parts are never inserted on their own. The tool makes groups on its main page (split
+  is a line of its own. The later parts are never inserted on their own; a later part right after the part before is
+  quiet before any other rule looks at it (its speaker or look), and a first part said by a speaker drawn as an enemy
+  makes that enemy's sounds once for the whole set ("Enemy models" "Joined sets"). The tool makes groups on its main page (split
   lines) and on its Cutscenes page (a scene's lines in play order: consecutive lines joined as one, for scenes where one
   sentence spans several files and each got a line of its own). (Six groups so far, all in Steve's main gate scene, RM_0030.)
 * **Not checked**: the port's own guess as above.
@@ -1878,6 +1880,12 @@ own sounds in place of every line of it, from the speakers above (the cast, the 
   a row); then one per line, which left long lines mostly silent. Nothing loops by itself: a program whose first
   sample loops has no length (`snd_xbank_prog_ms` 0) and is never picked, and the driver keys a sound off at its
   length.
+* **Joined sets** (the voice tool's groups, "Lines checked by hand"): the first part's sounds are planned for all the
+  parts' time together (`group_ms`; the cut at `VOICE_GRACE_MS` after that), the later parts stay quiet and the sounds
+  play on through them (`voice_end(NULL)` leaves them be, `voice_room` stops them at a room change). Until 0.8.4 each
+  part made sounds of its own: Steve drawn as a monster in 0030 made 22 bursts for 22 lines, now 9 (the plan:
+  `enemy` on the first part, `group_silent` on the later ones; ctests `voice_plan`, "All models" casts, and
+  `voice_plan_game`'s `rm0030all`).
 * **Mouth**: no lips of the sounds; the `LipSet` runs as the script has it, so a model with a face moves its
   mouth with the original line, as before.
 * **Co-op and replays**: the sounds come from the seed, the room file and the line (and the sound before, in the

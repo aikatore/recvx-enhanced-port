@@ -54,12 +54,14 @@ with tempfile.TemporaryDirectory() as tmp:
 
     # The voice tool's joined sets (groups: lines said as one, voice_curation.inc's next part and VOICE_PART; docs/ACTORS.md
     # "Groups"): wherever a group's parts follow one another in a script, ONE line stands for all of them. A first part said as a
-    # line, a grunt or quiet: every later part group_silent (its "group" the first's file, "group_part" 1, 2, ...), never a line of
+    # line, a grunt, quiet or an enemy's sounds: every later part group_silent (its "group" the first's file, "group_part" 1, 2, ...), never a line of
     # its own; a first part kept: the later parts kept too. A later part is never put in another line's place, and group_silent
     # only ever follows the part before it. Across seeds and casts (each record swapped, the voice_plan_game cast; the ini's
     # Randomize Voice Lines on or off: the export plans as on either way) and, with RECVX_TEST_MODS (a mods folder whose import/
     # holds Umbrella Chronicles / Darkside Chronicles imports, e.g. a copy of the user's), with the imported models and lines.
-    # (A speaker drawn as an enemy makes that enemy's sounds for each part, "enemy": not a voice line, left out here.)
+    # A speaker drawn as an enemy (Cutscene Models "All models", a custom list with monsters) makes that enemy's sounds ONCE for
+    # the set, filling all its parts' time: before 0.8.5 each part made its own (RM_0030 Steve's 1/43..47: five bursts of up to
+    # three monster sounds); the casts below with enemies must have such sets (en: their count).
     inc = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "host", "voice_curation.inc")).read().split("#else")[0]
     nxt, part = {}, set()
     for disc, vid, fl, nx in re.findall(r"\{ (\d+), (\d+), -?\d+, (\d+), (0x[0-9A-F]+) \}", inc):
@@ -68,8 +70,8 @@ with tempfile.TemporaryDirectory() as tmp:
     heads = [k for k in nxt if k not in part]
     assert len(heads) >= 40 and all((k[0], v) in part for k, v in nxt.items()), (len(heads), "a next part not marked VOICE_PART")
 
-    def groups(d, label):
-        n, bad = 0, []
+    def groups(d, label, enemies=False):
+        n, en, bad = 0, 0, []
         for s in d["scenes"]:
             L = s["lines"]
             for i, l in enumerate(L):
@@ -81,26 +83,28 @@ with tempfile.TemporaryDirectory() as tmp:
                 seq, c = [l], k
                 while c in nxt and i + len(seq) < len(L) and (L[i + len(seq)]["disc"], L[i + len(seq)]["vid"]) == (c[0], nxt[c]):
                     seq.append(L[i + len(seq)]); c = (c[0], nxt[c])
-                if len(seq) < 2 or r["kind"] == "enemy": continue
-                n += 1
-                want = "group_silent" if r["kind"] in ("line", "grunt", "quiet") else "original"
+                if len(seq) < 2: continue
+                n += 1; en += r["kind"] == "enemy"
+                want = "group_silent" if r["kind"] in ("line", "grunt", "quiet", "enemy") else "original"
                 got = [(p["vid"], p["repl"]["kind"], p["group"], p["group_part"]) for p in seq]
                 if l["group"] != l["vid"] or any(p[1] != want or p[2] != l["vid"] or p[3] != j + 1 for j, p in enumerate(got[1:])):
                     bad.append("%s %s: the joined set %s said as %s (one %s line wanted): %s" % (s["room"], s["script"], [p[0] for p in got], r["kind"], want, got))
-        print("voice_plan: %s: %d joined sets, %d wrong" % (label, n, len(bad)))
+        print("voice_plan: %s: %d joined sets (%d of them an enemy's sounds), %d wrong" % (label, n, en, len(bad)))
         for b in bad[:20]: print("  " + b)
-        assert not bad and n >= 30, (label, n)
+        assert not bad and n >= 30 and (en >= 10 or not enemies), (label, n, en)
 
     groups(d, "seed 7, swapped")
     # (the cutscene cast of voice_plan_game: custom models, enemies too, Claire's look another's)
     GAME = ("cast_random = 1\ncast_models = 2\ncast_assign = 0\ncast_custom_set = 1\ncast_enemy_models = 2\nappear_per_char = 1\nappear_claire = 4095\n"
             "appear_chris = 1\n")
     tm = os.environ.get("RECVX_TEST_MODS")
+    ALL = "cast_random = 1\ncast_models = 1\nvoice_random = 1\n"   # (Cutscene Models "All models", the other options as a fresh ini's)
     for seed, ini, mods, label in ([(s, "cast_random = 1\ncast_assign = 1\nvoice_random = %d\n" % v, None, "seed %d, swapped, voices %s" % (s, "on" if v else "off"))
                                      for s, v in ((70671, 1), (30576, 0))] +
+                                   [(30576, ALL, None, "seed 30576, all models"), (7, ALL + "cast_assign = 1\n", None, "seed 7, all models per cutscene")] +
                                    [(s, GAME + "enemy_seed = %d\nvoice_random = 1\n" % s, None, "seed %d, the game test's cast" % s) for s in (70671, 11)] +
                                    ([(s, GAME + "enemy_seed = %d\nvoice_random = 1\ncast_imports = 1\n" % s, tm, "seed %d, imports" % s) for s in (30576, 44)] if tm else [])):
         assert run(tmp, iso, seed, out, ini, mods) == 0, label
-        groups(json.load(open(out)), label)
+        groups(json.load(open(out)), label, "all models" in label)
     if not tm: print("voice_plan: no RECVX_TEST_MODS, the joined sets not checked with imports")
 print("voice_plan: ok")
