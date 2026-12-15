@@ -85,12 +85,25 @@ static void set_view(int v);
 static void toggle_keys(void);
 
 /* ---------------------------------------------------------------- texts */
-/* id's name: the game's in its language (cheat_glue.c read_names), else BioRand's split at its capitals */
+/* the English game's short item names in full (the inventory's width made them short; "{" and "|" are its font's
+   alpha and sigma); another language's names are shown as they are */
+static const char* const full_items[][2] = {
+    { "F. Aid Spray", "First Aid Spray" }, { "M.Gun Bullets", "Machine Gun Bullets" }, { "A.Rifle Bullets", "Assault Rifle Bullets" },
+    { "Sp. Alloy Emblem", "Special Alloy Emblem" }, { "Chem.Storage Key", "Chemical Storage Key" }, { "Sq. Valve Handle", "Square Valve Handle" },
+    { "Clement {", "Clement Alpha" }, { "Clement |", "Clement Sigma" },
+};
+
+/* id's name: the game's in its language (cheat_glue.c read_names; full_items), else BioRand's split at its capitals */
 static const char* item_name(int id, const char* br, char* buf, int n)
 {
     int k = 0;
     if (id == 0) return tr("(nothing)");
-    if (id > 0 && id < CHEAT_ITEMS && g_cheat.names[id][0]) return g_cheat.names[id];
+    if (id > 0 && id < CHEAT_ITEMS && g_cheat.names[id][0]) {
+        for (k = 0; k < (int)(sizeof(full_items) / sizeof(full_items[0])); k++)
+            if (!strcmp(g_cheat.names[id], full_items[k][0])) return full_items[k][1];
+        return g_cheat.names[id];
+    }
+    k = 0;
     if (!br[0]) return "?";
     for (const char* s = br; *s && k < n - 2; s++) {
         if (s > br && *s >= 'A' && *s <= 'Z' && s[-1] >= 'a' && s[-1] <= 'z') buf[k++] = ' ';
@@ -103,7 +116,7 @@ static const char* item_name(int id, const char* br, char* buf, int n)
 /* "Cell block (start)" (area view: without its area's "Prison: "), else "Room 11" */
 static const char* room_name(unsigned short code, int short_name, char* buf, int n)
 {
-    const char* nm = tp_place_name(spoiler_room_stage(code), spoiler_room_room(code)), *c;
+    const char* nm = tp_place_full(spoiler_room_stage(code), spoiler_room_room(code)), *c;
     if (!nm) snprintf(buf, n, tr("Room %d"), spoiler_room_room(code));
     else snprintf(buf, n, "%s", short_name && (c = strstr(nm, ": ")) ? c + 2 : nm);
     return buf;
