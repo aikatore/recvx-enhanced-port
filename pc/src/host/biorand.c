@@ -16,6 +16,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 static struct {
     int pack, seed;
@@ -189,6 +190,37 @@ int biorand_generate(const char* seed_string)
     abs_path(test ? test : g_config.iso_path, iso, sizeof(iso));
     mods_abs(mods, sizeof(mods));
     return biorand_cli_generate(seed_string, iso, mods, cfg);
+}
+
+/* ---------------------------------------------------------------- the automatic update check (biorand.h) */
+static int auto_tried, auto_offered;
+static char auto_latest[BRDL_DIGEST_CAP];
+
+void biorand_auto_check(void)
+{
+    const char* e = SDL_getenv("RECVX_UPDATE_CHECK");
+    int64_t now = (int64_t)time(NULL);
+    if (auto_tried || !BIORAND_GENERATES || !g_config.update_check || (e && !strcmp(e, "0"))) return;
+    auto_tried = 1;
+    if (!biorand_cli_present()) return;   /* (none: the screens offer the download themselves) */
+    if (!brdl_auto_due(g_biorand_check_time, now)) { host_log("biorand: automatic update check: the last was %lld s ago\n", (long long)(now - g_biorand_check_time)); return; }
+    if (biorand_auto_start()) host_log("biorand: automatic update check started\n");
+}
+
+int biorand_auto_offer(void)
+{
+    if (auto_offered || biorand_auto_state(auto_latest) != BRDL_AUTO_ANSWERED) return 0;
+    auto_offered = 1;
+    if (!biorand_cli_present() || !brdl_auto_newer(auto_latest, g_biorand_cli_digest, g_biorand_skip)) return 0;
+    host_log("biorand: automatic update check: offering nightly %s\n", auto_latest);
+    return 1;
+}
+
+void biorand_auto_skip(void)
+{
+    SDL_strlcpy(g_biorand_skip, auto_latest, sizeof(g_biorand_skip));
+    settings_save_later();
+    host_log("biorand: skipping nightly %s\n", g_biorand_skip);
 }
 
 int biorand_toggle(void)

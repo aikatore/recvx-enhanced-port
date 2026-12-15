@@ -13,7 +13,8 @@
  *              Extra Item Boxes.
  *              ENEMIES' rows are read-only: BioRand's CLI changes no CVX enemy (its enemy list for the game is empty).
  *   BS_ASK     a Yes/No question over it (A_DOWNLOAD with no CLI: No leaves; A_CHECK; A_NEWER; A_GEN; A_DISK: GENERATE's
- *              warning when the mods folder's disk has less than GEN_WARN_MB free)
+ *              warning when the mods folder's disk has less than GEN_WARN_MB free; A_AUTO: the automatic update check's
+ *              offer, YES / LATER / SKIP THIS VERSION, biorand.h biorand_auto_offer: opening the screen starts the check)
  *   BS_WORK    the downloader's thread runs (pc/src/net/biorand_dl.h): its stage, a bar, MB, CANCEL; or the
  *              CLI generates the pack (bm.gen, S5): its Progress: percent and message on the bar
  *   BS_RESULT  a message (newest, installed, generated, an error) and OK
@@ -81,7 +82,8 @@ static const char* const diff_btn[] = { "NORMAL", "EASY", "VERY EASY", "CANCEL" 
 
 enum { BTN_L1 = 0x4, BTN_R1 = 0x8, BTN_START = 0x800, BTN_UP = 0x1000, BTN_RIGHT = 0x2000, BTN_DOWN = 0x4000, BTN_LEFT = 0x8000 };
 enum { BS_MENU, BS_ASK, BS_WORK, BS_RESULT, BS_PICK };
-enum { A_DOWNLOAD, A_CHECK, A_NEWER, A_GEN, A_HOST, A_DIGEST, A_DISK, A_FLOW, A_IMPORT };
+enum { A_DOWNLOAD, A_CHECK, A_NEWER, A_GEN, A_HOST, A_DIGEST, A_DISK, A_FLOW, A_IMPORT, A_AUTO };   /* A_AUTO: the automatic
+    check's update (biorand.h biorand_auto_offer): YES, LATER, SKIP THIS VERSION */
 #define GEN_WARN_MB 5120     /* GENERATE warns below this much free space (BRDL_GEN_FREE_MB, 4 GB, is what a run takes) */
 /* the pages; DOORS..ENEMIES show biorand_opt[]'s groups BOG_DOORS..BOG_ENEMIES (the same numbers) */
 enum { PG_SEED, PG_DOORS, PG_ITEMS, PG_ENEMIES, PG_PORT, PG_N };
@@ -181,7 +183,15 @@ static const char* const ask_text[] = {
     NULL,   /* A_DISK: disk_text() */
     NULL,   /* A_FLOW: flow_text() */
     NULL,   /* A_IMPORT: imp_text() */
+    "A BioRand update is available. Download it? About 7 MB; the download will be verified.",   /* A_AUTO (as A_NEWER) */
 };
+/* A_AUTO's answers, translated (pc_ui_dialog_btns draws them as given) */
+static const char* const* auto_btns(void)
+{
+    static const char* b[3];
+    b[0] = tr("YES"); b[1] = tr("LATER"); b[2] = tr("SKIP THIS VERSION");
+    return b;
+}
 
 static void ask(int a) { bm.state = BS_ASK; bm.ask = a; bm.sel = 1; }   /* No first */
 
@@ -422,6 +432,17 @@ static int work_end(void)
     default: return to_menu();   /* cancelled */
     }
     return 0;
+}
+
+/* A_AUTO's answer i: YES downloads (the verified install, as A_NEWER's), LATER asks again after the next automatic
+   check, SKIP THIS VERSION until a newer nightly; 1 leave the screen (GAME SETUP's dialog alone: back to it) */
+static int auto_choose(int i)
+{
+    CallSystemSe(0, i == 0 ? 3 : 0);
+    host_log("biorand menu: automatic update offer: %s\n", i == 0 ? "download" : i == 1 ? "later" : "skip this version");
+    if (i == 0) { work(1); return 0; }
+    if (i == 2) biorand_auto_skip();
+    return to_menu();   /* (GAME SETUP's dialog alone: pc_biorand_flow ends in BS_MENU) */
 }
 
 /* a dialog's choice: 1 leave the screen */
@@ -944,6 +965,15 @@ static int input(void)
         } else if (m->right || (press & cancel)) { CallSystemSe(0, 0); bm.state = BS_MENU; }
         return 0;
     }
+    if (bm.state == BS_ASK && bm.ask == A_AUTO) {   /* (as START's difficulty: three answers) */
+        hit = pc_ui_dialog_btns_hit(y1, auto_btns(), 3, m->x, m->y);
+        if (hit >= 0 && (m->moved || m->left) && hit != bm.sel) { bm.sel = hit; CallSystemSe(0, 2); }
+        if (rept & (BTN_LEFT | BTN_UP)) { bm.sel = (bm.sel + 2) % 3; CallSystemSe(0, 2); }
+        else if (rept & (BTN_RIGHT | BTN_DOWN)) { bm.sel = (bm.sel + 1) % 3; CallSystemSe(0, 2); }
+        else if ((m->left && hit >= 0) || (press & ok)) return auto_choose(bm.sel);
+        else if (m->right || (press & cancel)) return auto_choose(1);   /* (LATER) */
+        return 0;
+    }
     hit = bm.state == BS_ASK ? pc_ui_dialog_hit(y1, "YES", "NO", 0, m->x, m->y)   /* the dialog's buttons */
                              : pc_ui_dialog_hit(y1, bm.state == BS_RESULT ? "OK" : "CANCEL", NULL, 0, m->x, m->y);
     if (bm.state == BS_ASK) {
@@ -1317,6 +1347,7 @@ int pc_biorand_menu(void)
         bm.have = biorand_cli_present();
         if (bm.host) ask(A_HOST);
         else if (!bm.have && BIORAND_GENERATES) ask(A_DOWNLOAD);
+        else biorand_auto_check();   /* (our own BioRand, the CLI there: at most once a day, in the background) */
         host_log("biorand menu: open, the CLI is %s, seed string %s%s\n", bm.have ? "there" : "missing", bm.str, bm.host ? " (the co-op host's)" : "");
     }
     bm.blink++;
@@ -1329,6 +1360,7 @@ int pc_biorand_menu(void)
     g_lobby_io.list_on = bm.list;   /* (Page Up / Down, Home, End) */
     if (bm.state == BS_WORK) r = work_end();
     else if (bm.host && !coop_biorand_offer(NULL)) r = 1;   /* the session ended, or the host's pack is no longer needed */
+    else if (!bm.host && bm.state == BS_MENU && !bm.list && !bm.edit && !bm.pasting && biorand_auto_offer()) ask(A_AUTO);   /* (nothing else going on; LATER first) */
     build_rows();
     if (!r) r = input();
     build_rows();   /* (a page or a box changed) */
@@ -1344,7 +1376,8 @@ int pc_biorand_menu(void)
     else if (bm.state != BS_MENU) {   /* as RETURN TO TITLE's question */
         float y0, y1;
         dlg_box(&y0, &y1);
-        if (bm.state == BS_ASK) pc_ui_dialog(y0, y1, Z_BOX, NULL, ask_msg(), 0.55f, 0xFFFFFFFF, 5, "YES", "NO", bm.sel, 0);
+        if (bm.state == BS_ASK && bm.ask == A_AUTO) pc_ui_dialog_btns(y0, y1, Z_BOX, NULL, ask_msg(), 0.55f, 0xFFFFFFFF, 5, auto_btns(), 3, bm.sel);
+        else if (bm.state == BS_ASK) pc_ui_dialog(y0, y1, Z_BOX, NULL, ask_msg(), 0.55f, 0xFFFFFFFF, 5, "YES", "NO", bm.sel, 0);
         else if (bm.state == BS_PICK) pc_ui_dialog_btns(y0, y1, Z_BOX, pick_head(), pick_text(), 0.55f, 0xFFC0C0C0, 4, diff_btn, 4, bm.sel);
         else pc_ui_dialog(y0, y1, Z_BOX, result_head(), bm.msg, 0.55f, bm.err ? 0xFFFFC060 : 0xFFC0C0C0, 4, "OK", NULL, 0, 0);
     }
@@ -1355,7 +1388,8 @@ int pc_biorand_menu(void)
 
 /* GAME SETUP (setup_glue.c): its dialogs alone, over its screen. what 1: START GAME with difficulty d (the options are
    recvx.ini's biorand_seed, as GAME SETUP saved them): asks once, then downloads BioRand if needed, generates and starts;
-   2: Check for BioRand Updates; 3 the co-op lobby's GENERATE; Android: 4 Import BioRand Pack, 5 BIORAND_NO_PACK as a message */
+   2: Check for BioRand Updates; 3 the co-op lobby's GENERATE; Android: 4 Import BioRand Pack, 5 BIORAND_NO_PACK as a message;
+   6 the automatic update check's offer (biorand_auto_offer said so) */
 void pc_biorand_flow_open(int what, int d)
 {
     memset(&bm, 0, sizeof(bm));
@@ -1382,6 +1416,7 @@ void pc_biorand_flow_open(int what, int d)
     }
     if (what == 4) { imp_pick(); return; }   /* (Android: Import BioRand Pack) */
     if (what == 5) { result(BIORAND_NO_PACK, 1); return; }   /* (Android: a BioRand game without a pack) */
+    if (what == 6) { ask(A_AUTO); host_log("biorand menu: GAME SETUP's automatic update offer\n"); return; }
     ask(what == 1 ? A_FLOW : bm.have ? A_CHECK : A_DOWNLOAD);
     host_log("biorand menu: GAME SETUP's %s, the CLI is %s, seed string %s\n", what == 1 ? "START GAME" : "update check", bm.have ? "there" : "missing", bm.str);
 }
@@ -1400,7 +1435,8 @@ int pc_biorand_flow(void)
     else if (!r) {
         float y0, y1;
         dlg_box(&y0, &y1);
-        if (bm.state == BS_ASK) pc_ui_dialog(y0, y1, Z_BOX, NULL, ask_msg(), 0.55f, 0xFFFFFFFF, 5, "YES", "NO", bm.sel, 0);
+        if (bm.state == BS_ASK && bm.ask == A_AUTO) pc_ui_dialog_btns(y0, y1, Z_BOX, NULL, ask_msg(), 0.55f, 0xFFFFFFFF, 5, auto_btns(), 3, bm.sel);
+        else if (bm.state == BS_ASK) pc_ui_dialog(y0, y1, Z_BOX, NULL, ask_msg(), 0.55f, 0xFFFFFFFF, 5, "YES", "NO", bm.sel, 0);
         else pc_ui_dialog(y0, y1, Z_BOX, result_head(), bm.msg, 0.55f, bm.err ? 0xFFFFC060 : 0xFFC0C0C0, 4, "OK", NULL, 0, 0);
     }
     AdvEasySetTextureList(0);

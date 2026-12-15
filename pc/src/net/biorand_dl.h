@@ -13,6 +13,7 @@
 #ifndef RECVX_BIORAND_DL_H
 #define RECVX_BIORAND_DL_H
 #include <string.h>
+#include <stdint.h>   /* (int64_t: the glue's long is 64-bit, pc_prelude.h) */
 
 #define BRDL_API_URL "https://api.github.com/repos/biorand/classic/releases/tags/nightly"
 #ifdef _WIN32
@@ -46,6 +47,24 @@ void biorand_cli_cancel(void);       /* the running thread stops (kills curl/wge
 int  biorand_cli_quit(void);         /* the quit (host.c): cancels; 1 while its thread or any child process (curl, wget,
                                         tar, the CLI; the update's too) has not ended and been reaped */
 void biorand_cli_status(BrdlStatus* s);   /* any thread; error only in BRDL_ERROR */
+/* The automatic update check (its when and whether: biorand.h biorand_auto_check): a thread of its own, so it never
+   holds up the jobs above (a GENERATE or download pressed meanwhile starts at once). It asks the API once and parses
+   the answer; nothing is shown and nothing downloaded. Answered: the nightly's digest for biorand_auto_state, and
+   g_biorand_check_time = now (saved); no answer (offline, the rate limit, a bad answer): logged only. */
+extern int64_t g_biorand_check_time;              /* ini biorand_check_time: the last answered automatic check (Unix seconds), 0 never */
+extern char g_biorand_skip[BRDL_DIGEST_CAP];      /* ini biorand_skip: SKIP THIS VERSION's nightly digest, "" none */
+enum { BRDL_AUTO_NONE, BRDL_AUTO_ASKING, BRDL_AUTO_ANSWERED, BRDL_AUTO_FAILED };
+int  biorand_auto_start(void);                    /* starts the thread; 0 if it runs already or cannot start */
+int  biorand_auto_state(char digest[BRDL_DIGEST_CAP]);   /* any thread: BRDL_AUTO_*; ANSWERED fills digest */
+#define BRDL_AUTO_EVERY (24 * 3600)               /* at most one automatic check a day */
+/* a check is due: none answered for a day (or the clock went back past the last one) */
+static inline int brdl_auto_due(int64_t last, int64_t now) { return now - last >= BRDL_AUTO_EVERY || now < last; }
+/* the answer is worth asking about: a nightly digest that is not the installed CLI's ("" unknown: asked, as a manual
+   check would say newer) nor the skipped one */
+static inline int brdl_auto_newer(const char* latest, const char* installed, const char* skip)
+{
+    return latest[0] && strcmp(latest, installed) && strcmp(latest, skip);
+}
 /* starts the thread: runs `cli -s seed -i iso -o mods/biorand -f` (absolute paths) with BIORAND_CONFIG=cfg (a
    settings.json) and its temporary files in mods/biorand-temp, reading its stderr; then BRDL_GENERATED, or
    BRDL_ERROR (exit 2: the CLI's Error: line; 3: that or "failed"), BRDL_CANCELLED (killed). Before and after,
@@ -77,6 +96,10 @@ int  brdl_fetch(BrdlJob* j, const char* url, const char* file, int max, int api)
 int  brdl_sha256_file(BrdlJob* j, const char* path, char hex[65]);   /* 0 unreadable or cancelled */
 int  brdl_extract(BrdlJob* j, const char* dir, const char* arc);     /* dir/arc (zip or tar.gz) into dir/x (system tar) */
 int  brdl_move(BrdlJob* j, const char* src, const char* dst);        /* a rename (Windows: retried up to 5 s, a scanner may hold it) */
+/* a new empty file for an API answer in the system's temporary folder (the game's folder may be read-only), named
+   prefix-...; POSIX: made by us (mkstemp) before curl writes it, so no one else's file or link of that name is written
+   through. 0 none */
+int  brdl_temp_file(char* out, int cap, const char* prefix);
 
 /* a line of the CLI's stderr: 'P' "Progress: N% text" (*pct 0..100), 'E' "Error: text", 'W' "Warning: text",
    0 other (Info:); *text after the prefix */

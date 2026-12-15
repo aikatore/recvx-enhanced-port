@@ -163,6 +163,22 @@ static void unit(void)
     j = "{\"message\":\"Not \\\"Found\\\"\\n\",\"documentation_url\":\"https://docs.github.com/rest\",\"status\":\"404\"}";
     CHECK(brdl_find_asset(j, (int)strlen(j), LINUX, 0, &a, msg, 12) == BRJ_MESSAGE && !strcmp(msg, "Not \"Found\""));
     CHECK(scan("{\"message\":5}", LINUX, BRJ_MALFORMED));
+
+    {   /* the automatic check (biorand.h biorand_auto_check, _offer): at most once a day; asks only about a nightly that is
+           neither the installed CLI nor skipped */
+        const long long t = 1765800000;   /* (2025-12-15) */
+        const char* other = "sha256:0000000000000000000000000000000000000000000000000000000000000001";
+        const char* newer = "sha256:0000000000000000000000000000000000000000000000000000000000000002";
+        CHECK(brdl_auto_due(0, t));                                   /* never answered */
+        CHECK(!brdl_auto_due(t, t) && !brdl_auto_due(t, t + BRDL_AUTO_EVERY - 1));   /* answered today: not again */
+        CHECK(brdl_auto_due(t, t + BRDL_AUTO_EVERY) && brdl_auto_due(t, t + 30 * BRDL_AUTO_EVERY));
+        CHECK(brdl_auto_due(t, t - 1));                               /* the clock went back */
+        CHECK(!brdl_auto_newer("", DIG, "") && !brdl_auto_newer("", "", ""));   /* no answer: nothing to ask */
+        CHECK(!brdl_auto_newer(DIG, DIG, ""));                        /* the installed one */
+        CHECK(brdl_auto_newer(DIG, other, "") && brdl_auto_newer(DIG, "", ""));   /* another, or ours unknown (installed by hand) */
+        CHECK(!brdl_auto_newer(DIG, other, DIG));                     /* SKIP THIS VERSION */
+        CHECK(brdl_auto_newer(newer, other, DIG));                    /* ... a newer nightly asks again */
+    }
 }
 
 /* ------------------------------------------------------------ the install (Linux) */
@@ -204,6 +220,17 @@ static void release(const char* name, const char* archive, int size, const char*
              "{\"name\":\"%s\",\"size\":%d,\"digest\":\"%s\",\"browser_download_url\":\"file://%s\"}]}", digest, name, size, digest, archive);
     snprintf(p, sizeof(p), "%s/release.json", dir);
     put(p, j);
+}
+
+/* the automatic check's thread to its end: BRDL_AUTO_*, the digest in d */
+static int auto_end(char d[BRDL_DIGEST_CAP])
+{
+    for (int i = 0; i < 1500; i++) {
+        int s = biorand_auto_state(d);
+        if (s != BRDL_AUTO_ASKING) return s;
+        SDL_Delay(20);
+    }
+    return -1;
 }
 
 static int install(const char* real)
@@ -309,6 +336,27 @@ static int install(const char* real)
     /* a fresh install where the old one was removed */
     SDL_RemovePath(biorand_cli_exe());
     CHECK(biorand_cli_install() && wait_end() == BRDL_INSTALLED && entries(game) == 2 && biorand_cli_present());
+
+    /* the automatic check: a thread of its own (a manual check runs beside it), answered: the nightly's digest, the
+       time saved; nothing else written. Then no answer (the rate limit, no file): silent, the time not touched. */
+    {
+        char d[BRDL_DIGEST_CAP] = "";
+        int n = saves;
+        CHECK(biorand_auto_state(d) == BRDL_AUTO_NONE);
+        g_biorand_check_time = 0;
+        CHECK(biorand_auto_start());
+        CHECK(biorand_cli_check_update());   /* (not held up by it) */
+        CHECK(auto_end(d) == BRDL_AUTO_ANSWERED && !strcmp(d, dig) && g_biorand_check_time > 0 && saves == n + 1);
+        CHECK(wait_end() == BRDL_CURRENT && entries(game) == 2);
+        CHECK(!brdl_auto_newer(d, g_biorand_cli_digest, g_biorand_skip));   /* ours: nothing offered */
+        snprintf(p, sizeof(p), "%s/release.json", dir);
+        put(p, "{\"message\":\"API rate limit exceeded for 192.0.2.1.\",\"documentation_url\":\"https://docs.github.com\"}");
+        g_biorand_check_time = 0;
+        CHECK(biorand_auto_start() && auto_end(d) == BRDL_AUTO_FAILED && g_biorand_check_time == 0 && saves == n + 1);
+        SDL_setenv_unsafe("RECVX_BIORAND_API_TEST", "file:///nonexistent/release.json", 1);
+        CHECK(biorand_auto_start() && auto_end(d) == BRDL_AUTO_FAILED && g_biorand_check_time == 0 && saves == n + 1);
+        CHECK(entries(game) == 2);
+    }
     return fails != 0;
 }
 

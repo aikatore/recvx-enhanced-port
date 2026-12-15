@@ -4,6 +4,8 @@
 
 ### Changes
 
+- **BioRand updates**: when you use BioRand (Game Type BioRand, or starting a BioRand game), the game checks for a newer
+  BioRand at most once a day in the background and asks only if there is one: download, later or skip this version.
 - **Co-op hub**: MULTIPLAYER > **HUB** is a 3D lobby where you meet other players, list your game publicly and keep walking around until
   you accept a request, ask to join one or invite someone, without passing codes around. The co-op lobby's new **Listing** row (Private by
   default) puts a game without a room password into the hub.

@@ -207,6 +207,8 @@ code, nothing borrowed), the ini key in `pc/src/host/config.c`, and `pc/tests/te
 | `biorand_cli_cancel()` | the worker kills curl/wget/tar (or leaves the WinHTTP read loop) and ends `BRDL_CANCELLED` |
 | `biorand_cli_status(&s)` | any thread, cheap: `s.state`, `s.done` / `s.total` bytes, `s.error` |
 | `g_biorand_cli_digest` | ini `biorand_cli_digest`: the installed archive's `sha256:<hex>` |
+| `biorand_auto_start()`, `biorand_auto_state(d)` | the automatic update check's own thread (the API only; ARCHITECTURE.md "BioRand update check"): `BRDL_AUTO_ANSWERED` with the nightly's digest, or `BRDL_AUTO_FAILED` (logged only) |
+| `g_biorand_check_time`, `g_biorand_skip` | ini `biorand_check_time` (its last answer, Unix seconds), `biorand_skip` (SKIP THIS VERSION's digest) |
 
 **Polling** (each frame of the progress screen):
 

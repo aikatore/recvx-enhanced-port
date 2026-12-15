@@ -3,6 +3,8 @@
 #include "sha256.h"
 #include <SDL3/SDL.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <time.h>
 #ifdef _WIN32
 #include <windows.h>
 #include <winhttp.h>
@@ -362,6 +364,31 @@ int brdl_move(BrdlJob* j, const char* src, const char* dst)
     return ok;
 }
 
+int brdl_temp_file(char* out, int cap, const char* prefix)
+{
+#ifdef _WIN32
+    const char* dir = SDL_getenv("TEMP");
+#else
+    const char* dir = SDL_getenv("TMPDIR");
+#endif
+    if (!dir || !*dir) dir = SDL_getenv("TMP");
+#ifndef _WIN32
+    if (!dir || !*dir) dir = "/tmp";
+#endif
+    if (!dir) return 0;
+#ifdef _WIN32
+    SDL_snprintf(out, cap, "%s/%s-%llu.json", dir, prefix, (unsigned long long)SDL_GetCurrentThreadID());   /* one per thread */
+#else
+    {
+        int fd;
+        SDL_snprintf(out, cap, "%s/%s-XXXXXX", dir, prefix);
+        if ((fd = mkstemp(out)) < 0) { host_log("%s: cannot create a file in %s\n", prefix, dir); return 0; }
+        close(fd);
+    }
+#endif
+    return 1;
+}
+
 /* the final state, 0 for BRDL_ERROR */
 static int job(void)
 {
@@ -600,11 +627,66 @@ int biorand_cli_generate(const char* seed, const char* iso, const char* mods, co
     SDL_strlcpy(gen_cfg, cfg, sizeof(gen_cfg));
     return start(2);
 }
+/* ---------------------------------------------------------------- the automatic check (biorand_dl.h) */
+int64_t g_biorand_check_time;
+char g_biorand_skip[BRDL_DIGEST_CAP];
+static BrdlJob AJ = { .log = "biorand-cli auto-check", .english = 1, .too_big = "the answer is too long" };   /* (never shown) */
+static SDL_AtomicInt auto_st;
+static char auto_digest[BRDL_DIGEST_CAP];   /* written before auto_st turns ANSWERED */
+
+static int SDLCALL auto_thread(void* ud)
+{
+    const char* api = SDL_getenv("RECVX_BIORAND_API_TEST");
+    char file[1100], msg[100] = "";
+    BrdlAsset a;
+    char* body = NULL;
+    size_t len = 0;
+    int r = -1;
+    (void)ud;
+    crash_thread_init();
+    if (!api) api = BRDL_API_URL;
+    AJ.allow_file = !strncmp(api, "file:///", 8);
+    if (brdl_url_ok(api, AJ.allow_file) && brdl_temp_file(file, sizeof(file), "recvx-biorand")) {
+        if (brdl_fetch(&AJ, api, file, API_MAX, 1)) body = SDL_LoadFile(file, &len);
+        SDL_RemovePath(file);
+    }
+    if (body) r = brdl_find_asset(body, (int)SDL_min(len, API_MAX), BRDL_ASSET, AJ.allow_file, &a, msg, sizeof(msg));
+    SDL_free(body);
+    if (r == BRJ_OK) {
+        SDL_strlcpy(auto_digest, a.digest, sizeof(auto_digest));
+        g_biorand_check_time = (int64_t)time(NULL);   /* (as job() sets g_biorand_cli_digest: then saved) */
+        settings_save_later();
+        host_log("biorand-cli: automatic check: nightly %s (installed %s)\n", a.digest, g_biorand_cli_digest[0] ? g_biorand_cli_digest : "unknown");
+    } else host_log("biorand-cli: automatic check: no answer (%d%s%s); asked again at the next start\n", r, msg[0] ? ", " : "", msg);
+    SDL_SetAtomicInt(&auto_st, r == BRJ_OK ? BRDL_AUTO_ANSWERED : BRDL_AUTO_FAILED);
+    return 0;
+}
+
+int biorand_auto_start(void)
+{
+    SDL_Thread* t;
+    int s = SDL_GetAtomicInt(&auto_st);
+    if (s == BRDL_AUTO_ASKING || !SDL_CompareAndSwapAtomicInt(&auto_st, s, BRDL_AUTO_ASKING)) return 0;
+    __atomic_store_n(&AJ.cancel, 0, __ATOMIC_RELEASE);
+    if ((t = SDL_CreateThread(auto_thread, "biorand-check", NULL))) { SDL_DetachThread(t); return 1; }
+    host_log("biorand-cli: automatic check: no thread\n");
+    SDL_SetAtomicInt(&auto_st, BRDL_AUTO_FAILED);
+    return 0;
+}
+
+int biorand_auto_state(char digest[BRDL_DIGEST_CAP])
+{
+    int s = SDL_GetAtomicInt(&auto_st);
+    if (s == BRDL_AUTO_ANSWERED) SDL_strlcpy(digest, auto_digest, BRDL_DIGEST_CAP);
+    return s;
+}
+
 void biorand_cli_cancel(void) { __atomic_store_n(&B.cancel, 1, __ATOMIC_RELEASE); }
 int biorand_cli_quit(void)
 {
     biorand_cli_cancel();
-    return SDL_GetAtomicInt(&busy) || SDL_GetAtomicInt(&children);
+    __atomic_store_n(&AJ.cancel, 1, __ATOMIC_RELEASE);   /* (its curl is one of the children) */
+    return SDL_GetAtomicInt(&busy) || SDL_GetAtomicInt(&children) || SDL_GetAtomicInt(&auto_st) == BRDL_AUTO_ASKING;
 }
 
 void biorand_cli_status(BrdlStatus* s)
