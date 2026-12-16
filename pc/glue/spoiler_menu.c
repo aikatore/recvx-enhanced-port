@@ -101,6 +101,9 @@ static const char* item_name(int id, const char* br, char* buf, int n)
     if (id > 0 && id < CHEAT_ITEMS && g_cheat.names[id][0]) {
         for (k = 0; k < (int)(sizeof(full_items) / sizeof(full_items[0])); k++)
             if (!strcmp(g_cheat.names[id], full_items[k][0])) return full_items[k][1];
+        /* the two crest keys, "S" and "G" in the English name: by BioRand's name, as the game's spelling of them is unchecked */
+        if (!strncmp(g_cheat.names[id], "Crest Key", 9) && (!strcmp(br, "CrestKeyS") || !strcmp(br, "CrestKeyG")))
+            return br[8] == 'S' ? "Crest Key Silver" : "Crest Key Gold";
         return g_cheat.names[id];
     }
     k = 0;
