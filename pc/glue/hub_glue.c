@@ -864,6 +864,17 @@ static void test_do(int f)
     }
 }
 
+/* RECVX_HUB_CYCLE=F (stress: hub_stress in /work, many hub entries and exits in one run): at hub frame F leave for a
+   plain new game (as RECVX_HUB_LEAVE=F:game), F frames into it back to the title as its game over does (RETURN TO
+   LOBBY), which takes us into the hub again; over and over */
+static int cycles;
+static int cycle_f(void)
+{
+    static int v = -1;
+    if (v < 0) v = hub_test() && getenv("RECVX_HUB_CYCLE") ? atoi(getenv("RECVX_HUB_CYCLE")) : 0;
+    return v;
+}
+
 static void test_frame(int f)
 {
     static const char *lv = (const char*)-1, *tr = (const char*)-1;
@@ -900,6 +911,11 @@ static void test_frame(int f)
         printf("test: hub leave at hub frame %d\n", f);
         hub_leave_for(w && !strncmp(w + 1, "game", 4) ? HUB_LEAVE_GAME : HUB_LEAVE_TITLE);
     }
+    if (f == cycle_f()) {   /* RECVX_HUB_CYCLE: out of the hub again (hub_frame brings us back) */
+        printf("test: hub cycle %d: leaving at hub frame %d\n", ++cycles, f);
+        fflush(stdout);
+        hub_leave_for(HUB_LEAVE_GAME);
+    }
 }
 
 static void state_line(int f)
@@ -923,6 +939,10 @@ void hub_frame(void)
     uint64_t now = net_ms();
     if (hubc_state() != HUBC_OFF) { hub_socket(); hubc_tick(now); events(); }   /* (also outside the hub: brokering) */
     broker((uint32_t)now);
+    if (cycle_f() && !pc_hub_on() && hub.ret && sys && (sys->tk_flg & 0x80)) {   /* (RECVX_HUB_CYCLE: the plain game's end) */
+        static int g;
+        if (++g >= cycle_f()) { g = 0; printf("test: hub cycle %d: the game ends\n", cycles); fflush(stdout); bhReturnTitle(); }
+    }
     if (!pc_hub_on() || !sys || !plp) return;
     if (!hubc_motion_len) hubc_motion_len = ghost_motion_len;
     if (hub.leave_later >= 0 && !(sys->st_flg & 0x10000000) && (sys->sp_flg & 0x2)) {   /* (OPTION closed, in play again) */
