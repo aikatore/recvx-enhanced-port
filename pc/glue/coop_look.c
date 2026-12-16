@@ -884,7 +884,9 @@ void eopts_send(void)
 
 /* ---------------------------------------------------------------- the co-op hub's ghosts (hub_ghost.c, docs/HUB.md 5.4)
    Co-op is off in the hub, so the partner's work and buffers serve as the ghosts' one shared skeleton: Claire's model and
-   motion set, loaded once as a partner playing Claire is (load_player), then posed and drawn for each ghost in turn. */
+   motion set, loaded once as a partner playing Claire is (load_player), then posed and drawn for each ghost in turn. Her
+   hands are the weapon file's pieces (the body's hand nodes have no mesh): the unarmed ones (weapon 0: file 20), as a
+   partner's with no weapon; without them every Claire ghost had bare wrists. */
 BH_PWORK* coop_ghost_source(void)
 {
     if (coop_on) return NULL;
@@ -892,6 +894,7 @@ BH_PWORK* coop_ghost_source(void)
         if (p2_fail == 0) return NULL;
         if (!load_player(0, 0, 0)) { p2_fail = 0; return NULL; }
         p2_fail = -1;
+        load_weapon(0);   /* (on failure: no hands, as before) */
     }
     return &ply2;
 }
@@ -904,10 +907,11 @@ void coop_ghost_release(void)
     p2_fail = -1;
 }
 
-/* the frames of Claire's motion m (0: none such; motions 100+ are a weapon file's, not loaded for ghosts) */
+/* the frames of Claire's motion m (0: none such; motions 100+ are a weapon file's: the unarmed one's came with her hands,
+   but a ghost's 100+ is its own weapon's, so not shown) */
 int coop_ghost_motion_len(int m)
 {
-    if (coop_on || !ply2.mlwP || !ply2.mnwPb || m < 0 || m >= MAX_MTN) return 0;
+    if (coop_on || !ply2.mlwP || !ply2.mnwPb || m < 0 || m >= 100 || m >= MAX_MTN) return 0;
     return ply2.mnwPb[m].datP && ply2.mnwPb[m].md2P ? (int)ply2.mnwPb[m].frm_num : 0;
 }
 
@@ -927,14 +931,25 @@ void coop_ghost_pose(float x, float y, float z, int ay, int mtn, float frame)
     bhCalcModel(&ply2);
 }
 
-/* Claire herself, with her ponytail held as the head leaves it (not swung: its swing is the state of one head) */
+/* Claire herself in the pose just set: her unarmed hands, and her ponytail as hub_ghost.c hair posed and swung it */
 void coop_ghost_put(void)
 {
     O_WRK* op = &p2obj[2];
     bhPutModel(&ply2);
-    if ((op->flg & 0x1) && op->mlwP && op->mlwP->objP && !(op->mdflg & 0x1)) {
-        njCalcPoint(&ply2.mlwP->owP[op->lkono].mtx, (NJS_POINT3*)&op->lox, (NJS_POINT3*)&op->px);
-        bhCalcModel((BH_PWORK*)op);
-        bhPutModel((BH_PWORK*)op);
+    for (int i = 0; i < 2; i++) {
+        O_WRK* w = &p2wpn[i];
+        if (!(w->flg & 0x1) || !w->mlwP || w->mlwP == &no_model || !w->mlwP->objP || (w->mdflg & 0x1)) continue;
+        bhCalcModel((BH_PWORK*)w);   /* (at this ghost's hands) */
+        bhPutModel((BH_PWORK*)w);
     }
+    if ((op->flg & 0x1) && op->mlwP && op->mlwP->objP && !(op->mdflg & 0x1)) bhPutModel((BH_PWORK*)op);
+}
+
+/* the shared Claire's hand pieces' triangles (hub_ghost.c's budget) */
+int coop_ghost_hands_tris(void)
+{
+    int t = 0;
+    for (int i = 0; i < 2; i++)
+        if (p2wpn[i].mlwP && p2wpn[i].mlwP != &no_model && p2wpn[i].mlwP->objP) t += actor_model_tris(p2wpn[i].mlwP);
+    return t;
 }

@@ -1036,11 +1036,23 @@ emptied with them at the next room's set-up, `actor_pool_reset`, and the cache n
 reaches the slots through `slot(who)`; the story's slots and arrays are unchanged. The costs, measured at each load
 (`hub: model N in the cache`): a player file 47..606 KB of pool (the first one with the 560 KB of works), 7..13 textures,
 252..282 KB of texture heap, 1,320..1,630 triangles; Alfred Ashford (catalogue) 168 KB, 17 textures, 340 KB, 2,990
-triangles; the shared Claire 1,430 triangles with her ponytail. A look this game lacks (an import it does not have or
+triangles; the shared Claire 1,594 triangles with her ponytail and hands. A look this game lacks (an import it does not have or
 hides, the Dreamcast Steve without its import, an unknown name), one that fails to load or would break the budget (8
 models, 24 MB, 128 textures, 16 MB) is Claire, and is tried again after 30 s. Per frame at most 40,000 triangles for all
 ghosts (`actor_model_tris`: the strips counted) and the nearest "Players Drawn" (`hub_players_drawn`) whose feet, middle
 or head project into the screen (+ 60 px).
+
+**Hands and ponytail** (fixed after M6: "hands missing, ponytail stiff"): a player file has no hand meshes, the game draws
+its hands as the weapon file's pieces. The shared Claire now loads the unarmed ones (weapon 0, file 20, as a partner
+with no weapon; `coop_ghost_motion_len` still refuses motions 100+), drawn in `coop_ghost_put`; a cached model without
+hands of its own (a player file, a cast model) gets a character's unarmed pieces as the cutscene cast does
+(`actor_cast_hands`, drawn by `actor_draw` for a hub slot; their works in the spawner's pool with the slots, 89 KB, as
+`.bss` has no room); an imported model keeps its own hands (its skinned mesh) and gets none. Claire's ponytail (head
+part id 1211) swings per ghost: `hub_ghost.c hair` keeps each drawn ghost's `bhObjClpn` work (history, springs,
+`HAIR_WORK`, the node angles; 32 of them on the heap, 0.5 MB, by player id) and runs one `bhObjClpn` per frame from the
+ghost's interpolated pose with it swapped into the shared head part (the Claire skeleton's `p2obj[2]`, a cached Claire
+costume's). Before, the shared head part was drawn unswung (its bind pose: straight out behind the head). Nothing on
+the wire.
 
 **Name tags**: `Name#XXXX` (`hub_id_suffix`) above the head of each drawn ghost within 80 units, drawn with the game's
 font after the 3D (`weapon_glue.c wpn_draw` -> `hub_tags_draw`): smaller (0.30..0.52) and fainter over the far half;
