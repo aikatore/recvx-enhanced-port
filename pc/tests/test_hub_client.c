@@ -673,6 +673,50 @@ static void t_rebind(void)
     hubc_select(NULL);
 }
 
+/* Bob's game at a frame of `step` ms for ms: a POSE handed at every frame (standing on spawn point 0), both clients
+   and the hub ticked once a frame */
+static void slow(int ms, int step)
+{
+    static int seq;
+    for (uint64_t end = clk + ms; clk < end;) {
+        HubPose p = pose_at(hub_hall_spawns[0].x, hub_hall_spawns[0].z, ++seq);
+        clk += step;
+        use(1); hubc_pose(&p); hubc_tick(clk);
+        use(0); hubc_tick(clk);
+        hubc_select(NULL);
+        hub_tick(clk);
+        deliver(); deliver(); collect();
+    }
+}
+/* NAT rebinding (here: the game's socket changed, as after hosting) of a player in a hall whose game sends a POSE at
+   every frame (15 frames a second or slower: a window in the background, a busy machine). The hub moves the session
+   only on a KEEPALIVE echoing its probe; a client whose every frame went out as a POSE never sent one, so the session
+   stayed at the old address and what the hub sent (an invite too) went there: "the invite did not land" */
+static void t_rebind_posing(void)
+{
+    HubEvent e;
+    HubRosterView rv[4];
+    uint8_t bob[16];
+    int n, step;
+    for (step = 16; step <= 100; step += 21) {
+        real = 1;
+        setup();
+        run(300);
+        for (int c = 0; c < 2; c++) { use(c); hubc_enter(HUB_HALL_AUTO, NULL); }
+        run(300);
+        CLI[1] = na(0xC0A80001 + 1, 61001);   /* Bob's port changed */
+        slow(1000, step);
+        use(0); n = hubc_roster(rv, 4);
+        for (int i = 0; i < n; i++) if (!strcmp(rv[i].name, "Bob")) memcpy(bob, rv[i].id, 16);
+        CHECK(hubc_invite(bob) != 0);
+        slow(1000, step);
+        n = drain(1, HUBE_PROPOSAL, &e);
+        if (n != 1) printf("FAIL rebind_posing: no invite with a frame of %d ms\n", step);
+        CHECK(n == 1);
+    }
+    hubc_select(NULL);
+}
+
 static void t_stale(void)
 {
     real = 0;
@@ -1269,7 +1313,7 @@ int main(int argc, char** argv)
     }
     if (argc > 2 || getenv("HUB_TEST_VERBOSE")) quiet = 0;
     if (handoff) { t_join(); t_invite(); t_tamper(); }
-    else { t_identity(); t_basic(); t_impaired(); t_restart(); t_reenter(); t_rebind(); t_stale(); t_version(); t_forged(); t_hostile(); t_interp(); t_fakes(); }
+    else { t_identity(); t_basic(); t_impaired(); t_restart(); t_reenter(); t_rebind(); t_rebind_posing(); t_stale(); t_version(); t_forged(); t_hostile(); t_interp(); t_fakes(); }
     for (int c = 0; c < NCLI; c++) if (cli[c]) hubc_free(cli[c]);
     hub_free();
     printf("%s: %s\n", handoff ? "hub_handoff" : "hub_client", fails ? "FAILED" : "ok");

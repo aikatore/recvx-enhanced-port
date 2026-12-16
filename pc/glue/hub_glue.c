@@ -300,6 +300,7 @@ static void own_pose(void)
 
 /* M3: a screen asked for (hub_menu_request, hub_pad); the action button facing a ghost */
 static struct { int page, age; uint8_t id[16]; } want_menu;
+static int prompt_due;                  /* a proposal came whose prompt has not opened yet (hub_menu_take): asked again in play */
 static struct { int frames; uint8_t id[16]; } faced;   /* the action button facing a ghost: its menu unless a prop takes the press */
 
 /* ---------------------------------------------------------------- M3: proposals, notes (HUB.md 5.8) */
@@ -530,7 +531,7 @@ static void events(void)
             tr_snprintf(t, sizeof(t), tr(e.kind == HUB_K_JOIN ? "%s asks to join your game." : "%s invites you to a game."), who);
             hub_note_set(t);   /* (outside the hub: the toast in a game with PAUSE > CO-OP > REQUESTS, hub_menu.c hub_prompt_draw;
                                    the host's lobby shows its row above START GAME, lobby_glue.c) */
-            if (pc_hub_on()) hub_menu_request(HM_INVITES, NULL);   /* (the prompt: the pause opens on it) */
+            if (pc_hub_on()) { hub_menu_request(HM_INVITES, NULL); prompt_due = 1; }   /* (the prompt: the pause opens on it) */
             test_peers("asked");
             break;
         case HUBE_RESULT:
@@ -792,6 +793,13 @@ static void test_answer(void)
     if (net_ms() + 60000 - asks[0].until < ms) return;
     hub_ask_answer(asks[0].pid, !strncmp(a, "accept", 6) ? HUB_ANS_ACCEPT : !strncmp(a, "mute", 4) ? HUB_ANS_MUTE : HUB_ANS_DECLINE);
 }
+/* RECVX_HUB_MENU=F (test aid, hub_check.sh): the hub's screens close F frames after they opened (hub_menu.c); 0: never */
+int hub_test_menu_frames(void)
+{
+    static int f = -1;
+    if (f < 0) f = hub_test() && getenv("RECVX_HUB_MENU") ? atoi(getenv("RECVX_HUB_MENU")) : 0;
+    return f;
+}
 static void test_peers(const char* when)
 {
     char b[800];
@@ -816,7 +824,8 @@ static int hub_tried;                   /* a try this hub frame: a state line af
    the first listed game of a real player, YES: the list asked for every second until one is there), invite (INVITE the
    first player of the hall that is not a fake), create / createpub (CREATE GAME, Listing Private / Public: we stay in the
    hub, M6), uncreate (CANCEL GAME), lobby / lobbypub (OPEN LOBBY: the lobby at once, as CREATE did before M6), cancel
-   (our request) */
+   (our request), terminal / locker (the HUB TERMINAL or the locker opened, as its button or prop does; RECVX_HUB_MENU=F
+   closes either F frames later, hub_menu.c) */
 static void test_do(int f)
 {
     static const char* d = (const char*)-1;
@@ -834,6 +843,8 @@ static void test_do(int f)
         else if (!strcmp(what, "lobby") || !strcmp(what, "lobbypub")) { hub_listing(what[5] == 'p'); hub_leave_later(HUB_LEAVE_HOST); }
         else if (!strcmp(what, "uncreate")) hub_game(0);
         else if (!strcmp(what, "cancel")) hub_out_cancel();
+        else if (!strcmp(what, "terminal")) hub_menu_request(HM_TERMINAL, NULL);
+        else if (!strcmp(what, "locker")) hub_menu_request(HM_LOCKER, NULL);
         d = strchr(d, ',') ? strchr(d, ',') + 1 : NULL;
     }
     if (ask) {
@@ -960,6 +971,13 @@ void hub_frame(void)
         host_log("hub: a ghost's menu\n");
         hub_menu_request(HM_PLAYER, faced.id);
     }
+    if (prompt_due && !n_asks) prompt_due = 0;
+    if (prompt_due && !want_menu.page && pc_new_menu_on()) {   /* the request ran out (OPTION could not open for 3 s: a fade, an action, the
+                                              way back from a game) or another screen took its place: asked again, so a
+                                              proposal never waits unseen under INVITES until it times out */
+        host_log("hub: the prompt asked for again\n");
+        hub_menu_request(HM_INVITES, NULL);
+    }
     own_look();
     if (!hub.out) own_pose();   /* (outside the hall: none, the hub would refuse it; back on a spawn point it goes on) */
     hub_ghost_frame();   /* the ghosts of the next frame (hub_ghost.c) */
@@ -988,6 +1006,7 @@ int hub_menu_take(uint8_t id[16])
     int p = want_menu.page;
     if (id) memcpy(id, want_menu.id, 16);
     want_menu.page = HM_NONE;
+    if (p == HM_INVITES && pc_hub_on()) prompt_due = 0;   /* (its prompt opens now) */
     return pc_hub_on() ? p : HM_NONE;
 }
 

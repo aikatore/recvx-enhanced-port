@@ -94,6 +94,8 @@ struct HubCli {
     uint64_t tx_ctr, rx_top, rx_win;
     uint8_t pose_hz, poses_hz, ghosts_k, pph, region;
     uint32_t ka_echo;                   /* the last KEEPALIVE time the hub sent (echoed) */
+    int ka_reply;                       /* a KEEPALIVE came: ours goes at the next tick, a POSE or not (its echo is the
+                                           hub's path validation, HUB.md 3.5) */
     int rtt;                            /* ms, smoothed (0: none yet) */
     uint32_t tx_rseq, rx_ack, rx_bits;  /* reliable: ours sent, theirs received (ack + bits of ack+2..ack+33) */
     int ack_due;
@@ -655,6 +657,7 @@ static void on_sealed(HubCli* c, const HubMsg* m)
     switch (m->type) {
     case HUB_KEEPALIVE:
         c->ka_echo = m->time;
+        c->ka_reply = 1;
         if (m->echo) { int r = (int)((uint32_t)c->now - m->echo); if (r >= 0 && r < 10000) c->rtt = c->rtt ? (c->rtt * 7 + r) / 8 : r; }
         break;
     case HUB_BYE: fail(c, HUBC_E_BYE, (uint32_t)m->reason << 16 | (m->detail > 65535 ? 65535 : m->detail)); break;
@@ -804,11 +807,16 @@ static void tick(HubCli* c, uint64_t now)
     }
     for (int i = 0; i < IN_MAX; i++)   /* (a bound: the hub closes them long before) */
         if (c->in[i].used && now - c->in[i].t > 1200000) memset(&c->in[i], 0, sizeof(c->in[i]));
-    if (c->ack_due || now - c->t_tx >= KA_MS) {
+    /* (ka_reply: a POSE carries our acknowledgements but no echo. After our address changed (a new socket once a game we
+       hosted ended, a NAT rebinding) the hub moves the session only on a KEEPALIVE echoing its probe; a game at 15 frames
+       a second or slower sends a POSE at every tick, so without this it never answered one, the session stayed at the
+       old address and everything the hub sent, an invite too, went there) */
+    if (c->ack_due || c->ka_reply || now - c->t_tx >= KA_MS) {
         msg(&m, HUB_KEEPALIVE);
         m.time = (uint32_t)now;
         m.echo = c->ka_echo;
         send_sealed(c, &m, 0);
+        c->ka_reply = 0;
     }
 }
 

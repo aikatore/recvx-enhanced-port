@@ -16,6 +16,7 @@ extern "C" {
 int pc_hub_on(void);
 /* test aids act in the hub only in a test run: RECVX_HUB_TEST=1 (HUB.md 5.2b; the headless checks set it, a player never) */
 int hub_test(void);
+int hub_test_menu_frames(void);   /* RECVX_HUB_MENU (test aid): the hub's screens close after this many frames; 0 never */
 
 /* where to: hub_leave_for's action */
 enum {

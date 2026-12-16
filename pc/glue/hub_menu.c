@@ -604,6 +604,14 @@ int hub_menu_input(int port, int esc)
     x = hm.rtl ? 640 - m->x : m->x;
     hm.frames++;
     if (hm.setup) { hm.setup = 0; setup_hub_close(); }   /* (back from the next game's GAME SETUP: its context ends) */
+    if (!hm.dlg && hub_test_menu_frames() && hm.frames >= hub_test_menu_frames()) {   /* test aid (hub_check.sh): the
+                                                    terminal or the locker closed after F frames */
+        host_log("hub menu: closed by the test\n");
+        hub_menu_close();
+        if (hm.from_pause) return 0;
+        AdvWork.OptFadeType = 0;
+        return -1;
+    }
     if (hub_leaving()) {   /* (leaving the hub: CREATE GAME, an accepted invite, a handoff; it waits for OPTION to close) */
         hub_menu_close();
         AdvWork.OptFadeType = 0;

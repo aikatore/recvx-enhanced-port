@@ -26,19 +26,28 @@
 #   G  B joins, A starts; B's game ends (RECVX_TEST_TITLE, as game over "No"): B back in the hub, A's game in progress
 #      listed again with its free place; A's end takes A back into the hub too
 #   P  A's Public lobby (OPEN LOBBY: lobbypub) gets a room password: unlisted at once and never again
+#   N  invites in a row, both ways, with cancels and time-outs: B walking, in the HUB TERMINAL, in the locker
+#      (RECVX_HUB_MENU closes them), A in the terminal; every invite reaches the other's prompt, every one ends for the
+#      inviter (an answer, TIMEOUT or its cancel)
+#   X  A invites B three times; B accepts each, A's lobby opens and closes (both back into the hub, new sockets)
+#   Y  both opened a lobby and closed it (their addresses changed by hosting once), then A invites B three times
+#   W  A's Public game: B joins, both play, B's game ends first, A's later (A's session stays: its new socket is a
+#      rebinding of its session); then B invites A, A accepts
 #   S  a stale acceptance: A accepts B's request, its lobby hosts and hands the room over, B holds it (RECVX_HUB_HOLD);
 #      A's CLOSE LOBBY ends that co-op session, A opens another lobby: its room code goes to nobody (the acceptance was
 #      for the closed one), and the closed session's Public listing does not carry over (Private again)
 # B runs RECVX_BIN2 when set (crossplay through the hub: i686 against x86_64; every case checks that no pointer went on
 # the wire, RECVX_COOP_PTRSCAN). CASES="J I" picks cases. The disc (RECVX_ISO) and namespaces are needed: exit 77
-# without. About 3 minutes (cases in parallel; PAR=1 one by one).
+# without. About 3 minutes (cases in parallel; PAR=1 one by one). HUB_LIMITS= runs the hub with its default limits
+# (sessions_per_ip 4, hello_per_sec 10, games_per_ip 2, proposal_timeout 60: a hub as the user runs it); the hub logs
+# verbose (hub.log: sessions, proposals, "moved (NAT rebinding)"), and its counters land in status.txt.
 set -u
 bin=$(cd "$1" && pwd)
 iso=${RECVX_ISO:-}
 if [ -n "${HUB_CASE:-}" ]; then   # ---------------------------------------------------------------- one case, inside its namespace
     out=$2
     ip link set lo up
-    printf "port = 48400\nlisten = 127.0.0.1\nsessions_per_ip = 64\nhello_per_sec = 200\ngames_per_ip = 64\nproposal_timeout = 10\nhandoff_timeout = 60\nkey_file = $out/hub.key\nban_file = $out/hub.bans\n" > "$out/hub.conf"
+    printf "port = 48400\nlisten = 127.0.0.1\n${HUB_LIMITS-sessions_per_ip = 64\nhello_per_sec = 200\ngames_per_ip = 64\nproposal_timeout = 10\n}verbose = yes\nhandoff_timeout = 60\nkey_file = $out/hub.key\nban_file = $out/hub.bans\n" > "$out/hub.conf"
     "$bin/hub/recvx-hub" --config "$out/hub.conf" > "$out/hub.log" 2>&1 &
     hub=$!
     "$bin/server/recvx-server" --port 47141 --listen 127.0.0.1 > "$out/rdv.log" 2>&1 &
@@ -69,6 +78,14 @@ if [ -n "${HUB_CASE:-}" ]; then   # --------------------------------------------
        sleep 1; game B 1500 RECVX_HUB_DO=300:ask ;;
     T) game A 1800 RECVX_HUB_DO=150:createpub RECVX_HUB_ANSWER=none & pa=$!
        sleep 1; game B 1800 RECVX_HUB_DO=300:ask ;;
+    X) game A 4500 RECVX_HUB_DO=300:invite,900:invite,1500:invite RECVX_HUB_LOBBY=close:300 & pa=$!
+       sleep 1; game B 4500 RECVX_HUB_ANSWER=accept ;;
+    N) game A 3600 RECVX_HUB_MENU=900 RECVX_HUB_ANSWER=none RECVX_HUB_DO=200:invite,500:cancel,1300:invite,1600:cancel,2000:invite,2200:cancel,2300:terminal & pa=$!
+       sleep 1; game B 3600 RECVX_HUB_MENU=900 RECVX_HUB_ANSWER=none RECVX_INPUT=1:up RECVX_HUB_DO=100:terminal,101:locker,600:invite,900:cancel ;;
+    Y) game A 3000 RECVX_HUB_ANSWER=none RECVX_HUB_DO=150:lobby,600:invite,900:cancel,1000:invite,1300:cancel,1400:invite,1700:cancel RECVX_HUB_LOBBY=close:150 & pa=$!
+       sleep 1; GINI="coop_port = 7142\n" game B 3000 RECVX_HUB_ANSWER=none RECVX_HUB_DO=150:lobby RECVX_HUB_LOBBY=close:200 ;;
+    W) game A 4000 RECVX_HUB_DO=150:createpub RECVX_HUB_ANSWER=accept RECVX_HUB_LOBBY=start:60 RECVX_TEST_TITLE=2500 & pa=$!
+       sleep 1; game B 4000 RECVX_HUB_ANSWER=none RECVX_HUB_DO=300:ask,1400:invite RECVX_TEST_TITLE=1900 ;;
     I) game A 1900 RECVX_HUB_DO=300:invite RECVX_HUB_LOBBY=close:400 & pa=$!
        sleep 1; game B 1900 RECVX_HUB_ANSWER=accept ;;
     R) game A 2600 RECVX_HUB_DO=150:createpub RECVX_HUB_ANSWER=accept & pa=$!
@@ -92,6 +109,7 @@ if [ -n "${HUB_CASE:-}" ]; then   # --------------------------------------------
     esac
     wait $pa
     sleep 2   # (the viewers see the last change)
+    "$bin/hub/recvx-hub-client" 127.0.0.1:48400 status > "$out/status.txt" 2>&1
     kill $l1 $l2 $hub "$(cat "$out/rdv.pid")" 2>/dev/null
     wait
     exit 0
@@ -103,7 +121,7 @@ tmp=""
 [ -n "$out" ] || { tmp=$(mktemp -d); out=$tmp; }
 cleanup() { [ -n "$tmp" ] && { [ -n "${KEEP:-}" ] && echo "kept $tmp" || find "$tmp" -depth -delete; }; }
 trap cleanup EXIT
-cases=${CASES:-J D T I R L G P V Z S}
+cases=${CASES:-J D T I R L G P V Z S N X Y W}
 for c in $([ -z "${CHECK_ONLY:-}" ] && echo "$cases"); do   # (CHECK_ONLY=1: only the checks, over OUT of an earlier run)
     mkdir -p "$out/$c"
     HUB_CASE=$c RECVX_ISO="$iso" unshare -rn sh "$0" "$bin" "$out/$c" > "$out/$c/case.txt" 2>&1 &
@@ -194,6 +212,18 @@ fi
 if echo " $cases " | grep -q ' P '; then
     check "P: listed, then the password unlisted it for good" "grep -q 'A lobby 1/2' $out/P/list.txt && tail -1 $out/P/list.txt | grep -q '^list: 0 total' && grep -q 'a room password: Private' $(lg P A)"
 fi
+# invites (the user's bug: an invite that never showed while the inviter waited): every invite one game sent reached the
+# other's prompt (as many "an invite from" as "invited a player"), and every one ended for the inviter: an answer,
+# TIMEOUT, its cancel or its acceptance
+invites() { grep -c 'hub: invited a player' "$(lg $1 $2)"; }
+got() { grep -c "hub: an invite from $3#" "$(lg $1 $2)"; }
+ends() { grep -c 'hub: our proposal: answer\|hub: our invite was accepted\|hub: note: Request cancelled' "$(lg $1 $2)"; }
+for c in $(echo "$cases" | tr ' ' '\n' | grep -x '[NXYW]'); do
+    case $c in N) na=3; nb=1 ;; X|Y) na=3; nb=0 ;; W) na=0; nb=1 ;; esac
+    check "$c: A sent $na+ invites, B $nb+ ($(invites $c A), $(invites $c B))" "[ $(invites $c A) -ge $na ] && [ $(invites $c B) -ge $nb ]"
+    check "$c: every invite reached the other's prompt" "[ $(got $c B A) = $(invites $c A) ] && [ $(got $c A B) = $(invites $c B) ] && [ $(grep -c 'hub menu: INVITES' $(lg $c B)) -ge $(got $c B A) ] && [ $(grep -c 'hub menu: INVITES' $(lg $c A)) -ge $(got $c A B) ]"
+    check "$c: every invite ended for the inviter" "[ $(ends $c A) -ge $(invites $c A) ] && [ $(ends $c B) -ge $(invites $c B) ]"
+done
 if echo " $cases " | grep -q ' S '; then
     check "S: A handed its first lobby's room, then closed it: the session ended, Private again" "order $(lg S A) 'our room handed to the guest' 'lobby: CLOSE LOBBY' 'its co-op session ended' && grep -q 'the co-op session ended: Private again' $(lg S A)"
     check "S: A's second lobby hosted, its room handed to nobody" "[ \$(grep -c 'lobby: hosting for the hub' $(lg S A)) = 2 ] && [ \$(grep -c '^test: hub handed our room' $(ot S A)) = 1 ] && ! grep -q 'room arrived again' $(lg S B)"

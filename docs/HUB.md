@@ -472,11 +472,13 @@ Inner message: `rseq` u32 at 0 (0 = unreliable; else this direction's reliable s
 received), then the body at 12. So a datagram is `48 + body` bytes. Reliable messages are delivered at most once, in
 any order (each is complete in itself and keyed by its own ids); at most 32 unacknowledged per direction, resent after
 `max(2 x RTT, 150 ms)` (at most 1 s), and 10 s without an acknowledgement ends the session. The hub holds 64 per
-session: a queue full of the session's own answers ends it; a message caused by another session (PROPOSAL_IN, RESULT,
-CLOSED, HANDOFF_IN, ROSTER) is dropped instead, so no player can flood another off the hub. An `ack` above the highest
-sequence sent is ignored. KEEPALIVE (sent when nothing
-else went for 1 s) carries acknowledgements and the round trip: `time` u32 at 0 (sender ms), `echo` u32 at 4 (the last
-`time` received).
+session: a queue full of the session's own answers (RESULT to its PROPOSE among them: a dropped one would leave the
+proposer waiting) ends it; a message caused by another session (PROPOSAL_IN, CLOSED, HANDOFF_IN, ROSTER) is dropped
+instead, so no player can flood another off the hub. A proposal to a session whose queue is full is answered BUSY at
+once (its PROPOSAL_IN could not be queued). An `ack` above the highest sequence sent is ignored. KEEPALIVE (sent when
+nothing else went for 1 s, and by the client at its next tick after every KEEPALIVE from the hub: a POSE carries no
+echo, and the path validation above waits for one) carries acknowledgements and the round trip: `time` u32 at 0
+(sender ms), `echo` u32 at 4 (the last `time` received).
 
 ### 3.6 Presence
 
@@ -616,7 +618,7 @@ else is DECLINE.
 **Flow, join request** (B asks A's listed game):
 
 1. B: PROPOSE(kind 1, game). Hub: checks rate, cooldown, game listed and not full, versions equal, B not restricted,
-   A's `pending_per_target`; sends A a PROPOSAL_IN with B's card. B's UI: "Waiting for Ann#AB12...".
+   A's `pending_per_target` and queue (full: BUSY); sends A a PROPOSAL_IN with B's card. B's UI: "Waiting for Ann#AB12...".
 2. A's game shows the prompt (section 5.8); a muted or hidden B is declined at once without a prompt. A: REPLY.
 3. Hub: RESULT to B (with A's card on ACCEPT); a DECLINE starts the cooldown. On ACCEPT the hub waits up to
    `handoff_timeout` for A's HANDOFF.
@@ -765,7 +767,7 @@ passwords it brokers, the players' games (memory safety), the hub's availability
 | Spoofed identity (acting as another ID) | The ID is the hash of the identity key, AUTH is signed over the cookie and both handshake keys (no replay to another session), cards are signed; clients re-check every card. The display suffix is not an identity: lists remember full IDs (3.4). |
 | Spoofed source address, amplification | HELLO padded to 128, CHALLENGE 96, ERROR 24: no reply to an unverified address is larger than its request; everything after needs the address-bound cookie; per-address pre-session buckets (colliding addresses share one), the global one only for AUTHs with a valid cookie; no state is created before a valid AUTH. A session's own holder forging another source (it has the keys) does not move the session: the new address must echo a probe token first and gets no more bytes than it sent until then (3.5), so the per-address limits keep counting the holder's real address. |
 | Flooding with sessions | `sessions_per_ip`, `max_players`, `hello_per_sec`; AUTH costs the server two X25519 and two signature checks (well under a millisecond): bounded by `hello_total_per_sec` and processed only with a valid cookie (checked first, before any budget is charged). |
-| Spam requests and invites | One open proposal per proposer, `proposals_per_min`, `pending_per_target`, `decline_cooldown`, local mute (silent decline), global hide. Prompts never stack: one at a time, the rest queued (section 5.8). One HANDOFF_IN per proposal at a time and at most every 2 s (3.8); a reliable queue full because of another session's messages drops them rather than ending its owner (3.5). |
+| Spam requests and invites | One open proposal per proposer, `proposals_per_min`, `pending_per_target`, `decline_cooldown`, local mute (silent decline), global hide. Prompts never stack: one at a time, the rest queued (section 5.8). One HANDOFF_IN per proposal at a time and at most every 2 s (3.8); a reliable queue full because of another session's messages drops them rather than ending its owner, and a proposal to it is answered BUSY at once (3.5). |
 | Position teleport, garbage poses | Server bounds, speed and spawn checks (3.11); the client bounds-checks again and interpolates, so even a lying hub cannot place a ghost outside the hall or make the game index out of range. Ghosts have no collision and no effect on anyone's game. |
 | Name abuse | Restricted character set and length, no other free text anywhere (D4), local hide, global hide replaces the name with "Player". No word filter in v1 (D10). |
 | IP privacy | The hub never sends any address to a client: no address field exists in any hub message. The handoff carries only a room code and password. A player's address reaches the partner only through the rendezvous flow after acceptance (INTRO and punching), as for any co-op session today (with Hide IP Addresses for the screen). Server logs: as `recvx-server` (no addresses at normal level, /24 in verbose). Proofs: ctest `hub_privacy` (every server-to-client plaintext scanned for the other clients' addresses) and `hub_check.sh` (two real games: up to the acceptance neither exchanged a datagram with any address but the hub's and the co-op server's, 5.15). |
@@ -925,7 +927,10 @@ Game setup and BioRand generation only work from the title flow (locked in a gam
 Incoming proposals queue (one prompt at a time, the rest counted "+2 more"): in the hub a box at the top ("Ann#AB12
 asks to join your game." / "Ann#AB12 invites you to a game: Normal, BioRand." ACCEPT / DECLINE / MUTE, Decline
 preselected, time left); in the title lobby a row above START GAME; in a running game a toast with "PAUSE > CO-OP >
-REQUESTS" (a new row there) to answer. A muted or hidden ID never prompts. Unanswered: TIMEOUT.
+REQUESTS" (a new row there) to answer. A muted or hidden ID never prompts. Unanswered: TIMEOUT. In the hub the prompt
+opens the pause on its page; while the pause cannot open (a fade, an action, the way back from a game: the press runs
+out after 3 s) it is asked for again in play until it opened once ("hub: the prompt asked for again"), so a proposal never
+waits unseen under INVITES. Closed without an answer, it stays there without asking again.
 
 The joining side confirms once, worded softly (D10): ACCEPT on an invite and ASK TO JOIN on a listed game ask "Do you
 really want to join Ann#AB12's lobby?" YES / NO (NO preselected). The prompts carry no address warning; that the two
@@ -1238,8 +1243,8 @@ LEAVE, the session's end: the host closed it, a failed join with its reason) and
 (any end but RETURN TO TITLE); both set `hub.back`, and the title enters the hub once co-op is off (`hub_title_go`), the
 reason as the hub's note.
 
-**Test aids** (with `RECVX_HUB_TEST=1`; ARCHITECTURE.md): `RECVX_HUB_DO` (ask, invite, create, createpub, cancel at a hub
-frame), `RECVX_HUB_ANSWER` (accept / decline / mute / none, after ms), `RECVX_HUB_HOLD` (hold a handoff), `RECVX_HUB_LOBBY`
+**Test aids** (with `RECVX_HUB_TEST=1`; ARCHITECTURE.md): `RECVX_HUB_DO` (ask, invite, create, createpub, cancel, terminal, locker at a hub
+frame), `RECVX_HUB_MENU` (the terminal or locker closes after F frames), `RECVX_HUB_ANSWER` (accept / decline / mute / none, after ms), `RECVX_HUB_HOLD` (hold a handoff), `RECVX_HUB_LOBBY`
 (start, solo, close, pw, leave in the lobby), "test: hub peers WHEN (own port N): ..." (every address this game exchanged
 a datagram with so far, `net.c net_peers_track`), "test: hub handed our room" / "test: hub room handed". `recvx-hub-client
 HOST list SECS [COOP_VERSION]`: a viewer of the public list.
@@ -1364,6 +1369,15 @@ on MULTIPLAYER with "Port 47141 is in use", no way back into the hub; every way 
 to the join, back into the hub) reaches the next screen within 4 s (no PRESS START stop). P uses OPEN LOBBY
 (`lobbypub`). Test aids: `create`/`createpub` open the game in the hub, `uncreate`, `lobby`/`lobbypub` (OPEN LOBBY).
 A prompt page that opened itself now also closes when its proposal ended elsewhere (a test aid's answer, a timeout).
+
+**Invites that did not land** (a user report on one machine: an invite never showed, the inviter waited): the client
+answers every KEEPALIVE of the hub with one at its next tick (3.5: a game posing at every tick, 15 frames a second or
+slower or in bursts, never echoed the path validation's probe, so a session whose address changed stayed at the old one
+and its PROPOSAL_IN went there; test_hub_client `t_rebind_posing`, frames of 16..100 ms); a proposal to a session whose
+queue is full is BUSY at once and a proposer's RESULT is never dropped (test_hub_server `test_full_queue`); the in-hub
+prompt is asked for again until it opened once (5.8). hub_check.sh cases N (invites both ways with cancels and
+time-outs, B walking, in the terminal, in the locker), X (three invites accepted, the lobby closed each time), Y (both
+hosted once first), W (A's Public game played, then an invite); `HUB_LIMITS=` runs them with the hub's default limits.
 
 **Proofs (M6, 7.2)**, with the halls policy (2.4) and the locker's picker (5.14) merged, against main's build (396a632):
 `identity_check.sh` (intro, play, door, fx, water, tour, spawn, movie) native and `RECVX_NATIVE3D=0` on i686 and i686
