@@ -22,6 +22,7 @@ BH_PWORK* coop_ghost_source(void);      /* coop_look.c */
 void coop_ghost_release(void);
 void coop_ghost_pose(float x, float y, float z, int ay, int mtn, float frame);
 void coop_ghost_put(void);
+int coop_ghost_hands_tris(void);
 void pc_ui_text(float x, float y, const char* s, float sc, unsigned int argb);   /* lobby_glue.c (640 x 480) */
 float pc_ui_text_w(const char* s, float sc);
 void pc_ui_raw(int on);
@@ -62,6 +63,60 @@ static struct { float x, y, sc, w, a, gw; int label; char text[HUB_NAME_LEN + 8]
 static int tags_n;
 
 int hub_ghost_drawn(void) { return last_drawn; }
+
+/* Each drawn ghost's ponytail swing. bhObjClpn (objitm.c) swings Claire's ponytail (id 1211) from its own work: a history
+   of 128 head movements and four springs in exp0, the head's last place and turn in exp3 (HAIR_WORK), a few O_WRK fields,
+   and the ponytail model's node angles it writes. The head part is one per shared model (the Claire skeleton's p2obj[2],
+   a cache slot's), so each ghost keeps that work of its own here, by player id, swapped in around one bhObjClpn per frame
+   (hub_ghost_frame's count): the swing as the game's for the player, from the ghost's interpolated pose, nothing on the
+   wire. Before, the shared head part was posed unswung: every ponytail stiff. On the heap (0.5 MB, made at the first
+   swing, freed at hub exit): the i686 window's static memory has no room for it, and only bhObjClpn's own code reads it. */
+static struct Swing {
+    uint8_t id[16];
+    uint32_t tick;                      /* the frame it last swung in (0: free) */
+    float xn, yn, zn, spd;
+    int ct0, mode0;
+    short ang[4][2];                    /* the ponytail's four nodes' x, y angles its swing gave */
+    unsigned char exp0[0x4000];         /* (bhObjClpn's size: its reset clears all of it) */
+    unsigned char exp3[64];             /* (HAIR_WORK: 48) */
+} *swing_w;
+static uint32_t ticks;                  /* frames (hub_ghost_frame) */
+
+/* head part op (linked to the ghost's head, its skeleton just posed) placed at the head, swung once a frame with ghost
+   id's own work, and its nodes computed */
+static void hair(O_WRK* op, const uint8_t id[16])
+{
+    struct Swing* s = NULL;
+    BH_PWORK* pp = op ? (BH_PWORK*)op->lkwkp : NULL;
+    int i;
+    if (!pp || !(op->flg & 0x1) || !op->mlwP || !op->mlwP->objP || !pp->mlwP || !pp->mlwP->owP) return;
+    njCalcPoint(&pp->mlwP->owP[op->lkono].mtx, (NJS_POINT3*)&op->lox, (NJS_POINT3*)&op->px);
+    bhCalcModel((BH_PWORK*)op);   /* (its root at this ghost's head: the swing starts from there) */
+    if (op->id != 1211 || !(op->flg & 0x100000) || op->mlwP->obj_num < 4) return;   /* (rigid: Wesker's sunglasses) */
+    if (!swing_w && !(swing_w = calloc(GHOSTS_MAX, sizeof(*swing_w)))) return;   /* (none: held as the head leaves it) */
+    for (i = 0; i < GHOSTS_MAX && !s; i++)
+        if (swing_w[i].tick && !memcmp(swing_w[i].id, id, 16)) s = &swing_w[i];
+    if (!s) {   /* a new one: a free work, else the one unused longest (32 works for at most 32 drawn) */
+        for (s = &swing_w[0], i = 1; i < GHOSTS_MAX; i++) if (swing_w[i].tick < s->tick) s = &swing_w[i];
+        memset(s, 0, sizeof(*s));   /* (mode0 0: bhObjClpn starts it) */
+        memcpy(s->id, id, 16);
+    }
+    if (s->tick != ticks) {
+        unsigned char *e0 = op->exp0, *e3 = op->exp3;
+        float xn = op->xn, yn = op->yn, zn = op->zn, spd = op->spd;
+        int ct0 = op->ct0, mode0 = op->mode0;
+        op->exp0 = s->exp0; op->exp3 = s->exp3;
+        op->xn = s->xn; op->yn = s->yn; op->zn = s->zn; op->spd = s->spd; op->ct0 = s->ct0; op->mode0 = (unsigned char)s->mode0;
+        bhObjClpn(op);
+        s->xn = op->xn; s->yn = op->yn; s->zn = op->zn; s->spd = op->spd; s->ct0 = op->ct0; s->mode0 = op->mode0;
+        for (i = 0; i < 4; i++) { s->ang[i][0] = (short)op->mlwP->objP[i].ang[0]; s->ang[i][1] = (short)op->mlwP->objP[i].ang[1]; }
+        op->exp0 = e0; op->exp3 = e3;
+        op->xn = xn; op->yn = yn; op->zn = zn; op->spd = spd; op->ct0 = ct0; op->mode0 = (unsigned char)mode0;
+        s->tick = ticks;
+    }
+    for (i = 0; i < 4; i++) { op->mlwP->objP[i].ang[0] = s->ang[i][0]; op->mlwP->objP[i].ang[1] = s->ang[i][1]; }
+    bhCalcModel((BH_PWORK*)op);
+}
 
 /* the actor index a look is drawn with: -1 the shared Claire (her own look), -2 not here (Claire too: D5) */
 static int resolve(const HubModel* m)
@@ -128,6 +183,8 @@ static int cached(const HubModel* m, uint32_t now)
     actor_tex_free(&e0, &h0);
     p0 = spawn_pool_free();
     ok = actor_set(ACTOR_HUB + at, idx);
+    if (ok) actor_cast_hands(ACTOR_HUB + at);   /* (a model without hands of its own, a player file's: a character's unarmed
+                                                   pieces, as the cast's; an import keeps its own) */
     actor_tex_free(&e1, &h1);
     cache[at].mem = p0 - spawn_pool_free();
     cache[at].texn = e0 - e1;
@@ -153,11 +210,12 @@ void hub_ghost_frame(void)
     uint32_t now = (uint32_t)net_ms();
     HubGhostView v[GHOSTS_MAX];
     int n, i;
+    ticks++;
     if (!src_ok) {
         BH_PWORK* s = coop_ghost_source();
         if (!s) { gh_n = 0; return; }
         src_ok = 1;
-        claire_tris = actor_model_tris(s->mlwP) + (p2obj[2].mlwP ? actor_model_tris(p2obj[2].mlwP) : 0);
+        claire_tris = actor_model_tris(s->mlwP) + (p2obj[2].mlwP ? actor_model_tris(p2obj[2].mlwP) : 0) + coop_ghost_hands_tris();
         host_log("hub: the ghosts' skeleton loaded (Claire, %d triangles)\n", claire_tris);
     }
     if (!ply2.mlwP) { src_ok = 0; gh_n = 0; return; }   /* (its textures went: loaded again next frame) */
@@ -280,8 +338,8 @@ void hub_ghost_draw(void)
             cost = claire_tris;
         }
         coop_ghost_pose(g->x, y, g->z, (int)g->ay, g->motion, g->frame);
-        if (slot >= 0) { actor_pose(ACTOR_HUB + slot, src); actor_draw(ACTOR_HUB + slot); }
-        else coop_ghost_put();
+        if (slot >= 0) { actor_pose(ACTOR_HUB + slot, src); hair(actor_head_part(ACTOR_HUB + slot), g->id); actor_draw(ACTOR_HUB + slot); }
+        else { hair(&p2obj[2], g->id); coop_ghost_put(); }
         tris += cost;
         drawn++;
         if (g_hub.nametags != HUB_TAGS_OFF && g->dist <= TAG_RANGE &&
@@ -337,4 +395,6 @@ void hub_ghost_free(void)
     src_ok = 0;
     gh_n = tags_n = labels_n = drawn = last_drawn = 0;
     refused_n = 0;
+    free(swing_w);
+    swing_w = NULL;
 }
