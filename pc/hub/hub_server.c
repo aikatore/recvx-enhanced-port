@@ -260,9 +260,12 @@ static void seal_send(Sess* s, uint8_t* b, int n, uint64_t now)
 
 static void sess_end(Sess* s, int bye, uint64_t now, const char* why);
 
-/* what another session's doing sends to s (proposals, their answers, handoffs, roster changes): on a full queue
-   dropped, never the end of s (or one player could flood another off the hub) */
-static int foreign(int t) { return t == HUB_PROPOSAL_IN || t == HUB_RESULT || t == HUB_CLOSED || t == HUB_HANDOFF_IN || t == HUB_ROSTER; }
+/* what another session's doing sends to s (proposals to it, their ends, handoffs, roster changes): on a full queue
+   dropped, never the end of s (or one player could flood another off the hub). RESULT is not among them: it answers
+   s's own PROPOSE (one per proposal, which s makes at its own rate), and a dropped one left the proposer waiting for
+   good; on a full queue it ends s as its other answers do (the client reconnects, its request ends there). A
+   PROPOSAL_IN that would be dropped is refused up front (on_propose: BUSY), so the proposer never waits for nothing */
+static int foreign(int t) { return t == HUB_PROPOSAL_IN || t == HUB_CLOSED || t == HUB_HANDOFF_IN || t == HUB_ROSTER; }
 /* one message: unreliable at once; reliable into the queue (sent now when inside the window).
    tag: the pid of a HANDOFF_IN (its acknowledgement closes the proposal). 0: the session ended
    (its queue overflowed with its own answers: a client that acknowledges nothing) or is ending */
@@ -1119,7 +1122,11 @@ static void on_propose(Sess* s, HubMsg* q, uint64_t now)
         if (!t || t == s) { result(s, &pr, HUB_A_GONE, NULL, now); return; }
     }
     if (t->coop_ver != s->coop_ver || t->rdv_ver != s->rdv_ver) { result(s, &pr, HUB_A_INCOMPATIBLE, NULL, now); return; }
-    if (declined(s->card.id, t->card.id, now) || pending_for(idx(t)) >= cfg.pending_per_target) { result(s, &pr, HUB_A_BUSY, NULL, now); return; }
+    if (declined(s->card.id, t->card.id, now) || pending_for(idx(t)) >= cfg.pending_per_target || t->nq == QMAX) {   /* (a full
+                                                    queue: its PROPOSAL_IN would be dropped, msg; the proposer is told now) */
+        result(s, &pr, HUB_A_BUSY, NULL, now);
+        return;
+    }
     for (i = 0; i < cfg.max_players && props[i].pid; i++) ;
     if (i == cfg.max_players) { result(s, &pr, HUB_A_BUSY, NULL, now); return; }
     p = &props[i];

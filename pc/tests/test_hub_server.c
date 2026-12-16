@@ -1386,6 +1386,53 @@ static void test_handoff_burst(void)
     CHECK(connect_c(&b) == HUB_WELCOME && hub_stats()->sessions == 3);
 }
 
+/* c stops acknowledging and fills its queue with 64 of its own answers (PUBLISHED): one more reliable message does not fit */
+static void fill(C* c)
+{
+    HubMsg m;
+    int i;
+    c->live = 0;
+    pump(c);
+    for (i = 0; i < 64; i++) {
+        memset(&m, 0, sizeof(m));
+        m.type = HUB_PUBLISH; m.pub.coop_ver = 63; strcpy(m.pub.build, "0.9.3"); m.pub.used = 1; m.pub.max = 2;
+        rsend(c, &m, c->rx_ack);
+    }
+}
+/* the inviter never waits for nothing: a proposal to a player whose queue is full is answered BUSY at once (its
+   PROPOSAL_IN, another session's message, would be dropped: the proposer waited until proposal_timeout and the invite
+   never showed); a RESULT to a proposer whose own queue is full ends that session (its own answer, like the others; a
+   dropped one left the proposer waiting for good) */
+static void test_full_queue(void)
+{
+    HubConfig cf = base();
+    static C a, b, c;
+    HubMsg m, *r;
+    uint32_t pid;
+    start(&cf);
+    mkclient(&a, 170, 1, "Ann"); mkclient(&b, 171, 1, "Bob"); mkclient(&c, 172, 1, "Cid");
+    CHECK(connect_c(&a) == HUB_WELCOME && connect_c(&b) == HUB_WELCOME && connect_c(&c) == HUB_WELCOME);
+    fill(&b);
+    CHECK(hub_stats()->sessions == 3);
+    clear(&a);
+    memset(&m, 0, sizeof(m));
+    m.type = HUB_PROPOSE; m.cid = 31; m.kind = HUB_K_INVITE; memcpy(m.id, b.card.id, 16);
+    csend(&a, &m);
+    r = last(&a, HUB_RESULT);
+    CHECK(r && r->cid == 31 && r->answer == HUB_A_BUSY && hub_stats()->proposals == 0 && hub_stats()->sessions == 3);
+    /* a invites c, a's queue fills, c declines: a's RESULT does not fit: a ends, the proposal with it */
+    memset(&m, 0, sizeof(m));
+    m.type = HUB_PROPOSE; m.cid = 32; m.kind = HUB_K_INVITE; memcpy(m.id, c.card.id, 16);
+    csend(&a, &m);
+    r = last(&c, HUB_PROPOSAL_IN);
+    CHECK(r != NULL);
+    pid = r ? r->pid : 0;
+    fill(&a);
+    CHECK(hub_stats()->sessions == 3 && hub_stats()->proposals == 1);
+    reply(&c, pid, HUB_A_DECLINE);
+    CHECK(hub_stats()->sessions == 2 && hub_stats()->proposals == 0);
+}
+
 int hub_server_tests(void)   /* (stdout unbuffered: FAIL lines survive a crash) */
 {
     FILE* nul = fopen("/dev/null", "w");
@@ -1402,6 +1449,7 @@ int hub_server_tests(void)   /* (stdout unbuffered: FAIL lines survive a crash) 
     test_paths();
     test_hello_slots();
     test_handoff_burst();
+    test_full_queue();
     test_models();
     test_config();
     test_log();
