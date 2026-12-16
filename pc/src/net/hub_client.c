@@ -23,6 +23,8 @@ void settings_save_later(void);   /* (settings.h: recvx.ini written soon, on the
 #define IN_MAX 32                       /* proposals to us kept at once (pending_per_target <= 32) */
 #define SUSPECT_MS 1500                 /* an ERROR SESSION, another one, and nothing sealed since: the session is gone (reconnect) */
 #define REPEAT_MS 500                   /* an unauthenticated ERROR counts only when it comes again at least this much later */
+#define ACCEPTED_MS 130000              /* our accepted proposal without a word (handoff or CLOSED) this long: over (the hub's
+                                           handoff_timeout is 120 s; its CLOSED is dropped when our queue is full, 2.4) */
 #define FULL_RETRY_MS 30000             /* ENTER again while every hall is full (2.4), + up to 5 s of spread */
 #define EU_HOST "eu.cvxenhanced.de"     /* (coop.h COOP_EU_SERVER / COOP_US_SERVER: their hubs' keys are pinned) */
 #define US_HOST "us.cvxenhanced.de"
@@ -62,6 +64,8 @@ typedef struct Prop {                   /* a proposal to us (in) or ours (out) *
     uint64_t t;                         /* when it came (a bound on how long it is kept) */
     HubCard peer;                       /* the other side's card, checked */
     uint8_t want[16];                   /* out: the ID the card must have (the target, or the game's host) */
+    uint32_t early_pid; int early_ans;  /* out: a CLOSED that came before our RESULT (reliable messages arrive in any
+                                           order: a lost RESULT ACCEPT resent after the CLOSED of a host that left) */
 } Prop;
 typedef struct Rq { int used; uint32_t rseq; uint64_t t_first, t_sent; HubMsg m; } Rq;
 
@@ -578,6 +582,7 @@ static void on_proposal(HubCli* c, const HubMsg* m)
     push_ev(c, &e);
 }
 
+static void on_closed(HubCli* c, const HubMsg* m);
 static void on_result(HubCli* c, const HubMsg* m)
 {
     HubEvent e;
@@ -601,6 +606,13 @@ static void on_result(HubCli* c, const HubMsg* m)
     push_ev(c, &e);
     if (e.answer == HUB_A_ACCEPT) { c->out.state = 1; c->out.peer = m->card; c->out.t = c->now; }
     else memset(&c->out, 0, sizeof(c->out));
+    if (c->out.used && c->out.early_pid == m->pid) {   /* its CLOSED came first: it ends now (else we waited for good) */
+        static HubMsg x;
+        memset(&x, 0, sizeof(x));
+        x.pid = m->pid;
+        x.answer = (uint8_t)c->out.early_ans;
+        on_closed(c, &x);
+    }
 }
 
 static void on_closed(HubCli* c, const HubMsg* m)
@@ -609,7 +621,10 @@ static void on_closed(HubCli* c, const HubMsg* m)
     Prop* p = find_in(c, m->pid);
     if (c->out.used && m->pid && m->pid == c->out.pid) memset(&c->out, 0, sizeof(c->out));
     else if (p) memset(p, 0, sizeof(*p));
-    else return;
+    else {
+        if (c->out.used && !c->out.pid && m->pid) { c->out.early_pid = m->pid; c->out.early_ans = m->answer; }   /* (maybe ours) */
+        return;
+    }
     memset(&e, 0, sizeof(e));
     e.type = HUBE_CLOSED;
     e.pid = m->pid;
@@ -624,7 +639,7 @@ static void on_handoff_in(HubCli* c, const HubMsg* m)
     HubHandoff h;
     const HubCard* host;
     Prop* p = find_in(c, m->pid);
-    if (c->out.used && c->out.state && c->out.kind == HUB_K_JOIN && m->pid == c->out.pid) host = &c->out.peer;
+    if (c->out.used && c->out.state && c->out.kind == HUB_K_JOIN && m->pid == c->out.pid) { host = &c->out.peer; c->out.t = c->now; }
     else if (p && p->state && p->kind == HUB_K_INVITE) host = &p->peer;
     else return;
     memset(&e, 0, sizeof(e));
@@ -660,7 +675,11 @@ static void on_sealed(HubCli* c, const HubMsg* m)
         c->ka_reply = 1;
         if (m->echo) { int r = (int)((uint32_t)c->now - m->echo); if (r >= 0 && r < 10000) c->rtt = c->rtt ? (c->rtt * 7 + r) / 8 : r; }
         break;
-    case HUB_BYE: fail(c, HUBC_E_BYE, (uint32_t)m->reason << 16 | (m->detail > 65535 ? 65535 : m->detail)); break;
+    case HUB_BYE:   /* a hub that stops (SIGTERM: a restart, an update) or ended our session (no acknowledgements): back as
+                       after a crash (2.5); a kick, a ban, a newer session of our ID: over */
+        if (m->reason == HUB_B_SHUTDOWN || m->reason == HUB_B_TIMEOUT) { host_log("hub: BYE %d\n", m->reason); reconnect(c); }
+        else fail(c, HUBC_E_BYE, (uint32_t)m->reason << 16 | (m->detail > 65535 ? 65535 : m->detail));
+        break;
     case HUB_FAIL:
         if (m->code == HUB_E_HALL_FULL && c->entering && c->reentering && !c->hall) {   /* the old hall after a reconnect: placed */
             c->reentering = 0;
@@ -804,6 +823,13 @@ static void tick(HubCli* c, uint64_t now)
         m.pose.seq = ++c->pose_seq;
         c->t_pose = now;
         send_sealed(c, &m, 0);
+    }
+    if (c->out.used && c->out.state && now - c->out.t > ACCEPTED_MS) {   /* (else "Waiting for ..." for good, and no new request) */
+        HubEvent e;
+        memset(&e, 0, sizeof(e));
+        e.type = HUBE_CLOSED; e.pid = c->out.pid; e.answer = HUB_A_TIMEOUT;
+        memset(&c->out, 0, sizeof(c->out));
+        push_ev(c, &e);
     }
     for (int i = 0; i < IN_MAX; i++)   /* (a bound: the hub closes them long before) */
         if (c->in[i].used && now - c->in[i].t > 1200000) memset(&c->in[i], 0, sizeof(c->in[i]));
@@ -1181,7 +1207,8 @@ int hubc_handoff(uint32_t pid, const char code[8], const char* password)
     HubMsg m;
     char norm[RDV_CODE_LEN + 1], cc[9];
     if (p && p->state && p->kind == HUB_K_JOIN) guest = &p->peer;   /* a join request we accepted: we host */
-    else if (c->out.used && c->out.state && c->out.kind == HUB_K_INVITE && c->out.pid == pid) guest = &c->out.peer;   /* our invite, accepted */
+    else if (c->out.used && c->out.state && c->out.kind == HUB_K_INVITE && c->out.pid == pid) { guest = &c->out.peer; c->out.t = c->now; }   /* our
+                                                    invite, accepted (each handoff restarts the hub's wait: ACCEPTED_MS too) */
     memcpy(cc, code, 8);
     cc[8] = 0;
     if (!guest || !live() || !rdv_code_norm(cc, norm) || (password && strlen(password) >= HUB_PW_LEN)) return 0;

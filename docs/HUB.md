@@ -182,7 +182,9 @@ automatic choice if that is full (as built: FAIL HALL_FULL to that re-ENTER make
 the `halls_min` halls are open again at once, so their players regroup, and a number above them is not opened by a
 re-ENTER: its players are placed automatically and the hub opens more halls by its threshold); PUBLISH again;
 pending proposals end with `CLOSED` reason `R_SERVER` on the client side). A reconnect whose handshake gets no answer
-for 10 s ends as "No reply from the hub server" (the game decides whether to try again). Running co-op games are not affected at
+for 10 s ends as "No reply from the hub server" (the game decides whether to try again). A hub stopped by SIGTERM (a systemd restart, an
+update) sends every session `BYE B_SHUTDOWN` first: the client takes it as the same restart and reconnects at once (so
+does `BYE B_TIMEOUT`, a session the hub ended; `B_NORMAL`, `B_KICKED` and `B_BANNED` end the connection). Running co-op games are not affected at
 all. No `--take-over` in v1: a restart costs a reconnect blip of a few seconds (later possible as in `recvx-server`).
 On disk only the `key_file` and `ban_file`.
 
