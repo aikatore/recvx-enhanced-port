@@ -1314,6 +1314,29 @@ Input: up/down a row, left/right (L2/R2, Page Up/Down) a page, Home/End, L1/R1 t
 view, Square the key items, Select the player's room; the mouse wheel (three rows), a click on a view, the toggle, the
 scroll bar or CLOSE; F8, Escape, the cancel button, START or a right click close it. Its texts are in the ten languages.
 
+**DOOR MAP** (2026-12-17; the third view, only when the log has door segments; `spoiler.c` `SpDoor`, `spoiler_route`):
+the doors of the `Connected` lines. `Connected A:da [keys] to B:db (locked #N)` is room A's door da to B (arriving at
+B's door db, the keys are the ones A's side asks for) and the way back, B's door db to A, unless B's side is
+`(always)` (a one-way passage, e.g. `6000:255 to 7000:255`, the plane to Antarctica); B's side `(locked #N)`
+(BioRand locks it from B's side: it opens from A's) marks the way back "(opens from the other side)" (in the game such a far side is
+open; a route takes it only when there is no other way). A door to itself (`Connected 4080:0 to 4080:0`, the dead ends
+after `-> null`: BioRand's lock of a door it left unconnected, which CVX does not have) is listed "(leads back into this
+room)" and no route takes it; door 255 is a passage without a door ("Passage"). The rooms the doors name are rooms of
+the log too; a name two of them share (a room's story cases, 5000 / 5001, 5010 / 5011; Claire's and Chris's generator
+room 7070 / A070) gets its file on the map, "Airport: Hangar (RM_4011)". Only the randomized doors are in the log: a
+room's vanilla exits BioRand kept are not shown.
+The page: ROOM (the room shown, the player's at the open; a click or Confirm opens the room list), ROUTE TO (the
+target, kept while the pack is), DOORS (each of the room's doors: "Door 3", the room it leads to in full, green the
+player's, yellow the target, the keys' icons, "(one-way)" when no door leads back through the door it arrives at),
+then ROUTE: the fewest doors from the room shown to the target (breadth first over the rooms; a way back that opens
+from the other side only when there is no other way), each step a row like a door. Confirm on a door or a step steps
+into that room (on a step the next step is chosen there, so Confirm follows the route), L1 back (16 rooms), R1 the
+room list for ROUTE TO (Square is OK or cancel in a key type), Select the player's room, Triangle the next view. The
+room list: every room with doors by area (L1/R1 the areas), Confirm takes it, cancel, Escape or a right click go back
+to the room. The mouse: the row under the pointer is chosen, a click confirms it. ctest `spoiler` (the doors of a
+made-up log each way, one-way, locked from one side, keys; routes, the lock avoided when there is another way, none
+through a one-way passage). Seen with three generated door seeds (`R840-MAP1-...`, `QX7D`, `K2PL`; 166..219 doors).
+
 **The pause.** F8 (hotkey row "Spoiler Log", `B_SPOILER`, ini `key_dev_spoiler`; for everyone since 2026-11-09, was `--dev` only; the main thread's
 `spoiler_key`) asks for the game's own PAUSE (`system.c bhSysCallEvent`, under its own conditions: in play, no event,
 door, menu or movie): `ss_flg 0x80000000`, `sp_flg` 0 (no player, enemy, effect or event step), the pad state kept. The
@@ -1325,7 +1348,9 @@ co-op (the partner's game runs on). An F8 that finds no pause within three frame
 file's size or time changed), into one heap block freed on the next read and at the exit; the text is freed after the
 parse. The icons are the trade screen's textures (`pc_item_icons`, user 4: loaded from ITEM AFS file 145 into its
 static buffer while the screen is open, released when it closes; the room's textures are never touched). The rows are
-a static array (6 KB) rebuilt in place. Nothing else is allocated per open.
+one heap array (6 KB, made at the first open and kept: not in the i686 image's 0x40000000 window, where the door map's
+code left a few KB; `spoiler_menu.c` is built with `-Os` for the same reason) rebuilt in place. Nothing else is
+allocated per open.
 
 **Tests (2026-11-08, Linux and mingw build; job dir `biorandlog/`, not committed):** `t.sh` (BIORAND > START, a teleport
 to 0/11, F8: the list, a scroll, L1/R1, the views, the toggle, Page Down, the mouse on the views, the wheel; Escape,
