@@ -2,10 +2,6 @@
 
 ## 0.9.0 (2026-12-17)
 
-> [!IMPORTANT]
-> This release adds a **Hub** to the co-op servers: public lobbies where you can look for random players to play
-> with. Joining works without having to exchange codes manually.
-
 ### Changes
 
 - **BioRand updates**: when you use BioRand (Game Type BioRand, or starting a BioRand game), the game checks for a newer
