@@ -19,7 +19,7 @@ or CRI Middleware.
 
 | Component | Version | Source | License |
 |---|---|---|---|
-| SDL 3 (static; skipped with `-DRECVX_VENDORED_SDL=OFF`, which uses the system SDL3) | release-3.4.16 | https://github.com/libsdl-org/SDL | zlib |
+| SDL 3 (static; skipped with `-DRECVX_VENDORED_SDL=OFF`, which uses the system SDL3) | release-3.4.22 | https://github.com/libsdl-org/SDL | zlib |
 | HIDAPI, bundled with SDL 3 (`src/hidapi`: controllers over USB and Bluetooth HID) | SDL's | https://github.com/libusb/hidapi | BSD-3-Clause (one of its three licence options; also GPL-3.0 or its original licence) |
 | yuv2rgb, bundled with SDL 3 (`src/video/yuv2rgb`: YUV to RGB conversion) | SDL's | https://github.com/descampsa/yuv2rgb | BSD-3-Clause, Copyright (c) 2016 Adrien Descamps |
 | Dear ImGui | v1.92.9b | https://github.com/ocornut/imgui | MIT |
@@ -65,7 +65,7 @@ them as assets and shows them in F1 > Licences. The build copies them from the f
 
 | Component | Path | Source | License |
 |---|---|---|---|
-| SDL 3's Java sources (its Android activity), copied from SDL's `android-project` at the version above, unchanged but for the lines marked `recvx:`; they must match the native SDL | `android/app/src/main/java/org/libsdl/app/` | https://github.com/libsdl-org/SDL (release-3.4.16) | zlib |
+| SDL 3's Java sources (its Android activity), copied from SDL's `android-project` at the version above, unchanged but for the lines marked `recvx:`; they must match the native SDL | `android/app/src/main/java/org/libsdl/app/` | https://github.com/libsdl-org/SDL (release-3.4.22) | zlib |
 | Gradle wrapper 8.12 (`gradlew`, `gradlew.bat`, `gradle-wrapper.jar`, sha256 2db75c40...8046 as Gradle publishes it) | `android/gradlew*`, `android/gradle/wrapper/` | https://gradle.org | Apache-2.0 |
 
 ## Text from other projects

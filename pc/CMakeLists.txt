@@ -41,8 +41,8 @@ if(RECVX_VENDORED_SDL)
     set(SDL_STATIC ON CACHE BOOL "" FORCE)
     set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
     set(SDL_EXAMPLES OFF CACHE BOOL "" FORCE)
-    FetchContent_Declare(SDL3 URL https://github.com/libsdl-org/SDL/archive/fa2c02bb6e21974a89ea9824bc53c9932abe5f9c.tar.gz   # release-3.4.16
-                         URL_HASH SHA256=d246967187a4f37cc850608dbaf5cff9d1df4d731259903d25539755cdfcc657)
+    FetchContent_Declare(SDL3 URL https://github.com/libsdl-org/SDL/archive/4efb4a0d95e8187a77f2574d197e6843e483c5bf.tar.gz   # release-3.4.22
+                         URL_HASH SHA256=712c9ca459f1becf42fd141c5544f0ddb88050187430716049ea0c5d2cfb375e)
     FetchContent_MakeAvailable(SDL3)
 else()
     find_package(SDL3 REQUIRED CONFIG)
