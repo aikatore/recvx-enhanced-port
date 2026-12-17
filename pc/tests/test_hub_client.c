@@ -126,6 +126,7 @@ static struct {
     int freeze_poses;                   /* POSE no longer taken (a ghost's poses lost) */
     int welcome_other_id, welcome_pph, err_version, err_cookie_once, ignore_all, mute_auth;
     int swap_card, tamper_blob, replay_blob;
+    int closed_first;                   /* an accepted proposal's CLOSED reaches the proposer before its RESULT */
     uint8_t old_blob[HUB_BLOB_LEN];
     int have_old;
     uint32_t old_pid;
@@ -279,6 +280,12 @@ static void on_client(Ses* s, HubMsg* m)
                 hub_card_make(&r.card, sk, ipk, hpk);
             }
             p->state = 1;
+            if (H.closed_first) {   /* (the RESULT lost and resent after the host left: CLOSED GONE first) */
+                HubMsg x;
+                mk(&x, HUB_CLOSED); x.pid = p->pid; x.answer = HUB_A_GONE;
+                srv_rel(from, &x);
+                p->used = 0;
+            }
         } else p->used = 0;
         srv_rel(from, &r);
         break;
@@ -631,6 +638,44 @@ static void t_restart(void)
     CHECK(publishes() == 1);   /* PUBLISH again on the new hub */
     CHECK(drain(0, HUBE_RECONNECTED, NULL) == 1);
     CHECK(drain(1, HUBE_CLOSED, &e) == 1 && e.answer == HUB_A_SERVER);   /* B's open invite ended */
+    hubc_select(NULL);
+}
+
+/* a hub stopped by SIGTERM (a systemd restart, an update): BYE B_SHUTDOWN to everyone, a new hub. The clients come back
+   by themselves, as after a crash (HUB.md 2.5). Before, that BYE ended the client for good: every player stood in an
+   empty hub ("The hub server ended the connection.") until they left it. A BYE for a session the hub ended (B_TIMEOUT)
+   reconnects as well; B_NORMAL (replaced by a newer session of the same ID), B_KICKED, B_BANNED do not */
+static void t_restart_term(void)
+{
+    real = 1;
+    setup();
+    run(300);
+    for (int c = 0; c < 2; c++) { use(c); hubc_enter(HUB_HALL_AUTO, NULL); }
+    run(300);
+    hub_shutdown(0, clk);
+    deliver();
+    hub_free();
+    real_start();
+    {
+        uint64_t t0 = clk;
+        while (clk - t0 < 3000) { run(16); use(0); if (hubc_state() == HUBC_IN_HALL && entered()) break; }
+        CHECK(clk - t0 <= 2500);
+    }
+    run(500);
+    for (int c = 0; c < 2; c++) { use(c); CHECK(hubc_state() == HUBC_IN_HALL); }
+    /* a kick ends it */
+    {
+        char o[256], hex[33] = "";
+        HubRosterView rv[4];
+        int n;
+        use(1); n = hubc_roster(rv, 4);
+        for (int i = 0; i < n; i++) if (!strcmp(rv[i].name, "Ann")) hub_id_hex(rv[i].id, hex);
+        CHECK(hex[0]);
+        snprintf(o, sizeof(o), "kick %s", hex);
+        hub_oper(o, o, sizeof(o), clk);
+        run(1000);
+        use(0); CHECK(hubc_state() == HUBC_FAILED);
+    }
     hubc_select(NULL);
 }
 
@@ -1166,6 +1211,49 @@ static void t_invite(void)
 }
 
 /* the hub as an attacker: it cannot read (t_join), alter, substitute or replay the handoff */
+/* reliable messages arrive in any order: an accepted join's CLOSED before its RESULT ACCEPT (the RESULT lost, resent
+   after the host left) still ends the proposal. Before, the CLOSED matched nothing (no pid yet), the late RESULT left
+   the proposer "Waiting for the host's game..." for good, and every later request was refused (out still in use) */
+static void t_closed_first(void)
+{
+    HubEvent e;
+    real = 0;
+    ready_two();
+    H.closed_first = 1;
+    join_until_accept();
+    CHECK(drain(1, HUBE_RESULT, &e) == 1 && e.answer == HUB_A_ACCEPT);
+    CHECK(drain(1, HUBE_CLOSED, &e) == 1 && e.answer == HUB_A_GONE);
+    H.closed_first = 0;
+    {   /* free to ask again */
+        HubGameView gv[4];
+        int pages;
+        use(1); CHECK(hubc_games(gv, 4, &pages) == 1 && hubc_propose_join(gv[0].game_id) != 0);
+    }
+    hubc_select(NULL);
+}
+
+/* an accepted join whose CLOSED never comes (the hub drops it on a full queue, as it drops anything another player
+   caused) and no handoff: over after ACCEPTED_MS (the hub's handoff_timeout is over by then), free to ask again. Before,
+   "Waiting for the host's game..." stayed for the whole session and every later request was refused */
+static void t_accepted_silent(void)
+{
+    HubEvent e;
+    real = 0;
+    ready_two();
+    join_until_accept();
+    CHECK(drain(1, HUBE_RESULT, &e) == 1 && e.answer == HUB_A_ACCEPT);
+    run(120000);
+    CHECK(drain(1, HUBE_CLOSED, NULL) == 0);   /* (not before the hub's own time) */
+    run(12000);
+    CHECK(drain(1, HUBE_CLOSED, &e) == 1 && e.answer == HUB_A_TIMEOUT);
+    {
+        HubGameView gv[4];
+        int pages;
+        use(1); CHECK(hubc_games(gv, 4, &pages) == 1 && hubc_propose_join(gv[0].game_id) != 0);
+    }
+    hubc_select(NULL);
+}
+
 static void t_tamper(void)
 {
     HubEvent e;
@@ -1312,8 +1400,8 @@ int main(int argc, char** argv)
         return fails != 0;
     }
     if (argc > 2 || getenv("HUB_TEST_VERBOSE")) quiet = 0;
-    if (handoff) { t_join(); t_invite(); t_tamper(); }
-    else { t_identity(); t_basic(); t_impaired(); t_restart(); t_reenter(); t_rebind(); t_rebind_posing(); t_stale(); t_version(); t_forged(); t_hostile(); t_interp(); t_fakes(); }
+    if (handoff) { t_join(); t_invite(); t_closed_first(); t_accepted_silent(); t_tamper(); }
+    else { t_identity(); t_basic(); t_impaired(); t_restart(); t_restart_term(); t_reenter(); t_rebind(); t_rebind_posing(); t_stale(); t_version(); t_forged(); t_hostile(); t_interp(); t_fakes(); }
     for (int c = 0; c < NCLI; c++) if (cli[c]) hubc_free(cli[c]);
     hub_free();
     printf("%s: %s\n", handoff ? "hub_handoff" : "hub_client", fails ? "FAILED" : "ok");

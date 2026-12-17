@@ -144,10 +144,11 @@ int LLVMFuzzerTestOneInput(const uint8_t* d, size_t n)
 
 int main(int argc, char** argv)
 {
-    long iters = argc > 1 ? atol(argv[1]) : 300000, i;
+    long iters = argc > 1 ? atol(argv[1]) : 300000, i;   /* argv[2]: another seed (long runs) */
     FILE* nul = fopen("/dev/null", "w");
     uint8_t b[HUB_DGRAM_MAX + 8], key[32];
     hub_log = nul;
+    if (argc > 2) rng = strtoull(argv[2], NULL, 0) | 1;
     LLVMFuzzerTestOneInput((const uint8_t*)"", 0);
     memset(key, 3, 32);
     for (i = 0; i < iters; i++) {
