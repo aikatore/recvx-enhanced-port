@@ -313,6 +313,91 @@ static int room_idx(const Spoiler* sp, unsigned short code)
     return r ? (int)(r - sp->room) : -1;
 }
 
+/* ---------------------------------------------------------------- the door map's layout (spoiler.h) */
+static int other_end(const Spoiler* sp, const SpDoor* d, unsigned short code)   /* the room at d's other end from code, -1 */
+{
+    if (d->flags & SPD_SELF) return -1;
+    return d->from == code ? room_idx(sp, d->to) : d->to == code ? room_idx(sp, d->from) : -1;
+}
+
+void spoiler_layout(const Spoiler* sp, SpLayout* l)
+{
+    enum { PX = SP_NODE_W + SP_GAP_X, PY = SP_NODE_H + SP_GAP_Y };
+    int grp[SP_ROOMS], col[SP_ROOMS], pos[SP_ROOMS], q[SP_ROOMS], m[SP_ROOMS], gw[SP_SEGS + 1], gh[SP_SEGS + 1];
+    float key[SP_ROOMS];
+    int n = sp->nroom, i, j, k, d, g, area = 0, maxw = 0, rowmax, sx = 0, sy = 0, rowh = 0;
+    memset(l, 0, sizeof(*l));
+    for (i = 0; i < n; i++) { l->x[i] = SP_NO_NODE; grp[i] = col[i] = -1; }
+    for (d = 0; d < sp->ndoor; d++)   /* the groups: the rooms the doors name */
+        for (j = 0; j < 2; j++)
+            if ((i = room_idx(sp, j ? sp->door[d].to : sp->door[d].from)) >= 0) grp[i] = sp->room[i].seg >= 0 && sp->room[i].seg < sp->nseg ? sp->room[i].seg : sp->nseg;
+    for (g = 0; g <= sp->nseg; g++) {
+        int nq = 0, ncol = 0, c, s, *b = l->box[g];
+        for (;;) {   /* the columns, breadth first from the segment's start room; a room not reached starts the next ones */
+            int st = -1, h = nq;
+            if (!nq && g < sp->nseg && (st = room_idx(sp, sp->seg[g].from)) >= 0 && grp[st] != g) st = -1;
+            for (i = 0; i < n && st < 0; i++) if (grp[i] == g && col[i] < 0) st = i;
+            if (st < 0) break;
+            col[st] = ncol; q[nq++] = st;
+            while (h < nq)
+                for (i = q[h++], d = 0; d < sp->ndoor; d++)
+                    if ((j = other_end(sp, &sp->door[d], sp->room[i].code)) >= 0 && grp[j] == g && col[j] < 0) { col[j] = col[i] + 1; q[nq++] = j; }
+            for (i = 0; i < nq; i++) if (col[q[i]] >= ncol) ncol = col[q[i]] + 1;
+        }
+        for (c = 0; c < ncol; c++) for (i = k = 0; i < nq; i++) if (col[q[i]] == c) pos[q[i]] = k++;
+        for (s = 0; s < 6; s++) {   /* each column ordered by its neighbours' places in the column before (then after, back) */
+            int dir = s & 1 ? -1 : 1;
+            for (c = dir > 0 ? 1 : ncol - 2; c >= 0 && c < ncol; c += dir) {
+                for (i = k = 0; i < nq; i++) {
+                    int r = q[i], cnt = 0;
+                    float sum = 0;
+                    if (col[r] != c) continue;
+                    for (d = 0; d < sp->ndoor; d++)
+                        if ((j = other_end(sp, &sp->door[d], sp->room[r].code)) >= 0 && grp[j] == g && col[j] == c - dir) { sum += (float)pos[j]; cnt++; }
+                    key[r] = cnt ? sum / (float)cnt : (float)pos[r];
+                    m[k++] = r;
+                }
+                for (i = 1; i < k; i++) {   /* (insertion sort: by key, then the place it had) */
+                    int t = m[i], a = i;
+                    for (; a > 0 && (key[m[a - 1]] > key[t] || (key[m[a - 1]] == key[t] && pos[m[a - 1]] > pos[t])); a--) m[a] = m[a - 1];
+                    m[a] = t;
+                }
+                for (i = 0; i < k; i++) pos[m[i]] = i;
+            }
+        }
+        b[0] = b[1] = 0x7FFFFFFF; b[2] = b[3] = -0x7FFFFFFF;
+        for (i = 0; i < nq; i++) {   /* each column centred on the group's middle */
+            int r = q[i], cnt = 0;
+            for (j = 0; j < nq; j++) cnt += col[q[j]] == col[r];
+            l->x[r] = col[r] * PX;
+            l->y[r] = pos[r] * PY - (cnt - 1) * PY / 2;
+            if (l->x[r] < b[0]) b[0] = l->x[r];
+            if (l->y[r] < b[1]) b[1] = l->y[r];
+            if (l->x[r] + SP_NODE_W > b[2]) b[2] = l->x[r] + SP_NODE_W;
+            if (l->y[r] + SP_NODE_H > b[3]) b[3] = l->y[r] + SP_NODE_H;
+        }
+        if (!nq) { b[0] = 1; b[2] = 0; continue; }
+        gw[g] = b[2] - b[0]; gh[g] = b[3] - b[1];
+        area += (gw[g] + SP_GROUP_GAP) * (gh[g] + SP_GROUP_GAP);
+        if (gw[g] > maxw) maxw = gw[g];
+    }
+    for (rowmax = 1; rowmax * rowmax < 2 * area; rowmax++) {}   /* the rows: about twice as wide as the map is high */
+    if (rowmax < maxw) rowmax = maxw;
+    for (g = 0; g <= sp->nseg; g++) {   /* the groups in order, left to right, a new row when one is full */
+        int* b = l->box[g], dx, dy;
+        if (b[0] > b[2]) continue;
+        if (sx && sx + gw[g] > rowmax) { sx = 0; sy += rowh + SP_GROUP_GAP; rowh = 0; }
+        dx = sx - b[0]; dy = sy - b[1];
+        for (i = 0; i < n; i++) if (grp[i] == g) { l->x[i] += dx; l->y[i] += dy; }
+        b[0] += dx; b[2] += dx; b[1] += dy; b[3] += dy;
+        sx += gw[g] + SP_GROUP_GAP;
+        if (gh[g] > rowh) rowh = gh[g];
+        if (b[2] > l->w) l->w = b[2];
+        if (b[3] > l->h) l->h = b[3];
+    }
+    for (g = sp->nseg + 1; g <= SP_SEGS; g++) l->box[g][0] = 1;   /* (none) */
+}
+
 /* breadth first over the rooms: via[] the door that reached each first; a second pass with the ways back that open
    from the other side (the first may not find one without them) */
 int spoiler_route(const Spoiler* sp, unsigned short a, unsigned short b, short* path, int max)

@@ -517,11 +517,12 @@ void menu_mouse_take(MouseTake* t)
     t->left = __atomic_exchange_n(&g_menu_mouse.left, 0, __ATOMIC_RELAXED);
     t->right = __atomic_exchange_n(&g_menu_mouse.right, 0, __ATOMIC_RELAXED);
     t->wheel = __atomic_exchange_n(&g_menu_mouse.wheel, 0, __ATOMIC_RELAXED);
+    t->pinch = __atomic_exchange_n(&g_menu_mouse.pinch, 0, __ATOMIC_RELAXED);
     __atomic_exchange_n(&g_menu_mouse.left_up, 0, __ATOMIC_RELAXED);
     t->moved = (x != t->px || y != t->py) && t->seen;
     t->px = x; t->py = y; t->seen = 1;
     t->x = x / 16.0f; t->y = y / 16.0f;
-    if (!menu_mouse_on()) t->left = t->right = t->wheel = t->moved = 0;
+    if (!menu_mouse_on()) t->left = t->right = t->wheel = t->moved = t->pinch = 0;
 }
 
 /* the menu fades out, then in again with (1) or without (0) the EXTRA submenu */

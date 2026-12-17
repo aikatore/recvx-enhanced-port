@@ -249,7 +249,8 @@ cd /tmp/bench && __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50
 ```
 
 `RECVX_BENCH=1` starts it at the first title menu without the question (`=2` also exits after the result screen; `=3`
-opens Recommended Settings' screen there, `=4` the benchmark's question), `RECVX_BENCH_ROOMS=n` keeps the first n rooms.
+opens Recommended Settings' screen there, `=4` the benchmark's question, `=5` Make Room Pictures' tour, exiting after
+it), `RECVX_BENCH_ROOMS=n` keeps the first n rooms.
 
 Measured (2026-12-13, headless 1280x720, default settings, other programs loading the machine): the AMD iGPU
 (radeonsi, Mesa 26.2) 59.9 FPS shown of 60, GPU busy 31 %; the RTX 4090 60.0 FPS, 21 %. Dynamic Resolution on the

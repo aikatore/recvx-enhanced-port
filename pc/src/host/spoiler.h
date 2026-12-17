@@ -70,6 +70,19 @@ int spoiler_has_doors(const Spoiler* sp);       /* the door randomizer's segment
    0 a == b, -1 none. A way back locked from its side (SPD_OTHER_SIDE) only when there is no other way. */
 int spoiler_route(const Spoiler* sp, unsigned short a, unsigned short b, short* path, int max);
 
+/* the door map's graph (spoiler_menu.c): every room with a door is a node SP_NODE_W x SP_NODE_H (world units), in
+   groups: each segment, then the rooms of none. In a group the columns are the doors from the segment's start room
+   (breadth first, both ways; rooms it does not reach start further columns), each column's order from its neighbours'
+   (barycentres, a few sweeps), the column centred; the groups side by side in rows about as wide as the map is high.
+   Deterministic (the log's order only); nodes never overlap (ctest spoiler). */
+enum { SP_NODE_W = 128, SP_NODE_H = 124, SP_GAP_X = 96, SP_GAP_Y = 44, SP_GROUP_GAP = 240, SP_NO_NODE = -0x7FFFFFFF };
+typedef struct SpLayout {
+    int x[SP_ROOMS], y[SP_ROOMS];       /* a room's node, its top left; x SP_NO_NODE: not on the map (no door) */
+    int box[SP_SEGS + 1][4];            /* each group's x0 y0 x1 y1 (the segments, then [nseg] the rooms of none); x0 > x1 none */
+    int w, h;                           /* the map: 0, 0 .. w, h */
+} SpLayout;
+void spoiler_layout(const Spoiler* sp, SpLayout* l);
+
 #ifdef __cplusplus
 }
 #endif

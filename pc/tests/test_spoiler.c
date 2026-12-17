@@ -1,8 +1,10 @@
 /* ctest "spoiler": BioRand's spoiler log parser (src/host/spoiler.c) on a small made-up log - segments and their
    rooms and keys, key items with their originals (rdt.json's) and parts, replaced, swapped and linked spots, the start
    inventory, an enemy line - and on odd input (empty, not a log, cut lines); the doors of the Connected lines (each way,
-   one-way, locked from one side, keys) and the shortest way through them (spoiler_route). With a file argument: that
-   log's summary. */
+   one-way, locked from one side, keys) and the shortest way through them (spoiler_route); the door map's layout
+   (spoiler_layout) of a made-up 150-room door graph: every room with a door placed, none overlapping, inside its group,
+   the groups apart, each segment's start room in its first column, the same layout every time. With a file argument:
+   that log's summary and its layout checked. */
 #include "../src/host/spoiler.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -72,6 +74,62 @@ static const SpItem* at(const Spoiler* sp, int room, int spot)
     return NULL;
 }
 
+/* the layout's rules (ctest and a real log's dump): 0 when all hold */
+static int layout_bad(const Spoiler* sp)
+{
+    static SpLayout l, l2;
+    int n = 0, g;
+    spoiler_layout(sp, &l);
+    spoiler_layout(sp, &l2);
+#define LCHECK(c) do { if (!(c)) { if (n++ < 5) printf("layout FAIL line %d: %s\n", __LINE__, #c); } } while (0)
+    LCHECK(!memcmp(&l, &l2, sizeof(l)));   /* deterministic */
+    for (int i = 0; i < sp->nroom; i++) {
+        int doors = 0, x = l.x[i], y = l.y[i];
+        const int* b;
+        for (int d = 0; d < sp->ndoor; d++) doors += sp->door[d].from == sp->room[i].code || sp->door[d].to == sp->room[i].code;
+        LCHECK((x != SP_NO_NODE) == (doors > 0));
+        if (x == SP_NO_NODE) continue;
+        g = sp->room[i].seg >= 0 && sp->room[i].seg < sp->nseg ? sp->room[i].seg : sp->nseg;
+        b = l.box[g];
+        LCHECK(x >= b[0] && y >= b[1] && x + SP_NODE_W <= b[2] && y + SP_NODE_H <= b[3]);
+        LCHECK(x >= 0 && y >= 0 && x + SP_NODE_W <= l.w && y + SP_NODE_H <= l.h);
+        for (int j = 0; j < i; j++)   /* apart by at least half a gap */
+            if (l.x[j] != SP_NO_NODE) LCHECK(abs(l.x[j] - x) >= SP_NODE_W + SP_GAP_X / 2 || abs(l.y[j] - y) >= SP_NODE_H + SP_GAP_Y / 2);
+    }
+    for (g = 0; g < sp->nseg; g++) {   /* the start room in the first column; the groups apart */
+        const SpRoom* r = spoiler_room(sp, sp->seg[g].from);
+        int si = r ? (int)(r - sp->room) : -1;
+        if (si >= 0 && sp->room[si].seg == g) LCHECK(l.x[si] == l.box[g][0]);
+        for (int h = 0; h < g; h++)
+            if (l.box[h][0] <= l.box[h][2] && l.box[g][0] <= l.box[g][2])
+                LCHECK(l.box[h][2] + SP_GROUP_GAP <= l.box[g][0] || l.box[g][2] + SP_GROUP_GAP <= l.box[h][0] ||
+                       l.box[h][3] + SP_GROUP_GAP <= l.box[g][1] || l.box[g][3] + SP_GROUP_GAP <= l.box[h][1]);
+    }
+#undef LCHECK
+    return n;
+}
+
+/* a made-up door graph: 6 segments of 25 rooms (a chain, branches and loops from a fixed pseudo-random sequence, one-way
+   passages, keys, dead ends), each segment's last room the next one's start */
+static size_t graph_log(char* t, size_t cap)
+{
+    unsigned r = 12345;
+    size_t k = (size_t)snprintf(t, cap, "BioRand 3.3.2 (x)\n");
+#define ROOM(s, i) (0x1000 + ((s) * 25 + (i)) * 16)
+    for (int s = 0; s < 6; s++) {
+        k += (size_t)snprintf(t + k, cap - k, "    Creating segment from %04X to %04X:\n", ROOM(s, 0), ROOM(s + 1, 0));
+        for (int i = 1; i <= 25; i++) {
+            int from = (r = r * 1103515245u + 12345u) >> 16, a = i < 25 ? i - 1 - (int)(from % (i < 4 ? i : 4)) : 24;
+            k += (size_t)snprintf(t + k, cap - k, "        Connected %04X:%d%s to %04X:0%s\n", ROOM(s, a), i % 7, i % 5 == 0 ? " [EmblemCard]" : "",
+                                  i < 25 ? ROOM(s, i) : ROOM(s + 1, 0), i % 11 == 0 ? " (always)" : "");
+            if (i % 6 == 0) k += (size_t)snprintf(t + k, cap - k, "        Connected %04X:9 to %04X:8\n", ROOM(s, i), ROOM(s, i / 2));
+        }
+        k += (size_t)snprintf(t + k, cap - k, "    %04X:3 -> null\n        Connected %04X:3 to %04X:3\n", ROOM(s, 7), ROOM(s, 7), ROOM(s, 7));
+    }
+#undef ROOM
+    return k;
+}
+
 static int dump(const char* path)
 {
     static Spoiler sp;
@@ -96,6 +154,13 @@ static int dump(const char* path)
         printf("segment %d: %04X -> %04X, %d rooms, %d keys:", s + 1, sp.seg[s].from, sp.seg[s].to, rooms, sp.seg[s].nneed);
         for (int k = 0; k < sp.seg[s].nneed; k++) printf(" %s", spoiler_item_name(sp.seg[s].need[k]));
         printf("\n");
+    }
+    {
+        static SpLayout l;
+        int bad_l = layout_bad(&sp);
+        spoiler_layout(&sp, &l);
+        printf("layout: %d x %d, %s\n", l.w, l.h, bad_l ? "FAILED" : "ok");
+        if (bad_l) return 1;
     }
     for (int i = 0; i < sp.nitem; i++) {
         const SpItem* it = &sp.item[i];
@@ -174,6 +239,19 @@ int main(int argc, char** argv)
         CHECK(spoiler_route(&sp, 0x1000, 0x1020, path, 8) == 1 && sp.door[path[0]].nneed == 1);
         CHECK(spoiler_route(&sp, 0x1020, 0x1000, path, 8) == 2 && sp.door[path[0]].to == 0x1010 && sp.door[path[1]].to == 0x1000);   /* round the lock */
         CHECK(spoiler_route(&sp, 0x1000, 0x1030, path, 8) == 2 && spoiler_route(&sp, 0x1030, 0x1000, path, 8) == -1);
+        CHECK(spoiler_parse(logtext, sizeof(logtext) - 1, &sp) == 0);
+    }
+
+    /* the door map's layout: the made-up log's, a made-up 150-room graph's */
+    CHECK(layout_bad(&sp) == 0);
+    {
+        static char g[64 << 10];
+        static SpLayout l;
+        size_t k = graph_log(g, sizeof(g));
+        CHECK(spoiler_parse(g, k, &sp) == 0 && sp.nseg == 6 && sp.nroom >= 150 && !sp.truncated);
+        CHECK(layout_bad(&sp) == 0);
+        spoiler_layout(&sp, &l);
+        CHECK(l.w > 0 && l.h > 0 && l.w < 4 * l.h + 8 * SP_NODE_W && l.h < 4 * l.w);   /* (not one long row or column) */
         CHECK(spoiler_parse(logtext, sizeof(logtext) - 1, &sp) == 0);
     }
 

@@ -199,6 +199,7 @@ static const char* scale_set(void) { return g_config.scale ? "Set Internal Resol
 void bench_request(int what);
 static void bench_run(void) { bench_request(1); }
 static void rec_open(void) { bench_request(2); }
+static void pics_run(void) { bench_request(3); }
 static const char* title_only(void) { return pc_in_game() ? "Only at the title screen." : g_coop.state != COOP_OFF ? "Not during a co-op session." : NULL; }
 /* Display mode: windowed / borderless / exclusive over fullscreen + fullscreen_exclusive (F11 flips
    only the first, so it returns to the kind chosen last) */
@@ -477,6 +478,8 @@ const Setting g_settings[] = {
       .help = "Measure your graphics card and show the graphics settings it runs smoothly. Nothing changes until you confirm." },
     { SP_DISPLAY, "Run Benchmark", NULL, .flags = SET_ACTION, .apply = bench_run, .locked = title_only,
       .help = "Visit demanding rooms with your current settings for about 3 minutes and save a report for bug reports. Your saves and settings stay unchanged." },
+    { SP_DISPLAY, "Make Room Pictures", NULL, .flags = SET_ACTION, .apply = pics_run, .locked = title_only,
+      .help = "Visit every room once in a temporary game and save a small picture of each for the spoiler log's door map. Your saves and settings stay unchanged." },
 
     { SP_GAMEPLAY, "Skip Intro", V(g_config.skip_intro), 0, 1, 1, .flags = SET_RESTART, .group = "GENERAL", .help = "Go straight to the title screen. Off lets you skip each logo and movie with a button press." },
     { SP_GAMEPLAY, "Check For Updates", V(g_config.update_check), 0, 2, 1, (const char* const[]){ "Off", "Ask to Install", "Notify Only" }, .apply = update_start,

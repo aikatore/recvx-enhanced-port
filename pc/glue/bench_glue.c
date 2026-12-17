@@ -22,9 +22,14 @@
  * "Recommended Settings": R_WAIT asks the render thread for a GPU probe (gpu_probe.c), R_ASK lists what rec_decide would
  * change (APPLY, CANCEL), or says nothing would.
  *
+ * "Make Room Pictures" (the spoiler log's door map, spoiler_menu.c): the same tour's way through every room on the disc
+ * without a picture yet (bm.pics: the teleport list's rooms, the largest fixed camera's standing point, 20 frames to
+ * settle), each room's picture taken from the image shown (gs.h gs_pic_capture) into the save folder; P_ASK explains it,
+ * the result says how many were made. Nothing of the game stays, as with the benchmark.
+ *
  * Test aids: RECVX_BENCH=1 starts the benchmark at the first title menu without asking (=2 also exits after the result:
- * headless runs, docs/DEV_TOOLS.md), =3 opens Recommended Settings there, =4 the benchmark's question; RECVX_BENCH_ROOMS=n
- * only the first n rooms of the tour. Game thread. */
+ * headless runs, docs/DEV_TOOLS.md), =3 opens Recommended Settings there, =4 the benchmark's question, =5 the picture tour
+ * without asking (and exits after it); RECVX_BENCH_ROOMS=n only the first n rooms of the tour. Game thread. */
 #include "../../decomp/include/ps2/veronica/prog/types.h"
 #include "../../decomp/include/ps2/veronica/prog/main.h"
 #include "../../decomp/include/ps2/veronica/prog/room.h"
@@ -67,10 +72,17 @@ enum { BTN_START = 0x800, BTN_UP = 0x1000, BTN_RIGHT = 0x2000, BTN_DOWN = 0x4000
 #define Z_BOX 0.303f
 
 /* ---------------------------------------------------------------- the tour */
-static const struct { unsigned char stg, rom, ots; } tour[] = {
+typedef struct { unsigned char stg, rom, ots; } TourRoom;
+static const TourRoom tour[] = {
     { 6, 9, 0 }, { 0, 3, 0 }, { 1, 2, 0 }, { 1, 13, 0 }, { 9, 5, 0 }, { 9, 10, 0 }, { 6, 4, 0 }, { 0, 14, 0 }, { 1, 11, 0 }, { 7, 3, 0 },
     { 6, 9, 1 }, { 1, 0, 1 }, { 0, 14, 1 },
 };
+static TourRoom* pics;          /* the picture tour's rooms (heap) */
+#define T(i) (bm.pics ? pics[i] : tour[i])
+void spoiler_pic_path(char* b, int n, int stg, int rom);   /* spoiler_menu.c */
+void gs_pic_capture(const char* path);
+int gs_pic_captured(void);
+FILE* pc_fopen(const char* utf8_path, const char* mode);
 enum { NROOMS = sizeof(tour) / sizeof(tour[0]), CAMS = 3, FACINGS = 8, ENTER = 45, GO_MAX = 900,
        F_SETTLE = 20, F_MEASURE = 55, O_SETTLE = 12, O_MEASURE = 24, MAX_SAMPLES = 4096 };
 enum { P_GO, P_ENTER, P_SETTLE, P_MEASURE };
@@ -81,6 +93,7 @@ static int nsamples;
 
 static struct {
     int armed;                  /* START chosen: the next new game is the benchmark's (bench_new_game) */
+    int pics, npics, made;      /* the picture tour's (Make Room Pictures): its rooms, the pictures made */
     int on;                     /* in its game (bench_frame) */
     int room, nrooms, phase, f, measured, asked, cine;
     int npt, pt;
@@ -144,7 +157,7 @@ static void plan(void)
         }
     }
     if (!n) { best[0].x = plp->px; best[0].z = plp->pz; best[0].y = plp->py; best[0].flr = plp->flr_no; n = 1; }
-    if (tour[bm.room].ots) {
+    if (T(bm.room).ots) {
         for (int i = 0; i < FACINGS; i++) { bm.x[i] = best[0].x; bm.z[i] = best[0].z; bm.y[i] = best[0].y; bm.flr[i] = best[0].flr; bm.ay[i] = i * 8192; }
         bm.npt = FACINGS;
     } else {
@@ -176,17 +189,37 @@ static void next_room(void)
     bm.f = bm.asked = 0;
 }
 
+/* the picture tour's rooms: those on the disc without a picture (pics); their count */
+static int pics_list(void)
+{
+    char b[1100];
+    FILE* f;
+    int n = 0;
+    tp_wait();
+    free(pics);
+    pics = calloc((size_t)tp_count() + 1, sizeof(TourRoom));
+    for (int i = 0; pics && i < tp_count(); i++) {
+        const TpRoom* t = tp_room(i);
+        spoiler_pic_path(b, sizeof(b), t->stg, t->rom);
+        if (t->custom || (f = pc_fopen(b, "rb"))) { if (!t->custom) fclose(f); continue; }
+        pics[n].stg = t->stg; pics[n++].rom = t->rom;
+    }
+    return bm.npics = n;
+}
+
 /* pc_quick_start (coop_glue.c), a new game's items set: 1 when it is the benchmark's (its first room) */
 int bench_new_game(void)
 {
     const char* r = getenv("RECVX_BENCH_ROOMS");
+    int n = NROOMS;
     if (!bm.armed) return 0;
     bm.armed = 0;
+    if (bm.pics) n = bm.npics;
     bm.on = 1;
-    bm.nrooms = r && atoi(r) > 0 && atoi(r) < NROOMS ? atoi(r) : NROOMS;
-    bm.room = 0; bm.phase = P_GO; bm.f = bm.asked = bm.cancelled = 0; bm.cine = 0;
+    bm.nrooms = r && atoi(r) > 0 && atoi(r) < n ? atoi(r) : n;
+    bm.room = 0; bm.phase = P_GO; bm.f = bm.asked = bm.cancelled = bm.made = 0; bm.cine = 0;
     nsamples = 0;
-    sys->stg_no = tour[0].stg; sys->rom_no = tour[0].rom; sys->rcase = 0; sys->pos_no = 0;
+    sys->stg_no = T(0).stg; sys->rom_no = T(0).rom; sys->rcase = 0; sys->pos_no = 0;
     sys->ply_id = 0; sys->costume = 0;
     /* temporary: third person by the tour, the profiler and the GPU timestamps; recvx.ini waits (config.c) */
     bm.keep_tps = g_tps.on; bm.keep_fp = g_tps.fp; bm.keep_prof = prof_enabled; bm.keep_gpu = gs_perf_timing; bm.keep_tap = prof_tap;
@@ -195,9 +228,11 @@ int bench_new_game(void)
     g_tps.on = 0; g_tps.fp = 0;
     prof_enabled = 1; gs_perf_timing = 1; prof_tap = tap;
     bm.prev_buttons = -1;
-    rec_sysinfo_request();
-    rec_probe_request();   /* (the recommendation for the report: at the start, while the title is still cheap to draw) */
-    host_log("bench: started (%d rooms)\n", bm.nrooms);
+    if (!bm.pics) {
+        rec_sysinfo_request();
+        rec_probe_request();   /* (the recommendation for the report: at the start, while the title is still cheap to draw) */
+    }
+    host_log("bench: started (%d rooms%s)\n", bm.nrooms, bm.pics ? ", pictures" : "");
     return 1;
 }
 
@@ -218,23 +253,35 @@ void bench_frame(void)
     bm.f++;
     switch (bm.phase) {
     case P_GO:
-        if (sys->stg_no == tour[bm.room].stg && sys->rom_no == tour[bm.room].rom && room_ready() && pc_in_play(plp, 0)) {
+        if (sys->stg_no == T(bm.room).stg && sys->rom_no == T(bm.room).rom && room_ready() && pc_in_play(plp, 0)) {
             bm.phase = P_ENTER; bm.f = 0;
             host_log("bench: room %d/%d %d/%02d\n", bm.room + 1, bm.nrooms, sys->stg_no, sys->rom_no);
         } else if (!bm.asked && !refused()) {
-            g_tps.on = tour[bm.room].ots; g_tps.fp = 0;
-            if (sys->stg_no != tour[bm.room].stg || sys->rom_no != tour[bm.room].rom) cheat_room_warp(tour[bm.room].stg, tour[bm.room].rom, 0, 0);
+            g_tps.on = T(bm.room).ots; g_tps.fp = 0;
+            if (sys->stg_no != T(bm.room).stg || sys->rom_no != T(bm.room).rom) cheat_room_warp(T(bm.room).stg, T(bm.room).rom, 0, 0);
             bm.asked = 1;
-        } else if (bm.f > GO_MAX) { host_log("bench: room %d/%02d not reached: skipped\n", tour[bm.room].stg, tour[bm.room].rom); next_room(); }
+        } else if (bm.f > (bm.pics ? GO_MAX / 3 : GO_MAX)) { host_log("bench: room %d/%02d not reached: skipped\n", T(bm.room).stg, T(bm.room).rom); next_room(); }
         break;
     case P_ENTER:
-        if (bm.f >= ENTER) { plan(); warp(0); }
+        if (bm.f >= (bm.pics ? 20 : ENTER)) { plan(); warp(0); }
         break;
     case P_SETTLE:
-        if (bm.f >= (tour[bm.room].ots ? O_SETTLE : F_SETTLE)) { bm.phase = P_MEASURE; bm.f = 0; }
+        if (bm.f < (T(bm.room).ots ? O_SETTLE : F_SETTLE)) break;
+        bm.phase = P_MEASURE; bm.f = 0;
+        if (bm.pics) {   /* the picture: of the next image shown */
+            char b[1100];
+            spoiler_pic_path(b, sizeof(b), T(bm.room).stg, T(bm.room).rom);
+            bm.measured = gs_pic_captured();
+            gs_pic_capture(b);
+        }
         break;
     case P_MEASURE: {
-        int want = tour[bm.room].ots ? O_MEASURE : F_MEASURE;
+        int want = T(bm.room).ots ? O_MEASURE : F_MEASURE;
+        if (bm.pics) {
+            if (gs_pic_captured() != bm.measured) { bm.made++; next_room(); }
+            else if (bm.f > 60) next_room();
+            break;
+        }
         measuring = pc_in_play(plp, 0) && !(sys->cb_flg & 0x4);   /* (in play: no menu, cutscene or door) */
         bm.measured += measuring;
         if (bm.measured >= want || bm.f >= 3 * want) {
@@ -424,8 +471,9 @@ static void finish(int cancelled)
     if (rec_display) rec_in = in;
     rec_have = rec_display && in.probe > 0;
     if (rec_have) { rec_get(&rec_cur); rec_decide(&in, &rec_cur, &rec_val, NULL, 0); }
-    if (!cancelled) write_report();
-    bm.result = cancelled ? 2 : 1;
+    if (bm.pics) tr_snprintf(bm.summary, sizeof(bm.summary), tr("%d room pictures made (in the save folder)."), bm.made);
+    else if (!cancelled) write_report();
+    bm.result = bm.pics ? 3 : cancelled ? 2 : 1;
     host_log("bench: %s, back to the title\n", cancelled ? "cancelled" : "done");
     if (!(sys->tk_flg & 0x8)) {   /* (as PAUSE > RETURN TO TITLE: system.c bhSysCallOption; hub_glue.c hub_leave_for) */
         RequestAllStopSoundEx(1, 1, 0);
@@ -455,16 +503,17 @@ static int rec_changes(const RecVals* cur, const RecVals* rec, char* out, int n,
 }
 
 /* ---------------------------------------------------------------- the screens at the title */
-enum { D_NONE, D_ASK, D_RESULT, D_CANCELLED, D_REC_WAIT, D_REC_ASK, D_REC_SAME, D_REC_FAIL };
+enum { D_NONE, D_ASK, D_RESULT, D_CANCELLED, D_REC_WAIT, D_REC_ASK, D_REC_SAME, D_REC_FAIL, D_PICS_ASK, D_PICS_DONE };
 static struct { int req, open, state, sel, esc, go, copied; MouseTake mt; char msg[TR_TEXT_MAX * 2]; } dl;
 
-/* settings.c: "Run Benchmark" (1) and "Recommended Settings" (2), from any thread; opened at the title menu */
+/* settings.c: "Run Benchmark" (1), "Recommended Settings" (2) and "Make Room Pictures" (3), from any thread; opened at
+   the title menu */
 void bench_request(int what) { __atomic_store_n(&dl.req, what, __ATOMIC_RELEASE); }
 
 /* host.c pc_skip_intro_press_start: the title's PRESS START passed at once (the benchmark's result waits, RECVX_BENCH) */
 int bench_title_waiting(void)
 {
-    int env = getenv("RECVX_BENCH") && atoi(getenv("RECVX_BENCH")) < 3;
+    int env = getenv("RECVX_BENCH") && (atoi(getenv("RECVX_BENCH")) < 3 || atoi(getenv("RECVX_BENCH")) == 5);
     return bm.result || dl.go || bm.armed || (env && !dl.open && dl.state == D_NONE && !bm.on);
 }
 
@@ -473,17 +522,18 @@ int pc_bench_offer(void)
 {
     static int env_done;
     int r;
-    if (bm.result) { dl.state = bm.result == 1 ? D_RESULT : D_CANCELLED; bm.result = 0; return 1; }
+    if (bm.result) { dl.state = bm.result == 1 ? D_RESULT : bm.result == 3 ? D_PICS_DONE : D_CANCELLED; bm.result = 0; return 1; }
     if (!env_done && getenv("RECVX_BENCH")) {   /* (test aid: 1, 2 the benchmark without its question; 3 Recommended Settings, 4 the question) */
         int e = atoi(getenv("RECVX_BENCH"));
         env_done = 1;
-        dl.state = e == 3 ? D_REC_WAIT : D_ASK;
-        dl.go = e < 3;
+        dl.state = e == 3 ? D_REC_WAIT : e == 5 ? D_PICS_ASK : D_ASK;
+        dl.go = e < 3 || e == 5;
         if (e == 3) rec_probe_request();
         return 1;
     }
     if (!(r = __atomic_exchange_n(&dl.req, 0, __ATOMIC_ACQ_REL)) || g_coop.state != COOP_OFF) return 0;
     if (r == 1) dl.state = D_ASK;
+    else if (r == 3) dl.state = D_PICS_ASK;
     else { dl.state = D_REC_WAIT; rec_probe_request(); }
     return 1;
 }
@@ -493,6 +543,7 @@ static const char* head(void)
     switch (dl.state) {
     case D_RESULT: return "BENCHMARK RESULT";
     case D_ASK: case D_CANCELLED: return "BENCHMARK";
+    case D_PICS_ASK: case D_PICS_DONE: return "ROOM PICTURES";
     default: return "RECOMMENDED SETTINGS";
     }
 }
@@ -503,7 +554,10 @@ static const char* text(void)
     case D_ASK: return "The benchmark starts a temporary game and visits demanding rooms with fixed cameras and the over-the-shoulder "
                        "camera, with your current settings. It takes about 3 minutes; press any button to cancel. Your saves and settings "
                        "are not changed.";
-    case D_RESULT: return bm.summary;
+    case D_PICS_ASK: return "For the spoiler log's door map: a temporary game visits every room that has no picture yet and saves a "
+                            "small picture of each to the save folder. It takes about 10 minutes; press any button to cancel. Your saves and "
+                            "settings are not changed.";
+    case D_RESULT: case D_PICS_DONE: return bm.summary;
     case D_CANCELLED: return "The benchmark was cancelled. No report was saved.";
     case D_REC_WAIT: return "Measuring the graphics card...";
     case D_REC_SAME: return "Your settings already match the recommendation for this graphics card and display.";
@@ -516,7 +570,7 @@ static const char* const* btns(int* n)
 {
     static const char* b[3];
     switch (dl.state) {
-    case D_ASK: *n = 2; b[0] = tr("START"); b[1] = tr("CANCEL"); break;
+    case D_ASK: case D_PICS_ASK: *n = 2; b[0] = tr("START"); b[1] = tr("CANCEL"); break;
     case D_REC_ASK: *n = 2; b[0] = tr("APPLY"); b[1] = tr("CANCEL"); break;
     case D_REC_WAIT: *n = 1; b[0] = tr("CANCEL"); break;
     case D_RESULT:
@@ -533,10 +587,15 @@ static const char* const* btns(int* n)
 /* answer i (-1: cancel, a right click): 1 back to the title menu, 2 the benchmark's game */
 static int choose(int i)
 {
-    CallSystemSe(0, i == 0 && (dl.state == D_ASK || dl.state == D_REC_ASK) ? 3 : 0);
+    CallSystemSe(0, i == 0 && (dl.state == D_ASK || dl.state == D_REC_ASK || dl.state == D_PICS_ASK) ? 3 : 0);
     switch (dl.state) {
-    case D_ASK:
+    case D_ASK: case D_PICS_ASK:
         if (i != 0) return 1;
+        if ((bm.pics = dl.state == D_PICS_ASK) && !pics_list()) {
+            snprintf(bm.summary, sizeof(bm.summary), "%s", tr("Every room already has its picture."));
+            dl.state = D_PICS_DONE; dl.sel = 0;
+            return 0;
+        }
         bm.armed = 1;
         return 2;
     case D_REC_ASK:
@@ -595,13 +654,16 @@ int pc_bench_menu(void)
     const char* const* b;
     if (!dl.open) {
         dl.open = 1;
-        dl.sel = dl.state == D_ASK ? 1 : 0;   /* (CANCEL first: a Start pressed through the title does not start it) */
+        dl.sel = dl.state == D_ASK || dl.state == D_PICS_ASK ? 1 : 0;   /* (CANCEL first: a Start pressed through the title does not start it) */
         dl.esc = 1;
         dl.copied = 0;
         host_log("bench: screen %d\n", dl.state);
-        if (dl.state == D_RESULT && getenv("RECVX_BENCH") && atoi(getenv("RECVX_BENCH")) == 2) { host_log("bench: exit (RECVX_BENCH=2)\n"); rec_exit_request(); }
+        if ((dl.state == D_RESULT || dl.state == D_PICS_DONE) && getenv("RECVX_BENCH") && (atoi(getenv("RECVX_BENCH")) == 2 || atoi(getenv("RECVX_BENCH")) == 5)) {
+            host_log("bench: exit (RECVX_BENCH)\n");
+            rec_exit_request();
+        }
     }
-    if (dl.go) { dl.go = 0; bm.armed = 1; r = 2; }   /* (RECVX_BENCH) */
+    if (dl.go) { dl.go = 0; bm.armed = 1; bm.pics = dl.state == D_PICS_ASK; r = 2; if (bm.pics && !pics_list()) bm.armed = r = 0; }   /* (RECVX_BENCH) */
     else if (dl.state == D_REC_WAIT) {
         RecInput in;
         if (rec_probe_ready(&in)) {
