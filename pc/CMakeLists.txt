@@ -168,7 +168,7 @@ set_source_files_properties(${GAME_SOURCES} PROPERTIES COMPILE_OPTIONS
     "-w;-Wno-incompatible-pointer-types;-Wno-int-conversion;-Wno-return-mismatch")
 set_source_files_properties(${GLUE_SOURCES} PROPERTIES COMPILE_OPTIONS "-Wall;-Wno-unused-function")
 # the spoiler log screen for size, not speed: a menu, and the i686 image (code and all) must end below 0x40000000
-# (docs/ARCHITECTURE.md "The window is 256 MB"), where a few KB were left
+# (docs/ARCHITECTURE.md "The window is 256 MB")
 set_source_files_properties(glue/spoiler_menu.c PROPERTIES COMPILE_OPTIONS "-Wall;-Wno-unused-function;-Os")
 if(WIN32)
     # GCC (not MSVC) bitfield layout, as on Linux and the EE

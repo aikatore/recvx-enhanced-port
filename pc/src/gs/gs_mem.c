@@ -6,16 +6,28 @@
 #include "textures.h"
 #include "stream.h"
 #include "../ps2_platform.h"
+#include <stdlib.h>
 #include <string.h>
 
 uint8_t gs_mem[GS_MEM_SIZE] __attribute__((aligned(64)));
 /* the memory the functions below work on: gs_mem, or a scratch buffer while a native texture
    is decoded (gs_mem_scratch_begin/end) */
 uint8_t* gs_memp = gs_mem;
-static uint8_t gs_mem_scratch[GS_MEM_SIZE] __attribute__((aligned(64)));
+/* on the heap, not in the image: host memory, and the i686 image (code and static game memory) must end below
+   0x40000000 (docs/ARCHITECTURE.md "The window is 256 MB"). Zeroed on its first use, as the .bss array it was */
+static uint8_t* gs_mem_scratch;
 static uint8_t clut_saved[GS_CLUT_STATE_SIZE];
 
-void gs_mem_scratch_begin(void) { gs_memp = gs_mem_scratch; gs_clut_state_save(clut_saved); }
+int gs_mem_scratch_begin(void)
+{
+    if (!gs_mem_scratch) {
+        uint8_t* block = calloc(1, GS_MEM_SIZE + 63);
+        if (!block) return 0;
+        gs_mem_scratch = (uint8_t*)(((uintptr_t)block + 63) & ~(uintptr_t)63);   /* (64-byte aligned, as gs_mem) */
+    }
+    gs_memp = gs_mem_scratch; gs_clut_state_save(clut_saved);
+    return 1;
+}
 void gs_mem_scratch_end(void) { gs_memp = gs_mem; gs_clut_state_restore(clut_saved); }
 
 /* ---- block arrangement inside a page ---- */
