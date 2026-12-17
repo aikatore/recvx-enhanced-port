@@ -1074,6 +1074,45 @@ void gs_alpha_note(unsigned int gl_tex, const uint32_t* px, int w, int h)
 static uint32_t mv_tbp = UINT32_MAX;   /* gs_movie_bind */
 static GLuint mv_rgb;
 
+/* room pictures (gs.h gs_pic_*): pend the game thread's new pixels, px the ones kept (a lost context uploads them
+   again), tex made under gl_gen tgen - 1 */
+typedef struct { void* pend; void* px; GLuint tex; unsigned tgen; } Pic;
+static Pic* pics;                       /* GS_PIC_SLOTS, made at the game thread's first gs_pic_put */
+static GsPicDraw* pic_list;             /* the executed frame's (gs_pic_add), drawn over each image of it */
+static int npic_list;
+static char* pic_path;                  /* gs_pic_capture's, taken at the next presentation */
+static int pic_done;
+
+__attribute__((cold)) void gs_pic_put(int slot, void* rgba)   /* game thread */
+{
+    Pic* p = __atomic_load_n(&pics, __ATOMIC_ACQUIRE);
+    if (!p && (p = calloc(GS_PIC_SLOTS, sizeof(Pic)))) __atomic_store_n(&pics, p, __ATOMIC_RELEASE);
+    if (!p || slot < 0 || slot >= GS_PIC_SLOTS) { free(rgba); return; }
+    free(__atomic_exchange_n(&p[slot].pend, rgba, __ATOMIC_ACQ_REL));
+}
+
+void gs_pic_begin(void) { npic_list = 0; }   /* an executed frame starts */
+__attribute__((cold)) void gs_pic_add(const void* d, uint32_t len)
+{
+    if (len != sizeof(GsPicDraw) || (!pic_list && !(pic_list = malloc(GS_PIC_SLOTS * sizeof(GsPicDraw)))) || npic_list >= GS_PIC_SLOTS) return;
+    memcpy(&pic_list[npic_list++], d, sizeof(GsPicDraw));
+}
+
+/* any thread: picture file path's pixels for gs_pic_put (malloc'd, the alpha 0x80), NULL none or not GS_PIC_W x GS_PIC_H */
+__attribute__((cold)) void* gs_pic_load(const char* path)
+{
+    SDL_Surface* s = SDL_LoadPNG(path), *c = s ? SDL_ConvertSurface(s, SDL_PIXELFORMAT_RGBA32) : NULL;
+    uint8_t* px = c && c->w == GS_PIC_W && c->h == GS_PIC_H ? malloc(GS_PIC_W * GS_PIC_H * 4) : NULL;
+    for (int y = 0; px && y < GS_PIC_H; y++)
+        for (int x = 0; x < GS_PIC_W * 4; x++) px[y * GS_PIC_W * 4 + x] = x % 4 == 3 ? 0x80 : ((uint8_t*)c->pixels)[y * c->pitch + x];
+    SDL_DestroySurface(c);
+    SDL_DestroySurface(s);
+    return px;
+}
+
+void gs_pic_capture(const char* path) { free(__atomic_exchange_n(&pic_path, SDL_strdup(path), __ATOMIC_ACQ_REL)); }
+int gs_pic_captured(void) { return __atomic_load_n(&pic_done, __ATOMIC_ACQUIRE); }
+
 /* the GL texture for TEX0 (its size, alpha scale and largest and smallest alpha byte; 255 and 0: not known) */
 static GLuint tex_get(uint64_t tex0, uint64_t texa, int* out_w, int* out_h, float* ascale, int* amax, int* amin)
 {
@@ -3288,6 +3327,96 @@ static uint64_t present_swap(int kind)   /* gpu_fence_set_kind's; 3 a held image
     return swap;
 }
 
+/* the frame's pictures over the image just drawn to the window (after the present shader: they were taken through it) */
+__attribute__((cold)) static void pic_draw(void)
+{
+    static GLuint prog, gen;
+    static GLint u_r, u_uv, u_c;
+    Pic* ps = __atomic_load_n(&pics, __ATOMIC_ACQUIRE);
+    int ww, wh, vx, vy, vw, vh;
+    float dw;
+    if (!npic_list || !ps) return;
+    if (gen != gl_gen + 1) {
+        prog = compile("#version 330 core\nuniform vec4 u_r, u_uv; out vec2 t;\nvoid main(){\n"
+                       "  vec2 c = vec2((gl_VertexID & 1) != 0 ? 1.0 : 0.0, (gl_VertexID & 2) != 0 ? 1.0 : 0.0);\n"
+                       "  gl_Position = vec4(mix(u_r.xy, u_r.zw, c), 0.0, 1.0); t = mix(u_uv.xy, u_uv.zw, c);\n}\n",
+                       "#version 330 core\nuniform sampler2D u_t; uniform vec4 u_c; in vec2 t; out vec4 o;\n"
+                       "void main(){ o = vec4(texture(u_t, t).rgb * u_c.rgb, 1.0); }\n");
+        u_r = glGetUniformLocation(prog, "u_r"); u_uv = glGetUniformLocation(prog, "u_uv"); u_c = glGetUniformLocation(prog, "u_c");
+        gen = gl_gen + 1;
+    }
+    SDL_GetWindowSizeInPixels(g_window, &ww, &wh);
+    display_rect(ww, wh, &vx, &vy, &vw, &vh, &dw);
+    glViewport(0, 0, ww, wh);
+    glUseProgram(prog);
+    glUniform1i(glGetUniformLocation(prog, "u_t"), 0);
+    glActiveTexture(GL_TEXTURE0);
+    glBindVertexArray(present_vao);
+    for (int i = 0; i < npic_list; i++) {
+        const GsPicDraw* d = &pic_list[i];
+        Pic* p = d->slot >= 0 && d->slot < GS_PIC_SLOTS ? &ps[d->slot] : NULL;
+        void* n = p ? __atomic_exchange_n(&p->pend, NULL, __ATOMIC_ACQ_REL) : NULL;
+        float r[4];
+        if (n) { free(p->px); p->px = n; }
+        if (!p || !p->px) continue;
+        if (p->tgen != gl_gen + 1) { glGenTextures(1, &p->tex); p->tgen = gl_gen + 1; n = p->px; }   /* (new, or the context was lost) */
+        glBindTexture(GL_TEXTURE_2D, p->tex);
+        if (n) {
+            glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, GS_PIC_W, GS_PIC_H, 0, GL_RGBA, GL_UNSIGNED_BYTE, p->px);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        }
+        for (int k = 0; k < 4; k++)   /* game 2D (hor+: the margins beyond 0..640) -> the window's -1..1 */
+            r[k] = k & 1 ? 1.0f - 2.0f * (vy + d->r[k] * vh / 480.0f) / wh : 2.0f * (vx + (d->r[k] + (dw - 640.0f) / 2) * vw / dw) / ww - 1.0f;
+        glUniform4f(u_r, r[0], r[1], r[2], r[3]);
+        glUniform4f(u_uv, d->uv[0], d->uv[1], d->uv[2], d->uv[3]);
+        glUniform4f(u_c, (d->col >> 16 & 0xFF) / 255.0f, (d->col >> 8 & 0xFF) / 255.0f, (d->col & 0xFF) / 255.0f, 1.0f);
+        glDrawArrays(0x0005 /* GL_TRIANGLE_STRIP */, 0, 4);
+    }
+    glBindVertexArray(vao);
+}
+
+/* gs_pic_capture's picture: the 4:3 part of the image just drawn to the window (as the player sees it, before the
+   overlay), each picture pixel the mean of the window pixels it covers, saved as a PNG */
+__attribute__((cold)) static void pic_grab(void)
+{
+    char* path = __atomic_exchange_n(&pic_path, NULL, __ATOMIC_ACQ_REL);
+    int ww, wh, vx, vy, vw, vh, w, ok = 0;
+    float dw;
+    unsigned char* px;
+    SDL_Surface* sf;
+    if (!path) return;
+    SDL_GetWindowSizeInPixels(g_window, &ww, &wh);
+    display_rect(ww, wh, &vx, &vy, &vw, &vh, &dw);
+    w = (int)(vw * 640.0f / dw);
+    px = w >= GS_PIC_W && vh >= GS_PIC_H ? malloc((size_t)w * vh * 4) : NULL;
+    sf = SDL_CreateSurface(GS_PIC_W, GS_PIC_H, SDL_PIXELFORMAT_RGB24);
+    if (px && sf) {
+        glPixelStorei(GL_PACK_ALIGNMENT, 4);
+        glReadPixels(vx + (vw - w) / 2, vy, w, vh, GL_RGBA, GL_UNSIGNED_BYTE, px);
+        for (int y = 0; y < GS_PIC_H; y++)
+            for (int x = 0; x < GS_PIC_W; x++) {
+                unsigned s[3] = { 0, 0, 0 }, k = 0;
+                unsigned char* o = (unsigned char*)sf->pixels + y * sf->pitch + x * 3;
+                for (int j = (GS_PIC_H - 1 - y) * vh / GS_PIC_H; j < (GS_PIC_H - y) * vh / GS_PIC_H; j++)   /* (GL's rows: bottom up) */
+                    for (int i = x * w / GS_PIC_W; i < (x + 1) * w / GS_PIC_W; i++, k++)
+                        for (int c = 0; c < 3; c++) s[c] += px[((size_t)j * w + i) * 4 + c];
+                for (int c = 0; c < 3; c++) o[c] = (unsigned char)(k ? s[c] / k : 0);
+            }
+        char* sl = SDL_strrchr(path, '/');
+        if (sl) { *sl = 0; SDL_CreateDirectory(path); *sl = '/'; }   /* (the folder, the first time) */
+        ok = SDL_SavePNG(sf, path);
+    }
+    host_log("gs: room picture %s %s\n", path, ok ? "saved" : "not saved");
+    free(px);
+    SDL_DestroySurface(sf);
+    SDL_free(path);
+    __atomic_add_fetch(&pic_done, 1, __ATOMIC_ACQ_REL);
+}
+
 /* show the frame at position t between the previous and the executed frame (t >= 1 or no
    replay: the frame itself); returns how long the buffer swap blocked (ns) */
 uint64_t gs_present(const struct Frame* cur, float t)
@@ -3302,6 +3431,8 @@ uint64_t gs_present(const struct Frame* cur, float t)
         gt_mark(GT_RD);
         rt = rt_find(gs.disp_fbp, gs.disp_fbw ? gs.disp_fbw : 10);
         draw_display(rt ? rt->tex : 0, rt ? rt->vw : 640, rt ? rt->vh : 512, scene_dith);
+        pic_grab();
+        pic_draw();
         shown_img.tex = rt ? rt->tex : 0; shown_img.vw = rt ? rt->vw : 640; shown_img.vh = rt ? rt->vh : 512; shown_img.dith = scene_dith; shown_img.inb = 1;
         gp_mark(GP_OVERLAY);
         overlay_render();
@@ -3310,6 +3441,8 @@ uint64_t gs_present(const struct Frame* cur, float t)
         rt_restore();
     } else {
         draw_display(final_vw ? img[fin].tex : 0, final_vw ? final_vw : 640, final_vw ? final_vh : 512, final_vw && img[fin].dith);
+        pic_grab();
+        pic_draw();
         shown_img.tex = final_vw ? img[fin].tex : 0; shown_img.vw = final_vw; shown_img.vh = final_vh; shown_img.dith = final_vw && img[fin].dith; shown_img.inb = 0;
         gp_mark(GP_OVERLAY);
         overlay_render();
@@ -3339,6 +3472,7 @@ int gs_present_again(uint64_t* swap)
     gt_present_begin();
     gp.phase = 2;
     draw_display(shown_img.tex, shown_img.vw, shown_img.vh, shown_img.dith);
+    pic_draw();
     gp_mark(GP_OVERLAY);
     overlay_render_again();
     *swap = present_swap(3);

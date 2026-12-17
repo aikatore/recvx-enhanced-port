@@ -15,6 +15,7 @@
  * button's, so the game's own repeat applies; a tap off the pad does nothing there. A real gamepad's press makes it the
  * gamepad read (Auto also hides the pad, but for the game's menus' CROSS, CIRCLE and CLOSE); a touch makes the pad the
  * one read again (and shows it).
+ * Two fingers off the pad on a screen with mouse support pinch (MenuMouse.pinch: the spoiler log's door map zooms).
  * The layout editor: a finger on a control selects and drags it, a second finger pinches its size; the buttons resize,
  * hide, reset and close. Positions are kept as parts of the screen's width and height (touch_pos_ lines in recvx.ini).
  * Test aid (desktop): RECVX_TOUCH_SIM=1 makes it available (the mouse's left button is a finger in the editor);
@@ -358,6 +359,18 @@ static Finger* finger_of(SDL_FingerID id)
     return NULL;
 }
 
+/* finger f off the pad on a screen with mouse support moves to x, y: with another one there, a pinch (the spoiler log's door map) */
+__attribute__((cold)) static void pinch(const Finger* f, float x, float y)
+{
+    for (int i = 0; i < 10; i++) {
+        const Finger* o = &fingers[i];
+        float d0 = hypotf(f->x - o->x, f->y - o->y), d1 = hypotf(x - o->x, y - o->y);
+        if (!o->id || o == f || o->ctl != -1) continue;
+        if (d0 > 8 && d1 > 8) __atomic_add_fetch(&g_menu_mouse.pinch, (int)(1024 * logf(d1 / d0)), __ATOMIC_RELAXED);
+        return;
+    }
+}
+
 static void finger_move(SDL_FingerID id, float x, float y)
 {
     Finger* f = finger_of(id);
@@ -376,6 +389,7 @@ static void finger_move(SDL_FingerID id, float x, float y)
         __atomic_add_fetch(&look_x, (int)((x - f->x) * k * 64), __ATOMIC_RELAXED);
         __atomic_add_fetch(&look_y, (int)((y - f->y) * k * 64), __ATOMIC_RELAXED);
     }
+    if (f->ctl == -1 && cur_mode() == TM_MENU) pinch(f, x, y);
     f->x = x; f->y = y;
 }
 

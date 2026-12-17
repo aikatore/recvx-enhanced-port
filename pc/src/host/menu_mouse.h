@@ -16,6 +16,7 @@ typedef struct MenuMouse {
     volatile int held;      /* 1 left, 2 right */
     volatile int left, right, left_up;   /* button presses / left releases since the game last looked */
     volatile int wheel;     /* notches, > 0 = away from the player */
+    volatile int pinch;     /* touch, two fingers off the pad: apart (> 0) or together, 1/1024 of the log of their distances' ratio */
 } MenuMouse;
 
 extern MenuMouse g_menu_mouse;
@@ -28,7 +29,7 @@ int  menu_mouse_cursor(void);   /* the OS cursor belongs to a menu, not play (th
 /* game thread (pc/glue/lobby_glue.c): what the mouse did since this screen last looked - the pointer in
    game 2D px, moved, button presses and wheel notches (none when the mouse is off); each screen keeps its
    own MouseTake (zeroed) */
-typedef struct MouseTake { float x, y; int moved, left, right, wheel, px, py, seen; } MouseTake;
+typedef struct MouseTake { float x, y; int moved, left, right, wheel, px, py, seen, pinch; } MouseTake;
 void menu_mouse_take(MouseTake* t);
 
 #ifdef __cplusplus

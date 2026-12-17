@@ -181,6 +181,7 @@ const MenuRow menu_rows[] = {
     { MC_GRAPHICS, NULL, ML_SET, "HD Menus" },
     { MC_GRAPHICS, "PERFORMANCE", ML_SET, "Recommended Settings" },   /* (screens at the title menu: glue/bench_glue.c) */
     { MC_GRAPHICS, NULL, ML_SET, "Run Benchmark" },
+    { MC_GRAPHICS, NULL, ML_SET, "Make Room Pictures" },
     { MC_GRAPHICS, NULL, ML_PAGE, NULL, MC_GRAPHICS_ADV, "Advanced", .help = "Renderer options." },
     { MC_GRAPHICS_ADV, NULL, ML_SET, "Hardware 3D Rendering" },
     { MC_GRAPHICS_ADV, NULL, ML_SET, "Texture Caching" },

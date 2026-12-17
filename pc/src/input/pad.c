@@ -124,6 +124,8 @@ static float move_x, move_y;
 static int move_analog, move_dpad, quickturn_on, free_aim_on;
 int pad_move_dir(float* x, float* y, int* dpad) { *x = move_x; *y = move_y; *dpad = move_dpad; return move_analog; }
 int pad_quickturn_held(void) { return quickturn_on; }
+volatile uint8_t pad_rstick[2] = { 128, 128 };   /* the right stick as the last report had it (the game reads only the left: the
+                                                    spoiler log's door map zooms with it) */
 int pad_free_aim(void) { return free_aim_on; }
 int reload_combo_ok(void);   /* reload_glue.c: our player in normal play */
 int wpn_hold_ok(void);       /* weapon_glue.c: the shortcut wheel may come up */
@@ -229,6 +231,7 @@ static void build_report(unsigned char* r)
     r[2] = (uint8_t)~(b & 0xFF);
     r[3] = (uint8_t)~(b >> 8);
     r[4] = rx; r[5] = ry; r[6] = lx; r[7] = ly;
+    pad_rstick[0] = rx; pad_rstick[1] = ry;
     /* pressure: right, left, up, down, triangle, circle, cross, square, L1, R1, L2, R2 */
     {
         static const uint32_t order[12] = { PAD_RIGHT, PAD_LEFT, PAD_UP, PAD_DOWN, PAD_TRIANGLE, PAD_CIRCLE,
