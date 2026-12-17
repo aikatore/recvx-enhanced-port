@@ -15,7 +15,7 @@ community decompilation [recvx-decomp](https://github.com/AshfordFamily/recvx-de
 original game from your own disc image, with modern graphics options, new camera modes, randomizers,
 online co-op and much more, most of it optional.
 
-[![Resident Evil Code: Veronica X (PS2) | PC recompilation with online co-op and Third-Person](https://img.youtube.com/vi/0sW1BHgIMXs/maxresdefault.jpg)](https://www.youtube.com/watch?v=0sW1BHgIMXs)
+[![Resident Evil Code: Veronica X (PS2) | PC port with online co-op and Third-Person](https://img.youtube.com/vi/0sW1BHgIMXs/maxresdefault.jpg)](https://www.youtube.com/watch?v=0sW1BHgIMXs)
 
 *Click the image to watch the video on YouTube.*
 
