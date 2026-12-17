@@ -629,7 +629,7 @@ of 1280 or more. A punched path carries +28 bytes per datagram, a relayed one +5
 
 ### End-to-end encryption
 
-Crypto is Monocypher 4.0.2 (fetched by CMake): BLAKE2b, Argon2id, X25519, XChaCha20-Poly1305.
+Crypto is Monocypher 4.0.3 (fetched by CMake): BLAKE2b, Argon2id, X25519, XChaCha20-Poly1305.
 
 - Each game makes a fresh X25519 key pair per registration; the public keys travel in
   CREATE / JOIN and INTRO. A low-order peer key (zero shared secret) is refused.

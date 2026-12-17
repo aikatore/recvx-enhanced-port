@@ -331,7 +331,7 @@ Keys: the server has a **static X25519 key** (`key_file`; index 0, optionally in
 **ephemeral X25519 key every minute** (kept for the current and previous minute). The game pins the official hubs'
 static public keys (`HUB_EU_PK[2]`, `HUB_US_PK[2]` in `hub_proto.h`: current and next, so a rotation needs no
 simultaneous game update); a Custom hub's key is taken as offered (no pinning: weaker, documented). The client draws a
-fresh ephemeral X25519 key per hub session. Crypto is Monocypher 4.0.2 as linked today: `crypto_x25519`,
+fresh ephemeral X25519 key per hub session. Crypto is Monocypher 4.0.3 as linked today: `crypto_x25519`,
 `crypto_blake2b(_keyed)`, `crypto_aead_lock/unlock` (XChaCha20-Poly1305), and for identity `crypto_eddsa_*` (section 3.4).
 
 1. **HELLO** (c -> s, 128 bytes): header, `client_nonce` u32 at 8, zeros to 128. Padded so no reply to an unverified

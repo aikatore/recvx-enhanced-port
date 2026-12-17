@@ -17,8 +17,8 @@ endif()
 # Monocypher (BSD-2-Clause / CC0): BLAKE2b, Argon2id, X25519, XChaCha20-Poly1305. Shared with the game.
 if(NOT TARGET monocypher)
     include(FetchContent)
-    FetchContent_Declare(monocypher URL https://github.com/LoupVaillant/Monocypher/archive/0d85f98c9d9b0227e42cf795cb527dff372b40a4.tar.gz   # 4.0.2
-                         URL_HASH SHA256=7339f8a4729d5339ad6df61ba11937f8d5d163ba5a49edf5fdf3d8717b73d1a9)
+    FetchContent_Declare(monocypher URL https://github.com/LoupVaillant/Monocypher/archive/ab2b16dd619ad5f6979a4fbe69cfa324a6fcc35f.tar.gz   # 4.0.3
+                         URL_HASH SHA256=60dda1114a817826a0c753275190968e1b4a2d9f7e31e3d6daa09272c4746f5f)
     FetchContent_MakeAvailable(monocypher)   # no CMakeLists.txt there: only fetched
     add_library(monocypher STATIC ${monocypher_SOURCE_DIR}/src/monocypher.c)
     target_include_directories(monocypher PUBLIC ${monocypher_SOURCE_DIR}/src)

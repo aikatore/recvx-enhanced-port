@@ -67,15 +67,15 @@ set(UPNPC_BUILD_SHARED OFF CACHE BOOL "" FORCE)
 set(UPNPC_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(UPNPC_BUILD_SAMPLE OFF CACHE BOOL "" FORCE)
 set(UPNPC_NO_INSTALL ON CACHE BOOL "" FORCE)
-FetchContent_Declare(miniupnpc URL https://github.com/miniupnp/miniupnp/archive/bf4215a7574f88aa55859db9db00e3ae58cf42d6.tar.gz   # miniupnpc_2_3_3
-                     URL_HASH SHA256=213a37a83f1b77a3c4f90b4dad70a5d2460d1b1042d3b0b4aef20234ae809add SOURCE_SUBDIR miniupnpc EXCLUDE_FROM_ALL)
+FetchContent_Declare(miniupnpc URL https://github.com/miniupnp/miniupnp/archive/e1db7c47295d38b2b416c892779dae9afa434016.tar.gz   # miniupnpc_2_3_5
+                     URL_HASH SHA256=0ef406e3d0b4a922100719a4f3457a055a1476d906779901c9ff9f46cf1b827f SOURCE_SUBDIR miniupnpc EXCLUDE_FROM_ALL)
 FetchContent_Declare(libnatpmp URL https://github.com/miniupnp/libnatpmp/archive/134fc89e2781e154e40042641f4d8bcbe42579f1.tar.gz   # master of 2025-04-03 (no release tags)
                      URL_HASH SHA256=be1864ed4e54a122590fd2de3824b085386b6e4aa9a91738c277c280ab8bf188 EXCLUDE_FROM_ALL)
 FetchContent_MakeAvailable(miniupnpc libnatpmp)
 
 # zstd (BSD-3-Clause): only its decompressor, for Wii disc images in Dolphin's RVZ format (src/import/rvz.c) and CHD images (src/import/chd.c)
-FetchContent_Declare(zstd URL https://github.com/facebook/zstd/archive/f8745da6ff1ad1e7bab384bd1f9d742439278e99.tar.gz   # v1.5.7
-                    URL_HASH SHA256=4b0bd1f0cfb25e61b9103c35f27395530ff5b4c0d2513a00fd745849e85ea52c SOURCE_SUBDIR none)
+FetchContent_Declare(zstd URL https://github.com/facebook/zstd/archive/916e8e70b33317d469a41ee837e47317807815c8.tar.gz   # v1.6.0
+                    URL_HASH SHA256=c6fef18ad5398c2d09fdacc58955ba5e8a088494b876aad9d8bb4d7258ead641 SOURCE_SUBDIR none)
 FetchContent_MakeAvailable(zstd)
 add_library(zstd_dec STATIC
     ${zstd_SOURCE_DIR}/lib/common/debug.c ${zstd_SOURCE_DIR}/lib/common/entropy_common.c ${zstd_SOURCE_DIR}/lib/common/error_private.c
