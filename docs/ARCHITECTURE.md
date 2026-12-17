@@ -131,7 +131,9 @@ share its decoded hunk map (1.4 MB for the US disc as a CD image, decoding it ab
   is the image's `.bss` and must end below `0x40000000`; `ps2/memory.c` checks this at start.
   Host allocations (SDL, OpenGL, caches) can live anywhere, and host data built into the executable
   can stay out of it too (our texts' table and the changelog: the Linux section `.trtab` at `0x40000000`,
-  Windows resources, which the check leaves out). The PC raises several PS2 budgets within this window
+  Windows resources, which the check leaves out). Host-only buffers belong on the heap, not in `.bss`: the
+  image's code grows with every feature and the window's end is the limit (the GS emulation's 4 MB scratch copy,
+  `gs_mem.c`, is allocated at its first use for that; i686 Linux had 11.7 KB left before it). The PC raises several PS2 budgets within this window
   (see [ENEMIES.md](ENEMIES.md) and [modding/ROOM_FORMAT.md](modding/ROOM_FORMAT.md#limits-and-budgets)).
 - String literals are writable (the game writes into them; the EE has no MMU protection).
 - File paths are UTF-8 everywhere (`pc_fopen` in `host/fileio.c` uses `_wfopen` on Windows; the

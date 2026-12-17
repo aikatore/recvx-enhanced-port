@@ -400,8 +400,7 @@ static GLuint decode(const Def* d, uint64_t tex0, uint64_t texa, int* w, int* h,
     uint32_t W = 1u << (tw > 10 ? 10 : tw), H = 1u << (th > 10 ? 10 : th);
     uint32_t* px = malloc((size_t)W * H * 4);
     GLuint t;
-    if (!px) return 0;
-    gs_mem_scratch_begin();
+    if (!px || !gs_mem_scratch_begin()) { free(px); return 0; }
     run_ops(d, d->clut_end, d->nop, d->tbp, d->cbp);
     gs_decode_texture((tex0 & ~0x3FFFull) | d->tbp, texa, W, H, px);
     gs_mem_scratch_end();

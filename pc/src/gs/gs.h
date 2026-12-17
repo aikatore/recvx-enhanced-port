@@ -60,7 +60,7 @@ extern uint8_t gs_mem[GS_MEM_SIZE];
    buffer as they were */
 extern uint8_t* gs_memp;   /* gs_mem, or the scratch copy during gs_mem_scratch_begin/end */
 extern int gs_flush_blocked;   /* while set, gs_flush does nothing (GS writes replayed inside a flush) */
-void gs_mem_scratch_begin(void);
+int gs_mem_scratch_begin(void);   /* 0: no memory for the copy (nothing changed) */
 void gs_mem_scratch_end(void);
 
 /* gs.c */
