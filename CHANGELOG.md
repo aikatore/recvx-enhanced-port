@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Changes
+
+- **BioRand spoiler log**: a new **DOOR MAP** page for seeds with randomized doors: pick a room to see where each of
+  its doors leads, step through them, or choose a room under ROUTE TO for the shortest way there through the doors.
+
 ## 0.9.0 (2026-12-17)
 
 ### Changes

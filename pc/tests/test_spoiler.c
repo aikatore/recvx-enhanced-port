@@ -1,6 +1,8 @@
 /* ctest "spoiler": BioRand's spoiler log parser (src/host/spoiler.c) on a small made-up log - segments and their
    rooms and keys, key items with their originals (rdt.json's) and parts, replaced, swapped and linked spots, the start
-   inventory, an enemy line - and on odd input (empty, not a log, cut lines). With a file argument: that log's summary. */
+   inventory, an enemy line - and on odd input (empty, not a log, cut lines); the doors of the Connected lines (each way,
+   one-way, locked from one side, keys) and the shortest way through them (spoiler_route). With a file argument: that
+   log's summary. */
 #include "../src/host/spoiler.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -45,6 +47,24 @@ static const char logtext[] =
     "1010 shall have Zombie\n"
     "Replacing enemies:\n";
 
+/* the door map: a way back locked from its side is taken only when there is no other */
+static const char maptext[] =
+    "BioRand 3.3.2 (7955765)\n"
+    "    Creating segment from 1000 to 1030:\n"
+    "        Connected 1000:0 to 1010:0\n"
+    "        Connected 1010:1 to 1020:0\n"
+    "        Connected 1000:1 [EmblemCard] to 1020:1 (locked #130)\n"
+    "        Connected 1020:2 to 1030:255 (always)\n"
+    "    1030:0 -> null\n"
+    "        Connected 1030:0 to 1030:0\n";
+
+static const SpDoor* door(const Spoiler* sp, int from, int id)
+{
+    for (int i = 0; i < sp->ndoor; i++)
+        if (sp->door[i].from == from && sp->door[i].door == id) return &sp->door[i];
+    return NULL;
+}
+
 static const SpItem* at(const Spoiler* sp, int room, int spot)
 {
     for (int i = 0; i < sp->nitem; i++)
@@ -64,6 +84,12 @@ static int dump(const char* path)
     if (spoiler_parse(buf, n, &sp)) { printf("%s: not a BioRand log\n", path); return 1; }
     printf("%s | %s | %s %s: %d spots, %d rooms, %d segments, %d parts, %d start items%s\n", sp.version, sp.seed, sp.player,
            sp.scenario, sp.nitem, sp.nroom, sp.nseg, sp.parts, sp.ninv, sp.truncated ? " (truncated)" : "");
+    printf("%d doors; from 1000:", sp.ndoor);
+    for (int s = 0; s < sp.nseg; s++) {   /* the way to each segment's end */
+        short path[64];
+        int n = spoiler_route(&sp, 0x1000, sp.seg[s].to, path, 64);
+        printf(" to %04X %d doors%s", sp.seg[s].to, n, s + 1 < sp.nseg ? "," : "\n");
+    }
     for (int s = 0; s < sp.nseg; s++) {
         int rooms = 0;
         for (int r = 0; r < sp.nroom; r++) rooms += sp.room[r].seg == s;
@@ -101,7 +127,7 @@ int main(int argc, char** argv)
     CHECK((r = spoiler_room(&sp, 0x1000)) && r->seg == 0);
     CHECK((r = spoiler_room(&sp, 0x6000)) && r->seg == 1);   /* the start of segment 2, the end of segment 1 */
     CHECK((r = spoiler_room(&sp, 0x8080)) && r->seg == 1);
-    CHECK(!spoiler_room(&sp, 0x4011));                         /* (after the segments) */
+    CHECK((r = spoiler_room(&sp, 0x4011)) && r->seg == -1);   /* (after the segments: no segment) */
     CHECK((r = spoiler_room(&sp, 0x1010)) && !strcmp(r->enemy, "Zombie"));
     CHECK(sp.parts == 2);
     CHECK((it = at(&sp, 0xA160, 6)) && it->key && it->part == 0 && it->new_id == spoiler_item_id("EmblemCard") &&
@@ -120,10 +146,41 @@ int main(int argc, char** argv)
     CHECK(spoiler_room_stage(0xA1A0) == 9 && spoiler_room_room(0xA1A0) == 26 && spoiler_room_variant(0xA1A0) == 0);   /* RM_9260 */
     CHECK(spoiler_item_id("GreenHerb") == 0x15 && !strcmp(spoiler_item_name(0x15), "GreenHerb") && spoiler_item_id("Nope") == -1);
 
+    /* the doors: each way, keys on the way there; "(locked #N)": the way back opens from the other side; "(always)":
+       one-way; the dead end after "-> null" (a door to itself) none */
+    {
+        const SpDoor* d;
+        short path[8];
+        CHECK(sp.ndoor == 12);
+        CHECK((d = door(&sp, 0x1000, 0)) && d->to == 0xA1A0 && d->entr == 0 && !d->flags && !d->nneed);
+        CHECK((d = door(&sp, 0xA1A0, 0)) && d->to == 0x1000 && d->entr == 0 && !d->flags);
+        CHECK((d = door(&sp, 0x40C0, 1)) && d->to == 0x5020 && d->entr == 2 && d->nneed == 1 && d->need[0] == spoiler_item_id("EmblemCard") && !d->flags);
+        CHECK((d = door(&sp, 0x5020, 2)) && d->to == 0x40C0 && d->flags == SPD_OTHER_SIDE && !d->nneed);
+        CHECK((d = door(&sp, 0x7050, 2)) && d->nneed == 3 && d->need[2] == spoiler_item_id("PlantPot"));
+        CHECK((d = door(&sp, 0x40D0, 1)) && d->to == 0x6000 && d->nneed == 1);   /* "(unblock) [EmblemCard]" */
+        CHECK((d = door(&sp, 0x6000, 255)) && d->to == 0x7000);
+        CHECK(!door(&sp, 0x7000, 255));                                         /* (always): one-way */
+        CHECK((d = door(&sp, 0x4011, 1)) && d->to == 0x4011 && d->entr == 1 && d->flags == SPD_SELF);   /* a dead end: back in */
+        CHECK(spoiler_room(&sp, 0x5020) && spoiler_room(&sp, 0x7000));          /* door rooms are rooms */
+        CHECK(spoiler_route(&sp, 0x1000, 0x1000, path, 8) == 0);
+        CHECK(spoiler_route(&sp, 0x1000, 0xA1A0, path, 8) == 1 && sp.door[path[0]].from == 0x1000 && sp.door[path[0]].door == 0);
+        CHECK(spoiler_route(&sp, 0x6000, 0x8080, path, 8) == 2 && sp.door[path[0]].door == 255 && sp.door[path[1]].from == 0x7000 && sp.door[path[1]].to == 0x8080);
+        CHECK(spoiler_route(&sp, 0x8080, 0x6000, path, 8) == -1);               /* no way back through the one-way passage */
+        CHECK(spoiler_route(&sp, 0x5020, 0x40C0, path, 8) == 1 && sp.door[path[0]].flags == SPD_OTHER_SIDE);   /* the only way */
+        CHECK(spoiler_route(&sp, 0x1000, 0x8080, path, 8) == -1);               /* (not connected here) */
+        CHECK(spoiler_route(&sp, 0x1000, 0x9999, path, 8) == -1 && spoiler_route(&sp, 0x6000, 0x8080, path, 1) == -1);
+
+        CHECK(spoiler_parse(maptext, sizeof(maptext) - 1, &sp) == 0 && sp.ndoor == 8 && door(&sp, 0x1030, 0)->flags == SPD_SELF);
+        CHECK(spoiler_route(&sp, 0x1000, 0x1020, path, 8) == 1 && sp.door[path[0]].nneed == 1);
+        CHECK(spoiler_route(&sp, 0x1020, 0x1000, path, 8) == 2 && sp.door[path[0]].to == 0x1010 && sp.door[path[1]].to == 0x1000);   /* round the lock */
+        CHECK(spoiler_route(&sp, 0x1000, 0x1030, path, 8) == 2 && spoiler_route(&sp, 0x1030, 0x1000, path, 8) == -1);
+        CHECK(spoiler_parse(logtext, sizeof(logtext) - 1, &sp) == 0);
+    }
+
     /* every prefix of the log: no crash, no stray read (ASan/valgrind), a sane count */
     for (size_t n = 0; n < sizeof(logtext); n++) {
         int rc = spoiler_parse(logtext, n, &sp);
-        CHECK(rc == -1 || (sp.nitem <= 7 && sp.nseg <= 2));
+        CHECK(rc == -1 || (sp.nitem <= 7 && sp.nseg <= 2 && sp.ndoor <= 12));
     }
     /* too many segments and spots: kept to the arrays, marked */
     {
@@ -133,6 +190,9 @@ int main(int argc, char** argv)
         for (int i = 0; i < SP_ITEMS + 50; i++)
             k += (size_t)snprintf(big + k, sizeof(big) - k, "Replaced %04X:%d [GreenHerb x1] with %04X:%d [RedHerb x1]\n", 0x1000 + (i / 200) * 16, i % 200, 0x1000 + (i / 200) * 16, i % 200);
         CHECK(spoiler_parse(big, k, &sp) == 0 && sp.nseg == SP_SEGS && sp.nitem == SP_ITEMS && sp.truncated);
+        k = (size_t)snprintf(big, sizeof(big), "BioRand x\n    Creating segment from 1000 to 2000:\n");
+        for (int i = 0; i < SP_DOORS; i++) k += (size_t)snprintf(big + k, sizeof(big) - k, "        Connected %04X:1 to %04X:0\n", 0x1000 + i * 16, 0x1010 + i * 16);
+        CHECK(spoiler_parse(big, k, &sp) == 0 && sp.ndoor == SP_DOORS && sp.truncated);
     }
     printf(bad ? "%d failed\n" : "spoiler: all passed\n", bad);
     return bad != 0;
