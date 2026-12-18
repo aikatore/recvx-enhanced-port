@@ -1019,6 +1019,14 @@ village, collision. The render thread (GS emulation, replays: `r_exec`, `r_inter
     `sdMidiPlay` stops (`SdrBgmStop` of the previous port). When the ticks ran only at the next
     RPC, a sequence's first note was keyed on and stopped in the same instant and never sounded;
     short notes of other sequences were lost the same way.
+  - **Room ambience across a door**: a room that stops its background SE when a door starts
+    (`BGSeOff2`) fades it out over 60 VBLANKs (`Com_ExecRoomFadeOut`). On the PS2 the disc load
+    outlasted that fade; here the next room's sound pack is read before it ends, and the retail
+    `StopThePsgSound` (`CheckSpecialBank`, bank 3) stopped the still-sounding port with
+    `StopBackGroundSeEx`, which also cleared the BG SE the new room had just asked for: Chris's
+    airport rooms and the residence's front garden (by the passage's stairs) stayed silent.
+    `sdfunc.c PcStopFadingBgSe` stops such a fading port as the fade's end would and keeps the
+    request (`room_ambience_check`).
 - **Movies** (`movie/`, `pc/glue/movie_glue.c`): the disc's FMVs are PSS files (MPEG-2 program
   stream: MPEG-2 video, 320 pixels wide, progressive 29.97 fps, and 16-bit PCM in private
   stream 1), decoded by our own demuxer and MPEG-2 decoder (`pss.c`, `mpeg2.c`). The game's own
