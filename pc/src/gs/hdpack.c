@@ -194,18 +194,34 @@ static void setup(void)
 {
     char dir[1100];
     uint64_t t0 = SDL_GetTicks();
-    const char* e;
+    const char* e, *base = NULL;
+    int found;
     state = -1;
     trace = SDL_getenv("RECVX_TRACE_HD") != NULL;
     if (!g_config.hd_textures) return;
     if ((e = SDL_getenv("RECVX_HD_TEXTURES"))) SDL_strlcpy(dir, e, sizeof(dir));
     else if (g_config.hd_textures_dir[0]) SDL_strlcpy(dir, g_config.hd_textures_dir, sizeof(dir));
-    else SDL_snprintf(dir, sizeof(dir), "%s/textures", SDL_getenv("RECVX_MODS") ? SDL_getenv("RECVX_MODS") : "mods");
+    else {
+        SDL_snprintf(dir, sizeof(dir), "%s/textures", SDL_getenv("RECVX_MODS") ? SDL_getenv("RECVX_MODS") : "mods");
+        /* started by RecompLauncher, mods/ is the one in the launcher's data folder (host.c home_dir); a pack in the
+           mods/textures/ beside the program (the folder the download comes with, which says "HD texture packs go
+           here", and the only one up to 0.8.4) was then not even mentioned in the log: used while the data folder has none */
+        e = SDL_getenv("RECOMPLAUNCHER_DATA");
+        if (e && *e && !SDL_getenv("RECVX_MODS")) base = SDL_GetBasePath();
+    }
     if (g_gles) cap_bytes = 512ull << 20;   /* (Android: the GPU's memory is the device's) */
     if ((e = SDL_getenv("RECVX_HD_CACHE_MB"))) cap_bytes = (uint64_t)atoi(e) << 20;
-    if (!SDL_GetPathInfo(dir, NULL)) return;
-    SDL_EnumerateDirectory(dir, scan_cb, (void*)(intptr_t)0);
-    if (!nents) { host_log("hd textures: no PCSX2 replacement textures in %s\n", dir); return; }
+    if ((found = SDL_GetPathInfo(dir, NULL))) SDL_EnumerateDirectory(dir, scan_cb, (void*)(intptr_t)0);
+    if (!nents && base) {
+        char beside[1100];
+        SDL_snprintf(beside, sizeof(beside), "%smods/textures", base);
+        if (SDL_GetPathInfo(beside, NULL)) SDL_EnumerateDirectory(beside, scan_cb, (void*)(intptr_t)0);
+        if (nents) {
+            host_log("hd textures: none in %s, using the pack beside the program (move it there: RecompLauncher's updates replace the program's folder)\n", dir);
+            SDL_strlcpy(dir, beside, sizeof(dir));
+        }
+    }
+    if (!nents) { if (found) host_log("hd textures: no PCSX2 replacement textures in %s\n", dir); return; }
     root_len = strlen(dir);
     while (names[ents[0].name + root_len] == '/' || names[ents[0].name + root_len] == '\\') root_len++;
     qsort(ents, (size_t)nents, sizeof(Entry), ent_cmp);

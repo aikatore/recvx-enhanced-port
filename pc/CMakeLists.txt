@@ -544,6 +544,9 @@ add_test(NAME recommend COMMAND test_recommend)   # first-start detection: exist
 if(NOT WIN32)   # the same with the game (RECVX_ISO; skipped without): 64 existing recvx.ini byte for byte, the benchmark's save folder too
     add_test(NAME recommend_check COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tools/recommend_check.sh $<TARGET_FILE_DIR:recvx>)
     set_tests_properties(recommend_check PROPERTIES SKIP_RETURN_CODE 77 LABELS disc TIMEOUT 1800)
+    # where an HD pack is found: beside the program, and under RecompLauncher (its data folder, else beside the program)
+    add_test(NAME hd_pack_dir_check COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tools/hd_pack_dir_check.sh $<TARGET_FILE_DIR:recvx>)
+    set_tests_properties(hd_pack_dir_check PROPERTIES SKIP_RETURN_CODE 77 LABELS disc TIMEOUT 900)
 endif()
 add_executable(test_changelog tests/test_changelog.c src/host/changelog.c)
 target_compile_options(test_changelog PRIVATE -std=gnu11 -Wall)

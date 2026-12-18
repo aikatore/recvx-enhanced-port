@@ -554,6 +554,7 @@ more):
 | `launcher_manifest` | (not Windows) `recomplauncher.json` against the sources, and at the top of every archive `package.sh` makes ([Release packages](#release-packages)); it sets none of the keys that mark `recvx.ini` as the game's own |
 | `recommend` | the first start's recommended settings: an existing `recvx.ini` (every combination of the six touched keys) is never changed, a launcher's partial one only in the keys it left out, a fresh install all; the model's picks for a weak, the reference and a strong GPU |
 | `recommend_check` | (disc, `RECVX_ISO`) the same with the real game: a fresh start detects, 64 existing files stay byte for byte, a launcher's keys are kept; the in-game benchmark leaves the save folder byte for byte and writes its report (`pc/tools/recommend_check.sh`) |
+| `hd_pack_dir_check` | (disc, `RECVX_ISO`) where an HD pack is found: beside the program, and started by RecompLauncher in its data folder, else beside the program (`pc/tools/hd_pack_dir_check.sh`) |
 | `textgrid` | the new menu's character grid for text fields |
 | `lang` | our translations against their languages' game fonts (no missing letter), as `tr()` reads them from the executable |
 | `changelog` | WHAT'S NEW's lines: a made-up changelog and the real one, nothing the game's font cannot draw; the CMake version's section (`## VER`) has text, as a release needs |

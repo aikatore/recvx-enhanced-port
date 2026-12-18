@@ -10,6 +10,12 @@
   confirm one for the shortest route from where you are. Room pictures come from your own game: rooms you play in get
   theirs, or make them all at once with SETTINGS > GRAPHICS > **Make Room Pictures**.
 
+### Fixes
+
+- **HD texture packs** with RecompLauncher: a pack in the `mods/textures` folder next to the program is used again
+  while the launcher's data folder has none (0.9.0 ignored it without a word); best move it to the data folder's
+  `mods/textures` (the launcher's Open Mods Folder), as the launcher's updates replace the program's folder.
+
 ## 0.9.0 (2026-12-17)
 
 ### Changes
