@@ -834,7 +834,8 @@ Started from the launcher (it sets `RECOMPLAUNCHER=1`), the game:
   (`recvx.log`, `recvx-crash.log`) and the BioRand program it downloads. Nothing is written next to the
   program, which the launcher replaces with each update. The `mods/` folder that comes with the download
   (next to the program) is not read there: put mods into the data folder's `mods/` (the launcher's
-  **Open Mods Folder** button). `--save-dir` still picks another save folder;
+  **Open Mods Folder** button). An HD texture pack still in `mods/textures/` next to the program is used
+  while the data folder's `mods/textures/` has none, but move it: the launcher's next update may remove it. `--save-dir` still picks another save folder;
 - never checks for updates and never updates itself;
 - writes `recvx.log` (the launcher passes `--log`), which goes with the launcher's crash report.
 

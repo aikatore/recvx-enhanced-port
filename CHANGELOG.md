@@ -17,6 +17,9 @@
   down the stairs. Their background sounds now play.
 - **Android**: the game no longer closes suddenly in busy scenes, such as the first zombies in the graveyard or Claire
   meeting Steve at the prison's main gate (a crash in the graphics since 0.9.0).
+- **HD texture packs** with RecompLauncher: a pack in the `mods/textures` folder next to the program is used again
+  while the launcher's data folder has none (0.9.0 ignored it without a word); best move it to the data folder's
+  `mods/textures` (the launcher's Open Mods Folder), as the launcher's updates replace the program's folder.
 
 ## 0.9.0 (2026-12-17)
 

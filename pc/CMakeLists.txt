@@ -548,6 +548,9 @@ if(NOT WIN32)   # the same with the game (RECVX_ISO; skipped without): 64 existi
     # Chris's airport office -> submarine dock, the palace passage's stairs -> the residence's front garden
     add_test(NAME room_ambience_check COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tools/room_ambience_check.sh $<TARGET_FILE_DIR:recvx>)
     set_tests_properties(room_ambience_check PROPERTIES SKIP_RETURN_CODE 77 LABELS disc TIMEOUT 1200)
+    # where an HD pack is found: beside the program, and under RecompLauncher (its data folder, else beside the program)
+    add_test(NAME hd_pack_dir_check COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tools/hd_pack_dir_check.sh $<TARGET_FILE_DIR:recvx>)
+    set_tests_properties(hd_pack_dir_check PROPERTIES SKIP_RETURN_CODE 77 LABELS disc TIMEOUT 900)
 endif()
 add_executable(test_changelog tests/test_changelog.c src/host/changelog.c)
 target_compile_options(test_changelog PRIVATE -std=gnu11 -Wall)

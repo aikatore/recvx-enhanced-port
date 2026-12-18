@@ -82,6 +82,11 @@ carry no tags.
 
 ## Loading
 
+The folder: `RECVX_HD_TEXTURES`, `hd_textures_dir`, else `mods/textures`. Started by RecompLauncher, `mods/` is the
+one in its data folder; while that has no pack, the `mods/textures/` beside the program is used (the download's
+folder for packs, and the only one up to 0.8.4; 0.9.0 read no pack there and logged nothing), with a log line
+saying so (`pc/tools/hd_pack_dir_check.sh`).
+
 The folder is indexed by file name once, at the first texture (some 6700 files: a few ms). When
 several files have the same name (the same key, e.g. two packs in `1_...` and `2_...` folders), the
 one whose path in the pack folder comes first wins (byte order, `\` read as `/`, so the same on
