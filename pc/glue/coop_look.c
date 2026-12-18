@@ -59,7 +59,8 @@ static void setup_hair(O_WRK* objs, BH_PWORK* who, int chr)
 /* Mesh of part file `chr + costume*4` with the motions of part file `mfile` (the sender's own
    character: its motion numbers index that set). A different mesh is loaded over the first
    file's model, its motions into a sink (docs/ACTORS.md "Option A"). chr 4..:
-   catalogue model chr - 4 (pc/src/host/actors.h), drawn over part file `mfile`'s model. */
+   catalogue model chr - 4 (pc/src/host/actors.h; from 4 + ACTOR_MODELS an import we have, partner_chr), drawn over part
+   file `mfile`'s model. */
 static int load_player(int chr, int costume, int mfile)
 {
     int i, ok = 1, mesh = chr >= 4 ? mfile : chr + costume * 4;
@@ -542,6 +543,11 @@ void lighter_light(int on)
     }
 }
 
+/* the partner's model as load_player takes it: Pose.chr, or (protocol 64) its imported look when we have that import too:
+   after the catalogue (chr 4 + ACTOR_MODELS + k: actor index ACTOR_MODELS + k), drawn over its own part file as a
+   catalogue model is. One we lack: as played (Pose.chr, the character it plays) */
+static int partner_chr(void) { int k = coop_partner_look(); return k >= 0 ? 4 + ACTOR_MODELS + k : rx.chr; }
+
 /* The partner's poses by its frame (receive) and the one its stand-in shows: that of the playout's frame P, as its
    enemies are shown (docs/COOP.md "The partner's playout"); rx stays the newest (its room, what it is busy with, its look,
    its sounds). Before, the newest pose was applied as it came: at a lost or late datagram the stand-in held for a frame
@@ -637,10 +643,10 @@ void coop_control_remote(void)
               (rx.flags & (PF_IN_GAME | PF_VISIBLE)) != (PF_IN_GAME | PF_VISIBLE) ? rx.busy : rx.busy == BUSY_TRADE ? BUSY_TRADE : 0;   /* trading: drawn live, no target */
     if ((rx.flags & (PF_IN_GAME | PF_VISIBLE)) != (PF_IN_GAME | PF_VISIBLE) && (!p2_busy || p2_seen_room != coop_room_key() || p2_chr < 0)) return;
     if (rx.chr < 0 || rx.chr > 3 + ACTOR_MODELS || rx.costume < 0 || rx.costume > 3 || rx.mfile < 0 || rx.mfile > 15) return;
-    if (rx.chr != p2_chr || rx.costume != p2_costume || rx.mfile != p2_mfile) {
-        int key = (rx.chr * 4 + rx.costume) * 16 + rx.mfile;
+    if ((i = partner_chr()) != p2_chr || rx.costume != p2_costume || rx.mfile != p2_mfile) {
+        int key = (i * 4 + rx.costume) * 16 + rx.mfile;
         if (p2_fail == key) return;
-        if (!load_player(rx.chr, rx.costume, rx.mfile)) { p2_fail = key; return; }
+        if (!load_player(i, rx.costume, rx.mfile)) { p2_fail = key; return; }
         p2_fail = -1;
     }
     if ((!p2_busy || p2_busy == BUSY_TRADE) && sh.wpnr_no != p2_wpn) {
@@ -786,10 +792,11 @@ int snd_xbank_load(int key);
 static int voice_of(int chr, int played) { int v = appear_voice(chr); return v < 0 ? played : v; }
 int pc_player_voice(int se)
 {
-    int own = sys->ply_id, v;
+    int own = sys->ply_id, v, i;
     if (swap_plp && plp == &ply2) return -1;
     if (partner_voice)
-        v = voice_of(rx.chr >= 4 ? COOP_CHR_ACTOR + rx.chr - 4 : rx.chr + 1, rx.mfile & 3);   /* (pose chr 0..3: the player files) */
+        v = voice_of((i = partner_chr()) >= 4 ? COOP_CHR_ACTOR + i - 4 : i + 1, rx.mfile & 3);   /* (pose chr 0..3: the player files;
+            an import: COOP_CHR_IMPORT + k) */
     else {
         v = !g_appear_cutscene && actor_double_acting() ? own : voice_of(my_chr(), own);   /* "Swapped model in cutscenes" off: the double's own */
         tx.voice = (unsigned char)se;

@@ -14,6 +14,7 @@
 #define _GNU_SOURCE
 #include "../src/net/hub_proto.h"
 #include "../src/net/hub_hall.h"
+#include "../src/net/coop_proto.h"   /* (COOP_VERSION: the list viewer's default) */
 #include "../src/net/rdv_proto.h"
 #include "monocypher.h"
 #include <arpa/inet.h>
@@ -147,7 +148,7 @@ static int by_slot[257][32];   /* hall, slot -> fake index + 1 */
 static uint32_t* lat;           /* end-to-end ages (ms) */
 static size_t nlat, caplat;
 static unsigned long long poses_rx, lost, errors;
-static int lister, lister_ver = 63;    /* list: the one fake is a viewer of the game list (no ENTER), of that co-op version */
+static int lister, lister_ver = COOP_VERSION;   /* list: the one fake is a viewer of the game list (no ENTER), of that co-op version */
 static char last_list[2048];
 
 static void fake_send(Fake* f, HubMsg* m, uint64_t now)

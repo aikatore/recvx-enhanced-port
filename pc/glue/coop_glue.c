@@ -64,6 +64,22 @@ Pose rx, tx, echo_ring[256];
 static PoseExt rx_ext, tx_ext;
 extern int cast_n;                      /* actor_glue.c: cutscene cast records drawn as other models */
 unsigned coop_partner_import_id(void) { return coop_on && have_rx ? rx_ext.imp_id : 0; }   /* (cast_glue.c) */
+/* (protocol 64) the partner's look when it is an imported model we have too (PoseExt.look, its key: the same whatever
+   order each player imported its games in): its index in our list, else -1 (the partner shows as the character played).
+   Looked up again when the key or our list changes */
+int coop_partner_look(void)
+{
+    static unsigned key, ids;
+    static int k = -1;
+    unsigned id = cast_import_id();
+    if (!coop_on || !have_rx || !rx_ext.look) return -1;
+    if (rx_ext.look != key || id != ids) {
+        key = rx_ext.look; ids = id; k = emodel_import_find(key);
+        if (k >= 0) host_log("coop: the partner's look: our import %d (%s)\n", k, actor_imports[k].name);
+        else host_log("coop: the partner's look is an import we do not have (or its game is unchecked here): shown as the character played\n");
+    }
+    return k;
+}
 int coop_partner_ply(void) { return coop_on && have_rx && rx.mfile >= 0 ? rx.mfile & 3 : -1; }   /* (cast_glue.c) the character the partner plays, -1 */
 unsigned int frame_no, rx_at, join_at, join_frame, join_hinted;
 /* ping: the partner's clock in the first datagram of its newest frame here and when that arrived
@@ -4845,7 +4861,10 @@ static void publish(void)
                  coop_arch_name(rx_ext.plat), rx_ext.caps & COOP_CAP_BIORAND_GEN ? "" : " (cannot generate BioRand packs)");
     g_coop.peer_plat = have_rx ? rx_ext.plat : 0;
     g_coop.peer_caps = have_rx ? rx_ext.caps : 0;
-    g_coop.peer_lchr = rx_ext.lchr;
+    {   /* (an import we have too: as its index here, the lobby shows it) */
+        int k = coop_partner_look();
+        g_coop.peer_lchr = k >= 0 ? COOP_CHR_IMPORT + k : rx_ext.lchr;
+    }
     g_coop.peer_in_game = have_rx && (rx.flags & PF_IN_GAME);
     g_coop.peer_stg = rx.stg; g_coop.peer_rom = rx.rom;
     g_coop.peer_chr = rx.chr;
@@ -5207,6 +5226,10 @@ void coop_frame(void)
     tx_ext.br_id = biorand_id();
     tx_ext.plat = my_plat();   /* (protocol 63) */
     tx_ext.caps = can_generate() ? COOP_CAP_BIORAND_GEN : 0;
+    {   /* (protocol 64) an imported look by its key: the partner shows it when it has it too */
+        int c = my_chr();
+        tx_ext.look = c >= COOP_CHR_IMPORT && c < COOP_CHR_DC ? emodel_import_key(c - COOP_CHR_IMPORT) : 0;
+    }
     tx_ext.imp_id = cast_import_id();   /* (protocol 29) the cutscene cast takes imported models only while both have the same */
     tx.opts = is_host ? (g_coop.loot ? OPT_INDIVIDUAL : 0) | (g_coop.trade_freeze ? OPT_TRADE_FREEZE : 0) | (g_coop.important ? OPT_IMPORTANT : 0) |
                         (pc_cfg_no_ink_ribbon() ? OPT_NO_RIBBON : 0) | (g_coop.skip_sync ? OPT_SKIP_SYNC : 0) |

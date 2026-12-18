@@ -20,6 +20,9 @@
 - **HD texture packs** with RecompLauncher: a pack in the `mods/textures` folder next to the program is used again
   while the launcher's data folder has none (0.9.0 ignored it without a word); best move it to the data folder's
   `mods/textures` (the launcher's Open Mods Folder), as the launcher's updates replace the program's folder.
+- **Co-op**: the partner's imported character (Umbrella / Darkside Chronicles and the other imports) now shows in the
+  game and in the lobby when you have that import too, instead of turning into Claire (it already showed in the hub).
+  Both players need this version.
 
 ## 0.9.0 (2026-12-17)
 

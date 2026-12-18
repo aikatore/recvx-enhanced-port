@@ -635,7 +635,7 @@ static void test_dgrams(void)
 #define BADP(stmt, want) do { Pose q = p; stmt; memcpy(b, &q, sizeof(q)); CHECK(coop_check_all(b, n, 1, &nev, &nene, &ext) == want); memcpy(b, &p, sizeof(p)); } while (0)
     BADP(q.magic = 1, COOP_BAD_HDR);
     BADP(q.version = 10, COOP_BAD_VERSION);
-    BADP(q.version = COOP_VERSION - 1, COOP_BAD_VERSION);   /* protocol 62 (no PoseExt.plat, caps): refused, the version message says why */
+    BADP(q.version = COOP_VERSION - 1, COOP_BAD_VERSION);   /* protocol 63 (no PoseExt.look): refused, the version message says why */
     BADP(q.type = 9, COOP_BAD_TYPE);
     BADP(q.snap_ack = 12345, COOP_OK);            /* protocol 45: the old rsv acknowledges snapshots (any frame) */
     BADP(q.sid = 78, COOP_OK);
@@ -730,6 +730,14 @@ static void test_dgrams(void)
         x.plat = 0; x.caps = COOP_CAP_BIORAND_GEN << 1;   /* an unknown capability */
         memcpy(b + n - sizeof(x), &x, sizeof(x));
         CHECK(coop_check_all(b, n, 1, &nev, &nene, &ext) == COOP_BAD_FIELD);
+        /* protocol 64: the sender's imported look as its key (enemymdl.h emodel_import_key), after imp_id: the extension's last
+           4 bytes on every system (no padding: crossplay). Any value passes: the receiver looks it up in its own imports
+           (coop_glue.c coop_partner_look) and shows the character played for one it lacks */
+        CHECK(sizeof(PoseExt) == 112 && offsetof(PoseExt, look) == 108 && offsetof(PoseExt, imp_id) == 104);
+        x.caps = 0; x.look = 0xDEADBEEFu;
+        memcpy(b + n - sizeof(x), &x, sizeof(x));
+        CHECK(coop_check_all(b, n, 1, &nev, &nene, &ext) == COOP_OK);
+        CHECK(b[n - 4] == 0xEF && b[n - 1] == 0xDE);   /* (little-endian on every target, as every field) */
         memset(b + n - sizeof(x), 0, sizeof(x));
     }
     {   /* one bad event spoils the datagram */

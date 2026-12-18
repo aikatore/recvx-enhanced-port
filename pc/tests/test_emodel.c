@@ -111,6 +111,18 @@ int main(void)
     CHECK(emodel_ini_line("enemy_model_tyrant", "Steve (Cutscene Model)") && g_emodel[EM_TYRANT] == EM_MODEL + steve);
     CHECK(emodel_ini_line("enemy_model_sweeper", "import:GONE") && g_emodel[EM_SWEEPER] == EM_ORIGINAL);
     CHECK(!emodel_ini_line("enemy_random", "1"));
+    {   /* an import's key (EV_EMODEL; co-op PoseExt.look, protocol 64: the partner's imported look) names the same model in
+           a list made in another order (each player imports its games in its own); an unknown key or none: no import */
+        unsigned nem = emodel_import_key(4), z1 = emodel_import_key(1);
+        const char* name = actor_imports[0].name; const char* file = actor_import_file[0];
+        CHECK(nem && z1 && nem != z1 && emodel_import_find(nem) == 4 && emodel_import_find(z1) == 1);
+        actor_imports[0].name = actor_imports[4].name; actor_import_file[0] = actor_import_file[4];   /* the partner's order: Nemesis first */
+        actor_imports[4].name = name; actor_import_file[4] = file;
+        CHECK(emodel_import_find(nem) == 0 && emodel_import_find(z1) == 1 && emodel_import_key(0) == nem);
+        actor_imports[4].name = actor_imports[0].name; actor_import_file[4] = actor_import_file[0];
+        actor_imports[0].name = name; actor_import_file[0] = file;
+        CHECK(emodel_import_find(nem ^ 0x5A5A5A5Au) == -1 && emodel_import_find(0) == -1);
+    }
     printf(fails ? "emodel: %d failures\n" : "emodel: ok\n", fails);
     return fails != 0;
 }

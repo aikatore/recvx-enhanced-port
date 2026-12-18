@@ -11,7 +11,7 @@ extern "C" {
 #endif
 
 #define COOP_MAGIC 0x504F4F43u          /* "COOP" */
-#define COOP_VERSION 63                /* 11: join code, datagrams <= 1200 bytes, checked events, EV_ATR; 12: EV_FX; 13: EV_GRANT;
+#define COOP_VERSION 64                /* 11: join code, datagrams <= 1200 bytes, checked events, EV_ATR; 12: EV_FX; 13: EV_GRANT;
                                            14: EV_TSCREEN, BUSY_TRADE, OPT_TRADE_FREEZE; 15: EV_GONE;
                                            16: player id and rejoin tag in PoseExt, EV_OWN, saved inventories (EV_BLOB pad);
                                            17: TS_WANT, TS_DECLINE (trade screen item requests);
@@ -108,7 +108,9 @@ extern "C" {
                                                EV_EMODEL names an import by its key (em.key), a guest without it draws the original;
                                                COOP_HIT_MARK is gone (Break Free has no grab immunity);
                                            63: PoseExt.plat, caps (the sender's system and what it can do: an Android
-                                               guest cannot generate the host's BioRand pack, the host's START GAME says so) */
+                                               guest cannot generate the host's BioRand pack, the host's START GAME says so);
+                                           64: PoseExt.look, the sender's look when it is an imported model (its key): the
+                                               partner shows it when it has that import too (before: as the character played) */
 #define COOP_DGRAM_MAX 1200             /* bytes per datagram (below every internet path MTU) */
 #define COOP_EV_FRAME 16                /* events per datagram (the receiver's check; a frame sends up to 96: coop_glue.c EV_BURST) */
 #define COOP_SNAP_BUDGET 2400           /* enemy snapshot bytes per frame (records past it wait, by priority) */
@@ -223,6 +225,10 @@ typedef struct PoseExt {                /* lobby extension: in the first datagra
     uint32_t br_id;                     /*   (biorand.h biorand_id; 0: no pack). A guest whose pack differs leaves. */
     uint32_t imp_id;                    /* the sender's imported models (cast.h cast_import_id, 0: none): the cutscene cast
                                            uses them only while both sides send the same (protocol 29) */
+    uint32_t look;                      /* (protocol 64) the sender's look when it is an imported model: its key (enemymdl.h
+                                           emodel_import_key, the import's source and folder name, the same in every list
+                                           order), 0 otherwise. A receiver that has that import (and shows its game) draws it;
+                                           any other value, or none: chr, the character played */
 } PoseExt;
 enum { ITEMS_NEW, ITEMS_SAVE, ITEMS_HOST, ITEMS_CURRENT };   /* PoseExt.items */
 enum { COOP_OS_UNKNOWN, COOP_OS_WINDOWS, COOP_OS_LINUX, COOP_OS_ANDROID, COOP_OS_OTHER };   /* PoseExt.plat & 15 */
