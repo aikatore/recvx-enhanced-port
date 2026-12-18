@@ -357,7 +357,6 @@ widescreen, no intro or door animations, fast loading); turn them off for a PS2-
 | HD Menus | On | also replacements that redesign menus, title and inventory |
 | Recommended Settings | | measures the graphics card and shows what it would change (APPLY or CANCEL), see [Benchmark and recommended settings](#benchmark-and-recommended-settings) |
 | Run Benchmark | | a 3-minute tour of demanding rooms with your settings and a report, see [Benchmark and recommended settings](#benchmark-and-recommended-settings) |
-| Make Room Pictures | | at the title: a temporary game visits every room once and saves a small picture of each to the save folder (`room-pictures/`) for the BioRand spoiler log's DOOR MAP; rooms you play in BioRand get theirs by themselves |
 
 The defaults above are the built-in ones, which an existing install keeps. A new install picks Anti-Aliasing, Dithering (Deband),
 Smoother Motion Rate, Adaptive Smoother Motion, Dynamic Resolution and HD Textures from a short measurement of the

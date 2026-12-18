@@ -1326,20 +1326,27 @@ the log too; a name two of them share (a room's story cases, 5000 / 5001, 5010 /
 room 7070 / A070) gets its file on the map, "Airport: Hangar (RM_4011)". Only the randomized doors are in the log: a
 room's vanilla exits BioRand kept are not shown.
 
-*The graph.* Every room with a door is a node: its picture (4:3) with its full name under it (two lines, at the zoom's
-size; hidden when too small to read, the chosen room's name is always in the panel), framed in its segment's colour.
-A line joins two rooms a door leads between (one line for a pair of rooms; an arrow head where it is one-way; orange
-and thicker when it leaves the segment; the route's in yellow); the keys a door asks for sit at the line's middle as
-their icons (from zoom 0.6); a room with doors that lead back into it has an orange mark at its top right corner. The
-player's room is framed green (far out also a halo), the route's target pink, the rooms on the route yellow, the chosen
-room white. Each segment is a group on a tinted area with its heading ("SEGMENT 2", the rooms of no segment "OTHER
-ROOMS"). Laid out by `spoiler_layout` (pure C, ctest `spoiler`): per group the columns are the breadth-first door
-distance from the segment's start room (doors both ways; rooms it does not reach start further columns to the right),
-each column ordered by its neighbours' places in the column before, then after (barycentres, six sweeps) and centred;
-nodes 128 x 124 world units, 96 / 44 apart; the groups in the segments' order, left to right in rows about twice as
-wide as the map is high. Deterministic (the log's order only, no randomness) and without overlaps (the test checks
-both, on a made-up 150-room log and on any log given as its argument: `test_spoiler log_pl0.txt`). The layout is
-made once per log (a heap block, `Map`, with the view's state), not per open.
+*The graph.* A node is a room in a segment: a box framed in the segment's colour with the room's full name inside
+(up to three lines, at the zoom's size, made smaller to fit; hidden when too small to read or not all in the graph's
+area; the chosen room's name is always in the panel). Each room is in the segment whose `Connected` lines name it
+(`SpDoor.seg`); BioRand uses a room once, except that a segment's end room is the next segment's start room (it holds
+the doors of both: its own segment's, then the locked door into the next), so that room is a node in both segments,
+each with that segment's doors, and the two are joined by one orange line: the only line between segments. (Until
+2026-12-18 such a room was drawn only as the next segment's start, so every door of its first segment to it was drawn
+as a line from that segment into the next one's start, several per boundary.) A line joins two rooms a door leads
+between (one line for a pair of rooms; an arrow head where it is one-way; the route's in yellow); the keys a door asks
+for sit at the line's middle as their icons (from zoom 0.6); a room with doors that lead back into it has an orange mark
+at its top right corner. The player's room is framed green (both nodes of a segment's end room; far out also a halo),
+the route's target pink, the rooms on the route yellow, the chosen room white. Each segment is a group on a tinted area
+with its heading ("SEGMENT 2", rooms whose doors are in no segment "OTHER ROOMS"). Laid out by `spoiler_layout` (pure
+C, ctest `spoiler`): per group the columns are the breadth-first door distance from the segment's start room (its
+doors both ways; nodes it does not reach start further columns to the right), each column ordered by its neighbours'
+places in the column before, then after (barycentres, six sweeps) and centred; nodes 128 x 60 world units, 96 / 40
+apart; the groups in the segments' order, left to right in rows about twice as wide as the map is high. Deterministic
+(the log's order only, no randomness) and without overlaps (the test checks both, and that each door joins two nodes
+of its segment and only a segment's end room has a second node, on a made-up 150-room log and on any log given as its
+argument: `test_spoiler log_pl0.txt`; all 475 logs of the BioRand audit pass). The layout is made once per log (a heap
+block, `Map`, with the view's state), not per open.
 
 *The view.* It opens on the player's room (any of its story cases with doors), chosen and in the middle at zoom 0.85
 (a node about 110 px wide in the game's 640). The graph's area is the whole width (in widescreen the margins too)
@@ -1356,42 +1363,18 @@ a screen with mouse support). Zoom 0.03 .. 3. The view eases to its target (a th
 *The panel* (under the graph): the chosen room's line (name, "(you are here)" or its enemy, `RM_` file and code), then
 its doors in up to three columns of four: "Door 3", an arrow, the room it leads to (green the player's, pink the
 target), "(one-way)" / "(opens from the other side)" / "(leads back into this room)", the keys' icons. Over the graph
-the route line: ROUTE: n doors and the target (or no way, or a hint), and "Pictures: n of m rooms".
+the route line: ROUTE: n doors and the target (or no way, or a hint). The panel lists all of a room's doors (a
+segment's end room: both segments'); a click on a door row chooses the node it leads to.
 
 *The route*: the fewest doors from the player's room to the room confirmed (`spoiler_route`, breadth first; a way back
 that opens from the other side only when there is no other way); kept while the pack is.
 
-*Room pictures* (no game data in the repository: they are taken from the player's own game at run time). A picture is
-the image the player sees, its 4:3 part, each picture pixel the mean of the window pixels it covers, 160 x 120, saved as
-`<save folder>/room-pictures/RM_<stage><room>.png` (one per room file number; the story cases share it). Two ways:
-- **in play** (`pics_tick`, BioRand games only): a room without a picture gets one after 3 s of uninterrupted play in it
-  (no event, door, menu or cutscene: `pc_in_play`, `room_ready`), so the rooms you have been in fill in by themselves;
-- **SETTINGS > GRAPHICS > Make Room Pictures** (at the title; `bench_glue.c`, the benchmark's tour machinery): a
-  temporary game (thrown away after, as the benchmark's) visits every room on the disc that has no picture yet (the
-  teleport list's, not the mods folder's): a teleport, 20 frames, the player put at the standing point of the room's
-  largest fixed camera area (`plan`), 20 frames to settle, the picture of the next image. A room not reached in 10 s
-  is skipped (RM_000, the opening cell, and a few rooms whose events hold the player). A button cancels; the result
-  screen says how many were made. Measured (headless, 640x480): the 177 rooms of the disc in 9 minutes, 160 pictures, 17 rooms skipped
-  (0/00, 3/18, 3/22..24, 5/01, 5/50, 7/01, 7/14, 7/16, 7/24, 8/03, 8/04, 9/34..37), 4.4 MB.
-Nothing of the game state changes for either (the capture reads the window after the present shader, before the
-overlay: `gs_gl.c pic_grab`; identity_check is identical).
-
-*Drawing the pictures.* The game's 2D goes through the GS emulation, and its alpha-blended sprites are drawn from the
-ordering table at the end of the frame, so a picture cannot be slipped in as a texture there. Instead each picture is
-a `GsPicDraw` (slot, 2D rectangle, part, colour) put into the frame's stream (`stream_pic`, event `EV_PIC` with its
-bytes in the pool; `gs_pic_add` lists them when the frame is executed, replays reuse the list) and drawn by the render
-thread over each image of that frame in the window (`pic_draw`: after the present shader, before the overlay; game 2D
-mapped as `gs_window_to_screen` inverts it, hor+ margins included), so they are on top of the frame's 2D: the layout
-keeps everything else outside a picture's rectangle (frames around it, names under it, the self-door mark at its
-corner, the graph clipped to its area). The pixels are read by the game thread (`gs_pic_load`: PNG, 6 rooms a frame
-while the map is shown) and handed over (`gs_pic_put`, one slot per room index); the render thread keeps them and their
-GL textures (160 x 120 RGBA, linear, for the session: at most 256, 19 MB; a lost context uploads them again).
-
-Tests: ctest `spoiler` (the layout's rules), the headless views below (`RECVX_BENCH=5`: the picture tour without its
-question, exit after; `RECVX_DUMP_OVERLAY=1` with `RECVX_DUMP_FRAMES` keeps the window images, which hold the pictures).
+Tests: ctest `spoiler` (the layout's rules), the headless views below (`RECVX_KEYS` / `RECVX_INPUT` with
+`RECVX_DUMP_FRAMES`). Seen again (2026-12-18, names in the boxes, one line per segment boundary) with a player's
+3-segment seed and two 4-segment audit seeds at 640x480, 1280x720 (Arabic), 1920x1080 (also Japanese) and 3840x2160.
 Seen (2026-12-17) with the generated door seeds `MAP1` and `QX7D` at 640x480, 1280x720 (Arabic), 1280x800, 1920x1080,
 2560x1600 (the tablet's size, with the touch pad) and 3840x2160: the player's room, the whole seed, each segment, a
-route, zoomed in with names and pictures, keys, one-way arrows, the self-door marks. The ten languages' texts: ctest
+route, zoomed in with names, keys, one-way arrows, the self-door marks. The ten languages' texts: ctest
 `menu_tr`.
 
 **The pause.** F8 (hotkey row "Spoiler Log", `B_SPOILER`, ini `key_dev_spoiler`; for everyone since 2026-11-09, was `--dev` only; the main thread's
@@ -1407,7 +1390,7 @@ parse. The icons are the trade screen's textures (`pc_item_icons`, user 4: loade
 static buffer while the screen is open, released when it closes; the room's textures are never touched). The rows are
 one heap array (6 KB, made at the first open and kept: not in the i686 image's 0x40000000 window, where the door map's
 code left a few KB; `spoiler_menu.c` and `spoiler.c` are built with `-Os` for the same reason) rebuilt in place; the
-door map's layout and view another (`Map`, 4 KB), its pictures the render thread's (above). Nothing else is
+door map's layout and view another (`Map`, 5 KB). Nothing else is
 allocated per open.
 
 **Tests (2026-11-08, Linux and mingw build; job dir `biorandlog/`, not committed):** `t.sh` (BIORAND > START, a teleport

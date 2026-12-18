@@ -4,11 +4,10 @@
 
 ### Changes
 
-- **BioRand spoiler log**: a new **DOOR MAP** page for seeds with randomized doors: every room as a picture on a map,
+- **BioRand spoiler log**: a new **DOOR MAP** page for seeds with randomized doors: every room as a named box on a map,
   joined by lines to the rooms its doors lead to (one-way doors with an arrow, the keys a door needs on its line), by
   segment; move and zoom it with the sticks, L2/R2, the mouse or touch (pinch), pick a room to see its doors, and
-  confirm one for the shortest route from where you are. Room pictures come from your own game: rooms you play in get
-  theirs, or make them all at once with SETTINGS > GRAPHICS > **Make Room Pictures**.
+  confirm one for the shortest route from where you are.
 
 ### Fixes
 

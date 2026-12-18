@@ -39,7 +39,7 @@
 #define NATIVE_KEY (1ull << 63)   /* Group.key0 of a native 3D strip (v0 = its event) */
 #define RAW_KEY (1ull << 62)      /* ... of a menu's points, lines or sprites (EV_RAW under a menu tag, pc_menu_tag) */
 #define MENU_TAG(m) (((m) & 3) == 2)
-enum { EV_REG, EV_IMAGE, EV_DISP, EV_DOWNLOAD, EV_TAG, EV_STRIP, EV_NATIVE, EV_TEXDEF, EV_TEXDEF_END, EV_TEXBIND, EV_TEXFORGET, EV_RAW, EV_RTEX, EV_MOVIE, EV_TAGLAST, EV_PIC };
+enum { EV_REG, EV_IMAGE, EV_DISP, EV_DOWNLOAD, EV_TAG, EV_STRIP, EV_NATIVE, EV_TEXDEF, EV_TEXDEF_END, EV_TEXBIND, EV_TEXFORGET, EV_RAW, EV_RTEX, EV_MOVIE, EV_TAGLAST };
 typedef struct { uint8_t kind, reg; uint32_t len; uint64_t v; } Ev;
 typedef struct { uint64_t key0; uint32_t v0, nv, strip, ord, sp; } Group;   /* sp: native strip's first Frame.spos */
 typedef struct { uint32_t mesh, g0, ng; } Inst;   /* a tagged mesh draw: groups g0.. */
@@ -162,15 +162,14 @@ static void push_ev(int kind, int reg, uint32_t len, uint64_t v)
 
 void stream_reg(int reg, uint64_t v) { push_ev(EV_REG, reg, 0, v); }
 
-static void push_data(int kind, const void* data, uint32_t len)   /* an event with its bytes in the pool */
+void stream_image(const uint8_t* data, uint32_t len)
 {
     Frame* f = recording();
     GROW(f->pool, f->npool, f->cpool, len);
     memcpy(f->pool + f->npool, data, len);
-    push_ev(kind, 0, len, f->npool);
+    push_ev(EV_IMAGE, 0, len, f->npool);
     f->npool += len;
 }
-void stream_image(const uint8_t* data, uint32_t len) { push_data(EV_IMAGE, data, len); }
 
 void stream_tag(uint32_t mesh) { push_ev(EV_TAG, 0, 0, mesh); }
 
@@ -190,8 +189,6 @@ void stream_strip(uint32_t strip) { push_ev(EV_STRIP, 0, 0, strip); }
 void stream_tag_last(uint32_t mesh, uint32_t strip) { push_ev(EV_TAGLAST, 0, strip, mesh); }
 /* movie frame `index` (pc/src/movie) is the texture at TBP tbp for the draws that follow */
 void stream_movie(uint32_t tbp, int index) { push_ev(EV_MOVIE, 0, (uint32_t)index, tbp & 0x3FFF); }
-/* a room picture over the frame's image (gs.h GsPicDraw) */
-void stream_pic(const void* d, uint32_t len) { push_data(EV_PIC, d, len); }
 /* StoreRenderTex on the GPU: the render target FBP/FBW, x 0..w-1, y 0..h-1, becomes
    definition id (a captured texture, bound like any other); no download, no sync point */
 void stream_rtex_capture(uint32_t id, uint32_t fbp, uint32_t fbw, uint32_t w, uint32_t h, int wide)
@@ -646,7 +643,6 @@ void stream_exec(Frame* f)
     ntex_state_save(f->ntex_start);
     gs_tex_epoch = 0;
     f->nep = 0;
-    gs_pic_begin();
     te.dirty = te.hard = 0; te_key();
     hdpack_frame(f->fade, f->covered, (int)(f->scene >> 32));
     gs_census_scene = f->scene;   /* (RECVX_BATCH_CENSUS) */   /* (pc_frame_view: stage << 8 | room) */
@@ -751,9 +747,6 @@ void stream_exec(Frame* f)
             break;
         case EV_MOVIE:
             gs_movie_bind((uint32_t)e->v, (int)e->len);
-            break;
-        case EV_PIC:
-            gs_pic_add(f->pool + (uint32_t)e->v, e->len);
             break;
         case EV_DISP:
             gs.disp_fbp = (uint32_t)(e->v & 0xFFFF); gs.disp_fbw = (uint32_t)((e->v >> 16) & 0xFFFF); gs.disp_psm = (uint32_t)(e->v >> 32);
@@ -1426,7 +1419,6 @@ void stream_replay(const Frame* r, float t)
         if (in_def) continue;
         if (e->kind == EV_TEXBIND) { ntex_bind((uint32_t)e->v, (uint32_t)(e->v >> 32) & 0x3FFF, (uint32_t)(e->v >> 46) & 0x3FFF); continue; }
         if (e->kind == EV_MOVIE) { gs_movie_bind((uint32_t)e->v, (int)e->len); continue; }
-        if (e->kind == EV_PIC) continue;   /* (the executed frame's list) */
         if (e->kind == EV_RTEX) {   /* this image's own capture, bound in place of the executed frame's (gs_gl.c rcap) */
             gs_replay_capture(ntex_capture_tex((uint32_t)e->v), (uint32_t)(e->v >> 32) & 0x1FF, (uint32_t)(e->v >> 48) & 0x3F, e->len & 0xFFFF, e->len >> 16, (int)(e->v >> 56) & 1);
             continue;
