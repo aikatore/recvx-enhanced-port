@@ -364,7 +364,8 @@ __attribute__((cold)) static void pinch(const Finger* f, float x, float y)
 {
     for (int i = 0; i < 10; i++) {
         const Finger* o = &fingers[i];
-        float d0 = hypotf(f->x - o->x, f->y - o->y), d1 = hypotf(x - o->x, y - o->y);
+        float d0 = sqrtf((f->x - o->x) * (f->x - o->x) + (f->y - o->y) * (f->y - o->y)),   /* (not hypotf: GLIBC_2.35, past the release floor 2.34) */
+              d1 = sqrtf((x - o->x) * (x - o->x) + (y - o->y) * (y - o->y));
         if (!o->id || o == f || o->ctl != -1) continue;
         if (d0 > 8 && d1 > 8) __atomic_add_fetch(&g_menu_mouse.pinch, (int)(1024 * logf(d1 / d0)), __ATOMIC_RELAXED);
         return;
