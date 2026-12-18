@@ -135,6 +135,7 @@ void keep_bones(ML_WORK* m, float (*bone)[3]);
 extern int have_peer, is_host, have_rx, tx_in_game, trace, echo_delay;
 extern Pose rx, tx, echo_ring[256];
 unsigned coop_partner_import_id(void);
+int coop_partner_look(void);             /* (protocol 64) the partner's imported look here: its index, -1 none */
 extern unsigned int frame_no, rx_at, join_at, join_frame, join_hinted;
 int room_ready(void);
 int my_case(void);

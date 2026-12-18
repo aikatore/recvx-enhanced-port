@@ -10,7 +10,8 @@
 #include <stdlib.h>
 
 _Static_assert(sizeof(Pose) == 112, "wire: Pose");
-_Static_assert(sizeof(PoseExt) == 108, "wire: PoseExt");
+_Static_assert(sizeof(PoseExt) == 112, "wire: PoseExt");
+_Static_assert(offsetof(PoseExt, look) == 108, "wire: PoseExt.look (protocol 64)");
 _Static_assert(offsetof(PoseExt, plat) == 93 && offsetof(PoseExt, caps) == 94 && offsetof(PoseExt, br_seed) == 96, "wire: PoseExt.plat, caps (protocol 63)");
 _Static_assert(sizeof(Event) == 96, "wire: Event");
 _Static_assert(sizeof(AtrRec) == 36, "wire: AtrRec (ATR_WORK)");

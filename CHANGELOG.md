@@ -10,6 +10,12 @@
   confirm one for the shortest route from where you are. Room pictures come from your own game: rooms you play in get
   theirs, or make them all at once with SETTINGS > GRAPHICS > **Make Room Pictures**.
 
+### Fixes
+
+- **Co-op**: the partner's imported character (Umbrella / Darkside Chronicles and the other imports) now shows in the
+  game and in the lobby when you have that import too, instead of turning into Claire (it already showed in the hub).
+  Both players need this version.
+
 ## 0.9.0 (2026-12-17)
 
 ### Changes

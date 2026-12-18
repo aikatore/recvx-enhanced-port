@@ -22,7 +22,7 @@ rendezvous flow. The game session itself is the unchanged 2-player co-op.
                           recvx-hub (eu./us.)
  game A --- UDP 7141 ----\                 /--- UDP 7141 ---- game B     after acceptance: the normal rendezvous (SERVER.md)
                           recvx-server (eu./us.)
- game A <=================== co-op protocol 63, direct or relayed ===================> game B
+ game A <=================== co-op protocol 64, direct or relayed ===================> game B
 ```
 
 **Goals**

@@ -2142,7 +2142,10 @@ static void draw_previews(void)
     if (chr != lb.want_chr || played != lb.want_ply) { lb.want_chr = chr; lb.want_ply = played; lb.chr_stable = 0; }
     if (++lb.chr_stable >= 8 || pv[pv_hub].chr < 0) pv_set(pv_hub, appear_played(lb.want_chr, lb.want_ply), lb.want_ply);   /* ("As played (cutscene)": that character's cutscene model) */
     if (pv_hub) sx[1] = sx[0];   /* (the hub's locker: ours in slot 1, where ours stands at the title) */
-    else pv_set(1, partner && g_coop.peer_lchr >= 0 && g_coop.peer_lchr <= COOP_CHR_MAX ? g_coop.peer_lchr : -1, 0);
+    else {   /* (an import: only one we have too, coop_glue.c coop_partner_look) */
+        int c = g_coop.peer_lchr;
+        pv_set(1, partner && c >= 0 && (c <= COOP_CHR_MAX || (c >= COOP_CHR_IMPORT && c - COOP_CHR_IMPORT < __atomic_load_n(&actor_import_n, __ATOMIC_ACQUIRE))) ? c : -1, 0);
+    }
     lb.spin += 1;
     {
         float h = pv_top(0) > pv_top(1) ? pv_top(0) : pv_top(1), want = 500.0f / 1.0f * (h + 3.0f) / 260.0f;
