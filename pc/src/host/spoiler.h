@@ -43,6 +43,7 @@ typedef struct SpDoor {
     unsigned short from, to;            /* rooms, 0xSRRV */
     unsigned char door, entr;           /* its id in from (255: a passage, no door), the door it arrives at in to */
     unsigned char flags, nneed;         /* SPD_*; the keys it asks for */
+    signed char seg;                    /* the segment its Connected line is in, -1 none (SPD_SELF) */
     short need[SP_DNEED];
 } SpDoor;
 
@@ -70,14 +71,21 @@ int spoiler_has_doors(const Spoiler* sp);       /* the door randomizer's segment
    0 a == b, -1 none. A way back locked from its side (SPD_OTHER_SIDE) only when there is no other way. */
 int spoiler_route(const Spoiler* sp, unsigned short a, unsigned short b, short* path, int max);
 
-/* the door map's graph (spoiler_menu.c): every room with a door is a node SP_NODE_W x SP_NODE_H (world units), in
-   groups: each segment, then the rooms of none. In a group the columns are the doors from the segment's start room
-   (breadth first, both ways; rooms it does not reach start further columns), each column's order from its neighbours'
-   (barycentres, a few sweeps), the column centred; the groups side by side in rows about as wide as the map is high.
-   Deterministic (the log's order only); nodes never overlap (ctest spoiler). */
-enum { SP_NODE_W = 128, SP_NODE_H = 124, SP_GAP_X = 96, SP_GAP_Y = 44, SP_GROUP_GAP = 240, SP_NO_NODE = -0x7FFFFFFF };
+/* the door map's graph (spoiler_menu.c): a node SP_NODE_W x SP_NODE_H (world units) for each room in each segment whose
+   doors name it, in groups: each segment, then the rooms with doors of none. A segment's end room is the next one's
+   start room, so it is a node in both (the end of one, with that segment's doors, and the start of the next, with its
+   own); every other room is in one segment (BioRand uses a room once). A door joins its segment's two nodes. In a group
+   the columns are the doors from the segment's start room (breadth first, both ways; nodes it does not reach start
+   further columns), each column's order from its neighbours' (barycentres, a few sweeps), the column centred; the
+   groups side by side in rows about as wide as the map is high. Deterministic (the log's order only); nodes never
+   overlap (ctest spoiler). */
+enum { SP_NODE_W = 128, SP_NODE_H = 60, SP_GAP_X = 96, SP_GAP_Y = 40, SP_GROUP_GAP = 240, SP_NODES = SP_ROOMS + SP_SEGS };
 typedef struct SpLayout {
-    int x[SP_ROOMS], y[SP_ROOMS];       /* a room's node, its top left; x SP_NO_NODE: not on the map (no door) */
+    int n;                              /* the nodes */
+    short room[SP_NODES];               /* each node's room (its index in sp->room) */
+    signed char grp[SP_NODES];          /* its group: a segment, nseg the rooms of none */
+    int x[SP_NODES], y[SP_NODES];       /* its top left */
+    short dn[SP_DOORS][2];              /* each door's nodes (from, to), -1 none (SPD_SELF) */
     int box[SP_SEGS + 1][4];            /* each group's x0 y0 x1 y1 (the segments, then [nseg] the rooms of none); x0 > x1 none */
     int w, h;                           /* the map: 0, 0 .. w, h */
 } SpLayout;

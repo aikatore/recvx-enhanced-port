@@ -3,10 +3,11 @@
  * the original item's icon and name, then what BioRand put there; or by the door randomizer's segments (their rooms,
  * the keys their locked doors need), or without doors by the parts BioRand placed the key items in. Key items only on
  * a toggle; the room the player is in is marked and shown first. With doors a third view, DOOR MAP: the door graph
- * (spoiler_layout) - each room a node with its picture (from the save folder: taken by pics_tick in play or by the
- * picture tour, bench_glue.c), a line to each room its doors lead to (an arrow when one-way, the keys at its middle),
- * the segments as groups; moved and zoomed with the sticks, L2/R2, a drag, the wheel or a pinch; the chosen room's
- * doors in a panel, and the route: the fewest doors from the player's room to the room confirmed (spoiler_route).
+ * (spoiler_layout) - each room a box with its name in the segment its doors are in (a segment's end room also starts
+ * the next one: a box in both, joined by an orange line), a line to each room its doors lead to (an arrow when one-way,
+ * the keys at its middle), the segments as groups; moved and zoomed with the sticks, L2/R2, a drag, the wheel or a
+ * pinch; the chosen room's doors in a panel, and the route: the fewest doors from the player's room to the room
+ * confirmed (spoiler_route).
  *
  * It is a pause: F8 asks bhSysCallEvent for the game's own pause (system.c, as its PAUSE: ss_flg 0x80000000, every
  * control stopped by sp_flg 0, the world drawn as it stands, the music playing on), this screen is drawn in PAUSE's
@@ -15,9 +16,8 @@
  *
  * Nothing is read per open: the log is read once per pack (biorand.c), the item icons are the trade screen's
  * textures (trade_glue.c pc_item_icons: loaded while a user wants them, released after; user ICON_USER), the rows are
- * one heap array (made at the first open, kept) rebuilt in place, the map's layout another (Map). The pictures are GL
- * textures the render thread keeps (gs.h gs_pic_*, one slot a room), drawn as a sprite of the icons' texture with the
- * picture bound in its place. Game thread, except spoiler_key (main thread: F8, Escape). */
+ * one heap array (made at the first open, kept) rebuilt in place, the map's layout another (Map). Game thread, except
+ * spoiler_key (main thread: F8, Escape). */
 #include "../../decomp/include/ps2/veronica/prog/types.h"
 #include "../../decomp/include/ps2/veronica/prog/main.h"
 #include "../../decomp/include/ps2/veronica/prog/sdfunc.h"
@@ -30,8 +30,6 @@
 #include "../src/host/lang.h"
 #include "../src/host/lobby.h"
 #include "../src/host/menu_mouse.h"
-#include "../src/host/fileio.h"
-#include "../src/host/touch.h"
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -103,7 +101,6 @@ static void set_view(int v);
 static void toggle_keys(void);
 static void map_open(void);
 static void map_draw(void);
-static void pics_tick(void);
 static void map_input(unsigned int press, unsigned int rept, unsigned int ok, MouseTake* m);
 
 /* ---------------------------------------------------------------- texts */
@@ -255,8 +252,6 @@ static void scroll_to(int t) { sm.top = t < 0 ? 0 : t > max_top() ? max_top() : 
 static int head(int k) { return k == R_AREA || k == R_SEG || k == R_PART || k == R_OTHER || k == R_INVHEAD; }
 static int nviews(void) { return sm.state == SPOILER_OK && spoiler_has_doors(sm.sp) ? 3 : 2; }
 
-static int room_index(unsigned short code) { const SpRoom* r = spoiler_room(sm.sp, code); return r ? (int)(r - sm.sp->room) : -1; }
-
 /* the row of the player's room (any of its story cases when not this one), -1 */
 static int here_row(void)
 {
@@ -372,7 +367,6 @@ void spoiler_tick(void)
     }
     if (!sm.open && !sm.closing) {
         int k = __atomic_load_n(&keys_req, __ATOMIC_ACQUIRE);
-        pics_tick();
         if (k & K_ESC) __atomic_and_fetch(&keys_req, ~K_ESC, __ATOMIC_ACQ_REL);
         if (!(k & K_F8)) req_age = 0;
         else if (++req_age > 3) { __atomic_and_fetch(&keys_req, ~K_F8, __ATOMIC_ACQ_REL); req_age = 0; }
@@ -608,57 +602,30 @@ static void draw_row(int i, float y)
 #define GY0 94.0f                       /* the graph's area: top and bottom (its sides: the whole view, widescreen too) */
 #define GY1 338.0f
 #define PANEL_Y 342.0f                  /* the chosen room's panel */
-#define PIC_H 96                        /* a node: the picture (world units, 4:3), the name under it */
 #define ZMAX 3.0f
 typedef struct {
-    SpLayout l;
+    SpLayout l;                         /* its nodes: a room in a segment (spoiler.h) */
     const Spoiler* sp;                  /* the log laid out */
     float cx, cy, z, tx, ty, tz;        /* the view: the world point at the area's centre, 2D px a world unit; t*: where it eases to */
     float hx, hy, lx, ly;               /* the left button: pressed at, last seen */
-    int sel, seg, held;                 /* the chosen room (index, -1), the group shown (-1 all), the left button held (2: dragged) */
-    int npic, nnode;                    /* rooms with a picture, on the map */
-    signed char pic[SP_ROOMS];          /* 0 not looked for, 1 in picture slot <its index>, -1 none */
+    int sel, seg, held;                 /* the chosen node (-1), the group shown (-1 all), the left button held (2: dragged) */
 } Map;
 static Map* mp;
 extern volatile unsigned char pad_rstick[2];   /* pad.c */
-typedef struct { int slot; float r[4], uv[4]; unsigned int col; } PicDraw;   /* gs.h GsPicDraw */
-void stream_pic(const void* d, unsigned int len);   /* gs: a room picture over this frame's image */
-void gs_pic_put(int slot, void* rgba);
-void* gs_pic_load(const char* path);
-void gs_pic_capture(const char* path);
 void pc_ui_bar(float x0, float y0, float x1, float y1, float w, unsigned int col, float z);       /* ui_rows.c */
 int pc_ui_text_wrap(float x, float y, float w, const char* s, float sc, unsigned int argb, int max_lines);
+int pc_ui_text_lines(float w, const char* s, float sc, int max_lines);
 float pc_hor_scale(void);
-void voices_cache_path(char* p, size_t n, const char* name);   /* teleport.c: <save folder>/name */
-int pc_in_play(const BH_PWORK* p, int scope);
-int room_ready(void);
 static const unsigned int seg_cols[SP_SEGS + 1] = { 0xFF5C9CFF, 0xFFF0A040, 0xFFC078F0, 0xFF40C8C0, 0xFFF07090, 0xFFB8B840, 0xFF8890F8, 0xFFC08858, 0xFF909090 };
 
-/* room stg/rom's picture file: <save folder>/room-pictures/RM_SRR.png (made by pics_tick and the picture tour, bench_glue.c) */
-void spoiler_pic_path(char* b, int n, int stg, int rom)
+static int grp_of(int i) { return mp->l.grp[i]; }
+static unsigned short code_of(int i) { return sm.sp->room[mp->l.room[i]].code; }
+static int on_map(int i) { return i >= 0 && i < mp->l.n; }
+static int node_for(unsigned short code)   /* the room's first node (a segment's end room has a second one, the next segment's start), -1 */
 {
-    char nm[40];
-    snprintf(nm, sizeof(nm), "room-pictures/RM_%d%02d.png", stg, rom);
-    voices_cache_path(b, (size_t)n, nm);
+    for (int i = 0; code && i < mp->l.n; i++) if (code_of(i) == code) return i;
+    return -1;
 }
-
-/* every frame out of the screen, in a BioRand game: a room without a picture gets one after 3 s of play in it (the image
-   the player sees, gs_gl.c pic_grab; nothing of the game changes) */
-static void pics_tick(void)
-{
-    static int room = -1, frames;
-    char b[1100];
-    FILE* f;
-    if (!biorand_active() || !plp || !pc_in_play(plp, 0) || !room_ready()) { frames = 0; return; }
-    if (sys->stg_no * 100 + sys->rom_no != room) { room = sys->stg_no * 100 + sys->rom_no; frames = 0; }
-    if (++frames != 90) return;
-    spoiler_pic_path(b, sizeof(b), sys->stg_no, sys->rom_no);
-    if ((f = pc_fopen(b, "rb"))) { fclose(f); return; }
-    gs_pic_capture(b);
-}
-
-static int grp_of(int r) { int s = sm.sp->room[r].seg; return s >= 0 && s < sm.sp->nseg ? s : sm.sp->nseg; }
-static int on_map(int r) { return r >= 0 && mp->l.x[r] != SP_NO_NODE; }
 static float ax0, ax1;                  /* the graph's area's sides (map_input sets them: the whole view) */
 #define gx0() ax0
 #define gx1() ax1
@@ -666,7 +633,7 @@ static void area(void) { ax0 = 326.0f - 320.0f * pc_hor_scale(); ax1 = 314.0f + 
 static float scr_x(float x) { return (gx0() + gx1()) / 2 + (x - mp->cx) * mp->z; }
 static float scr_y(float y) { return (GY0 + GY1) / 2 + (y - mp->cy) * mp->z; }
 static float zclamp(float z) { return z < 0.03f ? 0.03f : z > ZMAX ? ZMAX : z; }
-static int shown_grp(int r) { return mp->seg < 0 || grp_of(r) == mp->seg; }
+static int shown_grp(int i) { return mp->seg < 0 || grp_of(i) == mp->seg; }
 
 /* the view eases to centre world x, y at zoom z (0: as it is) */
 static void look_at(float x, float y, float z)
@@ -681,7 +648,7 @@ static void fit(const int* b)   /* box x0 y0 x1 y1 in view */
     look_at((b[0] + b[2]) / 2.0f, (b[1] + b[3]) / 2.0f - 14 / z, z);   /* (room above for its heading) */
 }
 
-static void focus(int r, float z) { if (on_map(r)) look_at(mp->l.x[r] + SP_NODE_W / 2.0f, mp->l.y[r] + SP_NODE_H / 2.0f, z); }
+static void focus(int i, float z) { if (on_map(i)) look_at(mp->l.x[i] + SP_NODE_W / 2.0f, mp->l.y[i] + SP_NODE_H / 2.0f, z); }
 
 /* the route: from the player's room to the target, again when either changed */
 static void route(void)
@@ -693,43 +660,19 @@ static void route(void)
 /* the screen opens on the map (or its view is chosen): laid out once per log, the player's room chosen and in the middle */
 static void map_open(void)
 {
-    int h;
     if (!mp && !(mp = calloc(1, sizeof(Map)))) { host_log("spoiler: out of memory\n"); return; }
     if (mp->sp != sm.sp) {
         spoiler_layout(sm.sp, &mp->l);
         mp->sp = sm.sp;
-        memset(mp->pic, 0, sizeof(mp->pic));   /* (the picture slots are the rooms' indexes) */
         mp->cx = mp->l.w / 2.0f; mp->cy = mp->l.h / 2.0f; mp->z = 0.1f;
-    }
-    for (int r = mp->nnode = 0; r < sm.sp->nroom; r++) {
-        if (mp->pic[r] < 0) mp->pic[r] = 0;   /* (looked for again: rooms entered meanwhile have theirs) */
-        mp->nnode += on_map(r);
     }
     mp->seg = -1; mp->held = 0;
     area();
-    h = room_index(map_room(sm.here));
-    if (!on_map(h)) h = room_index(sm.sp->nseg ? sm.sp->seg[0].from : 0);
-    mp->sel = on_map(h) ? h : -1;
+    mp->sel = node_for(map_room(sm.here));
+    if (mp->sel < 0) mp->sel = node_for(sm.sp->nseg ? sm.sp->seg[0].from : 0);
     focus(mp->sel, 0.85f);
     route();
-    host_log("spoiler: door map %d x %d, %d rooms, chosen %d\n", mp->l.w, mp->l.h, mp->nnode, mp->sel);
-}
-
-/* a few pictures a frame from the save folder (gs_pic_load: a PNG decoded), each into its room's slot */
-static void pics_load(void)
-{
-    char b[1100];
-    for (int r = 0, k = 0; r < sm.sp->nroom && k < 6; r++) {
-        unsigned short c = sm.sp->room[r].code;
-        void* px;
-        if (mp->pic[r] || !on_map(r)) continue;
-        spoiler_pic_path(b, sizeof(b), spoiler_room_stage(c), spoiler_room_room(c));
-        px = gs_pic_load(b);
-        mp->pic[r] = px ? 1 : -1;
-        if (px) gs_pic_put(r, px);
-        k++;
-    }
-    for (int r = mp->npic = 0; r < sm.sp->nroom; r++) mp->npic += mp->pic[r] > 0;
+    host_log("spoiler: door map %d x %d, %d nodes, chosen %d\n", mp->l.w, mp->l.h, mp->l.n, mp->sel);
 }
 
 static void zoom_at(float f, float px, float py)   /* by f about 2D point px, py (the world point there stays) */
@@ -742,10 +685,10 @@ static void zoom_at(float f, float px, float py)   /* by f about 2D point px, py
 
 static void pan(float dx, float dy) { mp->cx = mp->tx -= dx / mp->z; mp->cy = mp->ty -= dy / mp->z; }   /* by 2D px */
 
-static void choose(int r)
+static void choose(int i)
 {
-    if (r == mp->sel || !on_map(r)) return;
-    mp->sel = r;
+    if (i == mp->sel || !on_map(i)) return;
+    mp->sel = i;
     CallSystemSe(0, 2);
 }
 
@@ -754,13 +697,11 @@ static int node_at(float x, float y)
 {
     int best = -1;
     float bd = 100;
-    for (int r = 0; r < sm.sp->nroom; r++) {
-        float dx = 0, dy = 0, x0, y0;
-        if (!on_map(r)) continue;
-        x0 = scr_x(mp->l.x[r]); y0 = scr_y(mp->l.y[r]);
-        if (x < x0) dx = x0 - x; else if (x > scr_x(mp->l.x[r] + SP_NODE_W)) dx = x - scr_x(mp->l.x[r] + SP_NODE_W);
-        if (y < y0) dy = y0 - y; else if (y > scr_y(mp->l.y[r] + SP_NODE_H)) dy = y - scr_y(mp->l.y[r] + SP_NODE_H);
-        if (dx * dx + dy * dy < bd) { bd = dx * dx + dy * dy; best = r; }
+    for (int i = 0; i < mp->l.n; i++) {
+        float dx = 0, dy = 0, x0 = scr_x(mp->l.x[i]), y0 = scr_y(mp->l.y[i]);
+        if (x < x0) dx = x0 - x; else if (x > scr_x(mp->l.x[i] + SP_NODE_W)) dx = x - scr_x(mp->l.x[i] + SP_NODE_W);
+        if (y < y0) dy = y0 - y; else if (y > scr_y(mp->l.y[i] + SP_NODE_H)) dy = y - scr_y(mp->l.y[i] + SP_NODE_H);
+        if (dx * dx + dy * dy < bd) { bd = dx * dx + dy * dy; best = i; }
     }
     return best;
 }
@@ -771,11 +712,11 @@ static void step(int dx, int dy)
     int best = -1, s = mp->sel;
     float bs = 1e30f;
     if (s < 0) return;
-    for (int r = 0; r < sm.sp->nroom; r++) {
-        float ex = (float)(mp->l.x[r] - mp->l.x[s]), ey = (float)(mp->l.y[r] - mp->l.y[s]), along = ex * dx + ey * dy, across = ex * dy - ey * dx;
+    for (int i = 0; i < mp->l.n; i++) {
+        float ex = (float)(mp->l.x[i] - mp->l.x[s]), ey = (float)(mp->l.y[i] - mp->l.y[s]), along = ex * dx + ey * dy, across = ex * dy - ey * dx;
         if (across < 0) across = -across;
-        if (!on_map(r) || r == s || along <= 0 || across > 2 * along || !shown_grp(r)) continue;
-        if (along + 2 * across < bs) { bs = along + 2 * across; best = r; }
+        if (i == s || along <= 0 || across > 2 * along || !shown_grp(i)) continue;
+        if (along + 2 * across < bs) { bs = along + 2 * across; best = i; }
     }
     if (best < 0) return;
     choose(best);
@@ -784,25 +725,25 @@ static void step(int dx, int dy)
 }
 
 /* Confirm on a room: the route there (from the player's room), again: none */
-static void target(int r)
+static void target(int i)
 {
-    if (!on_map(r)) return;
-    sm.target = sm.target == sm.sp->room[r].code ? 0 : sm.sp->room[r].code;
+    if (!on_map(i)) return;
+    sm.target = sm.target == code_of(i) ? 0 : code_of(i);
     route();
     CallSystemSe(0, sm.target ? 1 : 0);
 }
 
 static void seg_step(int d)   /* L1 / R1: all, each group with rooms */
 {
-    int n = sm.sp->nseg + 1, g = mp->seg;
+    int n = sm.sp->nseg + 1, g = mp->seg, i;
     do g = (g + 1 + d + n + 1) % (n + 1) - 1; while (g >= 0 && mp->l.box[g][0] > mp->l.box[g][2]);
     mp->seg = g;
     if (g < 0) { int b[4] = { 0, 0, mp->l.w, mp->l.h }; fit(b); }
     else {
-        int r = room_index(g < sm.sp->nseg ? sm.sp->seg[g].from : 0);
         fit(mp->l.box[g]);
-        if (mp->sel < 0 || grp_of(mp->sel) != g) mp->sel = on_map(r) && grp_of(r) == g ? r : -1;
-        for (r = 0; r < sm.sp->nroom && mp->sel < 0; r++) if (on_map(r) && grp_of(r) == g) mp->sel = r;
+        if (mp->sel < 0 || grp_of(mp->sel) != g)   /* (the segment's start room, else its first) */
+            for (mp->sel = -1, i = 0; i < mp->l.n; i++)
+                if (grp_of(i) == g && (mp->sel < 0 || (g < sm.sp->nseg && code_of(i) == sm.sp->seg[g].from))) mp->sel = i;
     }
     CallSystemSe(0, 2);
 }
@@ -836,12 +777,12 @@ static void map_input(unsigned int press, unsigned int rept, unsigned int ok, Mo
     else if (press & ok) target(mp->sel);
     else if (press & (BTN_L1 | BTN_R1)) seg_step(press & BTN_L1 ? -1 : 1);
     else if (press & BTN_TRI) set_view((sm.view + 1) % nviews());
-    else if (press & BTN_SELECT) { i = room_index(map_room(sm.here)); if (on_map(i)) { mp->sel = i; focus(i, mp->z < 0.85f ? 0.85f : 0); CallSystemSe(0, 2); } }
+    else if (press & BTN_SELECT) { i = node_for(map_room(sm.here)); if (on_map(i)) { mp->sel = i; focus(i, mp->z < 0.85f ? 0.85f : 0); CallSystemSe(0, 2); } }
     /* the mouse and touch: a drag moves the view, a click (a tap) chooses, on the chosen room routes; the wheel and a pinch zoom */
     if (m->wheel && in_area) zoom_at(m->wheel > 0 ? 1.2f : 1 / 1.2f, m->x, m->y);
     if (m->pinch) zoom_at(expf(m->pinch / 1024.0f), m->x, m->y);
     if (m->left && in_area) { mp->held = 1; mp->hx = mp->lx = m->x; mp->hy = mp->ly = m->y; }
-    else if (m->left && (i = door_at(m->x, m->y)) >= 0) { i = room_index(sm.sp->door[i].to); choose(i); focus(i, 0); }
+    else if (m->left && (i = door_at(m->x, m->y)) >= 0) { i = mp->l.dn[i][1]; choose(i); focus(i, 0); }
     else if (m->left && in(m->x, m->y, seg_x() - 26, TAB_Y - 4, RX + 6, TAB_Y + 18)) seg_step(m->x < seg_x() - 4 ? -1 : 1);
     if (mp->held && (g_menu_mouse.held & 1)) {
         if (mp->held == 1 && (m->x - mp->hx) * (m->x - mp->hx) + (m->y - mp->hy) * (m->y - mp->hy) > 36) mp->held = 2;
@@ -879,45 +820,45 @@ static void cline(float x0, float y0, float x1, float y1, float w, unsigned int 
 }
 static int inside(float x0, float y0, float x1, float y1) { return x0 >= gx0() && x1 <= gx1() && y0 >= GY0 && y1 <= GY1; }
 
-/* where the line from node a's picture's centre to node b's leaves b's picture (a little out), 2D */
+/* where the line from node a's centre to node b's leaves b's box (a little out), 2D */
 static void edge_end(int a, int b, float* x, float* y)
 {
-    float ax = mp->l.x[a] + SP_NODE_W / 2.0f, ay = mp->l.y[a] + PIC_H / 2.0f, bx = mp->l.x[b] + SP_NODE_W / 2.0f, by = mp->l.y[b] + PIC_H / 2.0f;
-    float dx = ax - bx, dy = ay - by, tx = dx ? (SP_NODE_W / 2.0f + 6) / (dx < 0 ? -dx : dx) : 1e9f, ty = dy ? (PIC_H / 2.0f + 6) / (dy < 0 ? -dy : dy) : 1e9f, t = tx < ty ? tx : ty;
+    float ax = mp->l.x[a] + SP_NODE_W / 2.0f, ay = mp->l.y[a] + SP_NODE_H / 2.0f, bx = mp->l.x[b] + SP_NODE_W / 2.0f, by = mp->l.y[b] + SP_NODE_H / 2.0f;
+    float dx = ax - bx, dy = ay - by, tx = dx ? (SP_NODE_W / 2.0f + 6) / (dx < 0 ? -dx : dx) : 1e9f, ty = dy ? (SP_NODE_H / 2.0f + 6) / (dy < 0 ? -dy : dy) : 1e9f, t = tx < ty ? tx : ty;
     if (t > 1) t = 1;
     *x = scr_x(bx + dx * t); *y = scr_y(by + dy * t);
 }
 
-static int on_route(int a, int b)   /* rooms a and b next to each other on the route */
+static int on_route(int a, int b)   /* nodes a and b joined by a door of the route */
 {
     for (int k = 0; k < sm.npath; k++) {
-        const SpDoor* d = &sm.sp->door[sm.path[k]];
-        int f = room_index(d->from), t = room_index(d->to);
-        if ((f == a && t == b) || (f == b && t == a)) return 1;
+        const short* e = mp->l.dn[sm.path[k]];
+        if ((e[0] == a && e[1] == b) || (e[0] == b && e[1] == a)) return 1;
     }
     return 0;
 }
-static int route_room(int r)
+static int route_node(int i)   /* a door of the route leads from or to node i */
 {
-    for (int k = 0; k < sm.npath; k++) if (room_index(sm.sp->door[sm.path[k]].to) == r) return 1;
+    for (int k = 0; k < sm.npath; k++) if (mp->l.dn[sm.path[k]][0] == i || mp->l.dn[sm.path[k]][1] == i) return 1;
     return 0;
 }
 
 static void draw_edges(void)
 {
     const Spoiler* sp = sm.sp;
-    for (int d = 0; d < sp->ndoor; d++) {
+    int d, a, b, k;
+    for (d = 0; d < sp->ndoor; d++) {
         const SpDoor* e = &sp->door[d];
-        int a = room_index(e->from), b = room_index(e->to), back = 0, rt, cross, on, k;
+        int back = 0, rt, on;
         float x0, y0, x1, y1, w;
         unsigned int col;
-        if ((e->flags & SPD_SELF) || !on_map(a) || !on_map(b)) continue;
+        if ((a = mp->l.dn[d][0]) < 0 || (b = mp->l.dn[d][1]) < 0) continue;
         for (k = 0; k < sp->ndoor && !back; k++)   /* a pair of rooms: one line (the first door's), an arrow when one-way */
             if (sp->door[k].from == e->to && sp->door[k].to == e->from) back = k < d ? 2 : 1;
         if (back == 2) continue;
-        rt = on_route(a, b); cross = grp_of(a) != grp_of(b); on = shown_grp(a) || shown_grp(b);
-        col = dim(rt ? 0xFFFFE040 : cross ? 0xFFFF9040 : 0xC0B8C8D8, on);
-        w = (rt ? 4.0f : cross ? 2.5f : 1.6f) * (mp->z < 0.5f ? 0.7f : 1.0f);
+        rt = on_route(a, b); on = shown_grp(a);
+        col = dim(rt ? 0xFFFFE040 : 0xC0B8C8D8, on);
+        w = (rt ? 4.0f : 1.6f) * (mp->z < 0.5f ? 0.7f : 1.0f);
         edge_end(b, a, &x0, &y0);
         edge_end(a, b, &x1, &y1);
         cline(x0, y0, x1, y1, w, col);
@@ -937,55 +878,50 @@ static void draw_edges(void)
             }
         }
     }
+    /* a segment's end room to itself as the next segment's start: the one way from a segment into the next (orange) */
+    for (a = 0; a < mp->l.n; a++)
+        for (b = a + 1; b < mp->l.n; b++) {
+            float x0, y0, x1, y1;
+            int rt;
+            if (mp->l.room[a] != mp->l.room[b]) continue;
+            rt = route_node(a) && route_node(b);
+            edge_end(b, a, &x0, &y0);
+            edge_end(a, b, &x1, &y1);
+            cline(x0, y0, x1, y1, (rt ? 4.0f : 2.5f) * (mp->z < 0.5f ? 0.7f : 1.0f), dim(rt ? 0xFFFFE040 : 0xFFFF9040, shown_grp(a) || shown_grp(b)));
+        }
 }
 
-/* the on-screen pad (Android) has a control over 2D x0..x1, y0..y1: a picture there would cover it (they are drawn last) */
-static int under_pad(float x0, float y0, float x1, float y1)
-{
-    TouchCtl c[TC_N];
-    int m;
-    if (!touch_available() || !touch_visible(&m)) return 0;
-    touch_layout(c, 320.0f - 320.0f * pc_hor_scale(), 320.0f + 320.0f * pc_hor_scale());
-    for (int i = 0; i < TC_LOOK; i++) {
-        float hw = c[i].h ? c[i].w / 2 : c[i].w, hh = c[i].h ? c[i].h / 2 : c[i].w;
-        if (touch_live(i) && x1 > c[i].x - hw && x0 < c[i].x + hw && y1 > c[i].y - hh && y0 < c[i].y + hh) return 1;
-    }
-    return 0;
-}
-
-static void draw_node(int r)
+static void draw_node(int i)
 {
     const Spoiler* sp = sm.sp;
-    float x0 = scr_x(mp->l.x[r]), y0 = scr_y(mp->l.y[r]), x1 = scr_x(mp->l.x[r] + SP_NODE_W), y1 = scr_y(mp->l.y[r] + PIC_H), b, wsc;
-    int on = shown_grp(r), here = sp->room[r].code == map_room(sm.here), self = 0, k;
-    unsigned int fc = here ? 0xFF50F050 : sp->room[r].code == sm.target ? 0xFFFF60D0 : route_room(r) ? 0xFFFFE040 : seg_cols[grp_of(r)];
+    float x0 = scr_x(mp->l.x[i]), y0 = scr_y(mp->l.y[i]), x1 = scr_x(mp->l.x[i] + SP_NODE_W), y1 = scr_y(mp->l.y[i] + SP_NODE_H), b, sc;
+    unsigned short code = code_of(i);
+    int on = shown_grp(i), here = code == map_room(sm.here), self = 0, k;
+    unsigned int fc = here ? 0xFF50F050 : code == sm.target ? 0xFFFF60D0 : route_node(i) ? 0xFFFFE040 : seg_cols[grp_of(i)];
     char nb[96];
-    if (x1 < gx0() || x0 > gx1() || y0 > GY1 || scr_y(mp->l.y[r] + SP_NODE_H) < GY0) return;
-    b = r == mp->sel || here || fc != seg_cols[grp_of(r)] ? 3.0f : 1.5f;
+    if (x1 < gx0() || x0 > gx1() || y0 > GY1 || y1 < GY0) return;
+    b = i == mp->sel || here || fc != seg_cols[grp_of(i)] ? 3.0f : 1.5f;
     if (here && mp->z < 0.5f) crect(x0 - 9, y0 - 9, x1 + 9, y1 + 9, 0x9050F050);   /* (far out: a halo) */
-    if (r == mp->sel) crect(x0 - b - 3, y0 - b - 3, x1 + b + 3, y1 + b + 3, 0xFFFFFFFF);
+    if (i == mp->sel) crect(x0 - b - 3, y0 - b - 3, x1 + b + 3, y1 + b + 3, 0xFFFFFFFF);
     crect(x0 - b, y0 - b, x1 + b, y1 + b, dim(fc, on));
-    if (mp->pic[r] > 0 && x1 - x0 >= 12 && !under_pad(x0, y0, x1, y1)) {   /* the picture, clipped through its texture coordinates */
-        float cx0 = x0 < gx0() ? gx0() : x0, cy0 = y0 < GY0 ? GY0 : y0, cx1 = x1 > gx1() ? gx1() : x1, cy1 = y1 > GY1 ? GY1 : y1;
-        PicDraw q = { r, { cx0, cy0, cx1, cy1 }, { (cx0 - x0) / (x1 - x0), (cy0 - y0) / (y1 - y0), (cx1 - x0) / (x1 - x0), (cy1 - y0) / (y1 - y0) },
-                      on ? 0xFFFFFF : 0x505050 };
-        if (cx0 < cx1 && cy0 < cy1) stream_pic(&q, sizeof(q));
-    } else {
-        crect(x0, y0, x1, y1, on ? 0xFF1C2028 : 0xFF0C0E12);
-    }
-    for (k = 0; k < sp->ndoor; k++) self += sp->door[k].from == sp->room[r].code && (sp->door[k].flags & SPD_SELF);
+    crect(x0, y0, x1, y1, on ? 0xFF1C2028 : 0xFF0C0E12);
+    for (k = 0; k < sp->ndoor; k++) self += sp->door[k].from == code && (sp->door[k].flags & SPD_SELF);
     if (self && mp->z >= 0.12f) {   /* doors that lead back into the room: a mark at its top right */
-        float s = 8 * (mp->z > 1 ? 1 : mp->z) + 4, mx = x1 + b + 2;   /* (right of the picture: nothing is drawn over it) */
+        float s = 8 * (mp->z > 1 ? 1 : mp->z) + 4, mx = x1 + b + 2;
         if (inside(mx, y0, mx + s, y0 + s)) {
             pc_ui_rect(mx, y0, mx + s, y0 + s, dim(0xFFFF9040, on), Z_UI);
             pc_ui_rect(mx + s * 0.3f, y0 + s * 0.3f, mx + s * 0.7f, y0 + s * 0.7f, 0xFF101010, Z_UI);
         }
     }
-    wsc = 0.4f * mp->z;   /* the name under the picture, at the zoom's size (none when too small to read) */
-    if (wsc >= 0.25f) {
-        float ty = y1 + b + 2, sc = wsc > 0.6f ? 0.6f : wsc;
-        if (inside(x0, ty, x1, ty + 2 * 26 * sc))
-            pc_ui_text_wrap(x0, ty, x1 - x0, room_name(sp->room[r].code, 0, nb, sizeof(nb)), sc, dim(here ? 0xFF80FF80 : r == mp->sel ? 0xFFFFE080 : 0xFFE0E0E0, on), 2);
+    sc = 0.5f * mp->z;   /* its name inside, up to three lines, at the zoom's size (none when too small to read; shown while its lines are in the area) */
+    if (sc >= 0.22f) {
+        float pad = 5 * mp->z, w = x1 - x0 - 2 * pad, ty;
+        const char* nm = room_name(code, 0, nb, sizeof(nb));
+        if (sc > 1) sc = 1;
+        k = pc_ui_text_lines(w, nm, sc, 3);
+        ty = (y0 + y1) / 2 - k * 14 * sc * 1.05f - 2 * sc;
+        if (inside(x0, ty, x1, ty + k * 28 * sc * 1.05f))
+            pc_ui_text_wrap(x0 + pad, ty, w, nm, sc, dim(here ? 0xFF80FF80 : i == mp->sel ? 0xFFFFE080 : 0xFFE0E0E0, on), 3);
     }
 }
 
@@ -1013,12 +949,12 @@ static int door_at(float x, float y)   /* the door row of the panel at x, y, -1 
     int k = 0, n = 0, i, d;
     float cw;
     if (!mp || mp->sel < 0 || y < PANEL_Y + 26 || x < LX - 6) return -1;
-    for (d = 0; d < sm.sp->ndoor; d++) n += sm.sp->door[d].from == sm.sp->room[mp->sel].code;
+    for (d = 0; d < sm.sp->ndoor; d++) n += sm.sp->door[d].from == code_of(mp->sel);
     cw = door_col_w(n);
     i = (int)((x - LX + 6) / cw) * DROWS + (int)((y - PANEL_Y - 26) / 20);
     if ((int)((y - PANEL_Y - 26) / 20) >= DROWS) return -1;
     for (d = 0; d < sm.sp->ndoor; d++)
-        if (sm.sp->door[d].from == sm.sp->room[mp->sel].code && k++ == i) return sm.sp->door[d].flags & SPD_SELF ? -1 : d;
+        if (sm.sp->door[d].from == code_of(mp->sel) && k++ == i) return mp->l.dn[d][1] < 0 ? -1 : d;
     return -1;
 }
 
@@ -1027,35 +963,32 @@ static void map_draw(void)
     const Spoiler* sp = sm.sp;
     char b[TR_TEXT_MAX], nb[96];
     float k;
-    int r, n = 0, i;
+    int i, n = 0, r;
     if (!mp) return;
-    pics_load();
     k = 0.3f;   /* the view eases to its target */
     mp->cx += (mp->tx - mp->cx) * k; mp->cy += (mp->ty - mp->cy) * k; mp->z += (mp->tz - mp->z) * k;
     pc_ui_rect(gx0() - 6, GY0 - 22, gx1() + 6, PANEL_Y, 0xF0040508, Z_UI);   /* (the frozen world kept out of the graph) */
     draw_groups();
     draw_edges();
-    for (r = 0; r < sp->nroom; r++) if (on_map(r) && r != mp->sel) draw_node(r);
+    for (i = 0; i < mp->l.n; i++) if (i != mp->sel) draw_node(i);
     if (on_map(mp->sel)) draw_node(mp->sel);   /* (on top) */
-    /* the strip over the graph: the route, the pictures */
+    /* the strip over the graph: the route */
     if (sm.target) {
         const char* t = sm.npath < 0 ? "ROUTE: no way through the doors in the log" : sm.npath == 0 ? "ROUTE: you are there" : sm.npath == 1 ? "ROUTE: 1 door" : "ROUTE: %d doors";
         tr_snprintf(b, sizeof(b), tr(t), sm.npath);
         k = pc_ui_text_w(b, 0.42f);
         pc_ui_text(LX, GY0 - 19, b, 0.42f, sm.npath < 0 ? 0xFFF0C060 : 0xFFFFE040);
-        text_fit(LX + k + 10, GY0 - 19, room_name(sm.target, 0, nb, sizeof(nb)), 0.42f, RX - LX - k - 150, 0xFFFF80E0);
-    } else text_fit(LX, GY0 - 19, "Confirm on a room: the shortest way there from your room", 0.42f, RX - LX - 150, 0xFFA0A0A0);
-    tr_snprintf(b, sizeof(b), tr("Pictures: %d of %d rooms"), mp->npic, mp->nnode);
-    text_fit(RX - 140, GY0 - 18, b, 0.4f, 146, 0xFF909090);
-    /* the panel: the chosen room, its doors */
+        text_fit(LX + k + 10, GY0 - 19, room_name(sm.target, 0, nb, sizeof(nb)), 0.42f, RX - LX - k - 10, 0xFFFF80E0);
+    } else text_fit(LX, GY0 - 19, "Confirm on a room: the shortest way there from your room", 0.42f, RX - LX, 0xFFA0A0A0);
+    /* the panel: the chosen room, its doors (all of them: a segment's end room has the next segment's too) */
     pc_ui_rect(gx0() - 6, PANEL_Y, gx1() + 6, HELP_Y - 8, 0xF0080A10, Z_UI);
     pc_ui_rect(gx0() - 6, PANEL_Y, gx1() + 6, PANEL_Y + 1, 0x80FFFFFF, Z_UI);
     if (mp->sel < 0) return;
-    room_line(&sp->room[mp->sel], sp->room[mp->sel].code == map_room(sm.here), 0, LX + 2, PANEL_Y + 1);
-    for (i = 0; i < sp->ndoor; i++) n += sp->door[i].from == sp->room[mp->sel].code;
+    room_line(&sp->room[mp->l.room[mp->sel]], code_of(mp->sel) == map_room(sm.here), 0, LX + 2, PANEL_Y + 1);
+    for (i = 0; i < sp->ndoor; i++) n += sp->door[i].from == code_of(mp->sel);
     if (!n) text_fit(LX + 8, PANEL_Y + 30, "No door of this room is in the spoiler log.", 0.45f, RX - LX, 0xFFA0A0A0);
     for (i = 0, r = 0; i < sp->ndoor; i++)
-        if (sp->door[i].from == sp->room[mp->sel].code && r < 3 * DROWS) {
+        if (sp->door[i].from == code_of(mp->sel) && r < 3 * DROWS) {
             float cw = door_col_w(n);
             door_line(&sp->door[i], LX - 6 + (r / DROWS) * cw, LX - 6 + (r / DROWS + 1) * cw - 8, PANEL_Y + 24 + (r % DROWS) * 20);
             r++;

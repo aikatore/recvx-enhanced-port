@@ -84,24 +84,6 @@ void gs_scene_begin(int scene);   /* an executed frame or in-between image start
 void gs_scene_aa(uint32_t fbp, uint32_t fbw);   /* anti-aliasing of the 3D in that render target, mid-frame (stream.c aa_split) */
 /* textures at TBP tbp are movie frame index (pc/src/movie) until the next executed frame */
 void     gs_movie_bind(uint32_t tbp, int index);
-/* Room pictures (the spoiler log's door map, pc/glue/spoiler_menu.c): GS_PIC_W x GS_PIC_H RGBA. gs_pic_put (game thread)
-   hands slot's pixels over (malloc'd: the render thread keeps them, frees the ones they replace). A frame's GsPicDraw
-   (stream_pic; gs_pic_add when it is executed) are drawn over each of its images in the window, after the present
-   shader (the pictures were taken through it) and before the overlay: on top of the frame's 2D. gs_pic_capture (game
-   thread) asks for the next presented image's 4:3 part as a picture saved to path (a PNG; the path is copied);
-   gs_pic_captured counts those written (or failed). */
-enum { GS_PIC_W = 160, GS_PIC_H = 120, GS_PIC_SLOTS = 256 };
-typedef struct GsPicDraw {
-    int slot;
-    float r[4], uv[4];                  /* game 2D x0 y0 x1 y1 (hor+: beyond 0..640 in the margins), the picture's part (0..1) */
-    unsigned int col;                   /* its RGB times this (0xFFFFFF: as it is) */
-} GsPicDraw;
-void     gs_pic_put(int slot, void* rgba);
-void*    gs_pic_load(const char* path);   /* any thread: a picture file's pixels for gs_pic_put, NULL none */
-void     gs_pic_begin(void);
-void     gs_pic_add(const void* d, uint32_t len);
-void     gs_pic_capture(const char* path);
-int      gs_pic_captured(void);
 /* decode a texture (TEX0 + TEXA) to RGBA8, w x h */
 void     gs_clut_load(uint64_t tex0);
 void     gs_decode_texture(uint64_t tex0, uint64_t texa, uint32_t w, uint32_t h, uint32_t* out);

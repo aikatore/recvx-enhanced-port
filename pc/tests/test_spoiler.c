@@ -2,9 +2,10 @@
    rooms and keys, key items with their originals (rdt.json's) and parts, replaced, swapped and linked spots, the start
    inventory, an enemy line - and on odd input (empty, not a log, cut lines); the doors of the Connected lines (each way,
    one-way, locked from one side, keys) and the shortest way through them (spoiler_route); the door map's layout
-   (spoiler_layout) of a made-up 150-room door graph: every room with a door placed, none overlapping, inside its group,
-   the groups apart, each segment's start room in its first column, the same layout every time. With a file argument:
-   that log's summary and its layout checked. */
+   (spoiler_layout) of a made-up 150-room door graph: a node for every room with a door (a segment's end room also in
+   the next segment, as its start), each door joining two nodes of its segment, none overlapping, inside its group, the
+   groups apart, each segment's start room in its first column, the same layout every time. With a file argument: that
+   log's summary and its layout checked. */
 #include "../src/host/spoiler.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -83,23 +84,30 @@ static int layout_bad(const Spoiler* sp)
     spoiler_layout(sp, &l2);
 #define LCHECK(c) do { if (!(c)) { if (n++ < 5) printf("layout FAIL line %d: %s\n", __LINE__, #c); } } while (0)
     LCHECK(!memcmp(&l, &l2, sizeof(l)));   /* deterministic */
-    for (int i = 0; i < sp->nroom; i++) {
-        int doors = 0, x = l.x[i], y = l.y[i];
-        const int* b;
+    for (int i = 0; i < sp->nroom; i++) {   /* a room with a door: a node; two only for a segment's end room, the next one's start */
+        int doors = 0, nodes = 0, gs[2] = { -1, -1 };
         for (int d = 0; d < sp->ndoor; d++) doors += sp->door[d].from == sp->room[i].code || sp->door[d].to == sp->room[i].code;
-        LCHECK((x != SP_NO_NODE) == (doors > 0));
-        if (x == SP_NO_NODE) continue;
-        g = sp->room[i].seg >= 0 && sp->room[i].seg < sp->nseg ? sp->room[i].seg : sp->nseg;
-        b = l.box[g];
+        for (int j = 0; j < l.n; j++) if (l.room[j] == i && nodes++ < 2) gs[nodes - 1] = l.grp[j];
+        LCHECK((nodes > 0) == (doors > 0) && nodes <= 2);
+        if (nodes == 2) LCHECK(gs[1] == gs[0] + 1 && sp->seg[gs[0]].to == sp->room[i].code && sp->seg[gs[1]].from == sp->room[i].code);
+    }
+    for (int d = 0; d < sp->ndoor; d++) {   /* a door joins two nodes of its segment (none: a door back into its room) */
+        const SpDoor* e = &sp->door[d];
+        if (e->flags & SPD_SELF) { LCHECK(l.dn[d][0] < 0 && l.dn[d][1] < 0); continue; }
+        LCHECK(l.dn[d][0] >= 0 && l.dn[d][1] >= 0 && l.grp[l.dn[d][0]] == e->seg && l.grp[l.dn[d][1]] == e->seg);
+        LCHECK(sp->room[l.room[l.dn[d][0]]].code == e->from && sp->room[l.room[l.dn[d][1]]].code == e->to);
+    }
+    for (int i = 0; i < l.n; i++) {
+        int x = l.x[i], y = l.y[i];
+        const int* b = l.box[l.grp[i]];
         LCHECK(x >= b[0] && y >= b[1] && x + SP_NODE_W <= b[2] && y + SP_NODE_H <= b[3]);
         LCHECK(x >= 0 && y >= 0 && x + SP_NODE_W <= l.w && y + SP_NODE_H <= l.h);
         for (int j = 0; j < i; j++)   /* apart by at least half a gap */
-            if (l.x[j] != SP_NO_NODE) LCHECK(abs(l.x[j] - x) >= SP_NODE_W + SP_GAP_X / 2 || abs(l.y[j] - y) >= SP_NODE_H + SP_GAP_Y / 2);
+            LCHECK(abs(l.x[j] - x) >= SP_NODE_W + SP_GAP_X / 2 || abs(l.y[j] - y) >= SP_NODE_H + SP_GAP_Y / 2);
     }
     for (g = 0; g < sp->nseg; g++) {   /* the start room in the first column; the groups apart */
-        const SpRoom* r = spoiler_room(sp, sp->seg[g].from);
-        int si = r ? (int)(r - sp->room) : -1;
-        if (si >= 0 && sp->room[si].seg == g) LCHECK(l.x[si] == l.box[g][0]);
+        for (int i = 0; i < l.n; i++)
+            if (l.grp[i] == g && sp->room[l.room[i]].code == sp->seg[g].from) LCHECK(l.x[i] == l.box[g][0]);
         for (int h = 0; h < g; h++)
             if (l.box[h][0] <= l.box[h][2] && l.box[g][0] <= l.box[g][2])
                 LCHECK(l.box[h][2] + SP_GROUP_GAP <= l.box[g][0] || l.box[g][2] + SP_GROUP_GAP <= l.box[h][0] ||
@@ -244,6 +252,15 @@ int main(int argc, char** argv)
 
     /* the door map's layout: the made-up log's, a made-up 150-room graph's */
     CHECK(layout_bad(&sp) == 0);
+    {   /* 6000 ends segment 1 and starts segment 2: a node in each, with that segment's doors (none drawn across) */
+        static SpLayout l;
+        int a = -1, b = -1;
+        spoiler_layout(&sp, &l);
+        for (int i = 0; i < l.n; i++)
+            if (sp.room[l.room[i]].code == 0x6000) { if (l.grp[i] == 0) a = i; else if (l.grp[i] == 1) b = i; }
+        CHECK(a >= 0 && b >= 0 && door(&sp, 0x40D0, 1)->seg == 0 && door(&sp, 0x6000, 255)->seg == 1 && door(&sp, 0x4011, 1)->seg == -1);
+        CHECK(l.dn[door(&sp, 0x40D0, 1) - sp.door][1] == a && l.dn[door(&sp, 0x6000, 255) - sp.door][0] == b);
+    }
     {
         static char g[64 << 10];
         static SpLayout l;
