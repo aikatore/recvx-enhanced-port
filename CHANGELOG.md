@@ -10,6 +10,11 @@
   confirm one for the shortest route from where you are. Room pictures come from your own game: rooms you play in get
   theirs, or make them all at once with SETTINGS > GRAPHICS > **Make Room Pictures**.
 
+### Fixes
+
+- **Android**: the game no longer closes suddenly in busy scenes, such as the first zombies in the graveyard or Claire
+  meeting Steve at the prison's main gate (a crash in the graphics since 0.9.0).
+
 ## 0.9.0 (2026-12-17)
 
 ### Changes
