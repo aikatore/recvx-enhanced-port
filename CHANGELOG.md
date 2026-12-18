@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+> [!IMPORTANT]
+> Sorry for breaking Android with release 0.9.0. This hotfix fixes those crashes, an oversight while optimizing the
+> renderer for better performance.
+
 ### Changes
 
 - **BioRand spoiler log**: a new **DOOR MAP** page for randomized doors shows which room leads where, by segment,
