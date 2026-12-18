@@ -10,6 +10,12 @@
   confirm one for the shortest route from where you are. Room pictures come from your own game: rooms you play in get
   theirs, or make them all at once with SETTINGS > GRAPHICS > **Make Room Pictures**.
 
+### Fixes
+
+- **Missing room ambience**: rooms whose background sound differs from the room before were silent in some places,
+  such as the airport's submarine dock and office in Chris's part and the residence's front garden when you first come
+  down the stairs. Their background sounds now play.
+
 ## 0.9.0 (2026-12-17)
 
 ### Changes
