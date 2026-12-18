@@ -4,10 +4,8 @@
 
 ### Changes
 
-- **BioRand spoiler log**: a new **DOOR MAP** page for seeds with randomized doors: every room as a named box on a map,
-  joined by lines to the rooms its doors lead to (one-way doors with an arrow, the keys a door needs on its line), by
-  segment; move and zoom it with the sticks, L2/R2, the mouse or touch (pinch), pick a room to see its doors, and
-  confirm one for the shortest route from where you are.
+- **BioRand spoiler log**: a new **DOOR MAP** page for randomized doors shows which room leads where, by segment,
+  with the shortest route from your room to any other.
 
 ### Fixes
 
