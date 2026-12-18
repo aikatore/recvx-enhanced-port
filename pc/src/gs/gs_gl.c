@@ -152,13 +152,17 @@ _Static_assert(VBO_VERTS / ES_RING_SECTIONS >= MAX_VERTS, "a batch fits in a rin
 static GlVertex* es_ring;   /* the mapping (NULL: no ring) */
 static GLsync es_ring_fence[ES_RING_SECTIONS];
 static int es_ring_next;
+static int es_ring_sec;   /* the section being written. Kept, not es_ring_next / sec: a batch that ends exactly on a section's end
+                             leaves es_ring_next on the next one's start, which was then taken without its fence (the GPU's
+                             vertices overwritten) and, after the last section, as section 4: past the mapping, and its
+                             fence stored into es_ring behind the array (0.9.0 Android crashes in busy scenes) */
 static int es_ring_take(int n)   /* the first vertex of n in the ring */
 {
     const int sec = VBO_VERTS / ES_RING_SECTIONS;
-    int s = es_ring_next / sec, at;
+    int s = es_ring_sec, at;
     if (es_ring_next + n > (s + 1) * sec) {   /* into the next section */
         es_ring_fence[s] = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
-        s = (s + 1) % ES_RING_SECTIONS;
+        s = es_ring_sec = (s + 1) % ES_RING_SECTIONS;
         es_ring_next = s * sec;
         if (es_ring_fence[s]) {
             while (glClientWaitSync(es_ring_fence[s], GL_SYNC_FLUSH_COMMANDS_BIT, 1000000000) == GL_TIMEOUT_EXPIRED) {}
@@ -180,7 +184,7 @@ static void es_ring_init(GLuint* b)
     PFN_BufferStorage storage;
     PFN_MapBufferRange map;
     es_ring = NULL;
-    es_ring_next = 0;
+    es_ring_next = es_ring_sec = 0;
     memset(es_ring_fence, 0, sizeof(es_ring_fence));   /* (a lost context took them along) */
     if (!gs_gl_has_ext("GL_EXT_buffer_storage")) return;
     storage = (PFN_BufferStorage)SDL_GL_GetProcAddress("glBufferStorageEXT");

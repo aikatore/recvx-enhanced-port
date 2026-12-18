@@ -15,6 +15,8 @@
 - **Missing room ambience**: rooms whose background sound differs from the room before were silent in some places,
   such as the airport's submarine dock and office in Chris's part and the residence's front garden when you first come
   down the stairs. Their background sounds now play.
+- **Android**: the game no longer closes suddenly in busy scenes, such as the first zombies in the graveyard or Claire
+  meeting Steve at the prison's main gate (a crash in the graphics since 0.9.0).
 
 ## 0.9.0 (2026-12-17)
 
