@@ -160,13 +160,13 @@ BioRand (the randomizer, [BIORAND_INGAME.md](BIORAND_INGAME.md)) is a desktop pr
 download nor run it (an x64 Linux/Windows program; Android 10 and later run no downloaded program). So the app
 generates no packs; it plays a pack generated on a computer:
 
-1. On the computer, generate the BioRand game (GAME SETUP > Game Type BioRand > START GAME, or EXTRA >
+1. On the computer, generate the BioRand game (GAME SETUP > Game Type BioRand Legacy > START GAME, or EXTRA >
    BIORAND). The pack is the folder `mods/biorand/` next to the game (about 1.4 GB: 205 `RM_*.RDX` room
    files, `SYSTEM.AFS/`, `ADV.AFS/`, `log_pl0.txt`, `graph_pl0.dgml`).
 2. Zip that folder: Windows: right-click `biorand` > Send to (Compress to) > ZIP file; macOS: Compress
    "biorand"; Linux: `cd mods && zip -r biorand.zip biorand`. A ZIP of the folder's contents works too.
 3. Copy the ZIP to the phone or tablet (for example into `Download/`).
-4. In the app: EXTRA > BIORAND LEGACY (or NEW GAME with Game Type BioRand) > BIORAND PACK > **Import BioRand
+4. In the app: EXTRA > BIORAND LEGACY (or NEW GAME with Game Type BioRand Legacy) > BIORAND PACK > **Import BioRand
    Pack**, and choose the ZIP. The app checks it (a `log_pl0.txt` with a BioRand seed and room files;
    stored or deflated entries, no ZIP64, encryption or split archives; nothing outside the pack's own
    file names is written, and a path that leaves the folder refuses the whole ZIP), asks before it

@@ -28,6 +28,7 @@
 #include "../src/host/actors.h"
 #include "../src/host/coop.h"
 #include "../src/host/biorand.h"
+#include "../src/host/brn.h"
 #include "../src/host/biorand_opts.h"
 #include "../src/net/biorand_dl.h"
 #include "../src/net/coop_proto.h"
@@ -64,10 +65,15 @@ const char* pc_lobby_start_label(int v, char* buf, int n);
 #define C_GREY 0xFF9A9A94u
 
 int g_setup_ctx = SC_NEWGAME;
+#define FLOW_NATIVE 9
+void pc_brn_flow_open(int d);   /* brn_menu.c: the native generator's dialog (Game Type BioRand's START GAME) */
+int  pc_brn_flow(void);         /* ... once per frame: 0 on, 1 back, 2 the game starts */
+void pc_brn_flow_close(void);
 static struct {
     int open;            /* the NEW GAME screen is up (mode 30) */
-    int type;            /* Game Type: 0 Standard, 1 BioRand (the next game's; not saved: NEW GAME starts Standard) */
-    int flow;            /* BioRand's dialogs are up (pc_biorand_flow) */
+    int type;            /* Game Type: 0 Standard, 1 BioRand Legacy, 2 BioRand (native; NEW GAME only, not in the co-op lobby
+                            yet); the next game's, not saved: NEW GAME starts Standard */
+    int flow;            /* BioRand's dialogs are up (pc_biorand_flow; FLOW_NATIVE: the native generator's, pc_brn_flow) */
     int pasting;         /* PASTE SEED STRING asked the clipboard */
     int bio_loaded;
     BioOpts bio;         /* the generator's options (recvx.ini biorand_seed) */
@@ -142,7 +148,7 @@ static int bio_at(const MenuRow* m) { return m->kind == ML_BIO ? biorand_opt_fin
    here as GAME SETUP's dialog (flow 6) once it has answered, between two frames of the rows, never over another dialog. */
 static int bio_auto(void)
 {
-    if (!gs.type || gs.flow || (ctx() != SC_NEWGAME && ctx() != SC_LOBBY_HOST)) return 0;
+    if (gs.type != 1 || gs.flow || (ctx() != SC_NEWGAME && ctx() != SC_LOBBY_HOST)) return 0;
     biorand_auto_check();
     if (!biorand_auto_offer()) return 0;
     gs.flow = 6;
@@ -265,7 +271,7 @@ static void preset_set(int p)
 int setup_cat_shown(int c)
 {
     switch (c) {
-    case MC_BIORAND: return ctx() == SC_INGAME ? biorand_active() : guest() ? 0 : gs.type;   /* (a guest: the host's options are not known here; its BioRand line says it) */
+    case MC_BIORAND: return ctx() == SC_INGAME ? biorand_active() : guest() ? 0 : gs.type == 1;   /* (a guest: the host's options are not known here; its BioRand line says it) */
     case MC_COOP_RULES: return ctx() != SC_NEWGAME;   /* (the lobby's; in game, as P1 had it) */
     }
     return 1;
@@ -329,7 +335,7 @@ const char* setup_row_lock(const MenuRow* m)
         return "Set by the save: Start From is a save.";
     if (m->ref && !strcmp(m->ref, "Quick Start")) {   /* (proposal §2.2, §2.4) */
         if (c == SC_INGAME) return "Only before the game starts.";
-        if (gs.type || biorand_next()) return "No effect with BioRand.";
+        if (gs.type == 1 || biorand_next()) return "No effect with BioRand.";
     }
     if (m->ref && !strcmp(m->ref, "Talking Mouths") && !eo()->voices) return "Turn on Voices Match Used Character first.";
     if (m->ref && !eo()->rand && (!strcmp(m->ref, "Enemy Selection") || !strcmp(m->ref, "Types per Room") || !strcmp(m->ref, "Randomize Event Enemies")))
@@ -373,7 +379,8 @@ int setup_choice(const MenuRow* m, int* n)
         return *n > 0;
     }
     switch (m->arg) {
-    case SV_GAME_TYPE: case SV_LOOK_MODE: case SV_GAME_UC: case SV_GAME_DSC: case SV_GAME_OB: case SV_GAME_DC: case SV_SHOW_PICKS: *n = 2; return 1;
+    case SV_GAME_TYPE: *n = lobby() ? 2 : 3; return 1;   /* (BioRand, the native one: not in co-op yet) */
+    case SV_LOOK_MODE: case SV_GAME_UC: case SV_GAME_DSC: case SV_GAME_OB: case SV_GAME_DC: case SV_SHOW_PICKS: *n = 2; return 1;
     case SV_DIFFICULTY: case SV_LOOK: case SV_RANDOM_FROM: *n = 3; return 1;
     case SV_PRESET: case SV_STORY: *n = 4; return 1;
     case SV_MONSTERS: *n = mon_ids(eo()->cast, ids); return 1;
@@ -397,7 +404,7 @@ int setup_get(const MenuRow* m)
     if (m->kind == ML_RANDO) return brn_row_get(m);
     if (i >= 0) return biorand_opt_get(bio(), i);
     switch (m->arg) {
-    case SV_GAME_TYPE: return guest() ? coop_biorand() == 1 : ctx() == SC_INGAME ? biorand_active() : gs.type;
+    case SV_GAME_TYPE: return guest() ? coop_biorand() == 1 : ctx() == SC_INGAME ? (brn_playing() ? 2 : biorand_active()) : gs.type;
     case SV_DIFFICULTY: return ctx() == SC_INGAME ? (sys->gm_mode <= 2 ? sys->gm_mode : 0) : lobby() && g_coop.start >= 0 && g_coop.start < 3 ? g_coop.start : pc_newgame_difficulty(-1);
     case SV_START_FROM: return g_coop.start;
     case SV_PRESET: return preset_now();
@@ -423,7 +430,7 @@ void setup_set(const MenuRow* m, int v)
         return;
     }
     switch (m->arg) {
-    case SV_GAME_TYPE: gs.type = v != 0; break;
+    case SV_GAME_TYPE: gs.type = v < 0 ? 0 : v > (lobby() ? 1 : 2) ? (lobby() ? 1 : 2) : v; break;
     case SV_DIFFICULTY:
         pc_newgame_difficulty(v < 0 ? 0 : v > 2 ? 2 : v);
         if (lobby() && g_coop.start < 3) g_coop.start = pc_newgame_difficulty(-1);   /* (the lobby's new game: ini coop_start) */
@@ -501,7 +508,7 @@ const char* setup_help(const MenuRow* m)
     static char t[400];
     int i = bio_at(m);
     if (!BIORAND_GENERATES && m->kind == ML_VAR && m->arg == SV_GAME_TYPE)
-        return "Standard: the game with the modifiers below. BioRand: doors and items randomized by an imported BioRand pack (the BIORAND category).";
+        return "Standard: the game with the modifiers below. BioRand Legacy: doors and items randomized by an imported BioRand pack (the BIORAND LEGACY category). BioRand: the randomizer built into the game, with the seed and options of EXTRA > BIORAND; START GAME generates it.";
     if (m->help) return m->help;
     if (i < 0) return NULL;
     snprintf(t, sizeof(t), "%s", tr(biorand_opt[i].help ? biorand_opt[i].help : "Choose a starting weapon type: None, Random, Sidearm, Primary or Powerful."));
@@ -523,6 +530,11 @@ static int start_game(void)
     int d = pc_newgame_difficulty(-1);
     if (ctx() == SC_LOBBY_HOST) return UR_START;   /* (the lobby starts it: a save, or setup_lobby_start) */
     if (ctx() != SC_NEWGAME) return UR_STAY;
+    if (gs.type == 2) {   /* the native generator's dialog: generate (or find the run made), then start */
+        gs.flow = FLOW_NATIVE;
+        pc_brn_flow_open(d);
+        return UR_FLOW;
+    }
     if (gs.type) biorand_auto_check();   /* (in the background: the game starts as it would; an update is offered next time) */
     if (gs.type && !bio_ready() && !BIORAND_GENERATES) { ui_rows_say(tr(BIORAND_NO_PACK)); CallSystemSe(0, 1); return UR_STAY; }   /* (Android) */
     if (gs.type && !bio_ready()) {   /* BioRand's dialogs: generate (and download it first), then start */
@@ -663,7 +675,7 @@ int setup_info(const MenuRow* m, int line, char* buf, int n, unsigned int* col)
         return 1;
     }
     nm = modifiers(mods, 0);
-    if (setup_get(&(MenuRow){ MC_OVERVIEW, NULL, ML_VAR, NULL, SV_GAME_TYPE })) {
+    if (setup_get(&(MenuRow){ MC_OVERVIEW, NULL, ML_VAR, NULL, SV_GAME_TYPE }) == 1) {   /* (the legacy pack's; a native run has no options here) */
         const BioOpts* o = bio();
         snprintf(lines[k++], 128, tr("BioRand: seed %d%s%s"), o->Seed, o->RandomDoors ? tr(", Doors") : "", o->RandomItems ? tr(", Items") : "");
     }
@@ -671,8 +683,8 @@ int setup_info(const MenuRow* m, int line, char* buf, int n, unsigned int* col)
     for (i = 0; i < nm && k < MOD_MAX; i++) snprintf(lines[k++], 128, "%s", mods[i]);
     boxed = k;
     /* below the box, grey: BioRand's state or the seed the modifiers use, and when rules can change */
-    if (ctx() == SC_NEWGAME && gs.type) snprintf(lines[k++], 128, "%s", tr(bio_ready() ? "BioRand: ready." : BIORAND_GENERATES ? "BioRand: will generate at start (about 20 s)." : BIORAND_NO_PACK));
-    else if (ctx() == SC_HUB && gs.type)   /* (generating needs the title's screens: in the lobby, after an acceptance) */
+    if (ctx() == SC_NEWGAME && gs.type == 1) snprintf(lines[k++], 128, "%s", tr(bio_ready() ? "BioRand: ready." : BIORAND_GENERATES ? "BioRand: will generate at start (about 20 s)." : BIORAND_NO_PACK));
+    else if (ctx() == SC_HUB && gs.type == 1)   /* (generating needs the title's screens: in the lobby, after an acceptance) */
         snprintf(lines[k++], 128, "%s", tr(bio_ready() ? "BioRand: ready." : BIORAND_GENERATES ? "BioRand: generates in your lobby at START GAME (about 20 s)." : BIORAND_NO_PACK));
     else if (eo()->rand || eo()->place || eo()->extra || eo()->cast || look_now() == 2) snprintf(lines[k++], 128, tr("Enemy Randomizer Seed: %d"), eo()->seed);
     snprintf(lines[k++], 128, "%s", tr(guest() ? "Set by the host; your look (YOU) is yours." : ctx() == SC_INGAME ? "Rules apply from the next room."
@@ -755,9 +767,9 @@ int setup_preview(const MenuRow* m, float x, float y, float w)
         char mods[MOD_MAX][128];
         int n = modifiers(mods, 1);
         static const char* const diff[] = { "Normal", "Easy", "Very Easy" };
-        int ready = !gs.type || bio_ready();
+        int ready = gs.type != 1 || bio_ready();
         pc_ui_text(x, y, tr(ready ? "READY" : BIORAND_GENERATES ? "BIORAND: GENERATES FIRST" : "BIORAND: NO PACK"), 0.46f, C_GOLD);
-        snprintf(t, sizeof(t), tr("%s game, %s"), tr(gs.type ? "BioRand" : "Standard"), tr(diff[pc_newgame_difficulty(-1) % 3]));
+        snprintf(t, sizeof(t), tr("%s game, %s"), tr(gs.type == 2 ? "BioRand" : gs.type ? "BioRand Legacy" : "Standard"), tr(diff[pc_newgame_difficulty(-1) % 3]));
         line_at(x, y + 16, w, t, 0.42f, C_HELP);
         snprintf(t, sizeof(t), tr(n == 1 ? "%d modifier active" : "%d modifiers active"), n);
         line_at(x, y + 29, w, n ? t : tr("No modifiers"), 0.42f, C_HELP);
@@ -851,7 +863,8 @@ void pc_game_setup_open(int biorand)
 void pc_game_setup_close(void)
 {
     if (!gs.open) return;
-    if (gs.flow) pc_biorand_menu_close();
+    if (gs.flow == FLOW_NATIVE) pc_brn_flow_close();
+    else if (gs.flow) pc_biorand_menu_close();
     ui_rows_close();
     ui_rows_picker(0);
     gs.open = gs.flow = gs.pasting = 0;
@@ -873,7 +886,7 @@ int pc_game_setup(void)
     pc_ui_rect(0, 0, 640, 480, 0x90000000, 0.012f);
     pc_title_word_newgame(320.0f, 6.0f, 0xFFFFFFFF, 192);
     if (gs.flow) {   /* BioRand's dialogs over the darkened picture (the font's text would show through their boxes: no rows) */
-        r = pc_biorand_flow();
+        r = gs.flow == FLOW_NATIVE ? pc_brn_flow() : pc_biorand_flow();
         if (r == 1) { gs.flow = 0; gs.bio_loaded = 0; return 0; }   /* (back to the rows; the options as they are now) */
         if (r == 2) { gs.flow = 0; pc_game_setup_close(); host_log("setup: START GAME: BioRand generated, the game starts\n"); return 2; }
         return 0;
@@ -902,6 +915,7 @@ void setup_lobby_open(int view, int cat, int only)
     g_setup_ctx = view ? SC_LOBBY_GUEST : SC_LOBBY_HOST;
     gs.flow = gs.pasting = 0;
     gs.bio_loaded = 0;
+    if (gs.type == 2) gs.type = 0;   /* (the native BioRand: not in co-op yet) */
     ui_rows_open(MS_SETUP, view ? "MULTIPLAYER>LOBBY>GAME SETUP (SET BY THE HOST)" : "MULTIPLAYER>LOBBY>GAME SETUP");
     ui_rows_only(only ? cat : -1);
     ui_rows_picker(1);
@@ -926,6 +940,7 @@ void setup_hub_open(int cat)
     g_setup_ctx = SC_HUB;
     gs.flow = gs.pasting = 0;
     gs.bio_loaded = 0;
+    if (gs.type == 2) gs.type = 0;
     ui_rows_open(MS_SETUP, "HUB TERMINAL>CREATE GAME>GAME SETUP");
     if (cat >= 0) ui_rows_goto(cat, NULL);
     host_log("setup: GAME SETUP in the hub (the next game's)\n");
@@ -934,7 +949,7 @@ void setup_hub_close(void) { if (g_setup_ctx == SC_HUB) g_setup_ctx = SC_NEWGAME
 
 /* the host's Game Type in the lobby (not saved, as NEW GAME's; the lobby starts it as the old lobby rule BIORAND, ini biorand) */
 void setup_lobby_type(int on) { gs.type = on != 0; }
-int  setup_lobby_bio(void) { return gs.type; }
+int  setup_lobby_bio(void) { return gs.type == 1; }
 int  setup_lobby_bio_ready(void) { return bio_ready(); }
 
 /* BioRand's dialogs (download, generate) while they are up: 0 on, 1 over (back), 2 the game starts (sys->gm_mode, BioRand on) */

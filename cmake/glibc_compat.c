@@ -3,13 +3,19 @@
    - __isoc23_*: glibc 2.38 headers redirect scanf/strtol to these under C23 or _GNU_SOURCE
      (SDL, ImGui, miniupnpc); here they call the classic functions (no 0b prefix: unused).
    - strlcpy & co. (2.38): SDL uses them when the build system has them.
-   - _dl_find_object (2.35): the static libgcc unwinder; the system's if it has one.
+   - _dl_find_object (2.35): the static libgcc unwinder; the system's if it has one, else found through
+     dl_iterate_phdr (native BioRand's module throws C++ exceptions inside itself, pc/biorand/capi.cpp).
+   - arc4random (2.36): the static libstdc++'s std::random_device names it (native BioRand's module links libstdc++;
+     nothing there calls it).
    Compiled as C11 without _GNU_SOURCE, so the calls below are not redirected themselves. */
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <wchar.h>
+#include <stdint.h>
+#include <link.h>
+#include <sys/random.h>
 
 #if __GLIBC_USE(C23_STRTOL)
 #error "glibc_compat.c must be compiled without C23/_GNU_SOURCE (it would call itself)"
@@ -64,13 +70,56 @@ size_t wcslcat(wchar_t* d, const wchar_t* s, size_t n)
     return dl == n ? n + wcslen(s) : dl + wcslcpy(d + dl, s, n - dl);
 }
 
-/* ponytail: on glibc < 2.35 there is no lookup, so the static unwinder finds no unwind data
-   (C++ exceptions would terminate; the port throws none). Upgrade: a dl_iterate_phdr search. */
+/* glibc < 2.35: the object holding pc and its PT_GNU_EH_FRAME, as glibc's own would give them (struct dl_find_object's
+   first fields: flags, map start and end, link map, eh_frame; i386 also the GOT as eh_dbase, as libgcc's own
+   dl_iterate_phdr search takes it: "On IA-32, _DYNAMIC is writable and GLIBC has relocated it"; elsewhere a reserved
+   field, left 0) */
+typedef struct { unsigned long long flags; void *start, *end, *map, *eh_frame, *dbase; } FindObj;
+/* link.h's struct dl_phdr_info and dl_iterate_phdr (declared there only with _GNU_SOURCE; their first fields, as since 2.2.4) */
+struct phdr_info { ElfW(Addr) dlpi_addr; const char* dlpi_name; const ElfW(Phdr)* dlpi_phdr; ElfW(Half) dlpi_phnum; };
+extern int dl_iterate_phdr(int (*cb)(struct phdr_info* info, size_t size, void* ud), void* ud);
+static int find_obj(struct phdr_info* info, size_t size, void* ud)
+{
+    FindObj* f = ud;
+    uintptr_t pc = (uintptr_t)f->start, lo = UINTPTR_MAX, hi = 0;
+    void* eh = NULL;
+    int hit = 0;
+    (void)size;
+    for (int i = 0; i < info->dlpi_phnum; i++) {
+        const ElfW(Phdr)* ph = &info->dlpi_phdr[i];
+        uintptr_t a = info->dlpi_addr + ph->p_vaddr;
+        if (ph->p_type == PT_GNU_EH_FRAME) eh = (void*)a;
+#ifdef __i386__
+        if (ph->p_type == PT_DYNAMIC)
+            for (const ElfW(Dyn)* d = (const ElfW(Dyn)*)a; d->d_tag != DT_NULL; d++)
+                if (d->d_tag == DT_PLTGOT) f->dbase = (void*)d->d_un.d_ptr;
+#endif
+        if (ph->p_type != PT_LOAD) continue;
+        if (a < lo) lo = a;
+        if (a + ph->p_memsz > hi) hi = a + ph->p_memsz;
+        hit |= pc >= a && pc < a + ph->p_memsz;
+    }
+    if (!hit) { f->dbase = NULL; return 0; }
+    f->start = (void*)lo, f->end = (void*)hi, f->eh_frame = eh, f->map = NULL;
+    return 1;
+}
+
 extern void* dlvsym(void* handle, const char* name, const char* version);
 int _dl_find_object(void* pc, void* result)
 {
     static int (*sys)(void*, void*);
     static int looked;
+    FindObj f = { 0, pc, NULL, NULL, NULL, NULL };
     if (!looked) { sys = (int (*)(void*, void*))dlvsym((void*)-1l /* RTLD_NEXT */, "_dl_find_object", "GLIBC_2.35"); looked = 1; }
-    return sys ? sys(pc, result) : -1;
+    if (sys) return sys(pc, result);
+    if (!dl_iterate_phdr(find_obj, &f) || !f.eh_frame) return -1;
+    memcpy(result, &f, sizeof(f));
+    return 0;
+}
+
+uint32_t arc4random(void)
+{
+    uint32_t v = 0;
+    if (getrandom(&v, sizeof(v), 0) != (ssize_t)sizeof(v)) v ^= (uint32_t)(uintptr_t)&v;
+    return v;
 }

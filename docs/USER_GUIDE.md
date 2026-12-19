@@ -88,8 +88,8 @@ They override the saved settings for that run. All options: ARCHITECTURE.md, "Co
 The title menu has **LOAD GAME**, **NEW GAME**, **OPTION**, **EXTRA**, **MULTIPLAYER**
 ([Co-op quick start](#co-op-quick-start)) and **EXIT**, which closes the game after asking.
 
-- **EXTRA** holds **BIORAND** (the built-in randomizer, in preparation: its seed and options can be set, GENERATE
-  is not ready yet), **BIORAND LEGACY** (the randomizer with BioRand's own program, modding/README.md, "Randomizer
+- **EXTRA** holds **BIORAND** (the built-in randomizer, in preparation: its seed and options can be set, and GENERATE
+  starts a game with them, but nothing is randomized yet; GAME SETUP's Game Type BioRand does the same), **BIORAND LEGACY** (the randomizer with BioRand's own program, modding/README.md, "Randomizer
   (BioRand)"), **BATTLE GAME** and **IMPORT** (models and languages from other discs: characters from Resident Evil Outbreak File #2,
   The Umbrella Chronicles, The Darkside Chronicles and the Dreamcast release; the other editions' languages). BATTLE GAME appears once
   it is unlocked (a cleared game, or **Battle Game Unlocked** in Gameplay).
@@ -807,7 +807,7 @@ Started from [RecompLauncher](#recomplauncher), the game never checks for update
 launcher does. The title and **Check For Updates** say "RecompLauncher keeps this up to date".
 
 **BioRand updates**: the BioRand program (the randomizer's generator, downloaded on first use) is checked only
-when you use BioRand: when GAME SETUP shows Game Type BioRand (NEW GAME, EXTRA > BIORAND LEGACY, your co-op lobby
+when you use BioRand: when GAME SETUP shows Game Type BioRand Legacy (NEW GAME, EXTRA > BIORAND LEGACY, your co-op lobby
 as host), on the old BIORAND screen, and when you start a BioRand game. Then, at most once a day, the game asks
 GitHub in the background whether a newer BioRand is out; nothing waits for it, and no answer (offline, GitHub's
 limit) shows nothing. Only when there is a newer one does the BioRand screen ask: **YES** downloads it (verified,

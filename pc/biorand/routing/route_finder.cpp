@@ -262,10 +262,10 @@ namespace biorand::routing
 
         // Post-generation validation: a route that visits all nodes may still be softlockable if consumable keys
         // can be used in a wrong order. The solver explores all orderings to detect this, within its step budget
-        // (C#: 5 s); out of budget it accepts the route.
+        // (C#: 5 s); out of budget Check throws RouteOutOfSteps (or, AcceptOutOfSteps, accepts the route).
         if (route.AllNodesVisited)
         {
-            auto result = RouteSolver(_options.SolverStepBudget).Solve(route);
+            auto result = Check(route);
             if (HasFlag(result, RouteSolverResult::PotentialSoftlock))
                 return Route(route.Graph, false, route.ItemToKey, route.Log);
         }
@@ -833,8 +833,26 @@ namespace biorand::routing
             return true;
 
         // C#: unbounded here; bounded by the same budget as Find's check.
-        auto flags = RouteSolver(_options.SolverStepBudget).Solve(route);
+        auto flags = Check(route);
         return !HasFlag(flags, RouteSolverResult::PotentialSoftlock);
+    }
+
+    // Not in C#: the solver under the options - its interrupt, its report, and out of steps either the route accepted
+    // (AcceptOutOfSteps, the C#'s timeout) or RouteOutOfSteps thrown (the caller's attempt fails as a whole, so no
+    // route ever depends on how far a solver got)
+    RouteSolverResult RouteFinder::Check(const Route& route) const
+    {
+        uint64_t steps = 0;
+        auto flags = RouteSolver(_options.SolverStepBudget, &_options.Interrupt).Solve(route, {}, &steps);
+        if (_options.OnSolverCheck)
+            _options.OnSolverCheck(steps, flags);
+        if (HasFlag(flags, RouteSolverResult::OutOfSteps))
+        {
+            if (!_options.AcceptOutOfSteps)
+                throw RouteOutOfSteps(steps);
+            return RouteSolverResult::Ok;
+        }
+        return flags;
     }
 
     bool RouteFinder::AllKeysPlaced(const Route& route)

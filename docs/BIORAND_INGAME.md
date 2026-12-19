@@ -1516,6 +1516,113 @@ in function, as the fallback.
   links the small C core directly, +17 KB to the i686 image); Game Type in GAME SETUP and the legacy rows keep their
   names. Both come with the generator (M2).
 
+**M2 (2026-12-19): the generator's plumbing.** GENERATE works end to end; every stage is still a stub that keeps the
+game as the disc has it, so a run is a **vanilla-equivalent mod** (in preparation: nothing is randomized yet).
+
+- **Where the code lives.** `pc/biorand/CMakeLists.txt` (added from `pc/CMakeLists.txt`, with `routing/`):
+  - `biorand_gen` (static, position-independent, C++17, `-fsigned-char`): `core/` - `rng.h` (the route finder's
+    `routing/rng.h` re-exported: one RNG, a stream per decision named by its stable name), `gen_log` (the log),
+    `mod_builder` (the decisions, a sorted map: run.json lists them in name order whatever order the stages made them),
+    `classic_randomizer` (the pipeline), `brn_json`/`brn_config` (M1's C core, compiled again here); `cvx/` - `disc`
+    (the disc check) and `mod_writer` (the folder); plus `src/host/parse.c` (`pc_afs_count`/`pc_afs_entry`).
+  - `capi.cpp` (`capi.h`): the C entry points; every C++ exception stops there. It holds the generator's only clock
+    (the log's timings) and embeds `data/cvx_options.json` and `data/cvx_map.json` (`gen/*.inc`).
+  - **`recvx_biorand`**, the module: `librecvx_biorand.so` (Linux, Android), `recvx_biorand.dll` (Windows), next to
+    the program (Android: in the APK, Gradle's `targets`). Its C++ runtime is inside it and hidden (`-static-libstdc++`
+    / mingw `-static` / NDK `c++_static`; `--exclude-libs,ALL` and a version script exporting only `brn_*`), and the
+    game builds it with itself (`add_dependencies`). `package.sh` puts it into every desktop archive (stripped; the
+    `-debug` archives unstripped), CI's Android debug archive too.
+  - **`recvx-biorand`**, the tool (desktop builds, not packaged): `recvx-biorand --iso IMAGE --seed N [--config FILE]
+    --out RUNS_DIR` (an ISO or a CHD through `pc_disc_*`; FILE a JSON options object, comments allowed, default all
+    defaults) prints the run's folder. Exit 0 generated or already there, 2 usage, 3 the config, 4 the disc, 5 the
+    generation, 6 writing; a failure's log is in `RUNS_DIR/failed-<id>/`.
+- **Not in the i686 window.** The game loads the module with `SDL_LoadObject` only for a generation
+  (`pc/src/host/brn.c`: at GENERATE, unloaded once its thread has ended), so its 3.9 MB (with debug info) are mapped
+  outside the image. The game side (the dialog, Game Type, `brn.c`, the disc reader) grew `_end` by 8.3 KB
+  (`0x3fc09c08` -> `0x3fc0bc68` on i686 Linux, of 4.0 MB headroom; the job's buffers are on the heap); the generator
+  adds nothing to the image.
+- **The C API** (`capi.h`, `BRN_API_VERSION` 1; the game refuses another): `brn_generator_version` ("0.1.0", bumped by
+  hand whenever any decision can change: it is part of the run id; the git description is only in the log),
+  `brn_config_normalize`, `brn_run_id` (`HashName(0, {"cvx-native", version, seed, canonical config})`, the disc not
+  in it), `brn_decisions` (run.json without a disc: the golden test), `brn_generate` (blocking; `BrnProgress` with the
+  stage, `cancel` polled between stages and attempts), `brn_prune_runs`. The disc comes through a callback
+  `BrnRead(ctx, name, off, buf, n)` (ISO 9660 path; `buf` NULL: the size), so the game's own image is read (ISO, CHD,
+  Android's imported one): in the game and the tool it is `pc_disc_file` (`src/import/chd.c`, over `imp_iso_find`,
+  moved there from the Outbreak importer `ob2.c` with an ASCII compare in place of `SDL_strncasecmp`).
+- **The pipeline** (`ClassicRandomizer::Run`): inventory, doors, locks, keys, items (dependency order), then the seeds.
+  Each stage logs a section and its decisions; doors and keys run in `Attempts` (a `StageFailure` is logged as `retry:
+  <stage> attempt N failed: <reason>` and retried with the next attempt number, which goes into its streams' names;
+  after 20 the run fails). Now every stage records `"vanilla"` and why (off, or "asked for, not implemented yet"); the
+  seeds are real: `seeds/{appearance,cast,enemies,voices}` = `Rng(seed, {"seeds", what}).Next64() >> 33`, one stream
+  each, so no option moves another's (for M9's `enemy_opts` and the others).
+- **The softlock check's limits** (the user's rule): the solver's **2,000,000 steps** per check decide, the same on
+  every machine. Out of steps the route finder no longer accepts the route (the C#'s timeout did): `routing/route.h`
+  `RouteFinderOptions::AcceptOutOfSteps` (default off; on gives IntelOrca's accept behaviour) makes `Find` throw
+  `RouteOutOfSteps`, and the generator's `ClassicRandomizer::FindRoute` turns that into a failed attempt: the key stage
+  retries with the next attempt's streams (`keys/a<attempt>`). A **15 s wall-clock cap** per check is only a safety
+  net: `RouteFinderOptions::Interrupt` (asked at the check's start and every 4096 steps; the clock is `capi.cpp`'s,
+  `GenHooks.NowMs`) stops the check, and the run fails with "This device is too slow for this configuration: a
+  softlock check took more than 15 s (N of 2000000 steps). See generation.log." - it never accepts a route or picks
+  another one, so a slow device never gets a different run, only none. A cancel stops a check the same way. Every
+  check logs `keys: softlock check n: S of 2000000 steps, ok|softlock|out of steps` (an interrupted one its steps and
+  milliseconds). The key stage is still a stub in M2: `FindRoute` is tested (ctest `biorand_golden`), used from M6.
+- **The run's folder** `<mods>/biorand-runs/<id>/` (16 hex digits): `mod.ini` (`[mod]` name, kind, `disc = SLUS-20184
+  <SLUS_201.84's hash>`; `[behaviours]` none; `[run]` generator, seed, id, `config = run.json`, `*_seed`), `run.json`
+  (`{"config":...,"decisions":{...},"generator":...,"id":...,"seed":...}`, canonical, no game data: the run to share),
+  `generation.log`, and the room files that changed (none yet). Written into `.tmp-<id>/` and renamed into place; a
+  folder whose `mod.ini` carries the id is "already generated" (nothing done, its time renewed). A failure keeps its log
+  in `failed-<id>/` (the newest failure only); a cancel leaves nothing. The disc check refuses an image without
+  `SLUS_201.84` or with a broken `RDX_LNK.AFS` table ("This is not the NTSC-U disc ...").
+- **The log** (`generation.log`, also on failure): the generator and port version, seed, run id, the canonical config;
+  `== disc ==` (SLUS_201.84's size and hash, RDX_LNK.AFS's size, entries and table hash); `== map ==` (rooms, doors,
+  item places, the data's hash); one section per stage with its decisions; `== write ==`; retries; `result: ok` or
+  `result: failed: <why>`; timings on `time:` lines only.
+- **In the game** (`pc/glue/brn_menu.c`, `pc/src/host/brn.c`): RUN has Seed, RANDOM SEED, **Difficulty** (GAME
+  SETUP's, `recvx.ini newgame_difficulty`) and **GENERATE**: the module runs on an `SDL_CreateThread` (never the UI
+  thread, so Android too) under a dialog "BIORAND - GENERATING SEED n", "Step k of 9" and a bar, CANCEL stops it at
+  the next stage. Done (or already generated): the run becomes this game's mod pack (`brn_play`: `pack_select(<run>,
+  NULL, brn_playing)`; `biorand_active()` stays 0, so nothing of the legacy BioRand applies) and a new game starts at
+  that difficulty, as the legacy START does. A failure shows why and where its log is. Each title menu ends the run
+  (`brn_game(0)`; `biorand_scan` selects the legacy pack again). After each generation runs beyond the newest
+  **5** are deleted (`BRN_KEEP_RUNS`; the plan's save-slot and pinned runs come with the saves, M9).
+- **GAME SETUP** (the M1 note): Game Type is **Standard / BioRand Legacy / BioRand**; the legacy category is
+  **BIORAND LEGACY**. Game Type BioRand's START GAME runs the same dialog with EXTRA > BIORAND's seed and options
+  (`<save>/biorand-native.json`) and starts the run. Not in the co-op lobby or the hub yet (their Game Type has two
+  values; a native type left over from NEW GAME turns Standard there): co-op is M9. In a game, Game Type shows BioRand
+  while a run plays.
+- **glibc 2.34** (Linux): the module throws C++ exceptions inside itself, so `cmake/glibc_compat.c`'s
+  `_dl_find_object` now finds the caller's object and its `PT_GNU_EH_FRAME` through `dl_iterate_phdr` when the system
+  has no `_dl_find_object` (glibc < 2.35; i386 with the GOT as `eh_dbase`, as libgcc's own search), and it defines
+  `arc4random` (2.36), which the static libstdc++'s `random_device` names. Checked with the system's lookup switched
+  off: an exception thrown and caught inside such a module on i686 and x86_64. The module, the tool and the game stay at
+  `GLIBC_2.34`.
+- **Tests**: `biorand_golden` (`pc/biorand/tests/test_biorand_gen.cpp`: 5 seeds x 4 configurations -> run.json, one
+  digest for all, the same on i686 and x86_64; canonical configs; run ids; retries; `brn_generate` over a made-up disc:
+  the folder, "already generated", cancel, a wrong disc, pruning), `biorand_tool` (the tool's exit codes and a
+  failure's log; with `RECVX_ISO` a run from the disc), `biorand_lint` (no `float`, `double`, `<random>`, `rand()`,
+  unordered containers, `std::hash`, clocks or `time()` in `core/`, `cvx/`, `routing/`; comments and strings left out).
+  The RNG's vectors are `biorand_routing`'s.
+- **Proofs**: ctest on build (with `RECVX_ISO`) and build64, the network tests under `unshare -rn`; `biorand_golden`'s
+  digest also on arm64 (static, under qemu). `identity_check.sh` old (main) vs new **without a pack**: i686 and x86_64,
+  each native and `RECVX_NATIVE3D=0`, and i686 vs x86_64 (both renderers) - every frame, stream and sample identical;
+  **with a copy of the user's legacy pack** (EXTRA > BIORAND LEGACY > START, then intro, play, door, tour): i686 native
+  and x86_64 `RECVX_NATIVE3D=0`, identical. Nothing touches game logic (no decomp change; the native run's only effect
+  is the mod pack it selects, which serves nothing yet), so no all-scenes sweep. The tool on the user's disc: a run in
+  18 ms. Headless EXTRA > BIORAND > GENERATE and GAME SETUP Game Type BioRand > START GAME: the run made, the game starts
+  with it, and its frame stream from the game's start on (1987 and 2037 frames of the opening) equals the old binary's
+  vanilla NEW GAME's frame for frame (shifted by the menus' length). A missing module and an unwritable mods folder show
+  their dialog and return to the screen. Windows x86/x64 (`recvx.exe`, `recvx_biorand.dll` exporting only `brn_*`,
+  relocatable, outside the window) and the Android arm64 debug APK (`lib/arm64-v8a/librecvx_biorand.so`, 16 KB pages)
+  build.
+- **Deviations from the plan**: the module is `SHARED` (not `MODULE`: Gradle packs shared libraries) and loads at
+  GENERATE, not when the screen opens (it is needed only then); the option definition stays linked into the game for
+  the menu (M1's small C core) and the module has its own copy; `BrnRead` reads ranges of a disc file instead of
+  returning whole files (`RDX_LNK.AFS` is 588 MB); the generator version is hand-bumped, without the git hash (the
+  golden digest would change with every commit); no room pass yet (nothing to patch: M5 reads, patches and writes
+  rooms one at a time); the solver budget (2,000,000 steps), the wall-clock cap (15 s) and the attempt limit (20) are
+  constants (`GenInput`, `ClassicRandomizer::MaxAttempts`), not yet `cvx_options.json` "internal";
+  no free-space warning yet (a run is a few KB until M5); no `spoiler.txt`/`hints.html` (M9).
+
 ### The pack as a generic mod pack (2026-12-19, native BioRand milestone M3)
 
 The pack is now a **mod pack** ([modding/README.md "Mod packs"](modding/README.md#mod-packs),

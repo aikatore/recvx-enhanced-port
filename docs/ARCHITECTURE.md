@@ -45,6 +45,7 @@ settings menus) hook into the game through small glue functions.
 | `pc/src/net/` | co-op UDP, packet formats, port mapping, rendezvous client and protocol |
 | `pc/src/import/` | F9 imports from other games' discs (glTF export, `.cvxm` player models): [IMPORT_OUTBREAK.md](IMPORT_OUTBREAK.md), [IMPORT_UMBRELLA.md](IMPORT_UMBRELLA.md) (Wii RVZ: `rvz.c`, `uc.c`), [IMPORT_DARKSIDE.md](IMPORT_DARKSIDE.md) (the same engine: `dsc.c`, a table), [IMPORT_DREAMCAST.md](IMPORT_DREAMCAST.md) (Dreamcast CUE / GDI / CHD: `gdrom.c`, `dc.c`; models in the game's own format); MAME CHD images (`chd.c`: the game's disc
 as a `.chd`, see [Disc images](#disc-images), and the importers' and the Dreamcast's); languages from the European, Japanese and (Russian fan translation) US discs (`lang.c`): [LANGUAGES.md](LANGUAGES.md) |
+| `pc/biorand/` | the native BioRand ([BIORAND_INGAME.md "Native BioRand"](BIORAND_INGAME.md#native-biorand)): `routing/` (key routes), `core/` (configuration, RNG, log, decisions, the pipeline), `cvx/` (the disc, the run's folder), `data/` (the option definition, the CVX map), `capi.h` (the C interface); built into the module `recvx_biorand` (`librecvx_biorand.so` / `recvx_biorand.dll`), which the game loads at run time only to generate (`src/host/brn.c`), so it is never in the i686 window, and the tool `recvx-biorand` |
 | `pc/server/` | `recvx-server` and the `recvx-client` test tool |
 | `pc/tests/` | ctest programs |
 | `pc/tools/` | code generators (`asm2c.py`, `vsm2inc.py`), room and map tools, test and comparison scripts |
@@ -1558,7 +1559,7 @@ What the options do in detail, beyond [USER_GUIDE.md](USER_GUIDE.md#settings):
   with the same arguments in the starting directory.
   Test aids: [Environment variables](#environment-variables).
 - **BioRand update check** (`biorand.c` `biorand_auto_check` / `_offer` / `_skip`, the thread `biorand_dl.c`
-  `biorand_auto_start`): only where BioRand is used: GAME SETUP with Game Type BioRand (NEW GAME, EXTRA > BIORAND LEGACY,
+  `biorand_auto_start`): only where BioRand is used: GAME SETUP with Game Type BioRand Legacy (NEW GAME, EXTRA > BIORAND LEGACY,
   the co-op host's lobby; `setup_glue.c` `bio_auto`, START GAME), the legacy BIORAND screen's open. Once a run at
   most, and only with the CLI installed, ini `biorand_check_time` (Unix seconds of the last answered check) a day old,
   `update_check` not Off and no `RECVX_UPDATE_CHECK=0` (RecompLauncher does not stop it: the launcher does not manage

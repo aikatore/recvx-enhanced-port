@@ -117,7 +117,7 @@ namespace biorand::routing
         class Solver
         {
         public:
-            Solver(uint64_t budget) : _budget(budget) {}
+            Solver(uint64_t budget, const std::function<bool(uint64_t)>* interrupt) : _budget(budget), _interrupt(interrupt) {}
             uint64_t Steps = 0;
 
             // Recursively tries all orderings of consumable key usage. True only if ALL orderings lead to every
@@ -139,6 +139,7 @@ namespace biorand::routing
 
         private:
             uint64_t _budget;
+            const std::function<bool(uint64_t)>* _interrupt;
             // C#: a Dictionary<string, bool> keyed by the state's text; here by two independent 64-bit hashes of
             // the same content (a false hit needs a 128-bit collision), which keeps the cache small.
             std::map<std::pair<uint64_t, uint64_t>, bool> _cache;
@@ -147,6 +148,8 @@ namespace biorand::routing
             {
                 if (++Steps > _budget)
                     throw BudgetExhausted();
+                if (!(Steps & 4095) && _interrupt && *_interrupt && (*_interrupt)(Steps))
+                    throw RouteInterrupted(Steps);
             }
 
             bool TrySolveCore(SolverState state)
@@ -274,7 +277,9 @@ namespace biorand::routing
         for (const auto& e : blockedEdges)
             blocked.insert({e.Source.Id, e.Destination.Id});
         auto state = Begin(route, blockedEdges.empty() ? nullptr : &blocked);
-        Solver solver(_stepBudget);
+        Solver solver(_stepBudget, _interrupt);
+        if (_interrupt && *_interrupt && (*_interrupt)(0))
+            throw RouteInterrupted(0);
         RouteSolverResult result;
         try
         {
@@ -284,9 +289,9 @@ namespace biorand::routing
         }
         catch (const BudgetExhausted&)
         {
-            // Out of budget: accept the route, as the C# does on timeout. Softlockable routes are usually refuted
-            // early; proving a safe one can take every ordering.
-            result = RouteSolverResult::Ok;
+            // Out of budget: no answer (the C# accepted the route on timeout; RouteFinder decides). Softlockable
+            // routes are usually refuted early; proving a safe one can take every ordering.
+            result = RouteSolverResult::OutOfSteps;
             solver.Steps = _stepBudget;
         }
         if (stepsUsed)

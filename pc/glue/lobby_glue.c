@@ -38,6 +38,7 @@
 #include "../src/host/enemies.h"
 #include "../src/host/cast.h"
 #include "../src/host/biorand.h"
+#include "../src/host/brn.h"
 #include "../src/host/tps.h"
 #include "../src/net/net.h"
 #include "../src/host/hub.h"
@@ -448,6 +449,7 @@ void pc_title_menu_init(void)
     if (pc_battle_unlocked()) ap->ExtraFlag = 1;   /* setting: BATTLE GAME as after a cleared game; the system data's clear flag (ssd_flg 1) stays as it is (its characters: event.c bhCk) */
     biorand_scan();   /* BioRand's pack (the BIORAND screen, the lobby) */
     biorand_game(0);   /* NEW GAME and BATTLE GAME are plain games; START (BIORAND), a save or the lobby's rule turn it on */
+    brn_game(0);       /* ... nor a native BioRand run (GENERATE, Game Type BioRand's START GAME: brn_menu.c) */
     ex.n = 0;
     if (biorand_shown()) { ex.row[ex.n++] = XR_BIORAND; ex.row[ex.n++] = XR_BIORAND_LEGACY; }
     if (ap->ExtraFlag) ex.row[ex.n++] = XR_BATTLE;

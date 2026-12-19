@@ -264,9 +264,31 @@ TEST(SolverStepBudget)
     ASSERT_EQ(RouteSolverResult::Ok, RouteSolver().Solve(safe, {}, &steps), "");
     ASSERT_EQ(3331u, steps, "the step count is part of the determinism contract");
 
-    // The same with too small a budget: accepted (optimistically, as the C# on timeout), the budget used up.
-    ASSERT_EQ(RouteSolverResult::Ok, RouteSolver(100).Solve(safe, {}, &steps), "");
+    // The same with too small a budget: no answer (the C# accepted it on timeout), the budget used up.
+    ASSERT_EQ(RouteSolverResult::OutOfSteps, RouteSolver(100).Solve(safe, {}, &steps), "");
     ASSERT_EQ(100u, steps, "");
+
+    // The interrupt: asked at the start and every 4096 steps with the steps so far; true stops the check, whatever
+    // the budget. Not asked again once it said stop.
+    std::vector<uint64_t> asked;
+    std::function<bool(uint64_t)> stopAt = [&](uint64_t s) {
+        asked.push_back(s);
+        return s >= 4096;
+    };
+    bool interrupted = false;
+    try
+    {
+        RouteSolver(1000000, &stopAt).Solve(ManyCoinDoors(14, 14), {}, &steps);
+    }
+    catch (const RouteInterrupted& e)
+    {
+        interrupted = e.Steps == 4096;
+    }
+    ASSERT_TRUE(interrupted, "");
+    ASSERT_TRUE(asked == std::vector<uint64_t>({0, 4096}), "");
+    std::function<bool(uint64_t)> never = [](uint64_t) { return false; };
+    ASSERT_EQ(RouteSolverResult::Ok, RouteSolver(RouteSolver::DefaultStepBudget, &never).Solve(safe, {}, &steps), "");
+    ASSERT_EQ(3331u, steps, "an interrupt that never stops changes nothing");
 
     // Unsafe: one coin short, refuted within a small budget.
     auto unsafe = ManyCoinDoors(8, 7);

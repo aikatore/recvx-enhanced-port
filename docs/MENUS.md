@@ -74,15 +74,15 @@ keeps running. A window opened from the pause menu (F2, F3, F9) can be used with
 navigation); Back or Start closes it.
 
 **NEW GAME opens GAME SETUP** (what this run is), on OVERVIEW with the cursor on START GAME. **EXTRA > BIORAND LEGACY**
-opens the same screen with Game Type BioRand, on its BIORAND category. Categories:
+opens the same screen with Game Type BioRand Legacy, on its BIORAND LEGACY category. Categories:
 
 | Category | Rows |
 |---|---|
-| OVERVIEW | Game Type (Standard / BioRand), Difficulty (Normal / Easy / Very Easy, ini `newgame_difficulty`: Difficulty Select is not shown in the new menu), Start From (the co-op lobby's only: a new game or a save), Preset (Original / Remix / Chaos / Custom), Your Character ▸ (a shortcut to CHARACTERS), ACTIVE MODIFIERS (BioRand's seed, every rule that differs from the original game, a Looks line; BioRand's status or the seed below it), START GAME |
+| OVERVIEW | Game Type (Standard / BioRand Legacy / BioRand; the co-op lobby and the hub: the first two; BioRand: START GAME runs the native generator's dialog with EXTRA > BIORAND's seed and options, then starts the run), Difficulty (Normal / Easy / Very Easy, ini `newgame_difficulty`: Difficulty Select is not shown in the new menu), Start From (the co-op lobby's only: a new game or a save), Preset (Original / Remix / Chaos / Custom), Your Character ▸ (a shortcut to CHARACTERS), ACTIVE MODIFIERS (BioRand's seed, every rule that differs from the original game, a Looks line; BioRand's status or the seed below it), START GAME |
 | RULES | Save Without Ink Ribbons, Extra Item Boxes and Herbs, Headshots and Piercing, Break Free Pushes Enemies (Off / Auto / On; [ENEMIES.md](ENEMIES.md#breaking-free)) |
 | ENEMIES | Extra Enemies, Rearranged Enemies, Enemy Randomizer, Enemy Pool (Custom: Enemy Rates), Max Enemy Types per Room, Randomize Event Enemies (those three greyed while the randomizer is off), Enemy Randomizer Seed (Confirm: type it), RANDOM SEED |
 | CHARACTERS | YOU: You Look Like (Original / Chosen Model / Random), Claire and Chris (Same Look / Separate Looks), Your Look ▸ or Claire's Look ▸ and Chris's Look ▸ (the 3D picker: Confirm, a click or a tap opens it; left / right do nothing, the row shows the chosen look and a page's arrow), Random From (Story Characters / Any Model / Custom: Your Random Looks) with Random, In Cutscenes, Advanced ▸, Import Characters ▸ (IMPORT > CHARACTERS, shown in place), then a row per imported game with models: Umbrella Chronicles, Darkside Chronicles, Outbreak File 2, Code: Veronica (Dreamcast) (Off / On, Off at first: the game's models in the lists and random pools; [ACTORS.md](ACTORS.md) "Imported games"). STORY CHARACTERS IN CUTSCENES: Story Characters (Original / Swapped / Any Model / Custom: Story Character Looks), Keep Their Look. MONSTERS YOU FIGHT: Enemy Models ▸ (a model per enemy type, the zombies as one row; [ENEMIES.md](ENEMIES.md) "Enemy models"). MONSTERS IN CUTSCENES: Cutscene Monsters (Original / Any Monster / Like Story Characters (only with Story Characters on) / Custom: Monster Looks). VOICES: Voices Match Used Character, Extra Mouth Movement (greyed while voices are off) |
-| BIORAND | only with Game Type BioRand. SEED (Seed: Confirm types it; RANDOM SEED, COPY / PASTE SEED STRING), DOORS (4), ITEMS (Randomize Items, Allow Alternative Routes, Hidden Key Items, Show Randomized Item Models, Item Pool and Weapons ▸ with the 22 detail rows), a note that BioRand changes no enemy here, Check for BioRand Updates. With Game Type BioRand (the co-op host's too, never a guest's) the installed BioRand program is checked for an update in the background at most once a day (biorand.h `biorand_auto_check`; START GAME too, without waiting); only a newer, not skipped one opens BioRand's dialog over GAME SETUP: YES, LATER, SKIP THIS VERSION (flow 6) |
+| BIORAND LEGACY | only with Game Type BioRand Legacy. SEED (Seed: Confirm types it; RANDOM SEED, COPY / PASTE SEED STRING), DOORS (4), ITEMS (Randomize Items, Allow Alternative Routes, Hidden Key Items, Show Randomized Item Models, Item Pool and Weapons ▸ with the 22 detail rows), a note that BioRand changes no enemy here, Check for BioRand Updates. With Game Type BioRand Legacy (the co-op host's too, never a guest's) the installed BioRand program is checked for an update in the background at most once a day (biorand.h `biorand_auto_check`; START GAME too, without waiting); only a newer, not skipped one opens BioRand's dialog over GAME SETUP: YES, LATER, SKIP THIS VERSION (flow 6) |
 
 The value preview shows, for every CHARACTERS row, **IN CUTSCENES THIS GAME** (who looks like whom: Claire and Chris,
 the other story characters, the monsters, the voices); for START GAME what starts (READY or "generates first", game type,
@@ -169,7 +169,8 @@ bullets drawn in the game's font; links and `code` as plain text); the screen's 
 
 **EXTRA > BIORAND** (the native randomizer, in preparation; [BIORAND_INGAME.md "Native BioRand"](BIORAND_INGAME.md#native-biorand))
 opens a row screen of its own (`MS_RANDO`, in both menu styles) under the BIORAND plate: RUN (Seed: Confirm types it, 0 to
-2147483647; RANDOM SEED; GENERATE, shown but locked: "Not ready yet") and one category per page of the option definition
+2147483647; RANDOM SEED; Difficulty, GAME SETUP's; GENERATE: the generator's dialog with its step, a bar and CANCEL, then
+the new game plays the run made; nothing is randomized yet) and one category per page of the option definition
 `pc/biorand/data/cvx_options.json` (DOORS, INVENTORY, ITEMS, ENEMIES, CHARACTERS), its groups as headings. Switches,
 dropdowns, ranges and percentages change with left / right as GAME SETUP's rows; a row whose switch is off is greyed
 ("Turn on ... first."). The seed and the options are kept in `<save>/biorand-native.json`, not in `recvx.ini`. The EXTRA
@@ -311,7 +312,7 @@ pressed last). A hold (Default) fills a gold bar under its icon.
   character grid, BioRand's dialogs, the CLOSE LOBBY question) runs inside `pc_lobby` while `lb.open` and `g_coop.lobby`
   stay set; only CLOSE LOBBY, LEAVE, BACK from MULTIPLAYER or a soft reset stop the session.
 - **READY** is the guest's lobby note (`g_coop.note`, sent to the host as before) starting with `MP_READY` ("Ready: ");
-  the old lobby shows it as text. The host's Game Type BioRand turns the old lobby rule BIORAND on once the installed game
+  the old lobby shows it as text. The host's Game Type BioRand Legacy turns the old lobby rule BIORAND on once the installed game
   is the setup's, so the guest is told (`biorand_next`) as before.
 - **Adding a setting**: besides its settings-table row, give it one home in `menu_layout.c` (ctest `menu_layout` fails
   otherwise). Keep each entry's kind and label together (`ML_SET, "Label"`) so the check finds it.
@@ -452,7 +453,7 @@ Left out on purpose, or deviating from the mockups and the proposal:
 - The look picker keeps the game's list with its groups on the right of each group's first row (mockup 09 has gold
   heading rows, and "Original" first: the game's list starts with Current Character).
 - "Copy Setup Code" (D16) is not in: it needs a code for the whole GAME SETUP and its paste (later, if wanted).
-- A guest's BIORAND category is hidden (the host's BioRand options are not on the wire outside the offer; its summary
+- A guest's BIORAND LEGACY category is hidden (the host's BioRand options are not on the wire outside the offer; its summary
   says "BioRand: the host's game"); Difficulty is not shown to a guest (the host's Start From words say it).
 - PAUSE shows the darkened OPTION picture, not the darkened game frame (the OPTION task has released the room's textures).
 - The Performance Graph is not saved (as F1's Measure); turning it off stops the measuring (also with `--profile`).

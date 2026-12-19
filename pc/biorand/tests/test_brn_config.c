@@ -79,7 +79,7 @@ static void config_tests(void)
     BjNode* c;
     CHECK(!brn_def_load(d, DEF, strlen(DEF), err, sizeof(err)));
     CHECK(d->n == 5 && d->npages == 1 && d->item[2].scale == 10000 && d->item[2].count == 21 && d->item[3].scale == 1 && d->item[4].scale == 10000);
-    CHECK(d->item[3].requires && !strcmp(d->item[3].requires, "z/on") && d->item[0].first && !d->item[1].first);
+    CHECK(d->item[3].needs && !strcmp(d->item[3].needs, "z/on") && d->item[0].first && !d->item[1].first);
     brn_cfg_defaults(d, v);
     CHECK(brn_cfg_write(d, v, out, sizeof(out)) > 0);
     CHECK(!strcmp(out, "{\"a/pick\":\"Two\",\"m/frac\":0.5,\"m/n\":4,\"m/pct\":0.25,\"z/on\":true}"));

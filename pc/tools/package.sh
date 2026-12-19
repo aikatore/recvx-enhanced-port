@@ -53,7 +53,7 @@ licenses() {   # licenses BUILD_LICENSES_DIR DIR: the licence texts the build co
 mods_dirs() {   # mods_dirs DIR: the empty mods/ and mods/textures/ folders, each with a note
     mkdir -p "$1/mods/textures"
     printf '%s\r\n' "Mods: replacement room files and archive entries go here (see docs/USER_GUIDE.md)." \
-        "BioRand writes its own folder biorand/ here." > "$1/mods/README.txt"
+        "BioRand writes its own folders here: biorand/ (BIORAND LEGACY) and biorand-runs/ (BIORAND)." > "$1/mods/README.txt"
     printf '%s\r\n' "HD texture packs for PCSX2 (SLUS-20184) go here, as they come; each pack in its own folder." \
         "Several packs: number the folders (1_addon, 2_base); the first by name wins." > "$1/mods/textures/README.txt"
 }
@@ -61,23 +61,27 @@ mods_dirs() {   # mods_dirs DIR: the empty mods/ and mods/textures/ folders, eac
 linux_pkg() {   # linux_pkg BUILD_DIR ARCH [STRIP]
     b=$1/pc/recvx; need "$b"
     n=recvx-enhanced-port-$ver-linux-$2; d=$stage/$n; mkdir -p "$d"
+    need "$1/pc/librecvx_biorand.so"   # (native BioRand's generator, loaded at run time: pc/biorand/capi.h)
     ${3:-${STRIP:-strip}} -o "$d/recvx" "$b"
+    ${3:-${STRIP:-strip}} -o "$d/librecvx_biorand.so" "$1/pc/librecvx_biorand.so"
     chmod 755 "$d/recvx"
     copy_docs "$d" $docs
     licenses "$1/licenses" "$d"
     mods_dirs "$d"
     tgz "$n"
-    mkdir -p "$stage/$n-debug"; cp "$b" "$stage/$n-debug/recvx"; tgz "$n-debug"
+    mkdir -p "$stage/$n-debug"; cp "$b" "$stage/$n-debug/recvx"; cp "$1/pc/librecvx_biorand.so" "$stage/$n-debug/"; tgz "$n-debug"
 }
 windows_pkg() {   # windows_pkg BUILD_DIR ARCH STRIP
     b=$1/pc/recvx.exe; need "$b"
     n=recvx-enhanced-port-$ver-windows-$2; d=$stage/$n; mkdir -p "$d"
+    need "$1/pc/recvx_biorand.dll"
     "$3" -o "$d/recvx.exe" "$b"
+    "$3" -o "$d/recvx_biorand.dll" "$1/pc/recvx_biorand.dll"
     copy_docs "$d" $docs
     licenses "$1/licenses" "$d"
     mods_dirs "$d"
     (cd "$stage" && rm -f "$out/$n.zip" && zip -qrX "$out/$n.zip" "$n")
-    mkdir -p "$stage/$n-debug"; cp "$b" "$stage/$n-debug/recvx.exe"
+    mkdir -p "$stage/$n-debug"; cp "$b" "$stage/$n-debug/recvx.exe"; cp "$1/pc/recvx_biorand.dll" "$stage/$n-debug/"
     (cd "$stage" && rm -f "$out/$n-debug.zip" && zip -qrX "$out/$n-debug.zip" "$n-debug")
 }
 mingw=${MINGW_PREFIX:+$MINGW_PREFIX/bin/}

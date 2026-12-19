@@ -238,7 +238,8 @@ int main(int argc, char** argv)
     if (argc > 1) package_names(argv[1]);
     /* the archive's files that are installed */
     CHECK(upd_installable("recvx") && upd_installable("recvx.exe") && upd_installable("LICENSE") && upd_installable("CHANGELOG.md"));
-    CHECK(upd_installable("recomplauncher.json"));   /* (package.sh: RecompLauncher's file, kept current by our updater too) */
+    CHECK(upd_installable("recomplauncher.json"));
+    CHECK(upd_installable("librecvx_biorand.so") && upd_installable("recvx_biorand.dll"));   /* (native BioRand's generator module, package.sh) */   /* (package.sh: RecompLauncher's file, kept current by our updater too) */
     CHECK(upd_installable("docs/USER_GUIDE.md") && upd_installable("mods/README.txt") && upd_installable("mods/textures/README.txt"));
     CHECK(!upd_installable("recvx.ini") && !upd_installable("save/recvx.ini") && !upd_installable("save/card0/x"));
     CHECK(!upd_installable("mods/biorand/x.dat") && !upd_installable("mods/textures/hd.png") && !upd_installable("mods/enemies.ini"));
