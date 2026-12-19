@@ -83,7 +83,7 @@ static int SDLCALL run(void* ud)
         const char* s = strrchr(g.p.msg, '/');
         snprintf(id, sizeof(id), "%s", s ? s + 1 : "");
         int n = g.prune(g.runs, BRN_KEEP_RUNS, id);
-        if (n) host_log("biorand: %d older run%s deleted (the newest %d kept)\n", n, n == 1 ? "" : "s", BRN_KEEP_RUNS);
+        if (n) host_log("biorand: %d older run%s deleted\n", n, n == 1 ? "" : "s");
     }
     __atomic_store_n(&g.finished, 1, __ATOMIC_RELEASE);
     return 0;

@@ -1580,8 +1580,9 @@ game as the disc has it, so a run is a **vanilla-equivalent mod** (in preparatio
   the next stage. Done (or already generated): the run becomes this game's mod pack (`brn_play`: `pack_select(<run>,
   NULL, brn_playing)`; `biorand_active()` stays 0, so nothing of the legacy BioRand applies) and a new game starts at
   that difficulty, as the legacy START does. A failure shows why and where its log is. Each title menu ends the run
-  (`brn_game(0)`; `biorand_scan` selects the legacy pack again). After each generation runs beyond the newest
-  **5** are deleted (`BRN_KEEP_RUNS`; the plan's save-slot and pinned runs come with the saves, M9).
+  (`brn_game(0)`; `biorand_scan` selects the legacy pack again). After a generation succeeds every
+  older run is deleted: only the current run is kept (`BRN_KEEP_RUNS` 1, the user's choice: a run is ~316 MB and
+  regenerates byte-identical from its seed; a failed generation keeps the old run).
 - **GAME SETUP** (the M1 note): Game Type is **Standard / BioRand Legacy / BioRand**; the legacy category is
   **BIORAND LEGACY**. Game Type BioRand's START GAME runs the same dialog with EXTRA > BIORAND's seed and options
   (`<save>/biorand-native.json`) and starts the run. Not in the co-op lobby or the hub yet (their Game Type has two
