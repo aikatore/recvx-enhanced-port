@@ -16,6 +16,7 @@
 #include "../import/chd.h"
 #include "cheat.h"
 #include "biorand.h"
+#include "modpack.h"
 #include "cast.h"
 #include "enemies.h"
 #include "../../include/pc_parse.h"
@@ -246,17 +247,19 @@ static int is_room_name(const char* nm)
 
 static const char* mods_dir(void) { return SDL_getenv("RECVX_MODS") ? SDL_getenv("RECVX_MODS") : "mods"; }
 
-/* the room files as the game loads them: the disc's 205, the mods folder's over them, BioRand's pack over those (br); the
-   count, *nmod how many are the mods folder's */
+/* the room files as the game loads them: the disc's 205, the mods folder's over them, the mod pack's over those (br: the
+   set with the selected pack, modpack.h pack_path); the count, *nmod how many are the mods folder's */
 static int room_files(File* f, int br, int* nmod)
 {
     char** list;
     int nf = 0, i, key;
     *nmod = 0;
     for (i = 0; i < 205; i++) { SDL_strlcpy(f[nf].name, rdx_files[i], sizeof(f[nf].name)); f[nf].disc = i; f[nf++].mod = 0; }
-    for (int layer = 0; layer < 1 + br; layer++) {   /* the mods folder, then BioRand's pack over it (biorand.h) */
+    for (int layer = 0; layer < 1 + br; layer++) {   /* the mods folder, then the pack over it */
         char dir[1100];
-        snprintf(dir, sizeof(dir), layer ? "%s/biorand" : "%s", mods_dir());
+        const char* pp = pack_path();
+        if (layer && !pp) break;
+        snprintf(dir, sizeof(dir), "%s", layer ? pp : mods_dir());
         if (!(list = SDL_GlobDirectory(dir, "RM_*.RDX", SDL_GLOB_CASEINSENSITIVE, &key))) continue;   /* key: the count here */
         for (int m = 0; m < key && nf < MAX_FILES; m++) {
             char nm[12];
@@ -264,6 +267,7 @@ static int room_files(File* f, int br, int* nmod)
             if (!is_room_name(list[m])) continue;
             for (j = 0; j < 11; j++) nm[j] = (char)SDL_toupper(list[m][j]);
             nm[11] = 0;
+            if (layer && !pack_serves(nm)) continue;   /* (its mod.ini ignores it, as adx.c mod_open_path does) */
             for (j = 0; j < nf && strcmp(f[j].name, nm); j++) {}
             if (j == nf) { SDL_strlcpy(f[nf].name, nm, sizeof(f[nf].name)); f[nf++].disc = -1; }
             *nmod += !f[j].mod;
@@ -274,7 +278,11 @@ static int room_files(File* f, int br, int* nmod)
     return nf;
 }
 
-static void mod_path(const File* f, char* path, size_t n) { snprintf(path, n, f->mod == 2 ? "%s/biorand/%s" : "%s/%s", mods_dir(), f->name); }
+static void mod_path(const File* f, char* path, size_t n)
+{
+    const char* pp = pack_path();
+    snprintf(path, n, "%s/%s", f->mod == 2 && pp ? pp : mods_dir(), f->name);
+}
 
 /* room file f expanded into *out (*cap; packed through *in, *pcap): its length, -1 unreadable. head: only as far as its
    scripts' end (the header's word at 0x20) and a little more: the voice scans read no further, and the textures after
@@ -319,7 +327,7 @@ static int SDLCALL scan(void* ud)
         free(f); free(out); free(in);
         return 0;
     }
-    nf = room_files(f, biorand_active(), &nmod);
+    nf = room_files(f, pack_dir() != NULL, &nmod);   /* (the set the game loads now) */
     /* rows in stage/room order; a row is custom when no case of it is on the disc */
     for (i = 0; i < 1000; i++) at[i] = -1;
     for (key = 0; key < 1000; key++)

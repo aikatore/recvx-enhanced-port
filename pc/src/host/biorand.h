@@ -1,8 +1,9 @@
 /* BioRand (https://github.com/biorand/classic, MIT): a randomizer that reads the player's disc image and
    writes a pack for this port into <mods>/biorand/ - room files RM_*.RDX, SYSTEM.AFS/10 and /11 (player
    models), ADV.AFS/2 (title background), log_pl0.txt (the spoiler log with the seed). The folder is
-   BioRand's: it deletes and writes it whole. The mods loader (audio/adx.c mod_open_path, teleport.c)
-   serves its files over <mods>/ only while the game plays BioRand (biorand_active); off, the folder is ignored.
+   BioRand's: it deletes and writes it whole. It is a mod pack (modpack.h; biorand_scan selects it): the mods loader
+   serves its files over <mods>/ only while the game plays BioRand (biorand_active); off, the folder is ignored. Its
+   game patches come from its mod.ini, or without one (BioRand Classic writes none) all of them (biorand.c legacy_ini).
    BioRand is a state of the game, not a setting: START on the BIORAND screen begins a BioRand game, a save
    keeps it (its words, biorand_glue.c), a co-op host's lobby rule BIORAND gives it to the lobby's new game;
    NEW GAME and BATTLE GAME from the title are always without it (biorand_game(0) at each title menu).
@@ -47,7 +48,7 @@ int  biorand_shown(void);            /* BioRand exists (g_dev_mode) */
 const char* biorand_locked(void);     /* why the lobby rule cannot change now (no pack, in game, a co-op guest), or NULL */
 int  biorand_setting(void);           /* the co-op host's lobby rule BIORAND (ini biorand), whether or not a pack is there */
 int  biorand_toggle(void);            /* the lobby rule's row: flips it; 0 when it is locked (biorand_locked) */
-int  biorand_rifle_stack(void);       /* rifle ammo stacks: the setting, always while BioRand is on */
+int  biorand_rifle_stack(void);       /* rifle ammo stacks: the setting, or the played pack's rifle_ammo_stack */
 void* biorand_room0(int* size);       /* the pack's room 0/0 (RM_0000.RDX) expanded, malloc'd (free it); NULL none */
 /* the pack's spoiler log (log_pl0.txt, spoiler.h) as read, NULL when *state is not SPOILER_OK; read at the first call
    and again only after the pack or the file changed (game thread; the --dev spoiler screen, spoiler_menu.c) */

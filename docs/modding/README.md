@@ -36,12 +36,12 @@ Related: [../ACTORS.md](../ACTORS.md) (models, skeletons, motions, enemy records
   `mry.afs/12` serves `MRY.AFS/12`; on Linux the exact name is tried first, then the folder is searched).
 * The log shows `mods: <path> replaces the disc file (<size> bytes)` for every file it uses.
 * Files are read as from the disc (whole 2048-byte sectors, zero padded).
-* `mods/biorand/` is BioRand's pack (`pc/src/host/biorand.h`): while BioRand is on, a disc file is
-  looked up there first, then in `mods/`; off, that folder is never read. BioRand writes room files,
-  `SYSTEM.AFS/10`, `SYSTEM.AFS/11`, `ADV.AFS/2` and `log_pl0.txt` there and replaces the folder
-  whole on each generation, so other mods belong in `mods/` itself. Its title picture (`ADV.AFS/2`)
-  is not used (its colours come out broken): the title stays the disc's, or the HD pack's. Its room conventions (item
-  `type` and `wrk_no`, the start inventory): [ROOM_FORMAT.md](ROOM_FORMAT.md#enemies-objects-items).
+* `mods/biorand/` is BioRand's pack, a [mod pack](#mod-packs) (`pc/src/host/biorand.h`): while BioRand
+  is on, a disc file is looked up there first, then in `mods/`; off, that folder is never read. BioRand
+  writes room files, `SYSTEM.AFS/10`, `SYSTEM.AFS/11`, `ADV.AFS/2` and `log_pl0.txt` there and replaces
+  the folder whole on each generation, so other mods belong in `mods/` itself. Its title picture
+  (`ADV.AFS/2`) is not used (its colours come out broken): the title stays the disc's, or the HD pack's. Its room
+  conventions (item `type` and `wrk_no`, the start inventory): [ROOM_FORMAT.md](ROOM_FORMAT.md#enemies-objects-items).
 
 | Mods file | Replaces | Notes |
 |---|---|---|
@@ -61,6 +61,47 @@ banks stay loaded.
 
 To uninstall a mod, remove its files from the mods folder. Rooms are never saved, so edited
 rooms apply to existing saves the next time the room loads.
+
+### Mod packs
+
+A mod pack is a folder that holds a whole mod: the same files as the mods folder (room files,
+`<ARCHIVE>/<index>` entries such as `SYSTEM.AFS/10`, plain disc files) plus an optional `mod.ini`.
+While a game plays the pack, its folder comes before `mods/` in every lookup (`pc/src/host/modpack.h`;
+`adx.c mod_open_path`, `teleport.c room_files`, the HD census); otherwise it is never read. Which
+pack a game plays is the game's state: today the only pack is BioRand's `mods/biorand/` (a BioRand
+game, see below). Nothing in the lookup knows what made the pack.
+
+`mod.ini` says which of the port's game patches the pack needs. Lines are `key = value` under
+`[section]`; `;` starts a comment anywhere, `#` at the start of a line; names are in any case.
+
+```ini
+[mod]
+name = My mod
+kind = biorand            ; informational only; nothing branches on it
+disc = SLUS-20184         ; read, not checked yet
+ignore = ADV.AFS/2        ; files of the folder never served (comma or space separated)
+
+[behaviours]              ; all default 0
+rifle_ammo_stack = 1      ; rifle and assault rifle bullets stack (the GAMEPLAY setting is then locked on)
+nosferatu_cure = 1        ; Claire's poison ends with Nosferatu
+box_key_items = 1         ; every key item may go in the item box, and back out in the Antarctic study
+script_weapon_skip = 1    ; a weapon a script puts in the hand that the bag does not hold is not put there
+start_kit = 1             ; a co-op guest gets the pack's start inventory (room 0/0's entry block)
+
+[run]                     ; a generated mod: read now, used by saves, co-op and the spoiler later
+generator = 1.0.0+abc1234
+seed = 1234567            ; decimal
+id = 9f3a0c1d22e4b7aa     ; hex, up to 64 bits
+config = run.json
+```
+
+- Unknown sections and keys are skipped, so a newer mod still loads; a line that is none of the
+  above is skipped too and the log says `some lines not understood`. `[locks]` is reserved.
+- The log shows `mods: <pack>/mod.ini: <name>, behaviours <mask>` when a pack's `mod.ini` is read
+  (at the start and at each title menu).
+- **A pack without `mod.ini`** gets the defaults of whatever selects it. BioRand Classic writes none,
+  so `mods/biorand/` without one behaves as `ignore = ADV.AFS/2` and all five behaviours on, exactly as
+  before mod packs existed. A `mod.ini` placed there replaces those defaults whole.
 
 ## What can be modded
 

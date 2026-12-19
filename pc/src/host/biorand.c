@@ -2,6 +2,7 @@
    the start and on the title menu (lobby_glue.c), the rest reads its result. */
 #include "../ps2_platform.h"
 #include "biorand.h"
+#include "modpack.h"
 #include "settings.h"
 #include "../../include/pc_parse.h"
 #include "../net/biorand_dl.h"
@@ -38,6 +39,12 @@ static unsigned int fnv(unsigned int h, const void* p, size_t n)
 /* The identity: log_pl0.txt (the seed line with every option, the spoiler of every item and door) and the room
    files' names and sizes, not their bytes (ponytail: a pack is ~1.4 GB; hash the contents if two packs ever share
    a log). */
+/* A pack is a mod pack (modpack.h) the loader serves while the game plays BioRand. BioRand Classic writes no mod.ini:
+   such a pack gets this one, every game patch the classic packs count on and the title picture left out (its colours
+   come out broken; the disc's, or an HD pack's, shows). A mod.ini in the folder replaces it whole. */
+static const char legacy_ini[] = "[mod]\nkind = biorand\nignore = ADV.AFS/2\n"
+                                 "[behaviours]\nrifle_ammo_stack = 1\nnosferatu_cure = 1\nbox_key_items = 1\nscript_weapon_skip = 1\nstart_kit = 1\n";
+
 extern int g_dev_mode;   /* (bindings.c) */
 int biorand_shown(void) { return g_dev_mode; }
 
@@ -50,6 +57,7 @@ void biorand_scan(void)
     FILE* f;
     if (!g_dev_mode) {   /* hidden: no pack, so nothing of BioRand is shown or read */
         br.pack = 0, br.seed = -1, br.id = 0, br.text[0] = br.str[0] = 0;
+        pack_select(NULL, NULL, NULL);
         return;
     }
     snprintf(dir, sizeof(dir), "%s/biorand", mods_dir());
@@ -90,6 +98,7 @@ void biorand_scan(void)
     if (br.seed >= 0) snprintf(br.text, sizeof(br.text), "seed %d", br.seed);
     else br.text[0] = 0;
     br.pack = rooms || log;
+    pack_select(br.pack ? dir : NULL, legacy_ini, biorand_active);   /* the loader's pack (modpack.h); legacy: no mod.ini */
     if (br.pack) host_log("biorand: pack in %s: %d room files, %s (id %08x); the co-op rule BIORAND %s\n", dir, rooms,
                           br.seed >= 0 ? br.text : "seed unknown", br.id, g_config.biorand ? "on" : "off");
 }
@@ -232,8 +241,8 @@ int biorand_toggle(void)
     return 1;
 }
 
-/* BioRand's PS2 build patches rifle stacking in; its amounts count on it */
-int biorand_rifle_stack(void) { return g_config.rifle_stack || biorand_active(); }
+/* BioRand's PS2 build patches rifle stacking in; its amounts count on it (a pack's mod.ini rifle_ammo_stack) */
+int biorand_rifle_stack(void) { return g_config.rifle_stack || pack_behaviour(BH_RIFLE_STACK); }
 
 void* biorand_room0(int* size)
 {
@@ -241,7 +250,8 @@ void* biorand_room0(int* size)
     unsigned char *in = NULL, *d = NULL;
     long n, cap = 4 << 20, m = -1;
     FILE* f;
-    snprintf(path, sizeof(path), "%s/biorand/RM_0000.RDX", mods_dir());
+    if (!pack_path()) return NULL;
+    snprintf(path, sizeof(path), "%s/RM_0000.RDX", pack_path());
     if (!(f = pc_fopen(path, "rb"))) return NULL;
     fseek(f, 0, SEEK_END);
     n = ftell(f);
@@ -269,7 +279,8 @@ const Spoiler* biorand_spoiler(int* state)
     char* text = NULL;
     FILE* f;
     long n = -1;
-    snprintf(path, sizeof(path), "%s/biorand/log_pl0.txt", mods_dir());
+    if (pack_path()) snprintf(path, sizeof(path), "%s/log_pl0.txt", pack_path());
+    else snprintf(path, sizeof(path), "%s/biorand/log_pl0.txt", mods_dir());   /* (no pack: missing, as before) */
     if (!SDL_GetPathInfo(path, &pi)) pi.size = (Uint64)-1, pi.modify_time = 0;
     if (sl.state != SPOILER_NONE && sl.id == biorand_id() && sl.size == (long long)pi.size && sl.mtime == (long long)pi.modify_time) {
         *state = sl.state;
