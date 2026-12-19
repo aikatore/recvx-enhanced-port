@@ -94,7 +94,7 @@ fullscreen. All keys and buttons can be changed.
 - Options such as skipping door animations, fast loading, quick knife, weapon shortcuts, stacking
   rifle ammo, free typewriter saves and extra item boxes and herbs.
 - **BioRand**: randomized items, start inventories and doors, generated in the game from a seed
-  (EXTRA > BIORAND), with a spoiler log.
+  (EXTRA > BIORAND LEGACY), with a spoiler log.
 - **Enemies**: an enemy randomizer with your own rates, extra enemies, rearranged placements and
   enemies shown as other models.
 - **Characters**: play as other characters and creatures, give the cutscenes a random cast, with

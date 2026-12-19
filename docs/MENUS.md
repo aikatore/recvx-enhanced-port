@@ -73,8 +73,8 @@ BioRand, the rules that differ from the original game) and the keyboard shortcut
 keeps running. A window opened from the pause menu (F2, F3, F9) can be used with the controller (ImGui's gamepad
 navigation); Back or Start closes it.
 
-**NEW GAME opens GAME SETUP** (what this run is), on OVERVIEW with the cursor on START GAME. **EXTRA > BIORAND** opens
-the same screen with Game Type BioRand, on its BIORAND category. Categories:
+**NEW GAME opens GAME SETUP** (what this run is), on OVERVIEW with the cursor on START GAME. **EXTRA > BIORAND LEGACY**
+opens the same screen with Game Type BioRand, on its BIORAND category. Categories:
 
 | Category | Rows |
 |---|---|
@@ -88,7 +88,7 @@ The value preview shows, for every CHARACTERS row, **IN CUTSCENES THIS GAME** (w
 the other story characters, the monsters, the voices); for START GAME what starts (READY or "generates first", game type,
 difficulty, the number of modifiers); for BIORAND the seed string and its status, the doors' estimated play time or
 the item distribution. Values are kept between runs (the same ini keys as before); Game Type starts Standard at
-every NEW GAME (EXTRA > BIORAND sets BioRand).
+every NEW GAME (EXTRA > BIORAND LEGACY sets BioRand).
 
 **Presets** own the rows of RULES, ENEMIES and STORY CHARACTERS / MONSTERS / VOICES but the seed and Extra Mouth
 Movement (`menu_setup_owned`): Original puts them all to their defaults, Remix adds Rearranged Enemies, Extra Enemies Up
@@ -166,6 +166,14 @@ section, "This version"), then EARLIER VERSIONS. Up / Down a line, Left / Right 
 the previous / next version, Home / End, the wheel, the scroll bar dragged or clicked, the bar's hints clicked; Cancel,
 Triangle, Esc or a right click go back. The changelog is shown in English as written (its headings, bold titles and
 bullets drawn in the game's font; links and `code` as plain text); the screen's labels are translated.
+
+**EXTRA > BIORAND** (the native randomizer, in preparation; [BIORAND_INGAME.md "Native BioRand"](BIORAND_INGAME.md#native-biorand))
+opens a row screen of its own (`MS_RANDO`, in both menu styles) under the BIORAND plate: RUN (Seed: Confirm types it, 0 to
+2147483647; RANDOM SEED; GENERATE, shown but locked: "Not ready yet") and one category per page of the option definition
+`pc/biorand/data/cvx_options.json` (DOORS, INVENTORY, ITEMS, ENEMIES, CHARACTERS), its groups as headings. Switches,
+dropdowns, ranges and percentages change with left / right as GAME SETUP's rows; a row whose switch is off is greyed
+("Turn on ... first."). The seed and the options are kept in `<save>/biorand-native.json`, not in `recvx.ini`. The EXTRA
+submenu with four rows (BIORAND, BIORAND LEGACY, BATTLE GAME, IMPORT) is set as the title menu's five-row layout.
 
 **EXTRA > IMPORT** (P4) is one place for everything that comes into the game, in the row screen's look: CHARACTERS (the
 games characters are imported from: Resident Evil Outbreak File 2, Umbrella Chronicles, The Darkside Chronicles, Code: Veronica on the Dreamcast), LANGUAGES (the editions of this game), MEMORY CARD
@@ -266,7 +274,7 @@ pressed last). A hold (Default) fills a gold bar under its icon.
 | The OPTION host: SETTINGS at the title, PAUSE in a game, the windows opened after OPTION closes | `pc/glue/pause_glue.c` |
 | GAME SETUP: where it is shown, its own rows (Game Type, Difficulty, Preset, the merged CHARACTERS rows, BioRand's options, START GAME), ACTIVE MODIFIERS, the previews, the title-mode-30 host | `pc/glue/setup_glue.c` |
 | BioRand's dialogs for START GAME (download, generate, start) | `pc/glue/biorand_menu.c` `pc_biorand_flow` |
-| NEW GAME and EXTRA > BIORAND open GAME SETUP; its look rows open the lobby's model page | `pc/glue/lobby_glue.c` (`pc_title_mouse`, `extra_input`, `pc_lobby`) |
+| NEW GAME and EXTRA > BIORAND LEGACY open GAME SETUP; its look rows open the lobby's model page | `pc/glue/lobby_glue.c` (`pc_title_mouse`, `extra_input`, `pc_lobby`) |
 | MULTIPLAYER, JOIN and the LOBBY (host and guest; `nm_*`), Start From's choices (`pc_lobby_start_step`) | `pc/glue/lobby_glue.c` ("the new MULTIPLAYER screens") |
 | GAME SETUP in the lobby (`setup_lobby_open`, `pc_setup_lobby`, `setup_lobby_start`), a guest's view of the host's values (`setup_host_value`), what the host changed (`setup_track`), the lobby's summary (`setup_lobby_lines`) | `pc/glue/setup_glue.c` |
 | The character grid: its cells, moves, field rules, the READY note (pure, ctest `textgrid`) and its box | `pc/src/host/textgrid.h`, `pc/tests/test_textgrid.c`, `pc/glue/text_grid.c` |

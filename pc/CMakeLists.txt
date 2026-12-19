@@ -138,6 +138,14 @@ endforeach()
 file(GLOB GLUE_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/glue/*.c)
 
 add_library(recvx_game OBJECT ${GAME_SOURCES} ${GLUE_SOURCES})
+# native BioRand's option definition (pc/biorand/data/cvx_options.json), embedded as bytes for EXTRA > BIORAND
+# (glue/brn_menu.c); written only when it changed, and a change of the file configures again
+set(BRN_OPTIONS ${CMAKE_CURRENT_SOURCE_DIR}/biorand/data/cvx_options.json)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${BRN_OPTIONS})
+file(READ ${BRN_OPTIONS} brn_hex HEX)
+string(REGEX REPLACE "(..)" "0x\\1," brn_hex "${brn_hex}")
+file(CONFIGURE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/gen/brn_options.inc CONTENT "${brn_hex}0x00\n")
+target_include_directories(recvx_game PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/gen)
 target_compile_definitions(recvx_game PRIVATE main=recvx_game_main)
 target_include_directories(recvx_game PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/include
@@ -174,6 +182,7 @@ set_source_files_properties(${GLUE_SOURCES} PROPERTIES COMPILE_OPTIONS "-Wall;-W
 # (docs/ARCHITECTURE.md "The window is 256 MB")
 set_source_files_properties(glue/spoiler_menu.c PROPERTIES COMPILE_OPTIONS "-Wall;-Wno-unused-function;-Os")
 set_source_files_properties(src/host/spoiler.c PROPERTIES COMPILE_OPTIONS "-Os")   # (its door map layout: once per log)
+set_source_files_properties(glue/brn_menu.c PROPERTIES COMPILE_OPTIONS "-Wall;-Wno-unused-function;-Os")   # (EXTRA > BIORAND: a menu)
 if(WIN32)
     # GCC (not MSVC) bitfield layout, as on Linux and the EE
     target_compile_options(recvx_game PRIVATE -mno-ms-bitfields)
@@ -191,6 +200,9 @@ file(GLOB_RECURSE PLATFORM_SOURCES CONFIGURE_DEPENDS
 if(NOT ANDROID)   # (the Android app's glue: lifecycle, the disc image through the system's file picker, logcat)
     list(FILTER PLATFORM_SOURCES EXCLUDE REGEX "/src/host/(android|biorand_zip)\\.c$")   # (and Import BioRand Pack: the desktop generates packs)
 endif()
+# native BioRand's core (pc/biorand/core: the JSON reader, the option definition and configurations; plain C, no float)
+list(APPEND PLATFORM_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/biorand/core/brn_json.c ${CMAKE_CURRENT_SOURCE_DIR}/biorand/core/brn_config.c)
+set_source_files_properties(biorand/core/brn_json.c biorand/core/brn_config.c PROPERTIES COMPILE_OPTIONS "-Os")   # (read once per screen)
 add_library(recvx_platform OBJECT ${PLATFORM_SOURCES})
 # xxHash (BSD-2-Clause, header only): XXH3, the hash PCSX2 names its texture replacements by (src/gs/hdpack.c)
 include(FetchContent)
@@ -535,6 +547,11 @@ add_executable(test_biorand_opts tests/test_biorand_opts.c src/host/biorand_opts
 target_compile_options(test_biorand_opts PRIVATE -std=gnu11 -Wall)
 target_link_libraries(test_biorand_opts PRIVATE m)
 add_test(NAME biorand_opts COMMAND test_biorand_opts)
+# native BioRand (pc/biorand/core): the JSON reader (BOM, comments, trailing commas, refusals), fixed-point numbers, the
+# canonical configuration, and the shipped option definition (pc/biorand/data/cvx_options.json) loads
+add_executable(test_brn_config biorand/tests/test_brn_config.c biorand/core/brn_json.c biorand/core/brn_config.c)
+target_compile_options(test_brn_config PRIVATE -std=gnu11 -Wall -Wextra)
+add_test(NAME brn_config COMMAND test_brn_config ${BRN_OPTIONS})
 # BioRand's spoiler log (pc/src/host/spoiler.c): a made-up log's segments, keys, spots and start items; odd input
 add_executable(test_spoiler tests/test_spoiler.c src/host/spoiler.c)
 target_compile_options(test_spoiler PRIVATE -std=gnu11 -Wall)

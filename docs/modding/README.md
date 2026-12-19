@@ -201,7 +201,7 @@ allows 60 such requests per hour from one address. Generating works offline.
 
 1. In BioRand choose Code: Veronica, the PC version, your `.iso` as game data and this game's
    folder (with `recvx.exe` and `mods`) as the PC folder. Generate.
-2. In the game, EXTRA > BIORAND > **START**.
+2. In the game, EXTRA > BIORAND LEGACY > **START**.
 
 ### Playing
 

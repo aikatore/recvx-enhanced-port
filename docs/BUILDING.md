@@ -569,6 +569,7 @@ more):
 | `biorand_dl`, `biorand_dl_install` | the BioRand CLI download: SHA-256, the release JSON, the URL allowlist; (Linux) the whole install from a made-up release |
 | `biorand_zip` | BioRand packs from a ZIP (Android's Import BioRand Pack): made-up ZIPs imported and refused |
 | `biorand_opts` | BioRand's CVX options: the golden seed strings, every row round-trips, malformed strings rejected |
+| `brn_config` | native BioRand's core (`pc/biorand/core`): the JSON reader (BOM, comments, trailing commas; malformed texts refused with their line), numbers to fixed point without float, the canonical configuration (sorted, defaults filled, clamped and snapped to the step), broken definitions refused, and the shipped `pc/biorand/data/cvx_options.json` loads and round-trips |
 | `spoiler` | BioRand's spoiler log: segments, keys, spots, start items; odd input |
 | `update` | the update check: the URL, the server's answer, version comparison, each build's archive name against `package.sh` and CI |
 | **Co-op, network** | |

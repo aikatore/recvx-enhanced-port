@@ -366,6 +366,7 @@ int setup_custom_list(const MenuRow* m)
 int setup_choice(const MenuRow* m, int* n)
 {
     int i = bio_at(m), ids[4];
+    if (m->kind == ML_RANDO) return brn_row_choice(m, n);   /* (EXTRA > BIORAND's rows: brn_menu.c) */
     if (i >= 0) {
         const BioOpt* d = &biorand_opt[i];
         *n = d->type == BO_BOOL ? 2 : d->type == BO_ENUM ? d->hi - d->lo + 1 : 0;
@@ -384,6 +385,7 @@ int setup_choice(const MenuRow* m, int* n)
 void setup_range(const MenuRow* m, int* lo, int* hi)
 {
     int i = bio_at(m), n;
+    if (m->kind == ML_RANDO) { brn_row_range(m, lo, hi); return; }
     if (i >= 0) { *lo = biorand_opt[i].lo; *hi = biorand_opt[i].hi; return; }
     setup_choice(m, &n);
     *lo = 0; *hi = n - 1;
@@ -392,6 +394,7 @@ void setup_range(const MenuRow* m, int* lo, int* hi)
 int setup_get(const MenuRow* m)
 {
     int i = bio_at(m);
+    if (m->kind == ML_RANDO) return brn_row_get(m);
     if (i >= 0) return biorand_opt_get(bio(), i);
     switch (m->arg) {
     case SV_GAME_TYPE: return guest() ? coop_biorand() == 1 : ctx() == SC_INGAME ? biorand_active() : gs.type;
@@ -412,6 +415,7 @@ int setup_get(const MenuRow* m)
 void setup_set(const MenuRow* m, int v)
 {
     int i = bio_at(m);
+    if (m->kind == ML_RANDO) { brn_row_set(m, v); return; }
     if (i >= 0) {
         biorand_opt_set(&gs.bio, i, v);
         bio_saved();
@@ -454,6 +458,7 @@ void setup_step(const MenuRow* m, int dir)
 const char* setup_name(const MenuRow* m, int v, char* buf, int n)
 {
     int i = bio_at(m), ids[4];
+    if (m->kind == ML_RANDO) return brn_row_name(m, v, buf, n);
     if (i >= 0) {
         const BioOpt* d = &biorand_opt[i];
         if (d->type == BO_BOOL) snprintf(buf, n, "%s", tr(v ? "On" : "Off"));
@@ -479,6 +484,7 @@ const char* setup_name(const MenuRow* m, int v, char* buf, int n)
 int setup_default(const MenuRow* m, int* d)
 {
     int i = bio_at(m), v;
+    if (m->kind == ML_RANDO) return brn_row_default(m, d);
     if (i >= 0) { *d = biorand_opt[i].def; return strcmp(m->ref, "Seed") != 0; }   /* (the seed has none) */
     switch (m->arg) {
     case SV_GAME_TYPE: case SV_DIFFICULTY: case SV_PRESET: case SV_LOOK_MODE: case SV_GAME_UC: case SV_GAME_DSC: case SV_GAME_OB: case SV_GAME_DC: case SV_SHOW_PICKS: *d = 0; return 1;
@@ -564,6 +570,7 @@ int setup_action(const MenuRow* m)
     case SA_BIO_PASTE: __atomic_store_n(&g_lobby_io.paste_req, 1, __ATOMIC_RELEASE); gs.pasting = 1; CallSystemSe(0, 3); return UR_STAY;
     case SA_BIO_CHECK: gs.flow = 2; pc_biorand_flow_open(2, 0); CallSystemSe(0, 3); return UR_FLOW;
     case SA_BIO_IMPORT: gs.flow = 4; pc_biorand_flow_open(4, 0); CallSystemSe(0, 3); return UR_FLOW;
+    case SA_BRN_RANDOM: case SA_BRN_GENERATE: return brn_action(m);   /* (EXTRA > BIORAND: brn_menu.c) */
     }
     return UR_STAY;
 }

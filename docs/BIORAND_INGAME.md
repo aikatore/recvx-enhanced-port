@@ -4,6 +4,8 @@ This file plans the in-game BioRand generator (branch `biorand-ui`) and tracks i
 state document. The player's usage is in docs/modding/README.md "Randomizer (BioRand)".
 
 **STATUS: All steps done (S7: START and BioRand per game, 2026-10-28); open: Windows real-machine test list** (in "S6").
+Since 2026-12-19 this screen is **EXTRA > BIORAND LEGACY**; EXTRA > BIORAND is the native generator in preparation
+(["Native BioRand"](#native-biorand) below).
 
 The goal: a BIORAND entry on the title menu (since S7 in EXTRA) opens a native generator. It downloads the BioRand CLI
 when it is missing, offers BioRand's Code: Veronica options in the game's menu style, and runs the
@@ -1483,6 +1485,36 @@ frames with 240 Hz presents (Smoother Motion's in-between images), the status sc
 swapped magnum spot (gives Magnum Bullets as with the setting off); a game over and Yes on the retry twice in 0/11; F2
 Save Now and Load Game twice into 0/11. Texture entries and heap the same on each visit; no "released while shown". ctest
 `parsers` (`pc_room_items` on crafted and cut rooms) also under ASan/UBSan.
+
+## Native BioRand
+
+The generator ported into the port itself (C++, no BioRand program; its plan and requirements are kept outside the
+repo; M1, M2, ... are its milestones). The legacy screen above stays as **BIORAND LEGACY**, unchanged
+in function, as the fallback.
+
+**M1 (2026-12-19): the menu, the option definition, the configuration.**
+
+- EXTRA: **BIORAND** (the native screen) and **BIORAND LEGACY** (what BIORAND did: the new menu's GAME SETUP with Game
+  Type BioRand, or the legacy BIORAND screen). Both words are cut from the title texture's plates as BIORAND was:
+  LEGACY's L of LOAD GAME, E G A of GAME, C of MODE SELECT (v 160), Y of EASY (`lobby_glue.c bl_letters`). Four rows
+  (with BATTLE GAME) are set as the title menu's five-row layout (`ex_row_y`), above the copyright; three rows as before.
+- The native screen (`pc/glue/brn_menu.c`): a row screen of its own (`MS_RANDO`, title mode 30 `nb_screen`, both menu
+  styles), RUN (`menu_layout.c`: Seed 0..2^31-1, RANDOM SEED, GENERATE locked "Not ready yet") and up to six categories
+  `MC_RANDO_P1..P6` named and filled from the definition at the screen's open (`g_brn_rows`, `ML_RANDO` rows that
+  `ui_rows.c` lists after `menu_rows[]`; GAME SETUP's virtual-row calls `setup_get` etc. pass them to `brn_row_*`).
+- The definition `pc/biorand/data/cvx_options.json`: common's `RandomizerConfigurationDefinition` (camelCase), a first
+  CVX option set (plan §4.3, 21 options on 5 pages), plus `internal.requires` (a row greyed while a switch is off). It
+  is embedded at build time (`pc/CMakeLists.txt`: bytes in `gen/brn_options.inc`).
+- `pc/biorand/core/brn_json.c` (reader: BOM, comments, trailing commas; numbers kept as text) and `brn_config.c`
+  (definition model, values as step indices, fixed point at 1/10000 for percent and fractional ranges, no float;
+  canonical writer: keys sorted, every option, `0.25`). Plain C99, so the game and a later C++ module share them.
+  ctest `brn_config`.
+- Translations: the definition's labels, descriptions and options are English keys in `tr_table.inc`; page and group
+  labels are headings shown in capitals, keyed so ("DOOR LOCKS"). ctest `menu_tr` reads the definition.
+- Saved in `<save>/biorand-native.json` (`{"seed":n,"config":{...canonical...}}`), written after each change.
+- Not in M1 (deviations from the plan's M1): no loadable module `recvx_biorand` yet (nothing to generate: the menu
+  links the small C core directly, +17 KB to the i686 image); Game Type in GAME SETUP and the legacy rows keep their
+  names. Both come with the generator (M2).
 
 ## Risks and open questions
 
