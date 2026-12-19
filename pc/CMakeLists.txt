@@ -90,6 +90,9 @@ target_compile_definitions(zstd_dec PRIVATE ZSTD_DISABLE_ASM ZSTD_LEGACY_SUPPORT
 add_subdirectory(server)
 # Co-op hub server (pc/hub: recvx-hub) and the hub protocol it shares with the game (src/net/hub_proto.c)
 add_subdirectory(hub)
+# BioRand key routing (pc/biorand/routing: the standalone biorand_routing library and its test; integer only, so
+# it needs none of the flags below)
+add_subdirectory(biorand/routing)
 
 # everything from here on (the game, the platform layer, the tests): RECVX_FP_FLAGS
 add_compile_options(${RECVX_FP_FLAGS})
