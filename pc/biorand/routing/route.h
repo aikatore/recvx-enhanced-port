@@ -120,7 +120,7 @@ namespace biorand::routing
         uint64_t Steps;
     };
 
-    // Not in C#: RouteFinderOptions::Interrupt said stop (the caller's wall-clock cap, a cancel). Never a result: the
+    // Not in C#: RouteFinderOptions::Interrupt said stop (a cancel). Never a result: the
     // caller abandons the whole run.
     class RouteInterrupted : public std::runtime_error
     {

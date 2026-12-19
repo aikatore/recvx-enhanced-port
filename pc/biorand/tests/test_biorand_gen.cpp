@@ -5,7 +5,7 @@
 //  - configurations normalize to one canonical text; the run id follows seed, config and version
 //  - a failing stage is retried with its reason logged, and fails the run after MaxAttempts
 //  - the route finder under the generator: each softlock check's steps logged; out of steps a failed attempt (retried),
-//    never an accepted route; a check past the wall-clock cap aborts the run ("too slow"), a cancel cancels
+//    never an accepted route; no time limit (a slow clock changes nothing), a cancel cancels
 //  - brn_generate over a made-up disc: the folder (mod.ini, run.json = brn_decisions, generation.log), "already
 //    generated", cancel (nothing left), a wrong disc (failed-<id>/generation.log), pruning to the newest runs
 #include "../capi.h"
@@ -194,8 +194,7 @@ int main(int argc, char** argv)
         {
             why = e.what();
         }
-        CHECK(why.find("too slow for this configuration") != std::string::npos && why.find("12288 of 2000000 steps") != std::string::npos);
-        CHECK(log.Text().find("keys: softlock check 1 interrupted after 12288 steps, 18000 ms") != std::string::npos);
+        CHECK(why.empty());   // however slow the clock, steps alone decide
 
         hooks.NowMs = nullptr;
         volatile int stop = 1;

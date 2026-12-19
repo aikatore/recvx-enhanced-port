@@ -71,19 +71,11 @@ namespace brn
     {
         namespace rt = biorand::routing;
         rt::RouteFinderOptions o;
-        uint64_t t0 = 0, last = 0;
         int checks = 0;
         o.SolverStepBudget = _in.SolverSteps;
         o.AcceptOutOfSteps = false;   // (the plan's choice: retry; IntelOrca's accept stays an option of the library)
-        o.Interrupt = [&](uint64_t steps) {
-            if (_hooks.Cancel && __atomic_load_n(_hooks.Cancel, __ATOMIC_ACQUIRE))
-                return true;
-            if (!_hooks.NowMs)
-                return false;
-            last = _hooks.NowMs();
-            if (!steps)
-                t0 = last;
-            return last - t0 > _in.SolverWallMs;
+        o.Interrupt = [&](uint64_t) {   // only a cancel: no time limit (steps alone decide, IntelOrca)
+            return _hooks.Cancel && __atomic_load_n(_hooks.Cancel, __ATOMIC_ACQUIRE);
         };
         o.OnSolverCheck = [&](uint64_t steps, rt::RouteSolverResult r) {
             _log.Linef("%s: softlock check %d: %llu of %llu steps, %s", stage, ++checks, (unsigned long long)steps,
@@ -101,12 +93,8 @@ namespace brn
         }
         catch (const rt::RouteInterrupted& e)
         {
-            _log.Linef("%s: softlock check %d interrupted after %llu steps, %llu ms", stage, checks + 1, (unsigned long long)e.Steps,
-                       (unsigned long long)(last - t0));
-            CheckCancel();
-            throw GenFailure("This device is too slow for this configuration: a softlock check took more than " +
-                             std::to_string(_in.SolverWallMs / 1000) + " s (" + std::to_string(e.Steps) + " of " +
-                             std::to_string(_in.SolverSteps) + " steps). See generation.log.");
+            _log.Linef("%s: softlock check %d cancelled after %llu steps", stage, checks + 1, (unsigned long long)e.Steps);
+            throw Cancelled();
         }
     }
 

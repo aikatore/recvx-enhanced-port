@@ -1559,13 +1559,10 @@ game as the disc has it, so a run is a **vanilla-equivalent mod** (in preparatio
   every machine. Out of steps the route finder no longer accepts the route (the C#'s timeout did): `routing/route.h`
   `RouteFinderOptions::AcceptOutOfSteps` (default off; on gives IntelOrca's accept behaviour) makes `Find` throw
   `RouteOutOfSteps`, and the generator's `ClassicRandomizer::FindRoute` turns that into a failed attempt: the key stage
-  retries with the next attempt's streams (`keys/a<attempt>`). A **15 s wall-clock cap** per check is only a safety
-  net: `RouteFinderOptions::Interrupt` (asked at the check's start and every 4096 steps; the clock is `capi.cpp`'s,
-  `GenHooks.NowMs`) stops the check, and the run fails with "This device is too slow for this configuration: a
-  softlock check took more than 15 s (N of 2000000 steps). See generation.log." - it never accepts a route or picks
-  another one, so a slow device never gets a different run, only none. A cancel stops a check the same way. Every
-  check logs `keys: softlock check n: S of 2000000 steps, ok|softlock|out of steps` (an interrupted one its steps and
-  milliseconds). The key stage is still a stub in M2: `FindRoute` is tested (ctest `biorand_golden`), used from M6.
+  retries with the next attempt's streams (`keys/a<attempt>`). There is **no time limit** (IntelOrca: steps only), so
+  every machine gets the same run and a slow one only takes longer. `RouteFinderOptions::Interrupt` (asked at the
+  check's start and every 4096 steps) exists only for cancel. Every check
+  logs `keys: softlock check n: S of 2000000 steps, ok|softlock|out of steps` (a cancelled one its steps). The key stage is still a stub in M2: `FindRoute` is tested (ctest `biorand_golden`), used from M6.
 - **The run's folder** `<mods>/biorand-runs/<id>/` (16 hex digits): `mod.ini` (`[mod]` name, kind, `disc = SLUS-20184
   <SLUS_201.84's hash>`; `[behaviours]` none; `[run]` generator, seed, id, `config = run.json`, `*_seed`), `run.json`
   (`{"config":...,"decisions":{...},"generator":...,"id":...,"seed":...}`, canonical, no game data: the run to share),
@@ -1619,7 +1616,7 @@ game as the disc has it, so a run is a **vanilla-equivalent mod** (in preparatio
   the menu (M1's small C core) and the module has its own copy; `BrnRead` reads ranges of a disc file instead of
   returning whole files (`RDX_LNK.AFS` is 588 MB); the generator version is hand-bumped, without the git hash (the
   golden digest would change with every commit); no room pass yet (nothing to patch: M5 reads, patches and writes
-  rooms one at a time); the solver budget (2,000,000 steps), the wall-clock cap (15 s) and the attempt limit (20) are
+  rooms one at a time); the solver budget (2,000,000 steps) and the attempt limit (20) are
   constants (`GenInput`, `ClassicRandomizer::MaxAttempts`), not yet `cvx_options.json` "internal";
   no free-space warning yet (a run is a few KB until M5); no `spoiler.txt`/`hints.html` (M9).
 

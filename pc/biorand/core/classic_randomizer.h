@@ -8,7 +8,8 @@
 // (GenFailure). The cancel flag is checked between stages and attempts (Cancelled).
 // Milestone M2: every stage is a stub that keeps the game as it is ("vanilla") and says so; only the seeds are real.
 // The key stage (M6) gets its route from FindRoute: the softlock solver's step budget decides (out of steps, the
-// attempt fails and the next attempt's streams are tried), a wall-clock cap only ever aborts the run.
+// attempt fails and the next attempt's streams are tried). No time limit: steps only (IntelOrca), so every machine
+// gets the same run; a slow one just takes longer.
 #pragma once
 
 #include "../routing/route.h"
@@ -29,12 +30,11 @@ namespace brn
         const int* Values = nullptr;    // the configuration (step indices, brn_config.h)
         const BjNode* Map = nullptr;    // data/cvx_map.json, parsed
         uint64_t SolverSteps = biorand::routing::RouteSolver::DefaultStepBudget;   // per softlock check: decides
-        uint64_t SolverWallMs = 15000;  // per softlock check: a safety cap that aborts the run, never changes it
     };
 
     struct GenHooks
     {
-        uint64_t (*NowMs)() = nullptr;               // timings for the log, the solver's wall-clock cap (capi.cpp); nullptr: none
+        uint64_t (*NowMs)() = nullptr;               // timings for the log (capi.cpp); nullptr: none
         const volatile int* Cancel = nullptr;        // set (any thread): stop at the next check
         void (*Progress)(void* ud, int stage) = nullptr;   // a stage (capi.h BRN_ST_*) begins
         void* Ud = nullptr;
@@ -84,8 +84,7 @@ namespace brn
         }
 
         // The route finder (biorand_routing) for one attempt of stage, logging each softlock check's steps. Out of solver
-        // steps: StageFailure (Attempts tries the next attempt). Past SolverWallMs in one check: GenFailure ("too slow",
-        // never another route). Cancelled: Cancelled.
+        // steps: StageFailure (Attempts tries the next attempt). Cancelled: Cancelled.
         biorand::routing::Route FindRoute(const char* stage, uint64_t seed, biorand::routing::GraphPtr graph);
 
     private:
