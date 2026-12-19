@@ -3,8 +3,10 @@
 // RouteSolverResult.cs, DeadEndInfo.cs, RouteFinderException.cs; see graph.h for the version and licence).
 //
 // Usage: build a graph (GraphBuilder), then RouteFinder(seed).Find(graph) -> Route: AllNodesVisited says whether
-// every lock got its key and the route is softlock-free (within the solver's budget); ItemToKey says which key is
-// in which item slot. Equal graph + seed + options give the same route on every machine (rng.h).
+// every lock got its key and the route is softlock-free; ItemToKey says which key is in which item slot. Equal graph +
+// seed + options give the same route on every machine (rng.h). A softlock check that runs out of solver steps makes
+// Find throw RouteOutOfSteps (the caller tries another seed), unless RouteFinderOptions::AcceptOutOfSteps (the C#'s
+// behaviour: accept the route).
 #pragma once
 
 #include "graph.h"
@@ -26,6 +28,7 @@ namespace biorand::routing
         Ok = 0,
         NodesRemaining = 1 << 0,
         PotentialSoftlock = 1 << 1,
+        OutOfSteps = 1 << 2,   // not in C#: the step budget ran out before the solver could tell (it was a timeout there)
     };
     inline RouteSolverResult operator|(RouteSolverResult a, RouteSolverResult b) { return (RouteSolverResult)((int)a | (int)b); }
     inline bool HasFlag(RouteSolverResult v, RouteSolverResult flag) { return ((int)v & (int)flag) == (int)flag; }
@@ -107,12 +110,34 @@ namespace biorand::routing
         using std::runtime_error::runtime_error;
     };
 
+    // Not in C#: a softlock check used up RouteFinderOptions::SolverStepBudget without an answer (and the options do
+    // not accept such a route). Deterministic: the same graph, seed and budget run out at the same step everywhere.
+    class RouteOutOfSteps : public std::runtime_error
+    {
+    public:
+        explicit RouteOutOfSteps(uint64_t steps)
+            : std::runtime_error("softlock check out of steps (" + std::to_string(steps) + ")"), Steps(steps) {}
+        uint64_t Steps;
+    };
+
+    // Not in C#: RouteFinderOptions::Interrupt said stop (the caller's wall-clock cap, a cancel). Never a result: the
+    // caller abandons the whole run.
+    class RouteInterrupted : public std::runtime_error
+    {
+    public:
+        explicit RouteInterrupted(uint64_t steps)
+            : std::runtime_error("softlock check interrupted after " + std::to_string(steps) + " steps"), Steps(steps) {}
+        uint64_t Steps;
+    };
+
     // ---- RouteSolver.cs: does every order of using consumable keys lead to every node? (universal semantics: if
     // the player could pick a wrong door first and get stuck, the route is softlockable)
     //
     // Bounded by work, not time (C#: a 5 s CancellationToken, so a slow PC could get another result): every solver
-    // step (a TrySolve or Expand round) counts against stepBudget; when it runs out the solver accepts the route
-    // (returns Ok), as the C# does on timeout. The count is the same on every machine, so is the result.
+    // step (a TrySolve or Expand round) counts against stepBudget; when it runs out the solver returns OutOfSteps
+    // (the C# returned Ok on timeout; RouteFinder decides by RouteFinderOptions::AcceptOutOfSteps). The count is the
+    // same on every machine, so is the result. interrupt (optional) is asked with the steps taken so far at the
+    // check's start (0) and every 4096 steps; true throws RouteInterrupted (a wall clock never changes a result).
     class RouteSolver
     {
     public:
@@ -121,7 +146,8 @@ namespace biorand::routing
         // in far fewer steps.
         static constexpr uint64_t DefaultStepBudget = 2000000;
 
-        explicit RouteSolver(uint64_t stepBudget = DefaultStepBudget) : _stepBudget(stepBudget) {}
+        explicit RouteSolver(uint64_t stepBudget = DefaultStepBudget, const std::function<bool(uint64_t)>* interrupt = nullptr)
+            : _stepBudget(stepBudget), _interrupt(interrupt) {}
         static RouteSolver Default() { return RouteSolver(); }
 
         RouteSolverResult Solve(const Route& route) const { return Solve(route, {}, nullptr); }
@@ -131,6 +157,7 @@ namespace biorand::routing
 
     private:
         uint64_t _stepBudget;
+        const std::function<bool(uint64_t)>* _interrupt;
     };
 
     // ---- RouteFinderOptions.cs
@@ -138,7 +165,12 @@ namespace biorand::routing
     {
         std::optional<int> DebugDepthLimit;                              // throws RouteFinderException when reached
         std::function<void(const DeadEndInfo&)> DebugDeadendCallback;
-        uint64_t SolverStepBudget = RouteSolver::DefaultStepBudget;     // per softlock check (not in C#: was 5 s)
+        // Not in C# (a 5 s timeout there): the softlock solver's work per check. Out of steps, Find throws
+        // RouteOutOfSteps; with AcceptOutOfSteps it accepts the route instead, as the C# did on timeout.
+        uint64_t SolverStepBudget = RouteSolver::DefaultStepBudget;
+        bool AcceptOutOfSteps = false;
+        std::function<bool(uint64_t steps)> Interrupt;                           // RouteSolver's interrupt
+        std::function<void(uint64_t steps, RouteSolverResult)> OnSolverCheck;   // each softlock check's work and answer
     };
 
     // ---- RouteFinder.cs
@@ -177,6 +209,7 @@ namespace biorand::routing
         static std::vector<Requirement> GetGuaranteedRequirements(const State& state, const Node& root);
         static ChecklistItem GetChecklistItem(const State& state, const Edge& edge);
         bool ValidateState(const State& state) const;
+        RouteSolverResult Check(const Route& route) const;   // the softlock solver under the options
         static bool AllKeysPlaced(const Route& route);
         static DeadEndInfo CreateDeadEndInfo(const State& state);
         static bool IsSatisfied(const State& state, const Edge& edge);

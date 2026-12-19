@@ -1,7 +1,9 @@
 /* EXTRA > BIORAND: the native randomizer's screen (docs/BIORAND_INGAME.md "Native BioRand"). A GAME SETUP-style
  * row screen (ui_rows.c, screen MS_RANDO) in title mode 30 (lobby_glue.c nb_screen), in both menu styles:
- *  - RUN (menu_layout.c): the seed (0..2^31-1, Confirm types it), RANDOM SEED, and GENERATE, shown but locked until the
- *    generator exists;
+ *  - RUN (menu_layout.c): the seed (0..2^31-1, Confirm types it), RANDOM SEED, the difficulty (GAME SETUP's) and GENERATE:
+ *    the generator module runs on a thread of its own (host/brn.c) under a dialog with its step and CANCEL; the run it
+ *    made (or found already made) becomes this game's mod pack and the game starts. A failure says why and where its
+ *    log is. GAME SETUP's START GAME with Game Type BioRand runs the same dialog (pc_brn_flow_open, setup_glue.c);
  *  - then one category per page of the option definition (pc/biorand/data/cvx_options.json, common's
  *    RandomizerConfigurationDefinition; embedded at build time), its groups as headings, one ML_RANDO row per item:
  *    switch On/Off, dropdown its options, range and percent left/right by its step. The rows are made at the
@@ -12,11 +14,15 @@
  * The seed and the configuration (the flat slash-path JSON object, canonical: sorted, every option) are kept in
  * <save_dir>/biorand-native.json, {"seed":n,"config":{...}}, written after each change; a file that does not read
  * keeps the defaults. Nothing here touches the legacy BioRand (BIORAND LEGACY, biorand_menu.c, recvx.ini biorand_seed).
- * The definition, values and rows live on the heap while the screen is open. Game thread. */
+ * The definition, values and rows live on the heap while the screen is open (or GAME SETUP's dialog runs). Game thread. */
 #include "../../decomp/include/ps2/veronica/prog/types.h"
 #include "../../decomp/include/ps2/veronica/prog/main.h"
 #include "../../decomp/include/ps2/veronica/prog/adv.h"
 #include "../../decomp/include/ps2/veronica/prog/sdfunc.h"
+#include "../../decomp/include/ps2/veronica/prog/padman.h"
+#include "../src/host/menu_mouse.h"
+#include "../src/host/brn.h"
+#include "../biorand/capi.h"
 #include "../src/host/menu_layout.h"
 #include "../src/host/lang.h"
 #include "../src/host/fileio.h"
@@ -34,6 +40,11 @@ void pc_ui_rect(float x0, float y0, float x1, float y1, unsigned int argb, float
 void pc_title_word_br(float cx, float y, unsigned int col, unsigned int shadow);   /* lobby_glue.c: BIORAND in plate letters */
 void voices_cache_path(char* p, size_t n, const char* name);                       /* teleport.c: <save_dir>/name */
 uint64_t SDL_GetTicks(void);
+int  pc_newgame_difficulty(int set);   /* host.c: GAME SETUP's difficulty (-1: read) */
+void pc_ui_dialog(float y0, float y1, float z, const char* l1, const char* l2, float sc2, unsigned int col2, int lines,
+                  const char* b0, const char* b1, int sel, int glyphs);   /* options_glue.c */
+int  pc_ui_dialog_hit(float y1, const char* b0, const char* b1, int glyphs, float x, float y);
+void pc_ui_dialog_place(const char* l1, const char* l2, float sc2, int lines, float extra, float* y0, float* y1);
 
 static const char definition[] = {
 #include "brn_options.inc"
@@ -52,6 +63,8 @@ static struct Brn {
     int seed;
     MenuRow rows[BRN_ITEMS];
     char page[BRN_PAGES][HEAD_MAX], group[BRN_ITEMS][HEAD_MAX];   /* the headings in capitals */
+    char msg[700];   /* the generator's dialog: why it failed */
+    char got[1400];  /* ... what the generator said: the run's folder, or why not */
 } *b;
 
 static const char* upper(char* out, const char* s)   /* ASCII capitals (the keys are English) */
@@ -108,19 +121,127 @@ static void load(void)
     } else save();
 }
 
-/* ---------------------------------------------------------------- the screen */
-void pc_brn_menu_close(void);
-void pc_brn_menu_open(void)
+/* ---------------------------------------------------------------- the definition and the values (the screen's, or GAME
+   SETUP's dialog alone) */
+static int state_open(void)
 {
     char err[160];
-    int i;
-    pc_brn_menu_close();
-    if (!(b = calloc(1, sizeof(*b)))) return;
+    if (!(b = calloc(1, sizeof(*b)))) return 0;
     if (brn_def_load(&b->def, definition, sizeof(definition) - 1, err, sizeof(err))) {   /* (ctest brn_config loads the same file) */
         host_log("biorand: the option definition does not load: %s\n", err);
         b->def.n = 0;
     }
     load();
+    return 1;
+}
+static void state_close(void)
+{
+    brn_def_free(&b->def);
+    free(b);
+    b = NULL;
+}
+
+/* ---------------------------------------------------------------- GENERATE: the generator's dialog
+   (host/brn.c runs it; the dialog shows its step, CANCEL stops it, a failure says why) */
+#define BOX_X0 112.0f   /* RETURN TO TITLE's box (options_glue.c pc_ui_dialog) */
+#define BOX_X1 528.0f
+#define Z_BOX 0.303f
+#define Z_BAR 0.32f
+#define Z_FILL 0.33f
+static struct {
+    int on, d, own, cancelling, failed;   /* own: b is the dialog's (GAME SETUP), not the screen's */
+    unsigned seed;
+    MouseTake mt;
+} fl;
+
+static void flow_begin(int d)
+{
+    char cfg[4096];
+    fl.on = 1, fl.d = d, fl.cancelling = fl.failed = 0;
+    fl.seed = (unsigned)b->seed;
+    brn_cfg_write(&b->def, b->v, cfg, sizeof(cfg));
+    if (!brn_gen_start(fl.seed, cfg)) {
+        brn_gen_poll(NULL, b->got, sizeof(b->got));
+        tr_snprintf(b->msg, sizeof(b->msg), tr("The BioRand generator could not be loaded (%s). Reinstall the game."), b->got);
+        fl.failed = 1;
+    }
+    CallSystemSe(0, 3);
+}
+
+/* once per frame while it is up: 0 on, 1 over (back), 2 the game starts (sys->gm_mode set, the run is this game's) */
+static int flow_frame(void)
+{
+    ADV_WORK* ap = &AdvWork;
+    unsigned int press = Pad[ap->PortId].press, ok = AdvGetOkButton() | 0x800 /* START */, cancel = AdvGetCancelButton();
+    char head[64], line[96], *m = b->got;
+    float y0, y1, f;
+    int stage = 0, st = fl.failed ? BRN_FAILED : brn_gen_poll(&stage, m, sizeof(b->got)), hit;
+    const char* btn = st == BRN_BUSY ? "CANCEL" : "OK";
+    menu_mouse_take(&fl.mt);
+    StopAdvScreenSaver(0);   /* (generating is no idle screen) */
+    if (st == BRN_DONE) {
+        fl.on = 0;
+        brn_play(m);
+        sys->gm_mode = fl.d;
+        host_log("biorand: the game starts with run %s, difficulty %d\n", m, fl.d);
+        return 2;
+    }
+    if (st == BRN_STOPPED || st == BRN_IDLE) { fl.on = 0; return 1; }
+    if (st == BRN_FAILED && !fl.failed) {
+        tr_snprintf(b->msg, sizeof(b->msg), tr("BioRand could not generate this game: %s"), m);
+        fl.failed = 1;
+    }
+    if (st == BRN_BUSY) {
+        snprintf(head, sizeof(head), tr("BIORAND - GENERATING SEED %d"), (int)fl.seed);
+        snprintf(line, sizeof(line), tr("Step %d of %d"), stage + 1, BRN_ST_COUNT);
+        pc_ui_dialog_place(head, line, 0.55f, 2, 30, &y0, &y1);
+        pc_ui_dialog(y0, y1, Z_BOX, head, fl.cancelling ? tr("Cancelling...") : line, 0.55f, 0xFFC0C0C0, 2, btn, NULL, 0, 0);
+        f = (float)stage / BRN_ST_COUNT;   /* the done part and the rest (as the legacy screen's bar) */
+        {
+            float x = BOX_X0 + 20 + (BOX_X1 - BOX_X0 - 40) * f, yb = y0 + 54 + 34 + 2.5f;
+            if (f > 0) pc_ui_rect(BOX_X0 + 20, yb, x, yb + 12, 0xFFFFE080, Z_FILL);
+            if (f < 1) pc_ui_rect(x, yb, BOX_X1 - 20, yb + 12, 0xFF303038, Z_BAR);
+        }
+    } else {
+        pc_ui_dialog_place(NULL, b->msg, 0.55f, 8, 0, &y0, &y1);   /* (the reason and where its log is: a long path) */
+        pc_ui_dialog(y0, y1, Z_BOX, NULL, b->msg, 0.55f, 0xFFFFC060, 8, btn, NULL, 0, 0);
+    }
+    hit = pc_ui_dialog_hit(y1, btn, NULL, 0, fl.mt.x, fl.mt.y);
+    if ((press & (ok | cancel)) || (fl.mt.left && hit >= 0) || fl.mt.right) {
+        if (st != BRN_BUSY) { CallSystemSe(0, 3); fl.on = 0; return 1; }
+        if (!fl.cancelling) { brn_gen_cancel(); fl.cancelling = 1; CallSystemSe(0, 0); }
+    }
+    return 0;
+}
+
+/* GAME SETUP's START GAME with Game Type BioRand (setup_glue.c): the dialog alone over its screen, with the seed and the
+   options EXTRA > BIORAND keeps; then pc_brn_flow once per frame (as flow_frame) */
+void pc_brn_flow_open(int d)
+{
+    if (!b && !state_open()) return;
+    fl.own = 1;
+    flow_begin(d);
+}
+void pc_brn_flow_close(void)   /* GAME SETUP closes under it (a soft reset): the generation stops */
+{
+    if (fl.on) brn_gen_cancel();
+    fl.on = 0;
+    if (fl.own) { fl.own = 0; state_close(); }
+}
+int pc_brn_flow(void)
+{
+    int r = fl.on ? flow_frame() : 1;
+    if (r && fl.own) { fl.own = 0; state_close(); }
+    return r;
+}
+
+/* ---------------------------------------------------------------- the screen */
+void pc_brn_menu_close(void);
+void pc_brn_menu_open(void)
+{
+    int i;
+    pc_brn_menu_close();
+    if (!state_open()) return;
     for (i = 0; i < b->def.npages; i++) menu_cats[MC_RANDO_P1 + i].name = upper(b->page[i], b->def.page[i]);
     for (i = 0; i < b->def.n; i++) {
         const BrnItem* it = &b->def.item[i];
@@ -143,13 +264,13 @@ void pc_brn_menu_close(void)
     g_brn_rows = NULL;
     g_brn_rows_n = 0;
     for (int i = 0; i < BRN_PAGES; i++) menu_cats[MC_RANDO_P1 + i].name = "";
-    brn_def_free(&b->def);
-    free(b);
-    b = NULL;
+    if (fl.on) brn_gen_cancel();   /* (the title ends: a soft reset) */
+    fl.on = 0;
+    state_close();
     host_log("biorand: native screen closed\n");
 }
 
-/* once per frame: 0 stay, 1 back to the title menu */
+/* once per frame: 0 stay, 1 back to the title menu, 2 GENERATE's new game (sys->gm_mode set, the run this game's) */
 int pc_brn_menu(void)
 {
     int r = 0;
@@ -159,7 +280,9 @@ int pc_brn_menu(void)
     AdvDwawOnePictureEx(0, 0xFFFFFFFF);   /* the title picture, darkened, under BIORAND's plate (as GAME SETUP under NEW GAME's) */
     pc_ui_rect(0, 0, 640, 480, 0x90000000, 0.012f);
     pc_title_word_br(320.0f, 6.0f, 0xFFFFFFFF, 192);
-    if (ui_rows_run(AdvWork.PortId, 1) == UR_BACK) r = 1;
+    if (fl.on) {   /* the generator's dialog over the darkened picture (no rows: their text would show through its box) */
+        if ((r = flow_frame()) == 1) r = 0;
+    } else if (ui_rows_run(AdvWork.PortId, 1) == UR_BACK) r = 1;
     if (r) pc_brn_menu_close();
     return r;
 }
@@ -224,10 +347,9 @@ const char* brn_row_lock(const MenuRow* m)
 {
     static char why[160];
     int i;
-    if (m->kind == ML_ACTION && m->arg == SA_BRN_GENERATE) return "Not ready yet: the native generator is still being built.";
-    if ((i = item_of(m)) < 0 || !b->def.item[i].requires) return NULL;
+    if ((i = item_of(m)) < 0 || !b->def.item[i].needs) return NULL;
     {
-        int k = brn_def_find(&b->def, b->def.item[i].requires);
+        int k = brn_def_find(&b->def, b->def.item[i].needs);
         if (k < 0 || b->v[k]) return NULL;
         tr_snprintf(why, sizeof(why), tr("Turn on %s first."), tr(b->def.item[k].label));
         return why;
@@ -237,7 +359,8 @@ const char* brn_row_lock(const MenuRow* m)
 int brn_action(const MenuRow* m)
 {
     char t[96];
-    if (!b || m->arg != SA_BRN_RANDOM) return UR_STAY;   /* (GENERATE: locked above) */
+    if (b && m->arg == SA_BRN_GENERATE) { flow_begin(pc_newgame_difficulty(-1)); return UR_STAY; }   /* (the dialog: pc_brn_menu) */
+    if (!b || m->arg != SA_BRN_RANDOM) return UR_STAY;
     b->seed = new_seed();
     save();
     tr_snprintf(t, sizeof(t), tr("New seed: %d"), b->seed);

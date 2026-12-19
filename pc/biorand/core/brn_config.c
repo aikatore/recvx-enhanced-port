@@ -86,15 +86,15 @@ int brn_def_load(BrnDef* d, const char* json, size_t len, char* err, size_t errn
                 it->page = d->npages;
                 it->group = text_of(g, "label");
                 it->first = first;
-                it->requires = bj_str(bj_get(req, it->id));
+                it->needs = bj_str(bj_get(req, it->id));
                 first = 0;
                 d->n++;
             }
         }
     }
     for (int i = 0; i < d->n; i++) {   /* (a rule names a switch) */
-        int k = d->item[i].requires ? brn_def_find(d, d->item[i].requires) : 0;
-        if (k < 0 || (d->item[i].requires && d->item[k].type != BRN_SWITCH)) { snprintf(err, errn, "%s: requires no switch", d->item[i].id); goto bad; }
+        int k = d->item[i].needs ? brn_def_find(d, d->item[i].needs) : 0;
+        if (k < 0 || (d->item[i].needs && d->item[k].type != BRN_SWITCH)) { snprintf(err, errn, "%s: requires no switch", d->item[i].id); goto bad; }
     }
     return 0;
 bad:

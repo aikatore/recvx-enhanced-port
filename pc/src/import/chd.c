@@ -829,6 +829,64 @@ int64_t pc_disc_size(FILE* f)
     return n;
 }
 
+/* ---------------------------------------------------------------- ISO 9660 (the importers, native BioRand)
+   imp_read_at: an ISO, or a CHD that pc_disc_open opened. imp_iso_find: `path` a file of the root, or folders and the
+   file with '/' between them (ENG/SYSMES1.ALD); any case */
+int64_t imp_read_at(FILE* f, int64_t off, void* buf, size_t n) { return pc_disc_read(f, off, buf, n); }
+static uint32_t iso32(const unsigned char* p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
+static int ascii_ncaseeq(const char* a, const char* b, size_t n)
+{
+    for (; n; n--, a++, b++)
+        if ((*a >= 'a' && *a <= 'z' ? *a - 32 : *a) != (*b >= 'a' && *b <= 'z' ? *b - 32 : *b)) return 0;
+    return 1;
+}
+
+int imp_iso_find(FILE* f, const char* path, int64_t* off, uint32_t* size)
+{
+    unsigned char pvd[2048], *dir;
+    if (!imp_read_at(f, 16 * 2048, pvd, 2048) || pvd[0] != 1 || memcmp(pvd + 1, "CD001", 5)) return 0;
+    uint32_t lba = iso32(pvd + 156 + 2), len = iso32(pvd + 156 + 10);
+    for (;;) {
+        const char* slash = strchr(path, '/');
+        size_t want = slash ? (size_t)(slash - path) : strlen(path);
+        int found = 0;
+        if (len > (1 << 20) || !(dir = malloc(len))) return 0;
+        if (imp_read_at(f, (int64_t)lba * 2048, dir, len))
+            for (uint32_t i = 0; i < len && !found;) {
+                int l = dir[i];
+                if (!l) { i = (i / 2048 + 1) * 2048; continue; }
+                if (i + l > len || l < 34) break;
+                int nl = dir[i + 32];
+                if (nl && 33 + nl <= l) {
+                    char n[64] = { 0 };
+                    memcpy(n, dir + i + 33, nl < 63 ? nl : 63);
+                    char* sc = strchr(n, ';');
+                    if (sc) *sc = 0;
+                    if (strlen(n) == want && ascii_ncaseeq(n, path, want) && !(dir[i + 25] & 2) == !slash) {
+                        lba = iso32(dir + i + 2);
+                        len = iso32(dir + i + 10);
+                        found = 1;
+                    }
+                }
+                i += l;
+            }
+        free(dir);
+        if (!found) return 0;
+        if (!slash) { *off = (int64_t)lba * 2048; *size = len; return 1; }
+        path = slash + 1;
+    }
+}
+
+int64_t pc_disc_file(FILE* f, const char* path, int64_t off, void* buf, int64_t n)
+{
+    int64_t at;
+    uint32_t size;
+    if (!f || !imp_iso_find(f, path, &at, &size)) return -1;
+    if (!buf) return size;
+    if (off < 0 || n < 0 || off > (int64_t)size || n > (int64_t)size - off) return -1;
+    return pc_disc_read(f, at + off, buf, (size_t)n) ? n : -1;
+}
+
 void pc_disc_close(FILE* f)
 {
     int i;

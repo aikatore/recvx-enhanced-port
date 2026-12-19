@@ -32,7 +32,7 @@ MenuCat menu_cats[MC_COUNT] = {
     [MC_RULES] = { MS_SETUP, "RULES", -1 },
     [MC_ENEMIES] = { MS_SETUP, "ENEMIES", -1 },
     [MC_CHARACTERS] = { MS_SETUP, "CHARACTERS", -1 },
-    [MC_BIORAND] = { MS_SETUP, "BIORAND", -1 },
+    [MC_BIORAND] = { MS_SETUP, "BIORAND LEGACY", -1 },
     [MC_COOP_RULES] = { MS_SETUP, "CO-OP RULES", -1 },
     [MC_CHAR_ADV] = { MS_SETUP, "ADVANCED", MC_CHARACTERS },
     [MC_BIO_POOL] = { MS_SETUP, "ITEM POOL AND WEAPONS", MC_BIORAND },
@@ -220,8 +220,8 @@ const MenuRow menu_rows[] = {
     { MC_COOP, NULL, ML_TEXT, NULL, 1, "Custom Server", .help = "Your own co-op server (name or name:port; empty: none). Confirm: type it." },
 
     /* ---------------------------------------------------------------- GAME SETUP > OVERVIEW (NEW GAME opens it on START GAME) */
-    { MC_OVERVIEW, NULL, ML_VAR, NULL, SV_GAME_TYPE, "Game Type", N("Standard", "BioRand"),
-      .help = "Standard: the game with the modifiers below. BioRand: doors and items randomized by BioRand (the BIORAND category); START GAME generates it if needed." },
+    { MC_OVERVIEW, NULL, ML_VAR, NULL, SV_GAME_TYPE, "Game Type", N("Standard", "BioRand Legacy", "BioRand"),
+      .help = "Standard: the game with the modifiers below. BioRand Legacy: doors and items randomized by the BioRand program (the BIORAND LEGACY category); START GAME generates it if needed. BioRand: the randomizer built into the game, with the seed and options of EXTRA > BIORAND; START GAME generates it." },
     { MC_OVERVIEW, NULL, ML_VAR, NULL, SV_DIFFICULTY, "Difficulty", N("Normal", "Easy", "Very Easy"),
       .help = "The game's difficulty. Easy and Very Easy give more ammunition and take less damage." },
     { MC_OVERVIEW, NULL, ML_VAR, NULL, SV_START_FROM, "Start From",
@@ -350,7 +350,10 @@ const MenuRow menu_rows[] = {
     { MC_RANDO, "SEED", ML_RANDO, "seed", .label = "Seed",
       .help = "The same seed with the same options makes the same game. Confirm: type a number." },
     { MC_RANDO, NULL, ML_ACTION, NULL, SA_BRN_RANDOM, "RANDOM SEED", .help = "Pick a new seed." },
-    { MC_RANDO, "GAME", ML_ACTION, NULL, SA_BRN_GENERATE, "GENERATE", .help = "Build the randomized game from your game disc with this seed and these options." },
+    { MC_RANDO, "GAME", ML_VAR, NULL, SV_DIFFICULTY, "Difficulty", N("Normal", "Easy", "Very Easy"),
+      .help = "The difficulty of the game GENERATE starts (GAME SETUP's)." },
+    { MC_RANDO, NULL, ML_ACTION, NULL, SA_BRN_GENERATE, "GENERATE",
+      .help = "Build the randomized game from your game disc with this seed and these options, then start it. In preparation: nothing is randomized yet." },
 
     /* ---------------------------------------------------------------- GAME SETUP > CO-OP RULES */
     { MC_COOP_RULES, NULL, ML_SET, "Loot Sharing" },

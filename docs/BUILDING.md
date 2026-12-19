@@ -51,7 +51,10 @@ cmake --build build
 ./build/pc/recvx            # first start asks for the disc image
 ```
 
-`CMAKE_BUILD_TYPE` defaults to `RelWithDebInfo`. The executable is `build/pc/recvx`; the
+`CMAKE_BUILD_TYPE` defaults to `RelWithDebInfo`. The executable is `build/pc/recvx`, next to it the native BioRand's
+generator module `librecvx_biorand.so` (built with the game, also by `--target recvx`; Windows `recvx_biorand.dll`,
+Android `librecvx_biorand.so` in the APK) and its standalone tool `recvx-biorand` (`--iso IMAGE --seed N [--config
+FILE] --out RUNS_DIR`, [BIORAND_INGAME.md "Native BioRand"](BIORAND_INGAME.md#native-biorand)); the
 co-op server and its test client are built alongside it (`build/pc/server/`).
 
 ### Running on older distributions (glibc)
@@ -246,7 +249,8 @@ Experimental: the [arm64](#arm64) game as an Android app (`android/`, for player
 [ANDROID.md](ANDROID.md)). It is SDL3's `android-project`: SDL's Java activity (its sources in
 `android/app/src/main/java/org/libsdl/app`, at the SDL version of `pc/CMakeLists.txt`, unchanged but for the lines marked `recvx:`: update
 both together), our `RecvxActivity`, and Gradle running this repository's CMake for the native part,
-`libmain.so` (the `recvx` target as a shared library, SDL3 linked into it, `-DRECVX_64BIT=ON`).
+`libmain.so` (the `recvx` target as a shared library, SDL3 linked into it, `-DRECVX_64BIT=ON`) and `librecvx_biorand.so`
+(the native BioRand's generator, which the game loads only to generate; Gradle's `targets`).
 `cmake/sdl_java_check.cmake` stops the Android build (and fails ctest `sdl_java` on the desktop) when the Java's
 `SDL_MAJOR/MINOR/MICRO_VERSION` differ from the fetched SDL's (SDLActivity would refuse to start) or a `recvx:` line
 is gone. After an SDL update: copy SDL's `android-project/app/src/main/java/org/libsdl/app/` over ours and put the
@@ -369,8 +373,8 @@ top-level `CMakeLists.txt` (`project(recvx_pc VERSION ...)`):
 
 | Archive | Contents |
 |---|---|
-| `recvx-enhanced-port-VER-linux-i686.tar.gz` | `recvx` (stripped), README, LICENSE, THIRD_PARTY_NOTICES, CHANGELOG, `docs/USER_GUIDE.md`, `recomplauncher.json`, `licenses/`, empty `mods/` and `mods/textures/` (each with a short README.txt) |
-| `recvx-enhanced-port-VER-windows-x86.zip` | `recvx.exe` (stripped), the same docs and folders |
+| `recvx-enhanced-port-VER-linux-i686.tar.gz` | `recvx` and `librecvx_biorand.so` (the native BioRand's generator, loaded at run time; both stripped), README, LICENSE, THIRD_PARTY_NOTICES, CHANGELOG, `docs/USER_GUIDE.md`, `recomplauncher.json`, `licenses/`, empty `mods/` and `mods/textures/` (each with a short README.txt) |
+| `recvx-enhanced-port-VER-windows-x86.zip` | `recvx.exe` and `recvx_biorand.dll` (stripped), the same docs and folders |
 | `recvx-enhanced-port-VER-linux-x86_64.tar.gz`, `...-windows-x64.zip` | the experimental [64-bit builds](#64-bit-configuration), as above (`x86_64-w64-mingw32-strip`: `WIN64_STRIP` or `$MINGW_PREFIX/bin`) |
 | `recvx-enhanced-port-VER-linux-arm64.tar.gz`, `...-windows-arm64.zip` | the experimental [arm64 builds](#arm64), as above (`aarch64-linux-gnu-strip`: `ARM64_STRIP`, `strip` on an arm64 machine; `aarch64-w64-mingw32-strip`: `WINARM64_STRIP` or `$LLVM_MINGW/bin`) |
 | `recvx-server-VER-linux-x86_64.tar.gz` | `recvx-server` (static), `recvx-client`, example config, systemd unit, `docs/SERVER.md`, `licenses/` |
@@ -596,7 +600,10 @@ more):
 | `hub_walk` | (Linux, the disc, a rootless network namespace) the hub hall's walkable floor against `hub_hall.h`'s bounds in game (`pc/tools/hub_walk_check.sh`, docs/HUB.md 6.4): 16 walks (the arcade passages through the niche under the landing, the colonnades' gaps, behind the pillars, the lanes, the stairs' front, the entrance wall, the gallery) each reach their line and are never put back on a spawn point |
 | `tools_py`, `tools_re4` | the map tools' own Python tests (`pc/tools`, `pc/tools/re4`, no disc; `test_hub_room.py`: `hub_hall.h`'s boxes and 32 spawn points, with `RECVX_ISO` every spawn point clear of the hub room's walls; and the parked RPD hall recreation's budgets, entries, triggers and camera coverage; `test_perf_bench.py`: the performance benchmark's comparison on synthetic runs and its reading of the in-game benchmark's CSV); `tools_re4` needs numpy and Pillow and is left out without them |
 | `cvx_map`, `cvx_map_disc` | the native BioRand's CVX map (`pc/biorand/data/cvx_map.json`, made once by `pc/tools/biorand_cvx_map.py` from BioRand classic's data): strict JSON, its schema, every item type in the catalogue, one identity per item slot, doors that name each other, the three segment ends in order; `cvx_map_disc` (the disc, `RECVX_ISO`) every exit of every room file of a door-randomized room claimed (a door, a nop range or the room's kept exits), every door's trigger, script offsets and entrance, and every item slot's it_flg and record as the room scripts bind them |
-| `biorand_routing` | (`pc/biorand/routing/CMakeLists.txt`) the standalone BioRand key router: BioRand common's `TestRouting.cs`, `TestRouteSolving.cs` and `TestRoutingExamples.cs` (RE2 and RE9 graphs) ported; the solver's step budget; golden digests of the RNG and of whole routes (equal on every platform: a deliberate change updates them); locality (an unconnected room, which renumbers every id, or a slot no key fits, moves no key) |
+| `biorand_routing` | (`pc/biorand/routing/CMakeLists.txt`) the standalone BioRand key router: BioRand common's `TestRouting.cs`, `TestRouteSolving.cs` and `TestRoutingExamples.cs` (RE2 and RE9 graphs) ported; the solver's step budget (out of steps: no answer, `OutOfSteps`; the finder then throws `RouteOutOfSteps` unless `AcceptOutOfSteps`, the C#'s behaviour) and its interrupt (asked at 0 and every 4096 steps); golden digests of the RNG and of whole routes (equal on every platform: a deliberate change updates them); locality (an unconnected room, which renumbers every id, or a slot no key fits, moves no key) |
+| `biorand_golden` | (`pc/biorand/CMakeLists.txt`) the native BioRand's generator without a disc (`tests/test_biorand_gen.cpp`): seeds 1, 2, 3, 42, 123456 x four configurations -> `run.json`, digested into one golden value that must be the same on every platform (a deliberate change of any decision bumps the generator version in `capi.cpp` and the digest together); configurations normalize to one canonical text; run ids; a failing stage retried with its reason logged, the run failed after 20 attempts; the route finder under the generator (each softlock check's steps logged; out of steps a failed attempt, never an accepted route; a check past the wall-clock cap, on a made-up clock, aborts the run as "too slow"; a cancel cancels); `brn_generate` over a made-up disc (the run's folder, "already generated", cancel, a wrong disc and its `failed-<id>/generation.log`, pruning to the newest runs) |
+| `biorand_tool` | the standalone `recvx-biorand`: exit codes (usage, config, a missing disc with its log); with `RECVX_ISO` a vanilla-equivalent run from the disc and "already generated" the second time |
+| `biorand_lint` | no `float`, `double`, `<random>`, `rand()`, unordered containers, `std::hash`, clocks or `time()` in the generator's decision code (`pc/biorand/core`, `cvx`, `routing`; comments and strings left out) |
 
 Not ctests (they need the disc image, a GPU and more): `pc/tools/hands_check.sh OUT` (with a Darkside Chronicles import,
 `DSC_IMPORT`, or its disc, `DSC_DISC`; `RECVX_BIN` for the x86_64 build) plays the player, the cutscene double and the

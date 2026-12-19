@@ -27,6 +27,9 @@ int chd_meta(Chd* c, int i, char tag[4], char* txt, size_t n);    /* the i-th me
 FILE* pc_disc_open(const char* path, char* err, int en);
 int pc_disc_read(FILE* f, int64_t off, void* dst, size_t n);      /* 1 if all n bytes were read */
 void pc_disc_close(FILE* f);
+/* a file of the disc image f by its ISO 9660 path ("SLUS_201.84", "ENG/SYSMES1.ALD"; any case): buf NULL gives its size
+   (-1 missing), else n bytes at off into buf: n, -1 not there or unreadable (native BioRand's reader, capi.h BrnRead) */
+int64_t pc_disc_file(FILE* f, const char* path, int64_t off, void* buf, int64_t n);
 int pc_disc_is_chd(FILE* f);                                       /* 1: a CHD (its reads decode) */
 int64_t pc_disc_size(FILE* f);                                     /* the bytes pc_disc_read reads (a CHD: its sectors'; an ISO: the
                                                                       file's), -1 unknown */

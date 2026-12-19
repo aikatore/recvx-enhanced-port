@@ -26,47 +26,8 @@ void host_log(const char* fmt, ...);   /* (host/log.c) */
 #define NBD_VERTS (1 << 20)      /* a model's vertices and strip indices, at most (far above Outbreak's) */
 #define NBD_INDICES (1 << 24)
 
-/* (an ISO, or a CHD that pc_disc_open opened: chd.c) */
-int64_t imp_read_at(FILE* f, int64_t off, void* buf, size_t n) { return pc_disc_read(f, off, buf, n); }
 static uint32_t le32(const unsigned char* p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
-
-/* ---------------------------------------------------------------- ISO 9660
-   `path`: a file of the root, or folders and the file with '/' between them (ENG/SYSMES1.ALD); any case */
-int imp_iso_find(FILE* f, const char* path, int64_t* off, uint32_t* size)
-{
-    unsigned char pvd[SECTOR], *dir;
-    if (!imp_read_at(f, 16 * SECTOR, pvd, SECTOR) || pvd[0] != 1 || memcmp(pvd + 1, "CD001", 5)) return 0;
-    uint32_t lba = le32(pvd + 156 + 2), len = le32(pvd + 156 + 10);
-    for (;;) {
-        const char* slash = strchr(path, '/');
-        size_t want = slash ? (size_t)(slash - path) : strlen(path);
-        int found = 0;
-        if (len > (1 << 20) || !(dir = malloc(len))) return 0;
-        if (imp_read_at(f, (int64_t)lba * SECTOR, dir, len))
-            for (uint32_t i = 0; i < len && !found;) {
-                int l = dir[i];
-                if (!l) { i = (i / SECTOR + 1) * SECTOR; continue; }
-                if (i + l > len || l < 34) break;
-                int nl = dir[i + 32];
-                if (nl && 33 + nl <= l) {
-                    char n[64] = { 0 };
-                    memcpy(n, dir + i + 33, nl < 63 ? nl : 63);
-                    char* sc = strchr(n, ';');
-                    if (sc) *sc = 0;
-                    if (strlen(n) == want && !SDL_strncasecmp(n, path, want) && !(dir[i + 25] & 2) == !slash) {
-                        lba = le32(dir + i + 2);
-                        len = le32(dir + i + 10);
-                        found = 1;
-                    }
-                }
-                i += l;
-            }
-        free(dir);
-        if (!found) return 0;
-        if (!slash) { *off = (int64_t)lba * SECTOR; *size = len; return 1; }
-        path = slash + 1;
-    }
-}
+/* (imp_read_at, imp_iso_find: chd.c) */
 
 /* ---------------------------------------------------------------- AFS */
 

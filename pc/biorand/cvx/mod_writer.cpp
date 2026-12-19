@@ -1,0 +1,122 @@
+#include "mod_writer.h"
+
+#include "../core/mod_builder.h"
+
+#include <algorithm>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+#include <vector>
+
+namespace fs = std::filesystem;
+
+namespace brn
+{
+    static fs::path P(const std::string& utf8) { return fs::u8path(utf8); }
+
+    static bool IsRunName(const std::string& n)
+    {
+        return n.size() == 16 && std::all_of(n.begin(), n.end(), [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); });
+    }
+
+    ModWriter::ModWriter(const std::string& runs_dir, uint64_t id) : _runs(runs_dir), _hex(Hex64(id))
+    {
+        _tmp = runs_dir + "/.tmp-" + _hex;
+        _final = runs_dir + "/" + _hex;
+    }
+
+    bool ModWriter::Exists(const std::string& runs_dir, uint64_t id)
+    {
+        std::ifstream f(P(runs_dir + "/" + Hex64(id) + "/mod.ini"), std::ios::binary);
+        std::stringstream ss;
+        ss << f.rdbuf();
+        return f && ss.str().find("\nid = " + Hex64(id) + "\n") != std::string::npos;
+    }
+
+    void ModWriter::Begin()
+    {
+        std::error_code ec;
+        fs::remove_all(P(_tmp), ec);   // (a run killed while it wrote)
+        fs::create_directories(P(_tmp), ec);
+        if (ec)
+            throw WriteFailure("Cannot create " + _tmp + ": " + ec.message());
+        _open = true;
+    }
+
+    void ModWriter::File(const std::string& name, const std::string& bytes)
+    {
+        std::ofstream f(P(_tmp + "/" + name), std::ios::binary | std::ios::trunc);
+        f.write(bytes.data(), (std::streamsize)bytes.size());
+        f.close();
+        if (!f)
+            throw WriteFailure("Cannot write " + _tmp + "/" + name + " (is the disk full?)");
+    }
+
+    void ModWriter::Commit()
+    {
+        std::error_code ec;
+        fs::remove_all(P(_final), ec);   // (a folder of this id without a complete mod.ini: Exists said no)
+        fs::rename(P(_tmp), P(_final), ec);
+        if (ec)
+            throw WriteFailure("Cannot rename " + _tmp + " to " + _final + ": " + ec.message());
+        _open = false;
+    }
+
+    void ModWriter::Abort()
+    {
+        std::error_code ec;
+        if (_open)
+            fs::remove_all(P(_tmp), ec);
+        _open = false;
+    }
+
+    void ModWriter::Failed(const std::string& log)
+    {
+        std::error_code ec;
+        Abort();
+        for (const auto& e : fs::directory_iterator(P(_runs), ec))   // the newest failure only
+            if (e.path().filename().u8string().rfind("failed-", 0) == 0)
+                fs::remove_all(e.path(), ec);
+        std::string dir = _runs + "/failed-" + _hex;
+        fs::create_directories(P(dir), ec);
+        std::ofstream f(P(dir + "/generation.log"), std::ios::binary | std::ios::trunc);
+        f << log;
+    }
+
+    std::string ModWriter::ModIni(uint32_t seed, uint64_t id, const std::string& version, const DiscId& disc, const std::string& seeds_ini)
+    {
+        std::string s;
+        s += "; A run of the native BioRand (docs/BIORAND_INGAME.md \"Native BioRand\"), generated from your own disc.\n";
+        s += "; Its room files hold disc data: keep them to yourself. Share the run instead (run.json: seed and options).\n";
+        s += "[mod]\nname = BioRand " + std::to_string(seed) + "\nkind = biorand\n";
+        s += "disc = SLUS-20184 " + Hex64(disc.ExeHash) + "\n";
+        s += "[behaviours]\n";   // (none yet: nothing is randomized before milestone M5)
+        s += "[run]\ngenerator = " + version + "\nseed = " + std::to_string(seed) + "\nid = " + Hex64(id) + "\nconfig = run.json\n";
+        s += seeds_ini;
+        return s;
+    }
+
+    int PruneRuns(const std::string& runs_dir, int keep, const std::string& keep_id)
+    {
+        std::error_code ec;
+        std::vector<std::pair<fs::file_time_type, fs::path>> runs;
+        std::vector<fs::path> gone;
+        for (const auto& e : fs::directory_iterator(P(runs_dir), ec))
+        {
+            std::string n = e.path().filename().u8string();
+            std::error_code ec2;
+            if (n.rfind(".tmp-", 0) == 0)
+                gone.push_back(e.path());
+            else if (IsRunName(n) && n != keep_id && fs::exists(e.path() / "mod.ini", ec2))
+                runs.push_back({fs::last_write_time(e.path() / "mod.ini", ec2), e.path()});
+        }
+        std::sort(runs.begin(), runs.end(), [](const auto& a, const auto& b) { return a.first != b.first ? a.first > b.first : a.second < b.second; });
+        keep -= !keep_id.empty();   // (keep_id counts as one of the kept)
+        for (size_t i = (size_t)std::max(keep, 0); i < runs.size(); i++)
+            gone.push_back(runs[i].second);
+        int n = 0;
+        for (const auto& p : gone)
+            n += fs::remove_all(p, ec) > 0;
+        return n;
+    }
+}

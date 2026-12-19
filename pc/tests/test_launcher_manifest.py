@@ -83,6 +83,7 @@ try:
     kinds = {'--linux': ('recvx', 'linux-i686.tar.gz'), '--linux64': ('recvx', 'linux-x86_64.tar.gz'),
              '--linuxarm64': ('recvx', 'linux-arm64.tar.gz'), '--windows': ('recvx.exe', 'windows-x86.zip'),
              '--windows64': ('recvx.exe', 'windows-x64.zip')}
+    module = {'recvx': 'librecvx_biorand.so', 'recvx.exe': 'recvx_biorand.dll'}   # (native BioRand's generator, next to it)
     if not shutil.which('zip'):
         print('no zip: the Windows archives are not made')
         kinds = {k: v for k, v in kinds.items() if v[0] == 'recvx'}
@@ -91,8 +92,9 @@ try:
         b = os.path.join(tmp, 'build' + opt.replace('-', '_'))
         os.makedirs(os.path.join(b, 'pc'))
         os.makedirs(os.path.join(b, 'licenses'))
-        with open(os.path.join(b, 'pc', exe), 'wb') as f:
-            f.write(b'made up')
+        for n in (exe, module[exe]):
+            with open(os.path.join(b, 'pc', n), 'wb') as f:
+                f.write(b'made up')
         with open(os.path.join(b, 'licenses', 'x.txt'), 'w') as f:
             f.write('licence\n')
         args += [opt, b]
@@ -116,6 +118,7 @@ try:
                 names = t.getnames()
                 got = t.extractfile(f'{top}/recomplauncher.json').read() if f'{top}/recomplauncher.json' in names else None
         check(f'{top}/{exe}' in names, f'{name}: {top}/{exe}')
+        check(f'{top}/{module[exe]}' in names, f'{name}: {top}/{module[exe]}')
         check(got == want, f'{name}: {top}/recomplauncher.json, the repository\'s, next to {exe}')
 finally:
     shutil.rmtree(tmp)

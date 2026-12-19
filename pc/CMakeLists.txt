@@ -90,9 +90,9 @@ target_compile_definitions(zstd_dec PRIVATE ZSTD_DISABLE_ASM ZSTD_LEGACY_SUPPORT
 add_subdirectory(server)
 # Co-op hub server (pc/hub: recvx-hub) and the hub protocol it shares with the game (src/net/hub_proto.c)
 add_subdirectory(hub)
-# BioRand key routing (pc/biorand/routing: the standalone biorand_routing library and its test; integer only, so
-# it needs none of the flags below)
-add_subdirectory(biorand/routing)
+# native BioRand (pc/biorand: the key routing library, the generator, its module recvx_biorand and tool recvx-biorand;
+# integer only, so it needs none of the flags below; its targets set -fsigned-char themselves)
+add_subdirectory(biorand)
 
 # everything from here on (the game, the platform layer, the tests): RECVX_FP_FLAGS
 add_compile_options(${RECVX_FP_FLAGS})
@@ -183,6 +183,7 @@ set_source_files_properties(${GLUE_SOURCES} PROPERTIES COMPILE_OPTIONS "-Wall;-W
 set_source_files_properties(glue/spoiler_menu.c PROPERTIES COMPILE_OPTIONS "-Wall;-Wno-unused-function;-Os")
 set_source_files_properties(src/host/spoiler.c PROPERTIES COMPILE_OPTIONS "-Os")   # (its door map layout: once per log)
 set_source_files_properties(glue/brn_menu.c PROPERTIES COMPILE_OPTIONS "-Wall;-Wno-unused-function;-Os")   # (EXTRA > BIORAND: a menu)
+set_source_files_properties(src/host/brn.c PROPERTIES COMPILE_OPTIONS "-Os")   # (... and its generator's job)
 if(WIN32)
     # GCC (not MSVC) bitfield layout, as on Linux and the EE
     target_compile_options(recvx_game PRIVATE -mno-ms-bitfields)
@@ -272,6 +273,7 @@ add_executable(recvx ${LAYOUT_PAD_SRC} ${RECVX_RES} $<TARGET_OBJECTS:recvx_game>
                $<$<TARGET_EXISTS:glibc_compat>:$<TARGET_OBJECTS:glibc_compat>>)
 endif()
 target_link_libraries(recvx PRIVATE imgui SDL3::SDL3 miniupnpc::miniupnpc natpmp monocypher zstd_dec m)
+add_dependencies(recvx recvx_biorand)   # native BioRand's generator module, loaded at run time (src/host/brn.c): built with the game
 if(WIN32)
     target_link_libraries(recvx PRIVATE ws2_32 pthread shell32 dwmapi)   # co-op UDP (src/net); clock_gettime (winpthreads); borderless corners (settings.c)
     target_link_libraries(recvx PRIVATE winhttp)   # the BioRand CLI download (src/net/biorand_dl.c), a system DLL

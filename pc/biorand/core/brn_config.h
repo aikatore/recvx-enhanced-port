@@ -24,7 +24,7 @@ typedef struct BrnItem {
     const char* label;
     const char* desc;
     const char* group;       /* its group's label (the first item of a group carries the heading) */
-    const char* requires;    /* internal.requires: greyed while this switch is off, NULL none */
+    const char* needs;       /* internal.requires: greyed while this switch is off, NULL none */
     int page, first;         /* page index; the first item of its group */
     int type;                /* BRN_* */
     int scale;               /* 1, or 10000 (percent, a fractional range) */

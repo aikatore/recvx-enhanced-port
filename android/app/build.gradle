@@ -40,7 +40,7 @@ android {
                 // optimized as on the desktop (RelWithDebInfo: -O2) in debug and release builds alike
                 arguments(*(['-DRECVX_64BIT=ON', '-DANDROID_STL=c++_static', '-DCMAKE_BUILD_TYPE=RelWithDebInfo',
                         "-DRECVX_LICENSES_DIR=${new File(licenseAssets, 'licenses')}"] + depArgs))
-                targets 'recvx'
+                targets 'recvx', 'recvx_biorand'   // (librecvx_biorand.so: native BioRand's generator, loaded at run time)
             }
         }
         ndk {
