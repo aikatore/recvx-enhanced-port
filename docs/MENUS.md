@@ -170,7 +170,7 @@ bullets drawn in the game's font; links and `code` as plain text); the screen's 
 **EXTRA > BIORAND** (the native randomizer, in preparation; [BIORAND_INGAME.md "Native BioRand"](BIORAND_INGAME.md#native-biorand))
 opens a row screen of its own (`MS_RANDO`, in both menu styles) under the BIORAND plate: RUN (Seed: Confirm types it, 0 to
 2147483647; RANDOM SEED; Difficulty, GAME SETUP's; GENERATE: the generator's dialog with its step, a bar and CANCEL, then
-the new game plays the run made; nothing is randomized yet) and one category per page of the option definition
+the new game plays the run made: its start inventory and items; keys and doors not yet) and one category per page of the option definition
 `pc/biorand/data/cvx_options.json` (DOORS, INVENTORY, ITEMS, ENEMIES, CHARACTERS), its groups as headings. Switches,
 dropdowns, ranges and percentages change with left / right as GAME SETUP's rows; a row whose switch is off is greyed
 ("Turn on ... first."). The seed and the options are kept in `<save>/biorand-native.json`, not in `recvx.ini`. The EXTRA

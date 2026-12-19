@@ -2,8 +2,8 @@
 """ctest biorand_tool: the standalone generator recvx-biorand (pc/biorand/tool/main.cpp).
  - usage errors exit 2; an unreadable config 3; a disc image that is not there 4, with the failure's
    generation.log in RUNS/failed-<id>/;
- - with RECVX_ISO (the user's disc, read only): a vanilla-equivalent run (mod.ini, run.json, generation.log, no room
-   file), "already generated" the second time.
+ - with RECVX_ISO (the user's disc, read only): a run (mod.ini, run.json, generation.log and the room files its items
+   changed; ctest biorand_disc reads them back), "already generated" the second time.
 Usage: test_biorand_tool.py TOOL WORK_DIR [EMULATOR...]"""
 import os
 import shutil
@@ -51,11 +51,13 @@ def main():
         check(code == 0 and os.path.isdir(folder), f"the disc's run: exit {code}: {out}")
         if code == 0:
             names = sorted(os.listdir(folder))
-            check(names == ["generation.log", "mod.ini", "run.json"], f"the run's files: {names}")
+            rooms = [n for n in names if n.startswith("RM_") and n.endswith(".RDX")]
+            check(sorted(set(names) - set(rooms)) == ["generation.log", "mod.ini", "run.json"] and "RM_0000.RDX" in rooms and len(rooms) > 50,
+                  f"the run's files: {names}")
             ini = open(os.path.join(folder, "mod.ini")).read()
             check("disc = SLUS-20184 " in ini and "seed = 4242" in ini, "mod.ini")
             log = open(os.path.join(folder, "generation.log")).read()
-            check("disc: SLUS_201.84" in log and "result: ok" in log, "the log")
+            check("disc: SLUS_201.84" in log and "result: ok" in log and f"room files: {len(rooms)} changed" in log, "the log")
             code, out = run("--iso", iso, "--seed", "4242", "--config", cfg, "--out", runs)
             check(code == 0 and "already generated" in out, f"again: exit {code}: {out}")
     else:

@@ -6,7 +6,8 @@
 // A stage that can fail runs in Attempts: a failed attempt (StageFailure) is logged with its reason and retried with
 // the next attempt number (which goes into its streams' names, plan §3.5), up to MaxAttempts; then the run fails
 // (GenFailure). The cancel flag is checked between stages and attempts (Cancelled).
-// Milestone M2: every stage is a stub that keeps the game as it is ("vanilla") and says so; only the seeds are real.
+// Milestone M5: the start inventory and the items are real (core/items.cpp); doors, locks and keys are still stubs that
+// keep the game as it is ("vanilla") and say so; the seeds are real.
 // The key stage (M6) gets its route from FindRoute: the softlock solver's step budget decides (out of steps, the
 // attempt fails and the next attempt's streams are tried). No time limit: steps only (IntelOrca), so every machine
 // gets the same run; a slow one just takes longer.
@@ -90,6 +91,9 @@ namespace brn
     private:
         void CheckCancel() const;
         int Option(const char* id) const;   // the item's value index, -1 when the definition has no such item
+        // the item's value at scale (switch and dropdown: the index), dflt when the definition has no such item
+        int Value(const char* id, int scale, int dflt) const;
+        bool Switch(const std::string& id) const { return Value(id.c_str(), 1, 0) != 0; }
         void Stage(int stage, const char* name, void (ClassicRandomizer::*fn)());
         void Vanilla(const char* decision, const char* why);
         void Inventory();

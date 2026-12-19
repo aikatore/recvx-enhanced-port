@@ -18,6 +18,7 @@ extern "C" {
 enum { BRN_SWITCH, BRN_RANGE, BRN_PERCENT, BRN_DROPDOWN };
 #define BRN_PAGES 6     /* at most (the menu's categories) */
 #define BRN_ITEMS 128
+#define BRN_CFG_MAX 16384   /* a canonical configuration's text fits (with its NUL) */
 
 typedef struct BrnItem {
     const char* id;

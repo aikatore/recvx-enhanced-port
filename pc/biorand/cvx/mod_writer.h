@@ -1,5 +1,5 @@
 // The generated mod's folder (plan §1.3): <runs>/<id>/ with mod.ini ([mod], [behaviours], [run]; host/modpack.h reads
-// it), run.json, generation.log and the room files that changed (none before milestone M5: a vanilla-equivalent mod).
+// it), run.json, generation.log and the room files that changed (cvx/rooms.h).
 // Written into <runs>/.tmp-<id>/ and renamed into place when complete, so a half-written run is never played; a failed
 // run's log goes to <runs>/failed-<id>/ (the newest failure only). Paths are UTF-8 (std::filesystem::u8path).
 #pragma once

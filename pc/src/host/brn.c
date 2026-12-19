@@ -4,6 +4,7 @@
 #include "modpack.h"
 #include "../import/chd.h"
 #include "../../biorand/capi.h"
+#include "../../biorand/core/brn_config.h"
 #include <SDL3/SDL.h>
 #include <stdio.h>
 #include <string.h>
@@ -26,7 +27,7 @@ static struct Job {   /* on the heap (made at the first GENERATE): no room taken
     int cancel;                /* (atomic; the module polls it) */
     int result;
     unsigned seed;
-    char config[4096];
+    char config[BRN_CFG_MAX];
     char runs[1100];
     char msg[1400];
     BrnProgress p;

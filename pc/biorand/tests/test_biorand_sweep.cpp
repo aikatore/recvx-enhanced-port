@@ -1,0 +1,181 @@
+// ctest biorand_sweep: the item stages' proportionality and independence (REQUIREMENTS.md §10, plan §3.4 and §6 M5).
+// Each option of the inventory and item pages moved one step (up, or down at its top) on SEEDS seeds against the
+// defaults, the decisions compared:
+//  - independence: doors, locks, keys and the seeds never move; an item option moves no inventory decision;
+//  - proportionality, reported: what one step of every option moves. The item stages count as classic staging does
+//    (IntelOrca: port the C# as it is; only the door and key randomizers get the new design): per item ceil(w / total *
+//    slots), the items with the fewest first, the last ones truncated. One step (0.05) of one ratio changes that item's
+//    count by a slot or two and so its place in that order, which moves the truncation to another item: measured on 200
+//    seeds about 17 of ~256 slots in the median run, 31 at most - the plan's example bound (3% / 1%, question I4) does
+//    not hold for staging's counting. Which slots an item gets is stable (a key per slot and item, not a shared draw
+//    sequence, which moved 246 of 256), so the guard here is loose: at most 20% of the randomized slots per item of
+//    the option's kind. A stack size step changes no slot's item, only amounts of that kind; every other option is
+//    reported (a weapon on or off, the start inventory: allowed knock-on effects).
+// Usage: test_biorand_sweep [SEEDS] (default 40; the proof used 200)
+#include "../capi.h"
+#include "../core/brn_config.h"
+#include "../core/items.h"
+
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <map>
+#include <string>
+#include <vector>
+
+static const char kDefinition[] = {
+#include "brn_options.inc"
+};
+static const char kMap[] = {
+#include "cvx_map.inc"
+};
+
+static int fails;
+
+static std::string Decisions(uint32_t seed, const std::string& cfg)
+{
+    std::vector<char> out(1 << 17);
+    int n = brn_decisions(seed, cfg.c_str(), out.data(), (int)out.size());
+    return n < 0 ? std::string() : std::string(out.data(), (size_t)n);
+}
+
+// run.json's decisions: name -> its value's text
+static std::map<std::string, std::string> Split(const std::string& j)
+{
+    std::map<std::string, std::string> m;
+    size_t p = j.find("\"decisions\":{");
+    if (p == std::string::npos)
+        return m;
+    p += 13;
+    while (p < j.size() && j[p] == '"')
+    {
+        size_t k = j.find('"', p + 1);
+        std::string name = j.substr(p + 1, k - p - 1);
+        size_t v = k + 2, q = v;
+        int depth = 0;
+        bool str = false;
+        for (; q < j.size(); q++)
+        {
+            char c = j[q];
+            if (str)
+            {
+                if (c == '\\')
+                    q++;
+                else if (c == '"')
+                    str = false;
+                continue;
+            }
+            if (c == '"')
+                str = true;
+            else if (c == '{' || c == '[')
+                depth++;
+            else if (c == '}' || c == ']')
+            {
+                if (!depth)
+                    break;
+                depth--;
+            }
+            else if (c == ',' && !depth)
+                break;
+        }
+        m[name] = j.substr(v, q - v);
+        p = q + 1;
+    }
+    return m;
+}
+
+static std::string ItemOf(const std::string& v)   // a slot's item ("" for anything else)
+{
+    size_t p = v.find("\"item\":");
+    return p == std::string::npos ? "" : v.substr(p + 7, v.find_first_of(",}", p) - p - 7);
+}
+
+int main(int argc, char** argv)
+{
+    int seeds = argc > 1 ? atoi(argv[1]) : 40;
+    BrnDef def;
+    char err[160];
+    if (brn_def_load(&def, kDefinition, sizeof(kDefinition) - 1, err, sizeof(err)))
+    {
+        printf("FAIL the definition: %s\n", err);
+        return 1;
+    }
+    BjNode* map = bj_parse(kMap, sizeof(kMap) - 1, err, sizeof(err));
+    const brn::Catalogue cat = brn::ReadCatalogue(map);
+    bj_free(map);
+    std::vector<int> v0(BRN_ITEMS);
+    brn_cfg_defaults(&def, v0.data());
+    std::vector<char> buf(BRN_CFG_MAX);
+    brn_cfg_write(&def, v0.data(), buf.data(), buf.size());
+    std::string base_cfg = buf.data();
+    std::vector<std::map<std::string, std::string>> base;
+    for (int s = 1; s <= seeds; s++)
+        base.push_back(Split(Decisions((uint32_t)s, base_cfg)));
+
+    printf("%-48s %6s %6s %6s %6s  (slots changed per run of ~%d randomized; items changed only by amount)\n", "option one step", "mean", "median",
+           "max", "amount", (int)std::count_if(base[0].begin(), base[0].end(), [](const auto& d) {
+               return !d.first.compare(0, 6, "items/") && d.second.find("keep") == std::string::npos && d.second[0] == '{';
+           }));
+    for (int i = 0; i < def.n; i++)
+    {
+        const BrnItem& it = def.item[i];
+        if (strncmp(it.id, "items/", 6) && strncmp(it.id, "inventory/", 10))
+            continue;
+        std::vector<int> v = v0;
+        v[i] = v[i] + 1 < it.count ? v[i] + 1 : v[i] - 1;
+        brn_cfg_write(&def, v.data(), buf.data(), buf.size());
+        std::vector<int> moved;
+        int amounts = 0, randomized = 0;
+        bool item_opt = !strncmp(it.id, "items/", 6);
+        for (int s = 1; s <= seeds; s++)
+        {
+            auto now = Split(Decisions((uint32_t)s, buf.data()));
+            const auto& was = base[(size_t)s - 1];
+            int n = 0;
+            for (const auto& [name, val] : now)
+            {
+                auto w = was.find(name);
+                bool same = w != was.end() && w->second == val;
+                bool independent = !name.compare(0, 6, "seeds/") || name == "doors" || name == "locks" || name == "keys" ||
+                                   (item_opt && !name.compare(0, 10, "inventory/"));
+                if (independent && !same)
+                {
+                    printf("FAIL %s: seed %d: %s moved (%s -> %s)\n", it.id, s, name.c_str(), w == was.end() ? "-" : w->second.c_str(), val.c_str());
+                    fails++;
+                }
+                if (name.compare(0, 6, "items/") || same || w == was.end())
+                    continue;
+                if (ItemOf(val) == ItemOf(w->second))
+                    amounts++;
+                else
+                    n++;
+            }
+            randomized = (int)std::count_if(now.begin(), now.end(), [](const auto& d) {
+                return !d.first.compare(0, 6, "items/") && d.second.find("keep") == std::string::npos && d.second[0] == '{';
+            });
+            moved.push_back(n);
+        }
+        std::sort(moved.begin(), moved.end());
+        long long sum = 0;
+        for (int n : moved)
+            sum += n;
+        int median = moved[moved.size() / 2], max = moved.back();
+        bool ratio = !strncmp(it.id, "items/distribution/", 19), stack = !strncmp(it.id, "items/stack/", 12);
+        const char* verdict = "";
+        int items = 0;   // the items of the option's kind that can be placed (ammo: one a weapon fires)
+        for (const auto& [id, d] : cat)
+            items += ratio && d.Kind == it.id + 19 &&
+                     (d.Kind.compare(0, 5, "ammo/") || std::any_of(cat.begin(), cat.end(), [&, id = id](const auto& w) {
+                          return std::find(w.second.Ammo.begin(), w.second.Ammo.end(), id) != w.second.Ammo.end();
+                      }));
+        if (ratio && randomized && max * 100 > 20 * randomized * items)
+            verdict = "  FAIL: over 20% of the slots per item of the kind", fails++;
+        if (stack && max)
+            verdict = "  FAIL: a stack size moved an item", fails++;
+        printf("%-48s %6.1f %6d %6d %6d%s\n", it.id, (double)sum / (double)moved.size(), median, max, amounts, verdict);
+    }
+    brn_def_free(&def);
+    printf("%s (%d failed)\n", fails ? "FAIL" : "ok", fails);
+    return fails ? 1 : 0;
+}

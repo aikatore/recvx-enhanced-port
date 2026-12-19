@@ -6,12 +6,16 @@
 //  - a failing stage is retried with its reason logged, and fails the run after MaxAttempts
 //  - the route finder under the generator: each softlock check's steps logged; out of steps a failed attempt (retried),
 //    never an accepted route; no time limit (a slow clock changes nothing), a cancel cancels
-//  - brn_generate over a made-up disc: the folder (mod.ini, run.json = brn_decisions, generation.log), "already
-//    generated", cancel (nothing left), a wrong disc (failed-<id>/generation.log), pruning to the newest runs
+//  - brn_generate over a made-up disc (its room archive holds one room, a small room 0/0; the runs keep the items as they
+//    are, so only the start inventory changes a room): the folder (mod.ini with its behaviours, run.json = brn_decisions,
+//    generation.log, RM_0000.RDX with the start inventory's block at its entry script's head and every offset behind it
+//    moved), "already generated", cancel (nothing left), a wrong disc (failed-<id>/generation.log), pruning
 #include "../capi.h"
 #include "../core/classic_randomizer.h"
 #include "../core/rng.h"
 #include "../cvx/disc.h"
+#include "../cvx/rooms.h"
+#include "pc_parse.h"
 
 #include <cstdio>
 #include <cstring>
@@ -25,7 +29,7 @@ namespace fs = std::filesystem;
 static int fails;
 #define CHECK(c) ((c) ? (void)0 : (void)(fails++, printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c)))
 
-static const uint64_t kGolden = 0x34886203768a52d1ull;   // all cases' run.json, digested in order (printed on a mismatch)
+static const uint64_t kGolden = 0xe9132c5dbcb0376eull;   // all cases' run.json, digested in order (printed on a mismatch)
 
 static std::string Slurp(const fs::path& p)
 {
@@ -37,7 +41,7 @@ static std::string Slurp(const fs::path& p)
 
 static std::string Decisions(uint32_t seed, const char* cfg)
 {
-    std::vector<char> out(1 << 16);
+    std::vector<char> out(1 << 17);
     int n = brn_decisions(seed, cfg, out.data(), (int)out.size());
     return n < 0 ? std::string() : std::string(out.data(), (size_t)n);
 }
@@ -50,21 +54,44 @@ static std::string Value(const std::string& json, const char* key)   // a decisi
 
 static std::string Canon(const char* cfg)
 {
-    char out[8192];
+    char out[BRN_CFG_MAX];
     return brn_config_normalize(cfg, out, sizeof(out)) < 0 ? std::string() : std::string(out);
 }
 
-// a made-up disc: SLUS_201.84 (or not) and an RDX_LNK.AFS of three entries
+// a made-up disc: SLUS_201.84 (or not) and an RDX_LNK.AFS of the 205 room files, all empty but room 0/0: a header, an
+// empty room block, one model, the motion table, an entry script (scd0) and a frame script (scd1), one texture list
+static uint32_t Rd32(const std::string& d, size_t o) { return pc_rd32((const uint8_t*)d.data() + o); }
 struct FakeDisc
 {
     bool exe = true;
-    std::string slus = std::string(1000, 'x'), afs;
+    std::string slus = std::string(1000, 'x'), afs, room0;
     FakeDisc()
     {
-        unsigned char h[8 + 3 * 8 + 24] = {'A', 'F', 'S', 0, 3};
-        for (int i = 0; i < 3; i++)
-            h[8 + i * 8] = (unsigned char)(32 + i * 8), h[8 + i * 8 + 4] = 8;
-        afs.assign((const char*)h, sizeof(h));
+        room0.assign(0x500, 0);
+        auto put = [&](size_t o, uint32_t v) {
+            for (int k = 0; k < 4; k++)
+                room0[o + (size_t)k] = (char)(v >> (8 * k));
+        };
+        put(0, 0x41200000);   // 10.0
+        put(0x10, 0x80), put(0x14, 0x470), put(0x18, 0x480), put(0x1C, 0x490), put(0x20, 0x4C0);
+        put(0x470, 0x4D0);                     // the room model
+        put(0x488, 0x4E0);                     // the room's motion set (no enemy records: 3 entries)
+        put(0x490, 8), put(0x494, 12);         // scd0 at 0x498, scd1 at 0x49C: End each
+        put(0x4C0, 1), put(0x4C4, 0x4F0);      // one texture list
+        for (size_t i = 0x4D0; i < 0x500; i++)
+            room0[i] = (char)i;
+        std::vector<uint8_t> packed(PC_PRS_PACKED(room0.size()));
+        packed.resize(pc_prs_pack_literals((const uint8_t*)room0.data(), (uint32_t)room0.size(), packed.data()));
+        std::string h(8 + 205 * 8, '\0');
+        h[0] = 'A', h[1] = 'F', h[2] = 'S', h[4] = (char)205;
+        uint32_t end = 2048 + (uint32_t)packed.size();
+        for (int i = 0; i < 205; i++)
+            for (int k = 0; k < 4; k++)
+            {
+                h[8 + (size_t)i * 8 + (size_t)k] = (char)((i ? end : 2048) >> (8 * k));
+                h[12 + (size_t)i * 8 + (size_t)k] = (char)((i ? 0 : (uint32_t)packed.size()) >> (8 * k));
+            }
+        afs = h + std::string(2048 - h.size(), '\0') + std::string(packed.begin(), packed.end());
     }
 };
 static int64_t FakeRead(void* ctx, const char* name, int64_t off, void* buf, int64_t n)
@@ -86,7 +113,9 @@ int main(int argc, char** argv)
     // golden decisions
     static const uint32_t seeds[] = {1, 2, 3, 42, 123456};
     static const char* const cfgs[] = {"{}", "{\"doors/random\":true}", "{\"locks/random\":true,\"locks/ratio\":1}",
-                                       "{\"items/distribution/ammo\":1,\"items/distribution/health\":1,\"enemies/random\":true}"};
+                                       "{\"items/distribution/ammo/handgun\":1,\"items/distribution/health/g\":0,\"enemies/random\":true,"
+                                       "\"inventory/primary/none\":false,\"inventory/max\":2}",
+                                       "{\"items/random\":false,\"inventory/weapon/knife\":\"Random\"}"};
     uint64_t h = 0xCBF29CE484222325ull;
     std::string all;
     for (const char* c : cfgs)
@@ -219,15 +248,17 @@ int main(int argc, char** argv)
     std::string runs = dir.u8string();
     FakeDisc disc;
     BrnProgress p{};
+    const char* fc = "{\"items/random\":false}";   // (the made-up disc has no rooms but 0/0)
+    std::string f = Canon(fc);
     char hex[17];
-    snprintf(hex, sizeof(hex), "%016llx", (unsigned long long)brn_run_id(7, d.c_str()));
-    CHECK(brn_generate(7, "{}", FakeRead, &disc, runs.c_str(), &p, nullptr) == BRN_OK && p.done && p.result == BRN_OK);
+    snprintf(hex, sizeof(hex), "%016llx", (unsigned long long)brn_run_id(7, f.c_str()));
+    CHECK(brn_generate(7, fc, FakeRead, &disc, runs.c_str(), &p, nullptr) == BRN_OK && p.done && p.result == BRN_OK);
     fs::path run = dir / hex;
     CHECK(fs::path(p.msg) == run);
-    CHECK(Slurp(run / "run.json") == Decisions(7, "{}"));
+    CHECK(Slurp(run / "run.json") == Decisions(7, fc));
     std::string ini = Slurp(run / "mod.ini"), log = Slurp(run / "generation.log");
     CHECK(ini.find(std::string("\nid = ") + hex + "\n") != std::string::npos && ini.find("\nseed = 7\n") != std::string::npos);
-    CHECK(ini.find("[behaviours]\n[run]\n") != std::string::npos);   // (none yet: a vanilla-equivalent mod)
+    CHECK(ini.find("[behaviours]\nrifle_ammo_stack = 1\nnosferatu_cure = 1\nbox_key_items = 1\nscript_weapon_skip = 1\nstart_kit = 1\n[run]\n") != std::string::npos);
     CHECK(log.find("== doors ==") != std::string::npos && log.find("result: ok") != std::string::npos);
     CHECK(log.find("== inventory ==") < log.find("== doors ==") && log.find("== doors ==") < log.find("== locks ==")
           && log.find("== locks ==") < log.find("== keys ==") && log.find("== keys ==") < log.find("== items =="));
@@ -236,26 +267,38 @@ int main(int argc, char** argv)
         int n = 0;
         for (auto& e : fs::directory_iterator(run))
             n += e.path().extension() == ".RDX";
-        CHECK(n == 0);   // (nothing changed: no room files)
+        CHECK(n == 1);   // (room 0/0 only: the start inventory)
+        std::string packed = Slurp(run / "RM_0000.RDX"), r(4096, '\0');
+        int32_t len = pc_prs_decode((const uint8_t*)packed.data(), (uint32_t)packed.size(), (uint8_t*)&r[0], (uint32_t)r.size());
+        CHECK(len > 0x500 && (len - 0x500) % 64 == 0);
+        r.resize(len > 0 ? (size_t)len : 0);
+        uint32_t n0 = (uint32_t)r.size() - 0x500, at[64];
+        int words = 0;
+        for (size_t k = 0; (k = Slurp(run / "run.json").find("],[", k)) != std::string::npos; k++)
+            words++;
+        CHECK(r.size() > 0x500 && Rd32(r, 0x20) == 0x4C0 + n0 && Rd32(r, 0x470) == 0x4D0 + n0 && Rd32(r, 0x488) == 0x4E0 + n0 &&
+              Rd32(r, 0x4C4 + n0) == 0x4F0 + n0 && Rd32(r, 0x490) == 8 && Rd32(r, 0x494) == 12 + n0 && r.compare(0x4D0 + n0, 0x30, disc.room0, 0x4D0, 0x30) == 0);
+        int ops = pc_startkit_scan((const uint8_t*)r.data(), (uint32_t)r.size(), at, 64, [](const uint8_t* q) { return brn::InsnLen(q); });
+        CHECK(r.size() > 0x500 && (uint8_t)r[0x498] == 0x01 && (uint8_t)r[0x49A] == 0x04 && ops == 2 * (words + 1));
     }
-    CHECK(brn_generate(7, "{ }", FakeRead, &disc, runs.c_str(), &p, nullptr) == BRN_EXISTS);
+    CHECK(brn_generate(7, f.c_str(), FakeRead, &disc, runs.c_str(), &p, nullptr) == BRN_EXISTS);
 
     volatile int cancel = 1;
-    CHECK(brn_generate(8, "{}", FakeRead, &disc, runs.c_str(), &p, &cancel) == BRN_CANCELLED);
-    snprintf(hex, sizeof(hex), "%016llx", (unsigned long long)brn_run_id(8, d.c_str()));
+    CHECK(brn_generate(8, fc, FakeRead, &disc, runs.c_str(), &p, &cancel) == BRN_CANCELLED);
+    snprintf(hex, sizeof(hex), "%016llx", (unsigned long long)brn_run_id(8, f.c_str()));
     CHECK(!fs::exists(dir / hex) && !fs::exists(dir / (std::string(".tmp-") + hex)) && !fs::exists(dir / (std::string("failed-") + hex)));
 
     disc.exe = false;
-    CHECK(brn_generate(9, "{}", FakeRead, &disc, runs.c_str(), &p, nullptr) == BRN_ERR_DISC && strstr(p.msg, "NTSC-U"));
-    snprintf(hex, sizeof(hex), "%016llx", (unsigned long long)brn_run_id(9, d.c_str()));
+    CHECK(brn_generate(9, fc, FakeRead, &disc, runs.c_str(), &p, nullptr) == BRN_ERR_DISC && strstr(p.msg, "NTSC-U"));
+    snprintf(hex, sizeof(hex), "%016llx", (unsigned long long)brn_run_id(9, f.c_str()));
     CHECK(!fs::exists(dir / hex) && Slurp(dir / (std::string("failed-") + hex) / "generation.log").find("result: failed: This is not") != std::string::npos);
     CHECK(brn_generate(9, "nope", FakeRead, &disc, runs.c_str(), &p, nullptr) == BRN_ERR_CONFIG);
     disc.exe = true;
 
     // pruning: the newest five (keep_id among them), the rest deleted
     for (uint32_t s = 10; s < 16; s++)
-        CHECK(brn_generate(s, "{}", FakeRead, &disc, runs.c_str(), &p, nullptr) == BRN_OK);
-    snprintf(hex, sizeof(hex), "%016llx", (unsigned long long)brn_run_id(7, d.c_str()));
+        CHECK(brn_generate(s, fc, FakeRead, &disc, runs.c_str(), &p, nullptr) == BRN_OK);
+    snprintf(hex, sizeof(hex), "%016llx", (unsigned long long)brn_run_id(7, f.c_str()));
     CHECK(brn_prune_runs(runs.c_str(), 5, hex) == 2);
     int left = 0;
     for (auto& e : fs::directory_iterator(dir))

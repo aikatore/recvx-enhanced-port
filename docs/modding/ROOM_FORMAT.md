@@ -407,7 +407,10 @@ BioRand's start inventory is a block of room 0/0's entry script (`scd0` of `RM_0
 before the retail one: `IfelCk`, `Ck ev_flg 1 clear` (a new game), then `C7 145 X 0` (the Playing
 Manual's cell becomes X), `C7 0 X 0` (more items into empty cells), `C9 X n 0` (their counts) and
 `C7 0xFF X n` (the STANDARD slot), `Endif`. A co-op guest that joins without a game of its own runs
-the C7/C9 actions of that block itself (`pc/glue/biorand_glue.c`).
+the C7/C9 actions of that block itself (`pc/glue/biorand_glue.c`). The native BioRand writes one word per item
+(PlItemTamaSet counts the first word holding its item) and pads the block to a multiple of 64 bytes with a block that
+never runs (`Ck ev_flg 1` clear and set), so the file behind it keeps its alignment; `hed04` and the table entries
+behind the block move with it (`pc/biorand/cvx/rooms.cpp`).
 
 ## Rooms, stages and the world
 

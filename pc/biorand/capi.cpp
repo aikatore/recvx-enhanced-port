@@ -7,6 +7,7 @@
 #include "core/rng.h"
 #include "cvx/disc.h"
 #include "cvx/mod_writer.h"
+#include "cvx/rooms.h"
 
 #include <chrono>
 #include <cstring>
@@ -20,7 +21,7 @@
 
 namespace
 {
-    const char kVersion[] = "0.1.0";   // the generator: bump whenever any decision can change (it is part of the run id)
+    const char kVersion[] = "0.2.0";   // the generator: bump whenever any decision can change (it is part of the run id)
 
     const char kDefinition[] = {
 #include "brn_options.inc"
@@ -68,14 +69,18 @@ namespace
         return true;
     }
 
-    // the pipeline on a canonical configuration: decisions into mod, everything into log
-    void Decide(uint32_t seed, const Def& def, const int* v, brn::GenLog& log, brn::ModBuilder& mod, const brn::GenHooks& hooks)
+    // data/cvx_map.json, parsed (GenFailure: it does not load)
+    void LoadMap(Tree& map)
     {
         char err[160];
-        Tree map;
         if (!(map.n = bj_parse(kMap, sizeof(kMap) - 1, err, sizeof(err))))
             throw brn::GenFailure(std::string("the map data does not load: ") + err);
-        const BjNode* rooms = bj_get(map.n, "rooms");
+    }
+
+    // the pipeline on a canonical configuration: decisions into mod, everything into log
+    void Decide(uint32_t seed, const Def& def, const int* v, const BjNode* map, brn::GenLog& log, brn::ModBuilder& mod, const brn::GenHooks& hooks)
+    {
+        const BjNode* rooms = bj_get(map, "rooms");
         int doors = 0, items = 0;
         for (const BjNode* r = rooms ? rooms->kid : nullptr; r; r = r->next)
         {
@@ -90,7 +95,7 @@ namespace
         in.Seed = seed;
         in.Def = &def.d;
         in.Values = v;
-        in.Map = map.n;
+        in.Map = map;
         brn::ClassicRandomizer(in, log, mod, hooks).Run();
     }
 
@@ -169,7 +174,9 @@ BRN_EXPORT int brn_decisions(uint32_t seed, const char* config, char* out, int c
             return -1;
         brn::GenLog log;
         brn::ModBuilder mod;
-        Decide(seed, def, v, log, mod, {});
+        Tree map;
+        LoadMap(map);
+        Decide(seed, def, v, map.n, log, mod, {});
         std::string s = mod.RunJson(kVersion, seed, brn_run_id(seed, canon.c_str()), canon);
         if (cap <= 0 || s.size() >= (size_t)cap)
             return -1;
@@ -216,19 +223,26 @@ BRN_EXPORT int brn_generate(uint32_t seed, const char* config, BrnRead rd, void*
         log.Section("disc");
         brn::DiscId disc = brn::CheckDisc(brn::Disc{rd, ctx}, log);
         brn::ModBuilder mod;
-        Decide(seed, def, v, log, mod, hooks);
+        Tree map;
+        LoadMap(map);
+        Decide(seed, def, v, map.n, log, mod, hooks);
 
-        if (cancel && __atomic_load_n(cancel, __ATOMIC_ACQUIRE))
-            throw brn::Cancelled();
+        auto check = [&] {
+            if (cancel && __atomic_load_n(cancel, __ATOMIC_ACQUIRE))
+                throw brn::Cancelled();
+        };
+        check();
         Progress(p, BRN_ST_WRITE);
         log.Section("write");
         std::string seeds;
         for (const char* k : {"appearance", "cast", "enemies", "voices"})
             seeds += std::string(k) + "_seed = " + mod.Decisions().at(std::string("seeds/") + k) + "\n";
         w->Begin();
+        uint64_t t1 = NowMs();
+        brn::WriteRooms(brn::Disc{rd, ctx}, map.n, mod, log, *w, check);
+        log.Timing("rooms", NowMs() - t1);
         w->File("run.json", mod.RunJson(kVersion, seed, id, canon));
         w->File("mod.ini", brn::ModWriter::ModIni(seed, id, kVersion, disc, seeds));
-        log.Linef("room files: 0 changed (none written)");
         log.Line("into " + w->Folder());
         log.Timing("all", NowMs() - t0);
         log.Line("result: ok");

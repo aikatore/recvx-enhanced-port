@@ -2,6 +2,7 @@
    the start and on the title menu (lobby_glue.c), the rest reads its result. */
 #include "../ps2_platform.h"
 #include "biorand.h"
+#include "brn.h"
 #include "modpack.h"
 #include "settings.h"
 #include "../../include/pc_parse.h"
@@ -356,7 +357,7 @@ int biorand_item_models_want(void)
 {
     uint32_t lsn, size;
     int s = __atomic_load_n(&istate, __ATOMIC_ACQUIRE);
-    if (s || !g_config.item_models || !biorand_active()) return s == 2;   /* (read only once a BioRand game plays) */
+    if (s || !biorand_item_models_on()) return s == 2;   /* (read only once a BioRand game plays) */
     if (!g_config.iso_path[0] || !adx_afs_locate(17, 204, &lsn, &size)) return 0;   /* (the disc's room archive not open yet) */
     __atomic_store_n(&istate, 1, __ATOMIC_RELEASE);
     SDL_Thread* t = SDL_CreateThread(item_scan, "itemmodels", NULL);
@@ -365,7 +366,7 @@ int biorand_item_models_want(void)
     return 0;
 }
 
-int biorand_item_models_on(void) { return g_config.item_models && biorand_active(); }
+int biorand_item_models_on(void) { return g_config.item_models && (biorand_active() || brn_playing()); }   /* (legacy or native) */
 double biorand_ms(void) { return (double)SDL_GetTicksNS() / 1e6; }
 
 const BrItemModel* biorand_item_model(int id)

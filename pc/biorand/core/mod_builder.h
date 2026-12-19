@@ -8,12 +8,23 @@
 #include <cstdint>
 #include <map>
 #include <string>
+#include <vector>
 
 namespace brn
 {
+    struct Given   // an item and its amount (0: the game's own amount)
+    {
+        int Item = 0, Amount = 0;
+    };
+
     class ModBuilder
     {
     public:
+        // what the room writer (cvx/) needs besides the decisions' text: the start inventory's words in order (two-cell
+        // items first) and, by slot identity ("f<it_flg>", "g<globalId>": items.cpp SlotKey), what a randomized slot gives
+        std::vector<Given> Inventory;
+        std::map<std::string, Given> Slots;
+
         void Set(const std::string& name, const std::string& json) { _decisions[name] = json; }
         void SetText(const std::string& name, const std::string& text);
         void SetNumber(const std::string& name, uint64_t v) { _decisions[name] = std::to_string(v); }

@@ -1620,6 +1620,119 @@ game as the disc has it, so a run is a **vanilla-equivalent mod** (in preparatio
   constants (`GenInput`, `ClassicRandomizer::MaxAttempts`), not yet `cvx_options.json` "internal";
   no free-space warning yet (a run is a few KB until M5); no `spoiler.txt`/`hints.html` (M9).
 
+**M5 (2026-12-19): the start inventory and the items.** The first playable native run: GENERATE writes the rooms whose
+items changed and a start inventory; key items and doors stay as the disc has them (M6, M8).
+
+- **The options** (`pc/biorand/data/cvx_options.json`, staging's ids; 115 options on 5 pages; `tr_table.inc` rows):
+  - INVENTORY: Starting Inventory (Knife Random/Never/Always, Min./Max. Starting Items 0..8), PRIMARY WEAPON and
+    SECONDARY WEAPON (None + the 12 CVX weapons, `inventory/<slot>/none`, `inventory/<slot>/weapon/<kind>`), STARTING
+    AMMO (`inventory/<slot>/ammo/min|max`, 0..800% of a full load, step 10%, default 100% / 200%), STARTING ITEMS
+    (MIN.)/(MAX.) (`inventory/health/<k>/min|max` for the 10 health items, **0..1** (staging 0..10, see below),
+    `inventory/ink/min|max` 0..32).
+  - ITEMS: Item Randomizer (on, Hidden Key Items), WEAPONS (`items/weapon/enabled/weapon/<kind>`, 12), STACK SIZE
+    (MIN.)/(MAX.) (`items/stack/min|max/ammo/<k>` and `/ink`, 1..the item's largest pickup), ITEM DISTRIBUTION
+    (`items/distribution/ammo/<k>` for the 7 ammo kinds a weapon of the game fires, `/health/<k>`, `/ink`; 0..1 step
+    0.05, default 0.5). M1's four coarse distribution rows (ammo, health, ink, gunpowder) are gone.
+  - Not offered: staging's `items/weapon/initial/*` (a CVX weapon keeps the game's own load: classic writes none, and
+    the room format's amount is ignored for two-cell weapons), documents (they stay, as classic's CVX controller has
+    it), gunpowder (staging distributes `ammo/`, `health/` and `ink` only).
+  - A canonical configuration is now about 6 KB: the game's buffers for it are `BRN_CFG_MAX` (16 KB).
+- **The stages** (`pc/biorand/core/items.cpp`, from classic staging's `InventoryRandomizer.cs` and `ItemRandomizer.cs`):
+  - Every draw is a decision's own stream: `inventory/size`, `inventory/knife`, `inventory/<slot>` (`/ammo`,
+    `/ammo-type`), `inventory/pool/<kind>` (the amounts), `inventory/pool/round|take` (the stacks taken in turn);
+    `items/weapons` and `items/weapon-slot` (Priority orders in place of staging's shuffles), `items/<place>/<flag>`
+    (the item; `/amount` its stack). Integer only (percents permyriad, rounding half up).
+  - **Slots** are the map's item entries (doors not randomized: `doorRando` not true), one per it_flg (or classic's
+    globalId for a script's item without one). A flag in two places (a room seen again later: 4000 and 80C0, 7010 and
+    A010, 22 flags) is one slot, decided once, named by its first place: one bit picked up is gone everywhere. Kept
+    as the disc has them: key items (M6), documents, the side pack, entries marked `fixed`.
+  - **The start inventory** (staging's): size min..max cells, the knife, a primary and a secondary weapon (not of one
+    group) with a share of a full load and the rest as extra ammo of one of its kinds, then health items and ink
+    ribbons a stack at a time from a group in turn until the size is reached. CVX's bag: 8 cells, a two-cell weapon
+    takes two and goes first; **an item has one word at most** - the start block's PlItemTamaSet gives its count to the
+    first word holding the item, so a second word of a health item would keep count 0, and such an item heals and
+    stays (`sub1.c` takes an item away only when its count runs out); stackable items (ammo, ink, gunpowder) add up in
+    their word (up to 999). Hence the health options 0..1, as classic's CVX inventory (one of each at most).
+  - **The items** (staging's): weapons first, one of each enabled group the start inventory lacks, to normal-priority
+    slots first (`priority: low` last), with the game's own load; then the distribution over the rest: ammo only of a
+    weapon placed (or carried) and enabled, counted as staging does: per item `ceil(w / W * N)`, the items with the
+    fewest first (ties in the catalogue's order), the last ones truncated to the slots left. Ported as it is
+    (IntelOrca: the C# as it is; only doors and keys get the new design); only the random draws are the generator's:
+    staging's one shuffle of the slots is a key per slot (`items/order`), and which slots an item gets - staging's
+    DequeueAny, a random slot each - is a key per (slot, item) pair walked in key order, a pair winning while its slot
+    is free and its item has count left: the same counts and the same chance for every slot, but a slot's item
+    depends on its own keys (a shared draw sequence moved 246 of 256 slots for one step of one ratio). The stack is
+    min..max of the kind's options (and the item's largest pickup).
+  - run.json: `inventory/size`, `/knife`, `/primary`, `/secondary` (`{"extra","extraItem","item","load"}` or
+    `"none"`), `/items` (`[[item, count], ...]`, in the bag's order); every slot `items/<place>/<flag>`:
+    `{"amount","item"}`, a kept one with `"keep"` (why). The log has each decision with the item names and the room.
+- **The room pass** (`pc/biorand/cvx/rooms.cpp`; disc data only at generation, nothing of it in the repo):
+  - For every room file of a slot (its `rdts`): the record that gives the item (`record`) gets `type` = the item and
+    `wrk_no` = its amount for ammo, ink and gunpowder (0, the game's, otherwise; classic's `GetCvPickupQuantity`); the
+    record the room shows for it when another (`model`, the dragonfly wing's case) gets the item as `type` too, so
+    "Show Randomized Item Models" swaps the model the player sees; script operands that give or check the item
+    (`offsets`: Sv sb_id, CmpB sb_id ==, PlItemCheck, PlItemChangeM, FlrAtariSet2, as classic's `SetCvItemOpcode`) get
+    the item; the slot's `nop` instructions become `0xF4` bytes (classic's CV nop). An offset that is no such
+    instruction, or a record past the room's, fails the run ("The map data does not fit this disc").
+  - The start inventory: a block inserted at the head of room 0/0's entry script (`RM_0000.RDX` scd0): `IfelCk`,
+    `Ck ev_flg 1 clear`, `PlItemChangeM 145 X` (the Playing Manual's word) or `0 X`, `PlItemTamaSet X count` (u16),
+    `Endif`; padded to a multiple of 64 bytes with a block that never runs (`Ck ev_flg 1` clear and set), so everything
+    behind it keeps its alignment. Moved with it: `hed04`, the script table's other entries, and the entries of the
+    model, motion and texture tables that lie behind it (the room block's records lie in front in every room: checked).
+    The co-op guest's `pc_biorand_start_kit` (mod.ini `start_kit`) runs the same block.
+  - Only files that changed are written. A file of the same size keeps the disc's compression: `cvx/lz.cpp LzSplice`
+    re-emits the disc's own stream token for token and turns into literals only the tokens whose output or copy source
+    holds a changed byte (an unchanged room gives the disc's bytes back exactly). Room 0/0 (its size changed) gets
+    `LzCompress` (greedy, hash chains, window 8191; `rdx.py compress`'s format). Every file written is expanded again
+    and compared before it is saved. The room archive's names come from the decomp's `rdx_files[]` at build time
+    (`gen/rdx_names.inc`).
+  - A default run: 120 room files, 316 MB (the disc's own size for them; room 0/0 +4%), about 6 s on the desktop.
+  - mod.ini `[behaviours]`: all five (`rifle_ammo_stack`, `nosferatu_cure`, `box_key_items`, `script_weapon_skip`,
+    `start_kit`), as the legacy packs (REQUIREMENTS §7).
+- **In the game**: "Show Randomized Item Models" (`biorand_item_models_on`) is on in a native run too (`brn_playing`);
+  nothing else changed: the room files come through the run's pack folder (M3), the start inventory through room 0/0.
+- **The generator version** is 0.2.0 (every decision changed). `BRN_API_VERSION` is unchanged.
+- **Tests**: `biorand_golden` (new digest; a config with items off and a random knife; the made-up disc now holds a
+  small room 0/0: RM_0000.RDX is written, its block is where it belongs, every offset behind it moved, the co-op scan
+  finds its actions); **`biorand_sweep`** (each inventory and item option one step on 40 seeds, 200 for the proof:
+  doors, locks, keys and seeds never move, an item option moves no inventory decision, a stack size step moves only
+  amounts; a distribution step is reported and guarded loosely (at most 20% of the ~256 randomized slots per item
+  of its kind) - measured on 200 seeds: 17 slots in the median run, 31 at most: staging's counting moves the
+  truncation to another item when one count changes, so the plan's example bound 3% / 1% does not hold); **`biorand_disc`** (RECVX_ISO: a run from
+  the disc read back - every slot's record, shown record, script operands and nops as run.json says, kept slots and
+  records no slot names untouched, every written file expands and its model tables parse as the disc's, the start
+  block and the co-op scan; the compression on all 205 rooms: an unchanged splice gives the disc's bytes, LzCompress
+  expands back, 104.2% of the disc's size); `biorand_tool` (a disc run now has room files); `menu_tr` (the new rows).
+- **Proofs**: ctest on build (with `RECVX_ISO`) and build64, the network ctests under `unshare -rn`; the golden digest
+  the same on i686 and x86_64, and a run generated by the i686 and the x86_64 tool byte-identical (all 120 room files,
+  run.json, mod.ini). `identity_check.sh` old (main) vs new **without a pack**: i686 and x86_64, each native and
+  `RECVX_NATIVE3D=0`, and i686 vs x86_64 (both renderers): identical; **with a copy of the user's legacy pack** (EXTRA >
+  BIORAND LEGACY > START; intro, play, door, tour): i686 native and x86_64 `RECVX_NATIVE3D=0`, identical. Co-op on the
+  new build (no BioRand): `coop_items_check.sh`, `coop_join_check.sh`, `coop_roomchange_check.sh` pass. Headless in a
+  native run (seed 1): the start inventory in the bag at the opening (`RECVX_ITEM_TRACE`); 16 slots in 13 rooms
+  teleported to (`RECVX_TELEPORT` + `RECVX_WARP` at the pickup's trigger, the action button): every room shows each
+  changed spot's new item ("Show Randomized Item Models", the shown record of 7060's sniper rifle spot and 4050's
+  dragonfly-wing spot included), and the 9 pickups the scripted stand reached gave the item and amount run.json says
+  (the other 7: the warp spot did not reach the trigger); on the final generator 9 slots in 9 rooms again: 9 of 9. A script-given item (2080's flame rounds) gives the game's
+  own amount, as classic. **All-scenes sweep** (crash9370's `sweep.py` with every game a native run of seed 1, its rooms
+  from the run's folder; cast swaps + imported looks, and extra enemies; i686 and x86_64; 3 workers each): i686 and
+  x86_64 the same per config - cast: ok 451, timeout 40, battle-game 23, not-reached 2, 16 stalls (the harness's 16 of
+  every earlier sweep), 7 more ok in a chain that went on after the ending's title (no longer the run), 2 crashes;
+  extra: the same with ok 452 / timeout 39. The crashes: scene #3 (RM_0000 ev 0:16) in devcine's `run_block`, which
+  runs a scene's script block at the offset devcine read from the disc's room file - the start inventory's block
+  moved it by 128 bytes in the run's RM_0000 (the same scene on the run without its RM_0000: ok; RM_0000's six scenes
+  started through the room's own script table, `RECVX_TEST_EVENT`, in a native run: no crash; a harness limit:
+  devcine's catalogue should read a pack's rooms once a pack plays); and scene #471 (RM_9150 ev 0:10, `pc_patch_key`
+  in `bhInitRoomChangePlayer`) in that post-ending chain, outside the run: the same chain crashes the same way in a
+  plain game with the main build (`sweep.py` unchanged, old binary), so it is not M5's (a separate, older issue).
+  An earlier sweep of an intermediate generator (6 workers) had the same picture: ok 451 + 11, scene #3 only.
+- **Deviations from the plan**: one slot per it_flg across places (the plan's per-place names would decide one bit
+  twice); the health items' start amounts 0..1 (one word per item) and a start stack of one for items without a
+  largest stack in the catalogue (staging's `Math.Min(amount, 0)` would add count-0 words); no `items/weapon/initial/*` options (weapons keep
+  the game's load); staging's counting kept as it is, so a ratio step moves ~7% of the slots, not the plan's 3% / 1%;
+  the Android memory and time on the tablet are not measured (no
+  tablet run in M5).
+
 ### The pack as a generic mod pack (2026-12-19, native BioRand milestone M3)
 
 The pack is now a **mod pack** ([modding/README.md "Mod packs"](modding/README.md#mod-packs),
@@ -1643,8 +1756,9 @@ The pack is now a **mod pack** ([modding/README.md "Mod packs"](modding/README.m
   five behaviours, so a legacy game is the same as before. The pack's identity (`biorand_id`: the log and the room
   files' names and sizes), the save words, `EV_BRSEED`, the spoiler and the door map are untouched. A `mod.ini` written
   into `mods/biorand/` replaces those defaults whole.
-- What stays tied to the BioRand game state (not a pack behaviour): "Show Randomized Item Models", the random looks'
-  seed, the pause menu's line, the spoiler screen's availability, the save words.
+- What stays tied to the BioRand game state (not a pack behaviour): "Show Randomized Item Models" (the legacy pack's
+  game, and since M5 a native run's: `biorand_item_models_on`), the random looks' seed, the pause menu's line, the
+  spoiler screen's availability, the save words.
 - `mod.ini [run]` (generator, seed, id, config) and `[mod]` (name, kind, disc) are parsed into `pack_ini()` for the
   native generator's later milestones; nothing uses them yet (the disc is not checked yet).
 

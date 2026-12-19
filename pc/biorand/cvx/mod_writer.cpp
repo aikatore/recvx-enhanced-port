@@ -90,7 +90,10 @@ namespace brn
         s += "; Its room files hold disc data: keep them to yourself. Share the run instead (run.json: seed and options).\n";
         s += "[mod]\nname = BioRand " + std::to_string(seed) + "\nkind = biorand\n";
         s += "disc = SLUS-20184 " + Hex64(disc.ExeHash) + "\n";
-        s += "[behaviours]\n";   // (none yet: nothing is randomized before milestone M5)
+        // classic's CVX patches, which its items count on (REQUIREMENTS.md §7; host/modpack.h): rifle bullets stack (the
+        // amounts), the Nosferatu cure, key items in the box, no weapon a script hands over that the bag lacks (a
+        // weapon's spot may hold another item), and a co-op guest's start inventory from room 0/0's block
+        s += "[behaviours]\nrifle_ammo_stack = 1\nnosferatu_cure = 1\nbox_key_items = 1\nscript_weapon_skip = 1\nstart_kit = 1\n";
         s += "[run]\ngenerator = " + version + "\nseed = " + std::to_string(seed) + "\nid = " + Hex64(id) + "\nconfig = run.json\n";
         s += seeds_ini;
         return s;

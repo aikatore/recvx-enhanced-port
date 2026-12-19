@@ -88,8 +88,9 @@ They override the saved settings for that run. All options: ARCHITECTURE.md, "Co
 The title menu has **LOAD GAME**, **NEW GAME**, **OPTION**, **EXTRA**, **MULTIPLAYER**
 ([Co-op quick start](#co-op-quick-start)) and **EXIT**, which closes the game after asking.
 
-- **EXTRA** holds **BIORAND** (the built-in randomizer, in preparation: its seed and options can be set, and GENERATE
-  starts a game with them, but nothing is randomized yet; GAME SETUP's Game Type BioRand does the same), **BIORAND LEGACY** (the randomizer with BioRand's own program, modding/README.md, "Randomizer
+- **EXTRA** holds **BIORAND** (the built-in randomizer, in preparation: GENERATE starts a game with a random start
+  inventory and randomized items - ammo, health items, ink ribbons, weapons - by its seed and options; key items and
+  doors stay as they are for now; GAME SETUP's Game Type BioRand does the same), **BIORAND LEGACY** (the randomizer with BioRand's own program, modding/README.md, "Randomizer
   (BioRand)"), **BATTLE GAME** and **IMPORT** (models and languages from other discs: characters from Resident Evil Outbreak File #2,
   The Umbrella Chronicles, The Darkside Chronicles and the Dreamcast release; the other editions' languages). BATTLE GAME appears once
   it is unlocked (a cleared game, or **Battle Game Unlocked** in Gameplay).
