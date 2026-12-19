@@ -488,6 +488,12 @@ if(Python3_FOUND)
     add_test(NAME menu_help COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_menu_help.py ${CMAKE_CURRENT_SOURCE_DIR})
     # ... and every text it shows is translated into every language (src/host/tr_table.inc)
     add_test(NAME menu_tr COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_menu_tr.py ${CMAKE_CURRENT_SOURCE_DIR})
+    # the native BioRand's CVX map (pc/biorand/data/cvx_map.json, made by tools/biorand_cvx_map.py): its schema; and
+    # against the disc (RECVX_ISO; skipped without): every exit of a door-randomized room claimed, every door, entrance
+    # and item binding as the room files have it
+    add_test(NAME cvx_map COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_cvx_map.py ${CMAKE_CURRENT_SOURCE_DIR}/..)
+    add_test(NAME cvx_map_disc COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_cvx_map.py ${CMAKE_CURRENT_SOURCE_DIR}/.. disc)
+    set_tests_properties(cvx_map_disc PROPERTIES SKIP_RETURN_CODE 77 LABELS disc TIMEOUT 900)
     # recomplauncher.json against the sources (options, recvx.ini keys, paths under {data}) and at the top of every
     # archive package.sh makes (made-up builds)
     if(NOT WIN32)

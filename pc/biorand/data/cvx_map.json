@@ -1,0 +1,2920 @@
+{
+  "version": 1,
+  "about": [
+    "Code: Veronica X map for the native BioRand generator (pc/biorand). Converted from BioRand classic (https://github.com/biorand/classic, master 1e6f5d7, data/recv/rdt.json, RECV/ReCvItemIds.cs, RECV/ReCvItemHelper.cs; MIT, Copyright (c) 2022-2026 Ted John) by pc/tools/biorand_cvx_map.py, checked against the game by pc/tests/test_cvx_map.py.",
+    "cvx_map.json, version 1: BioRand's map of Code: Veronica X for the native generator (pc/biorand). Classic staging's",
+    "schema (Map.cs, meta/re1/rdt.json) plus what CVX needs. Room ids are BioRand's SRRV (stage + 1 and room in hex, then",
+    "the case); the room file is RM_<stage><room in decimal><case>.RDX. Script offsets are instruction offsets in the",
+    "expanded room file, given per room file (\"rdt\"). A list \"rdts\" on a door or item names the room files it is in (absent:",
+    "all of the room's).",
+    "items: the catalogue by item id. name (ReCvItemIds); kind: weapon/<k>, ammo/<k>, gunpowder/bowgun, health/<k>, ink,",
+    "  document, special, none, key/consumable|reusable|removable (consumable: a room script takes it away when used);",
+    "  max (largest stack); ammo (a weapon's ammo items); size (inventory cells); group (key routing group); amount (copies",
+    "  of a key with door rando, ReCvItemHelper GetItemQuantity; the Eagle Plate needs 2 without); weapon (a key that is",
+    "  also a weapon).",
+    "beginEndRooms: start and end room; doorRando filters (true: only with door rando, false: only without).",
+    "rooms.<key>: name; rdts (every room file of the place, the key first: story cases, and Claire's/Chris's generator",
+    "  room); tags (begin, end, box, exclude = not door-randomized, segment = holds a segment end); requires2; nop",
+    "  {rdt: [offset or \"a-b\"]} (script removed when doors are randomized); doors; items; exits.",
+    "doors[]: id (the trigger; 255 and up: a door that is script exits only, classic's 255); altId (a second trigger);",
+    "  target \"ROOM:door\" (the other side), or \"ROOM\"; entranceId (the entry position of its own room where a player",
+    "  coming through it appears); kind (locked: locked from this side, unblock, blocked, noreturn); tags (segment-end,",
+    "  segment-entry); segmentOrder (1 the plane, 2 Claire to Chris, 3 to Antarctica: fixed story order); requires2",
+    "  (item(id), room(key)); condition (classic's ScdCondition, \"!1:106\": while ev_flg 106 is clear); randomize (false:",
+    "  never moved); doorRando (filter: a door only without door rando is not in that graph, and the door writer seals its",
+    "  exit when doors are randomized); offsets {rdt: [offset]} (the SetDoorCall, RoomCaseNo and RoomSoundCase the door",
+    "  writer rewrites). A door whose trigger is no exit on the disc is either made one by the door writer (classic's",
+    "  OverrideDoor) or the closed back side of a story transition (randomize or doorRando false).",
+    "items[]: itFlg (the slot's it_flg bit: its identity, staging's globalId), or globalId (classic's own number, 1000 and",
+    "  up, for an item a script gives without an it_flg); id (the pickup trigger; 252 and up: a script gives it); record",
+    "  (the item record the pickup gives, from the script's binding); model (the record ItmCk hides on pickup when that",
+    "  is another); type, amount (the vanilla item); offsets {rdt: [offset]} (Sv sb_id, CmpB, PlItemCheck, PlItemChangeM",
+    "  holding the item); nop; requires2; priority (low, fixed); doorRando.",
+    "exits[]: an exit no door owns, kept as it is: rdt; at (script offset) or trigger; target (\"PLACE pos N\"); as (the",
+    "  door whose target it takes, \"ROOM:door\"); why."
+  ],
+  "beginEndRooms": [
+    {
+      "start": "1000",
+      "end": "A090",
+      "doorRando": false
+    },
+    {
+      "start": "1000",
+      "end": "A1E0",
+      "doorRando": true
+    }
+  ],
+  "items": {
+    "1": {
+      "name": "RocketLauncher",
+      "kind": "weapon/rocketlauncher",
+      "max": 5,
+      "size": 2
+    },
+    "2": {
+      "name": "AssaultRifle",
+      "kind": "weapon/assaultrifle",
+      "ammo": [42],
+      "max": 255,
+      "size": 2
+    },
+    "3": {
+      "name": "SniperRifle",
+      "kind": "weapon/sniperrifle",
+      "ammo": [40],
+      "max": 7,
+      "size": 2
+    },
+    "4": {
+      "name": "Shotgun",
+      "kind": "weapon/shotgun",
+      "ammo": [14],
+      "max": 7
+    },
+    "5": {
+      "name": "HandgunGlock17",
+      "kind": "weapon/glock17",
+      "ammo": [12],
+      "max": 18
+    },
+    "6": {
+      "name": "GrenadeLauncher",
+      "kind": "weapon/grenadelauncher",
+      "ammo": [16, 17, 15, 37],
+      "max": 6
+    },
+    "7": {
+      "name": "BowGun",
+      "kind": "weapon/bowgun",
+      "ammo": [18, 36],
+      "max": 30
+    },
+    "8": {
+      "name": "CombatKnife",
+      "kind": "weapon/knife"
+    },
+    "9": {
+      "name": "Handgun",
+      "kind": "weapon/handgun",
+      "ammo": [12],
+      "max": 15
+    },
+    "10": {
+      "name": "CustomHandgun",
+      "kind": "weapon/customhandgun",
+      "max": 20
+    },
+    "11": {
+      "name": "LinearLauncher",
+      "kind": "weapon/linearlauncher",
+      "max": 5
+    },
+    "12": {
+      "name": "HandgunBullets",
+      "kind": "ammo/handgun",
+      "max": 30
+    },
+    "13": {
+      "name": "MagnumBullets",
+      "kind": "ammo/magnum",
+      "max": 12
+    },
+    "14": {
+      "name": "ShotgunShells",
+      "kind": "ammo/shotgun",
+      "max": 14
+    },
+    "15": {
+      "name": "GrenadeRounds",
+      "kind": "ammo/grenadelauncher",
+      "max": 12
+    },
+    "16": {
+      "name": "AcidRounds",
+      "kind": "ammo/grenadelauncher",
+      "max": 12
+    },
+    "17": {
+      "name": "FlameRounds",
+      "kind": "ammo/grenadelauncher",
+      "max": 12
+    },
+    "18": {
+      "name": "BowGunArrows",
+      "kind": "ammo/bowgun",
+      "max": 60
+    },
+    "19": {
+      "name": "M93RPart",
+      "kind": "weapon/m93rpart",
+      "max": 18
+    },
+    "20": {
+      "name": "FAidSpray",
+      "kind": "health/fas"
+    },
+    "21": {
+      "name": "GreenHerb",
+      "kind": "health/g"
+    },
+    "22": {
+      "name": "RedHerb",
+      "kind": "health/r"
+    },
+    "23": {
+      "name": "BlueHerb",
+      "kind": "health/b"
+    },
+    "24": {
+      "name": "MixedHerb2Green",
+      "kind": "health/gg"
+    },
+    "25": {
+      "name": "MixedHerbRedGreen",
+      "kind": "health/gr"
+    },
+    "26": {
+      "name": "MixedHerbBlueGreen",
+      "kind": "health/gb"
+    },
+    "27": {
+      "name": "MixedHerb2GreenBlue",
+      "kind": "health/ggb"
+    },
+    "28": {
+      "name": "MixedHerb3Green",
+      "kind": "health/ggg"
+    },
+    "29": {
+      "name": "MixedHerbGreenBlueRed",
+      "kind": "health/grb"
+    },
+    "30": {
+      "name": "MagnumBulletsInsideCase",
+      "kind": "ammo/magnum",
+      "max": 12
+    },
+    "31": {
+      "name": "InkRibbon",
+      "kind": "ink",
+      "max": 6
+    },
+    "32": {
+      "name": "Magnum",
+      "kind": "weapon/magnum",
+      "ammo": [13],
+      "max": 6
+    },
+    "33": {
+      "name": "GoldLugers",
+      "kind": "key/consumable",
+      "group": 1,
+      "weapon": true,
+      "max": 15,
+      "size": 2
+    },
+    "34": {
+      "name": "SubMachineGun",
+      "kind": "weapon/smg",
+      "max": 255,
+      "size": 2
+    },
+    "35": {
+      "name": "BowGunPowder",
+      "kind": "gunpowder/bowgun",
+      "max": 20
+    },
+    "36": {
+      "name": "GunPowderArrow",
+      "kind": "gunpowder/bowgun",
+      "max": 40
+    },
+    "37": {
+      "name": "BOWGasRounds",
+      "kind": "ammo/grenadelauncher",
+      "max": 6
+    },
+    "38": {
+      "name": "MGunBullets",
+      "kind": "ammo/smg",
+      "max": 255
+    },
+    "39": {
+      "name": "GasMask",
+      "kind": "key/reusable",
+      "group": 1
+    },
+    "40": {
+      "name": "RifleBullets",
+      "kind": "ammo/sniperrifle",
+      "max": 14
+    },
+    "41": {
+      "name": "DuraluminCaseUnused",
+      "kind": "none"
+    },
+    "42": {
+      "name": "ARifleBullets",
+      "kind": "ammo/assaultrifle",
+      "max": 150
+    },
+    "43": {
+      "name": "AlexandersPierce",
+      "kind": "key/reusable",
+      "group": 1
+    },
+    "44": {
+      "name": "AlexandersJewel",
+      "kind": "key/consumable",
+      "group": 1
+    },
+    "45": {
+      "name": "AlfredsRing",
+      "kind": "key/reusable",
+      "group": 1
+    },
+    "46": {
+      "name": "AlfredsJewel",
+      "kind": "key/consumable",
+      "group": 1
+    },
+    "47": {
+      "name": "PrisonersDiary",
+      "kind": "document"
+    },
+    "48": {
+      "name": "DirectorsMemo",
+      "kind": "document"
+    },
+    "49": {
+      "name": "Instructions",
+      "kind": "document"
+    },
+    "50": {
+      "name": "Lockpick",
+      "kind": "key/reusable",
+      "group": 1
+    },
+    "51": {
+      "name": "GlassEye",
+      "kind": "key/consumable",
+      "group": 1
+    },
+    "52": {
+      "name": "PianoRoll",
+      "kind": "key/consumable",
+      "group": 1
+    },
+    "53": {
+      "name": "SteeringWheel",
+      "kind": "key/consumable",
+      "group": 1
+    },
+    "54": {
+      "name": "CraneKey",
+      "kind": "key/consumable",
+      "group": 1
+    },
+    "55": {
+      "name": "Lighter",
+      "kind": "key/reusable",
+      "group": 1
+    },
+    "56": {
+      "name": "EaglePlate",
+      "kind": "key/removable",
+      "group": 1,
+      "amount": 3
+    },
+    "57": {
+      "name": "SidePack",
+      "kind": "special"
+    },
+    "58": {
+      "name": "MapRoll",
+      "kind": "key/consumable",
+      "group": 1
+    },
+    "59": {
+      "name": "HawkEmblem",
+      "kind": "key/consumable",
+      "group": 1
+    },
+    "60": {
+      "name": "QueenAntObject",
+      "kind": "key/consumable",
+      "group": 1
+    },
+    "61": {
+      "name": "KingAntObject",
+      "kind": "key/consumable",
+      "group": 1
+    },
+    "62": {
+      "name": "BiohazardCard",
+      "kind": "key/consumable",
+      "group": 1
+    },
+    "63": {
+      "name": "DuraluminCaseM93RParts",
+      "kind": "weapon/m93rpart"
+    },
+    "64": {
+      "name": "Detonator",
+      "kind": "key/consumable",
+      "group": 1
+    },
+    "65": {
+      "name": "ControlLever",
+      "kind": "key/consumable",
+      "group": 1
+    },
+    "66": {
+      "name": "GoldDragonfly",
+      "kind": "key/consumable",
+      "group": 1
+    },
+    "67": {
+      "name": "SilverKey",
+      "kind": "key/consumable",
+      "group": 1
+    },
+    "68": {
+      "name": "GoldKey",
+      "kind": "key/consumable",
+      "group": 1
+    },
+    "69": {
+      "name": "ArmyProof",
+      "kind": "key/consumable",
+      "group": 1
+    },
+    "70": {
+      "name": "NavyProof",
+      "kind": "key/consumable",
+      "group": 1
+    },
+    "71": {
+      "name": "AirForceProof",
+      "kind": "key/consumable",
+      "group": 1
+    },
+    "72": {
+      "name": "KeyWithTag",
+      "kind": "key/consumable",
+      "group": 1
+    },
+    "73": {
+      "name": "IDCard",
+      "kind": "key/consumable",
+      "group": 1
+    },
+    "74": {
+      "name": "Map",
+      "kind": "document"
+    },
+    "75": {
+      "name": "AirportKey",
+      "kind": "key/consumable",
+      "group": 1
+    },
+    "76": {
+      "name": "EmblemCard",
+      "kind": "key/consumable",
+      "group": 1
+    },
+    "77": {
+      "name": "SkeletonPicture",
+      "kind": "key/consumable",
+      "group": 1
+    },
+    "78": {
+      "name": "MusicBoxPlate",
+      "kind": "key/consumable",
+      "group": 1,
+      "amount": 2
+    },
+    "79": {
+      "name": "GoldDragonflyNoWings",
+      "kind": "key/consumable",
+      "group": 1
+    },
+    "80": {
+      "name": "Album",
+      "kind": "key/reusable",
+      "group": 1
+    },
+    "81": {
+      "name": "Halberd",
+      "kind": "key/consumable",
+      "group": 1
+    },
+    "82": {
+      "name": "Extinguisher",
+      "kind": "key/consumable",
+      "group": 1
+    },
+    "83": {
+      "name": "Briefcase",
+      "kind": "key/reusable",
+      "group": 1
+    },
+    "84": {
+      "name": "PadlockKey",
+      "kind": "key/consumable",
+      "group": 1
+    },
+    "85": {
+      "name": "TG01",
+      "kind": "key/consumable",
+      "group": 1
+    },
+    "86": {
+      "name": "SpAlloyEmblem",
+      "kind": "key/consumable",
+      "group": 1
+    },
+    "87": {
+      "name": "ValveHandle",
+      "kind": "key/consumable",
+      "group": 1
+    },
+    "88": {
+      "name": "OctaValveHandle",
+      "kind": "key/consumable",
+      "group": 1,
+      "amount": 2
+    },
+    "89": {
+      "name": "MachineRoomKey",
+      "kind": "key/consumable",
+      "group": 1
+    },
+    "90": {
+      "name": "MiningRoomKey",
+      "kind": "key/consumable",
+      "group": 1
+    },
+    "91": {
+      "name": "BarCodeSticker",
+      "kind": "key/consumable",
+      "group": 1
+    },
+    "92": {
+      "name": "SterileRoomKey",
+      "kind": "key/consumable",
+      "group": 1
+    },
+    "93": {
+      "name": "DoorKnob",
+      "kind": "key/consumable",
+      "group": 1
+    },
+    "94": {
+      "name": "BatteryPack",
+      "kind": "key/consumable",
+      "group": 1
+    },
+    "95": {
+      "name": "HemostaticWire",
+      "kind": "key/reusable",
+      "group": 1
+    },
+    "96": {
+      "name": "TurnTableKey",
+      "kind": "key/consumable",
+      "group": 1
+    },
+    "97": {
+      "name": "ChemStorageKey",
+      "kind": "key/consumable",
+      "group": 1
+    },
+    "98": {
+      "name": "ClementAlpha",
+      "kind": "key/reusable",
+      "group": 1
+    },
+    "99": {
+      "name": "ClementSigma",
+      "kind": "key/reusable",
+      "group": 1
+    },
+    "100": {
+      "name": "TankObject",
+      "kind": "key/consumable",
+      "group": 1
+    },
+    "101": {
+      "name": "SpAlloyEmblemUnused",
+      "kind": "key/reusable",
+      "group": 1
+    },
+    "102": {
+      "name": "AlfredsMemo",
+      "kind": "document"
+    },
+    "103": {
+      "name": "RustedSword",
+      "kind": "key/consumable",
+      "group": 1
+    },
+    "104": {
+      "name": "Hemostatic",
+      "kind": "key/consumable",
+      "group": 1
+    },
+    "105": {
+      "name": "SecurityCard",
+      "kind": "key/consumable",
+      "group": 1
+    },
+    "106": {
+      "name": "SecurityFile",
+      "kind": "document"
+    },
+    "107": {
+      "name": "AlexiasChoker",
+      "kind": "key/reusable",
+      "group": 1
+    },
+    "108": {
+      "name": "AlexiasJewel",
+      "kind": "key/consumable",
+      "group": 1
+    },
+    "109": {
+      "name": "QueenAntRelief",
+      "kind": "key/reusable",
+      "group": 1
+    },
+    "110": {
+      "name": "KingAntRelief",
+      "kind": "key/reusable",
+      "group": 1
+    },
+    "111": {
+      "name": "RedJewel",
+      "kind": "key/consumable",
+      "group": 1
+    },
+    "112": {
+      "name": "BlueJewel",
+      "kind": "key/consumable",
+      "group": 1
+    },
+    "113": {
+      "name": "Socket",
+      "kind": "key/consumable",
+      "group": 1
+    },
+    "114": {
+      "name": "SqValveHandle",
+      "kind": "key/consumable",
+      "group": 1
+    },
+    "115": {
+      "name": "Serum",
+      "kind": "key/consumable",
+      "group": 1
+    },
+    "116": {
+      "name": "EarthenwareVase",
+      "kind": "key/reusable",
+      "group": 1
+    },
+    "117": {
+      "name": "PaperWeight",
+      "kind": "key/consumable",
+      "group": 1
+    },
+    "118": {
+      "name": "SilverDragonflyNoWings",
+      "kind": "key/consumable",
+      "group": 1
+    },
+    "119": {
+      "name": "SilverDragonfly",
+      "kind": "key/reusable",
+      "group": 1
+    },
+    "120": {
+      "name": "WingObject",
+      "kind": "key/consumable",
+      "group": 1,
+      "amount": 4
+    },
+    "121": {
+      "name": "Crystal",
+      "kind": "key/consumable",
+      "group": 1
+    },
+    "122": {
+      "name": "GoldDragonfly1Wing",
+      "kind": "key/reusable",
+      "group": 1
+    },
+    "123": {
+      "name": "GoldDragonfly2Wings",
+      "kind": "key/reusable",
+      "group": 1
+    },
+    "124": {
+      "name": "GoldDragonfly3Wings",
+      "kind": "key/reusable",
+      "group": 1
+    },
+    "125": {
+      "name": "File",
+      "kind": "document"
+    },
+    "126": {
+      "name": "PlantPot",
+      "kind": "key/reusable",
+      "group": 1
+    },
+    "127": {
+      "name": "PictureB",
+      "kind": "key/reusable",
+      "group": 1
+    },
+    "128": {
+      "name": "DuraluminCaseBowGunPowder",
+      "kind": "gunpowder/bowgun"
+    },
+    "129": {
+      "name": "DuraluminCaseMagnumRounds",
+      "kind": "ammo/magnum"
+    },
+    "130": {
+      "name": "BowGunPowderUnused",
+      "kind": "gunpowder/bowgun"
+    },
+    "131": {
+      "name": "EnhancedHandgun",
+      "kind": "ammo/enhancedhandgun",
+      "max": 18
+    },
+    "132": {
+      "name": "Memo",
+      "kind": "document"
+    },
+    "133": {
+      "name": "BoardClip",
+      "kind": "document"
+    },
+    "134": {
+      "name": "Card",
+      "kind": "document"
+    },
+    "135": {
+      "name": "NewspaperClip",
+      "kind": "document"
+    },
+    "136": {
+      "name": "LugerReplica",
+      "kind": "key/consumable",
+      "group": 1
+    },
+    "137": {
+      "name": "QueenAntReliefComplete",
+      "kind": "key/reusable",
+      "group": 1
+    },
+    "138": {
+      "name": "FamilyPicture",
+      "kind": "document"
+    },
+    "139": {
+      "name": "FileFolders",
+      "kind": "document"
+    },
+    "140": {
+      "name": "RemoteController",
+      "kind": "key/reusable",
+      "group": 1
+    },
+    "141": {
+      "name": "QuestionA",
+      "kind": "document"
+    },
+    "142": {
+      "name": "M1P",
+      "kind": "weapon/m1p",
+      "size": 2
+    },
+    "143": {
+      "name": "CalicoBullets",
+      "kind": "ammo/m1p",
+      "max": 200
+    },
+    "144": {
+      "name": "ClementMixture",
+      "kind": "gunpowder/bowgun"
+    },
+    "145": {
+      "name": "PlayingManual",
+      "kind": "document"
+    },
+    "146": {
+      "name": "QuestionB",
+      "kind": "document"
+    },
+    "147": {
+      "name": "QuestionC",
+      "kind": "document"
+    },
+    "148": {
+      "name": "QuestionD",
+      "kind": "document"
+    },
+    "149": {
+      "name": "EmptyExtinguisher",
+      "kind": "none"
+    },
+    "150": {
+      "name": "SquareSocket",
+      "kind": "key/reusable",
+      "group": 1
+    },
+    "151": {
+      "name": "QuestionE",
+      "kind": "document"
+    },
+    "152": {
+      "name": "CrestKeyS",
+      "kind": "key/reusable",
+      "group": 1
+    },
+    "153": {
+      "name": "CrestKeyG",
+      "kind": "key/reusable",
+      "group": 1
+    }
+  },
+  "rooms": {
+    "1000": {
+      "name": "Prison: Cell block (start)",
+      "rdts": ["1000"],
+      "tags": ["begin"],
+      "nop": {"1000": ["0x18C56A-0x18C57A"]},
+      "doors": [
+        {"id": 0, "target": "1010:4", "entranceId": 1}
+      ],
+      "items": [
+        {"globalId": 1002, "id": 254, "type": 50, "amount": 1, "offsets": {"1000": ["0x18CD88", "0x18DB8E"]}, "requires2": ["item(104)"]},
+        {"itFlg": 121, "id": 4, "record": 4, "type": 12, "amount": 15},
+        {"itFlg": 120, "id": 7, "record": 0, "type": 8, "amount": 0},
+        {"itFlg": 122, "id": 8, "record": 6, "type": 21, "amount": 1}
+      ]
+    },
+    "1010": {
+      "name": "Prison: Save room (front)",
+      "rdts": ["1010"],
+      "tags": [],
+      "nop": {"1010": ["0x3EF2A-0x3EF6C"]},
+      "doors": [
+        {"id": 4, "target": "1000:0", "entranceId": 0},
+        {"id": 0, "target": "1021:1", "entranceId": 1}
+      ],
+      "items": [
+        {"itFlg": 123, "id": 2, "record": 0, "type": 31, "amount": 1},
+        {"itFlg": 124, "id": 3, "record": 1, "type": 12, "amount": 15}
+      ]
+    },
+    "1021": {
+      "name": "Prison: Graveyard",
+      "rdts": ["1021", "1020"],
+      "tags": [],
+      "nop": {"1021": ["0x19AB7E-0x19AB9A", "0x19AB9C-0x19ABB2"]},
+      "doors": [
+        {"id": 1, "target": "1010:0", "entranceId": 0},
+        {"id": 0, "target": "1031:1", "entranceId": 1}
+      ],
+      "items": [
+        {"itFlg": 1, "id": 2, "record": 0, "type": 83, "amount": 1, "requires2": ["item(82)"]}
+      ]
+    },
+    "1031": {
+      "name": "Prison: Main gate",
+      "rdts": ["1031", "1030"],
+      "tags": [],
+      "nop": {"1031": ["0x1C2D4C-0x1C2D9A", "0x1C2DDC-0x1C2E06"]},
+      "doors": [
+        {"id": 1, "target": "1021:0", "entranceId": 0},
+        {"id": 0, "target": "1050:0", "entranceId": 1},
+        {"id": 2, "target": "10A0:4", "entranceId": 2, "requires2": ["item(86)"], "condition": "!1:106", "rdts": ["1031"]}
+      ],
+      "items": [
+        {"itFlg": 127, "id": 4, "record": 1, "type": 12, "amount": 15, "offsets": {"1031": ["0x1C2D0E"]}, "rdts": ["1031"]},
+        {"globalId": 1000, "id": 255, "type": 9, "amount": 15, "priority": "low", "rdts": ["1031"]},
+        {"itFlg": 127, "id": 1, "type": 12, "amount": 15, "offsets": {"1030": ["0x27CB72"]}, "rdts": ["1030"]}
+      ]
+    },
+    "1040": {
+      "name": "Prison: Observation room",
+      "rdts": ["1040"],
+      "tags": [],
+      "nop": {"1040": ["0x104E28-0x104E3C", "0x10502A-0x10503A"]},
+      "doors": [
+        {"id": 0, "target": "1090:13", "entranceId": 0},
+        {"id": 1, "target": "1100:3", "entranceId": 1, "kind": "unblock"}
+      ],
+      "items": [
+        {"itFlg": 3, "id": 3, "model": 0, "type": 59, "amount": 1, "offsets": {"1040": ["0x105602"]}},
+        {"itFlg": 129, "id": 7, "record": 2, "type": 31, "amount": 3}
+      ]
+    },
+    "1050": {
+      "name": "Prison: Courtyard",
+      "rdts": ["1050"],
+      "tags": [],
+      "requires2": ["item(84)"],
+      "nop": {"1050": ["0x1DF28A-0x1DF33E"]},
+      "doors": [
+        {"id": 0, "target": "1031:0", "entranceId": 0},
+        {"id": 2, "target": "1060:9", "entranceId": 2},
+        {"id": 1, "target": "1080:0", "entranceId": 1}
+      ],
+      "items": [
+        {"itFlg": 130, "id": 7, "record": 0, "type": 21, "amount": 1}
+      ]
+    },
+    "1060": {
+      "name": "Prison: Barracks",
+      "rdts": ["1060"],
+      "tags": [],
+      "nop": {"1060": ["0x18F562-0x18F5B0"]},
+      "doors": [
+        {"id": 9, "target": "1050:2", "entranceId": 1},
+        {"id": 8, "target": "1070:0", "entranceId": 0}
+      ],
+      "items": [
+        {"itFlg": 132, "id": 4, "model": 0, "type": 12, "amount": 15, "offsets": {"1060": ["0x18F40C"]}},
+        {"itFlg": 131, "id": 6, "record": 2, "type": 21, "amount": 1}
+      ]
+    },
+    "1070": {
+      "name": "Prison: Shower room",
+      "rdts": ["1070"],
+      "tags": [],
+      "nop": {"1070": ["0x18197E-0x181994"]},
+      "doors": [
+        {"id": 0, "target": "1060:8", "entranceId": 0}
+      ],
+      "items": [
+        {"itFlg": 134, "id": 2, "record": 0, "type": 12, "amount": 15},
+        {"itFlg": 135, "id": 4, "record": 4, "type": 12, "amount": 15},
+        {"itFlg": 136, "id": 6, "record": 1, "type": 142, "amount": 100},
+        {"itFlg": 97, "id": 7, "model": 3, "type": 48, "amount": 1, "nop": {"1070": ["0x181910-0x181934"]}}
+      ]
+    },
+    "1080": {
+      "name": "Prison: Guillotine room",
+      "rdts": ["1080"],
+      "tags": [],
+      "nop": {"1080": ["0x1B36CA-0x1B3752"]},
+      "doors": [
+        {"id": 0, "target": "1050:1", "entranceId": 0},
+        {"id": 1, "target": "1090:14", "entranceId": 1, "kind": "locked"},
+        {"id": 3, "target": "1100:0", "entranceId": 2, "requires2": ["item(56)"], "doorRando": false},
+        {"id": 3, "target": "1100:0", "entranceId": 2, "requires2": ["item(56)", "room(1040)"], "doorRando": true}
+      ],
+      "items": [
+        {"itFlg": 4, "id": 2, "record": 0, "type": 82, "amount": 1, "requires2": ["room(1040)"]},
+        {"itFlg": 2, "id": 11, "type": 84, "amount": 1, "offsets": {"1080": ["0x1B33E4", "0x1B33FE"]}, "requires2": ["room(1040)"]}
+      ]
+    },
+    "1090": {
+      "name": "Prison: Metal detector room",
+      "rdts": ["1090"],
+      "tags": ["exclude"],
+      "doors": [
+        {"id": 13, "target": "1040:0", "entranceId": 1},
+        {"id": 14, "target": "1080:1", "entranceId": 0}
+      ],
+      "items": [
+        {"itFlg": 98, "id": 1, "record": 0, "type": 49, "amount": 1},
+        {"itFlg": 5, "id": 4, "model": 1, "type": 86, "amount": 1, "offsets": {"1090": ["0x1D2AB6", "0x1D2B28"]}, "requires2": ["item(59)", "item(83)"]},
+        {"itFlg": 140, "id": 5, "record": 3, "type": 37, "amount": 3},
+        {"itFlg": 138, "id": 2, "record": 5, "type": 20, "amount": 1},
+        {"itFlg": 139, "id": 3, "record": 6, "type": 17, "amount": 6}
+      ]
+    },
+    "10A0": {
+      "name": "Prison: Outside the main gate",
+      "rdts": ["10A0"],
+      "tags": [],
+      "doors": [
+        {"id": 4, "target": "1031:2", "entranceId": 0, "offsets": {"10A0": ["0x9C87C", "0x9C87E", "0x9C88C"]}},
+        {"id": 7, "target": "20C0:3", "entranceId": 1, "kind": "unblock", "offsets": {"10A0": ["0x9C8C0", "0x9C8BA", "0x9C8BC", "0x9C8C2", "0x9C8C4"]}}
+      ],
+      "items": [
+        {"itFlg": 142, "id": 11, "model": 2, "type": 12, "amount": 15, "offsets": {"10A0": ["0x9C7E6"]}},
+        {"itFlg": 143, "id": 13, "record": 0, "type": 21, "amount": 1},
+        {"itFlg": 144, "id": 17, "record": 1, "type": 21, "amount": 1}
+      ]
+    },
+    "10B0": {
+      "name": "Prison: Dissection room",
+      "rdts": ["10B0"],
+      "tags": [],
+      "nop": {"10B0": ["0x208F98-0x208FD6", "0x2090DE-0x20911C"]},
+      "doors": [
+        {"id": 11, "target": "10C0:0", "entranceId": 1, "offsets": {"10B0": ["0x209646"]}},
+        {"id": 0, "target": "10D0:0", "entranceId": 2, "requires2": ["item(51)"]},
+        {"id": 10, "target": "1100:1", "entranceId": 0}
+      ],
+      "items": [
+        {"itFlg": 145, "id": 6, "record": 0, "type": 47, "amount": 1},
+        {"itFlg": 115, "id": 1, "type": 20, "amount": 1, "offsets": {"10B0": ["0x208F80"]}},
+        {"itFlg": 6, "id": 12, "record": 4, "type": 51, "amount": 1, "doorRando": false},
+        {"itFlg": 6, "id": 12, "record": 4, "type": 51, "amount": 1, "priority": "low", "doorRando": true},
+        {"itFlg": 146, "id": 13, "record": 5, "type": 12, "amount": 15}
+      ]
+    },
+    "10C0": {
+      "name": "Prison: Torture room",
+      "rdts": ["10C0"],
+      "tags": [],
+      "nop": {"10C0": ["0x174C0C-0x174C3C"]},
+      "doors": [
+        {"id": 0, "target": "10B0:11", "entranceId": 0}
+      ],
+      "items": [
+        {"itFlg": 147, "id": 3, "model": 0, "type": 63, "amount": 1, "offsets": {"10C0": ["0x174C5E"]}},
+        {"itFlg": 148, "id": 2, "model": 1, "type": 12, "amount": 15, "offsets": {"10C0": ["0x174C96"]}},
+        {"itFlg": 149, "id": 6, "record": 2, "type": 22, "amount": 1}
+      ]
+    },
+    "10D0": {
+      "name": "Prison: Stone stairway",
+      "rdts": ["10D0"],
+      "tags": [],
+      "doors": [
+        {"id": 0, "target": "10B0:0", "entranceId": 0},
+        {"id": 1, "target": "10E0:0", "entranceId": 1}
+      ],
+      "items": [
+        {"itFlg": 150, "id": 2, "record": 0, "type": 21, "amount": 1}
+      ]
+    },
+    "10E0": {
+      "name": "Prison: Exhibition hall",
+      "rdts": ["10E0"],
+      "tags": [],
+      "nop": {"10E0": ["0x1A0B44-0x1A0B54"]},
+      "doors": [
+        {"id": 0, "target": "10D0:1", "entranceId": 0},
+        {"id": 8, "target": "10F0:0", "entranceId": 1}
+      ],
+      "items": [
+        {"itFlg": 152, "id": 5, "model": 0, "type": 12, "amount": 15, "offsets": {"10E0": ["0x1A0A86"]}},
+        {"itFlg": 153, "id": 4, "record": 2, "type": 18, "amount": 30}
+      ]
+    },
+    "10F0": {
+      "name": "Prison: Iron statue room",
+      "rdts": ["10F0"],
+      "tags": [],
+      "nop": {"10F0": ["0x122DA8-0x122DBE"]},
+      "doors": [
+        {"id": 0, "target": "10E0:8", "entranceId": 0}
+      ],
+      "items": [
+        {"itFlg": 8, "id": 0, "record": 0, "type": 103, "amount": 1, "offsets": {"10F0": ["0x122E0A"]}},
+        {"itFlg": 7, "id": 3, "record": 1, "type": 52, "amount": 1, "requires2": ["item(103)"]}
+      ]
+    },
+    "1100": {
+      "name": "Prison: Back alley",
+      "rdts": ["1100"],
+      "tags": ["box"],
+      "nop": {"1100": ["0x1A06B0-0x1A06E4"]},
+      "doors": [
+        {"id": 3, "target": "1040:1", "entranceId": 0, "kind": "unblock", "condition": "!1:137"},
+        {"id": 0, "target": "1080:3", "entranceId": 2},
+        {"id": 1, "target": "10B0:10", "entranceId": 1}
+      ],
+      "items": [
+        {"itFlg": 155, "id": 5, "record": 1, "type": 12, "amount": 15},
+        {"itFlg": 154, "id": 6, "record": 0, "type": 21, "amount": 1}
+      ],
+      "exits": [
+        {"rdt": "1100", "trigger": 2, "target": "110 pos 3 110 pos 4", "why": "trigger 2 leads into its own room (a story reload)"}
+      ]
+    },
+    "2000": {
+      "name": "Palace: Front courtyard",
+      "rdts": ["2000", "2001", "2002"],
+      "tags": [],
+      "nop": {"2000": ["0xE89B4-0xE8A5C"]},
+      "doors": [
+        {"id": 0, "target": "2020:10", "entranceId": 0, "offsets": {"2001": ["0x10CBCC", "0x10CBCA", "0x10CBEE", "0x10CC02", "0x10CBF0", "0x10CC04"], "2002": ["0x1F7892", "0x1F788E", "0x1F7890", "0x1F78F6", "0x1F78F8", "0x1F78FA"]}},
+        {"id": 2, "target": "20D0:0", "entranceId": 1, "offsets": {"2001": ["0x10CB72", "0x10CB66", "0x10CB68", "0x10CB7C"], "2002": ["0x1F7848", "0x1F7844", "0x1F7846"]}},
+        {"id": 1, "target": "20C0:255", "entranceId": 2, "offsets": {"2001": ["0x10CBA4", "0x10CBA0", "0x10CBA2"], "2002": ["0x1F786C", "0x1F7868", "0x1F786A", "0x1F78BE", "0x1F78C0", "0x1F78C2"]}}
+      ],
+      "items": [
+        {"itFlg": 9, "id": 5, "record": 0, "type": 70, "amount": 1},
+        {"itFlg": 157, "id": 7, "record": 1, "type": 21, "amount": 1}
+      ]
+    },
+    "2020": {
+      "name": "Palace: Main hall",
+      "rdts": ["2020", "2021"],
+      "tags": [],
+      "nop": {"2020": ["0x1878D6-0x187998"]},
+      "doors": [
+        {"id": 10, "target": "2000:0", "entranceId": 0, "offsets": {"2021": ["0x1A45F2", "0x1A45EC", "0x1A45F0", "0x1A45FE", "0x1A460A", "0x1A461C", "0x1A4626"]}},
+        {"id": 11, "target": "2030:2", "entranceId": 2, "offsets": {"2021": ["0x1A465C", "0x1A4652", "0x1A466E", "0x1A4678"]}},
+        {"id": 12, "target": "2070:0", "entranceId": 1, "requires2": ["item(73)"], "condition": "!1:4", "offsets": {"2021": ["0x1A46B0", "0x1A46A6", "0x1A46C2", "0x1A46CC"]}},
+        {"id": 8, "target": "2080:0", "entranceId": 4, "offsets": {"2021": ["0x1A4542", "0x1A4538", "0x1A4554", "0x1A455E"]}},
+        {"id": 9, "target": "20B0:0", "entranceId": 3, "requires2": ["item(67)"], "condition": "!1:147", "offsets": {"2021": ["0x1A458E", "0x1A4584", "0x1A45A0", "0x1A45AA"]}}
+      ],
+      "items": [
+        {"itFlg": 159, "id": 17, "record": 0, "type": 12, "amount": 15}
+      ],
+      "exits": [
+        {"rdt": "2021", "trigger": 18, "target": "100 pos 0", "why": "trigger 18 is a door to stage 0 room 0 position 0: all zero, an unused trigger (off at load)"}
+      ]
+    },
+    "2030": {
+      "name": "Palace: Restroom",
+      "rdts": ["2030"],
+      "tags": [],
+      "nop": {"2030": ["0x46316-0x4635E"]},
+      "doors": [
+        {"id": 2, "target": "2020:11", "entranceId": 0}
+      ],
+      "items": [
+        {"itFlg": 160, "id": 3, "record": 0, "type": 128, "amount": 1},
+        {"itFlg": 161, "id": 5, "record": 1, "type": 20, "amount": 1},
+        {"itFlg": 162, "id": 4, "record": 2, "type": 12, "amount": 15}
+      ]
+    },
+    "2040": {
+      "name": "Palace: Portrait room",
+      "rdts": ["2040"],
+      "tags": [],
+      "nop": {"2040": ["0x417C0-0x417D6"]},
+      "doors": [
+        {"id": 0, "target": "2070:3", "entranceId": 0}
+      ],
+      "items": [
+        {"itFlg": 10, "id": 9, "record": 1, "model": 0, "type": 116, "amount": 1, "offsets": {"2040": ["0x41DCA"]}}
+      ]
+    },
+    "2050": {
+      "name": "Palace: Gold Luger room",
+      "rdts": ["2050"],
+      "tags": [],
+      "doors": [
+        {"id": 0, "target": "2070:2", "entranceId": 0}
+      ],
+      "items": [
+        {"itFlg": 11, "id": 5, "record": 2, "type": 53, "amount": 1},
+        {"itFlg": 165, "id": 10, "record": 3, "type": 12, "amount": 15}
+      ]
+    },
+    "2060": {
+      "name": "Palace: Projector room",
+      "rdts": ["2060"],
+      "tags": [],
+      "doors": [
+        {"id": 0, "target": "2070:1", "entranceId": 0}
+      ],
+      "items": [
+        {"itFlg": 12, "id": 3, "record": 0, "type": 56, "amount": 1},
+        {"itFlg": 166, "id": 5, "record": 2, "type": 12, "amount": 15}
+      ]
+    },
+    "2070": {
+      "name": "Palace: Hallway (crest doors)",
+      "rdts": ["2070"],
+      "tags": [],
+      "nop": {"2070": ["0x14B754-0x14B844"]},
+      "doors": [
+        {"id": 0, "target": "2020:12", "entranceId": 0},
+        {"id": 3, "target": "2040:0", "entranceId": 3, "requires2": ["item(68)"]},
+        {"id": 2, "target": "2050:0", "entranceId": 2},
+        {"id": 1, "target": "2060:0", "entranceId": 1, "requires2": ["item(67)"]}
+      ],
+      "items": [
+        {"itFlg": 167, "id": 5, "model": 0, "type": 12, "amount": 15, "offsets": {"2070": ["0x14B47E"]}},
+        {"itFlg": 169, "id": 7, "record": 2, "type": 22, "amount": 1, "nop": {"2070": ["0x14B260"]}}
+      ]
+    },
+    "2080": {
+      "name": "Palace: Save room",
+      "rdts": ["2080"],
+      "tags": ["box"],
+      "doors": [
+        {"id": 0, "target": "2020:8", "entranceId": 0, "offsets": {"2080": ["0x46EBC", "0x46ECA", "0x46EDC", "0x46EE6"]}},
+        {"id": 1, "target": "2090:0", "entranceId": 1, "requires2": ["item(33)"], "offsets": {"2080": ["0x46E66-0x46E6A"]}}
+      ],
+      "items": [
+        {"itFlg": 66, "id": 2, "record": 0, "type": 73, "amount": 1},
+        {"itFlg": 171, "id": 7, "record": 3, "type": 31, "amount": 3},
+        {"itFlg": 172, "id": 10, "model": 5, "type": 12, "amount": 15, "offsets": {"2080": ["0x46C50"]}},
+        {"itFlg": 173, "id": 11, "record": 6, "type": 21, "amount": 1}
+      ]
+    },
+    "2090": {
+      "name": "Palace: Office",
+      "rdts": ["2090"],
+      "tags": [],
+      "nop": {"2090": ["0x16D3F8-0x16D462"]},
+      "doors": [
+        {"id": 0, "target": "2080:1", "entranceId": 0},
+        {"id": 1, "target": "20A0:0", "entranceId": 1, "kind": "unblock"}
+      ],
+      "items": [
+        {"itFlg": 174, "id": 9, "record": 0, "type": 12, "amount": 15},
+        {"itFlg": 175, "id": 10, "record": 1, "type": 23, "amount": 1}
+      ]
+    },
+    "20A0": {
+      "name": "Palace: Passage to the residence",
+      "rdts": ["20A0"],
+      "tags": [],
+      "nop": {"20A0": ["0x1846E4-0x18471C", "0x18473E-0x184776"]},
+      "doors": [
+        {"id": 0, "target": "2090:1", "entranceId": 0},
+        {"id": 1, "target": "3000:0", "entranceId": 1, "kind": "unblock", "offsets": {"20A0": ["0x1847FA"]}}
+      ]
+    },
+    "20B0": {
+      "name": "Palace: Piano room",
+      "rdts": ["20B0"],
+      "tags": [],
+      "nop": {"20B0": ["0x84542-0x8459E"]},
+      "doors": [
+        {"id": 0, "target": "2020:9", "entranceId": 0}
+      ],
+      "items": [
+        {"itFlg": 177, "id": 3, "record": 0, "type": 21, "amount": 1},
+        {"itFlg": 13, "id": 5, "record": 2, "type": 61, "amount": 1, "offsets": {"20B0": ["0x846E8"]}, "requires2": ["item(52)"]},
+        {"itFlg": 176, "id": 2, "record": 3, "type": 12, "amount": 15},
+        {"itFlg": 179, "id": 8, "record": 4, "type": 130, "amount": 1},
+        {"itFlg": 178, "id": 4, "record": 5, "type": 21, "amount": 1}
+      ]
+    },
+    "20C0": {
+      "name": "Palace: Outer courtyard",
+      "rdts": ["20C0", "20C1", "20C2"],
+      "tags": [],
+      "nop": {"20C0": ["0x1580B4-0x1580D8", "0x1580FE-0x158142"]},
+      "doors": [
+        {"id": 3, "target": "10A0:7", "entranceId": 2, "rdts": ["20C0", "20C1"], "offsets": {"20C1": ["0x1269CA", "0x1269C6", "0x1269C8"]}},
+        {"id": 255, "target": "2000:1", "entranceId": 0, "offsets": {"20C0": ["0x158164"], "20C1": ["0x126A9A"], "20C2": ["0xF1788"]}, "rdts": ["20C0", "20C1", "20C2"]},
+        {"id": 1, "target": "4090:1", "entranceId": 1, "rdts": ["20C0", "20C1"], "offsets": {"20C1": ["0x1269A0", "0x12699E"]}}
+      ]
+    },
+    "20D0": {
+      "name": "Palace: Submarine dock",
+      "rdts": ["20D0"],
+      "tags": [],
+      "nop": {"20D0": ["0xB65B2-0xB66B6"]},
+      "doors": [
+        {"id": 0, "target": "2000:2", "entranceId": 0},
+        {"id": 4, "target": "20E0:0", "entranceId": 1, "requires2": ["item(53)"], "offsets": {"20D0": ["0xB7728", "0xB7CB2"]}}
+      ],
+      "items": [
+        {"itFlg": 183, "id": 6, "record": 2, "type": 12, "amount": 15},
+        {"itFlg": 184, "id": 8, "record": 3, "type": 18, "amount": 30}
+      ]
+    },
+    "20E0": {
+      "name": "Palace: Submarine",
+      "rdts": ["20E0"],
+      "tags": [],
+      "doors": [
+        {"id": 0, "target": "20D0:4", "entranceId": 0, "offsets": {"20E0": ["0x5276E", "0x52778", "0x52782", "0x5278E", "0x52798", "0x527A2"]}},
+        {"id": 3, "target": "5050:3", "entranceId": 1, "randomize": false, "offsets": {"20E0": ["0x52842", "0x52820", "0x52822"]}}
+      ],
+      "exits": [
+        {"rdt": "20E0", "at": "0x52832", "target": "20E pos 1", "why": "leads into its own room (a story reload)"},
+        {"rdt": "20E0", "at": "0x52D00", "target": "503 pos 1", "as": "5050:0", "why": "the end of the submarine trip (event 20): the player gets out at the airport's submarine dock as through the airport submarine's door 0, whose target it takes"}
+      ]
+    },
+    "3000": {
+      "name": "Residence: Front garden",
+      "rdts": ["3000"],
+      "tags": [],
+      "nop": {"3000": ["0x14F1E6-0x14F26E"]},
+      "doors": [
+        {"id": 0, "target": "20A0:1", "entranceId": 0},
+        {"id": 3, "target": "3010:1", "entranceId": 1}
+      ],
+      "items": [
+        {"itFlg": 187, "id": 4, "record": 0, "type": 21, "amount": 1, "nop": {"3000": ["0x14EF22"]}},
+        {"itFlg": 188, "id": 5, "record": 1, "type": 22, "amount": 1}
+      ]
+    },
+    "3010": {
+      "name": "Residence: Entrance hall",
+      "rdts": ["3010", "3011"],
+      "tags": [],
+      "nop": {"3010": ["0x8E668-0x8E6C8"]},
+      "doors": [
+        {"id": 1, "target": "3000:3", "entranceId": 0, "offsets": {"3011": ["0x192B80", "0x192B7E"]}},
+        {"id": 2, "target": "3020:0", "entranceId": 1, "offsets": {"3011": ["0x192B9A", "0x192B98"]}},
+        {"id": 6, "target": "3030:1", "entranceId": 2, "offsets": {"3011": ["0x192BD0", "0x192BC6", "0x192BC8", "0x192BCC", "0x192BCE"]}}
+      ],
+      "items": [
+        {"itFlg": 189, "id": 11, "record": 0, "type": 12, "amount": 15},
+        {"itFlg": 190, "id": 12, "record": 1, "type": 20, "amount": 1}
+      ]
+    },
+    "3020": {
+      "name": "Residence: Living room",
+      "rdts": ["3020"],
+      "tags": [],
+      "nop": {"3020": ["0x12902E-0x129056"]},
+      "doors": [
+        {"id": 0, "target": "3010:2", "entranceId": 0}
+      ],
+      "items": [
+        {"itFlg": 191, "id": 13, "model": 0, "type": 18, "amount": 30, "offsets": {"3020": ["0x128FEA"]}},
+        {"itFlg": 192, "id": 12, "record": 1, "type": 31, "amount": 3},
+        {"itFlg": 193, "id": 14, "record": 2, "type": 12, "amount": 15}
+      ]
+    },
+    "3030": {
+      "name": "Residence: Hallway (large doll)",
+      "rdts": ["3030", "3031"],
+      "tags": [],
+      "nop": {"3030": ["0x1597F4-0x159858"]},
+      "doors": [
+        {"id": 1, "target": "3010:6", "entranceId": 0, "offsets": {"3031": ["0x1D67E6", "0x1D67E2", "0x1D67E4", "0x1D6800", "0x1D6802", "0x1D6804"]}},
+        {"id": 0, "target": "3040:1", "entranceId": 1, "offsets": {"3031": ["0x1D67BE", "0x1D67AC", "0x1D67AE", "0x1D67C8"]}},
+        {"id": 2, "target": "3050:0", "entranceId": 2, "offsets": {"3031": ["0x1D6828", "0x1D681C", "0x1D6832"]}}
+      ],
+      "items": [
+        {"itFlg": 194, "id": 14, "record": 0, "type": 21, "amount": 1},
+        {"itFlg": 195, "id": 12, "record": 1, "type": 12, "amount": 15}
+      ]
+    },
+    "3040": {
+      "name": "Residence: Alfred's room",
+      "rdts": ["3040"],
+      "tags": [],
+      "nop": {"3040": ["0x1652D4-0x16532E"]},
+      "doors": [
+        {"id": 1, "target": "3030:0", "entranceId": 0},
+        {"id": 0, "target": "3050:1", "entranceId": 1},
+        {"id": 255, "target": "3060:8", "entranceId": 2, "requires2": ["item(61)", "item(78)"], "offsets": {"3040": ["0x166760", "0x166770"]}}
+      ],
+      "items": [
+        {"itFlg": 112, "id": 4, "record": 2, "type": 134, "amount": 1}
+      ]
+    },
+    "3050": {
+      "name": "Residence: Alexia's room",
+      "rdts": ["3050"],
+      "tags": [],
+      "nop": {"3050": ["0x15F2DE-0x15F33A", "0x15F33C-0x15F3AE"]},
+      "doors": [
+        {"id": 0, "target": "3030:2", "entranceId": 0},
+        {"id": 1, "target": "3040:0", "entranceId": 1, "offsets": {"3050": ["0x15F7C0", "0x16027C"]}},
+        {"id": 2, "target": "3060:9", "entranceId": 2, "kind": "locked"}
+      ],
+      "items": [
+        {"itFlg": 15, "id": 0, "record": 0, "type": 67, "amount": 1, "offsets": {"3050": ["0x15F206"]}},
+        {"itFlg": 16, "id": 254, "type": 78, "amount": 1, "offsets": {"3050": ["0x15F23E", "0x1602AC"]}, "requires2": ["item(116)"]}
+      ]
+    },
+    "3060": {
+      "name": "Residence: Attic playroom",
+      "rdts": ["3060"],
+      "tags": [],
+      "nop": {"3060": ["0x7098E-0x70A62"]},
+      "doors": [
+        {"id": 8, "altId": 9, "target": "3040:255", "entranceId": 0},
+        {"id": 9, "target": "3050:2", "entranceId": 2, "doorRando": false},
+        {"id": 10, "target": "3070:5", "entranceId": 1, "requires2": ["item(119)"]}
+      ],
+      "items": [
+        {"itFlg": 196, "id": 13, "record": 0, "type": 15, "amount": 6, "offsets": {"3060": ["0x70A84"]}, "nop": {"3060": ["0x707D8"]}},
+        {"itFlg": 197, "id": 12, "record": 1, "type": 15, "amount": 1},
+        {"itFlg": 17, "id": 5, "model": 2, "type": 119, "amount": 1, "offsets": {"3060": ["0x71580"]}, "nop": {"3060": ["0x70A9E"]}}
+      ]
+    },
+    "3070": {
+      "name": "Residence: Library (save room)",
+      "rdts": ["3070"],
+      "tags": [],
+      "nop": {"3070": ["0x832AC-0x832E4"]},
+      "doors": [
+        {"id": 5, "target": "3060:10", "entranceId": 0}
+      ],
+      "items": [
+        {"itFlg": 198, "id": 2, "record": 2, "type": 12, "amount": 15, "nop": {"3070": ["0x8326C"]}},
+        {"itFlg": 101, "id": 6, "model": 6, "type": 135, "amount": 1, "offsets": {"3070": ["0x83310"]}},
+        {"itFlg": 199, "id": 24, "record": 7, "type": 31, "amount": 3},
+        {"globalId": 1004, "id": 253, "type": 102, "amount": 1, "offsets": {"3070": ["0x8345A"]}},
+        {"globalId": 1005, "id": 254, "type": 71, "amount": 1, "offsets": {"3070": ["0x83486"]}}
+      ]
+    },
+    "4000": {
+      "name": "Military Training Facility: Lift hall",
+      "rdts": ["4000"],
+      "tags": ["exclude"],
+      "nop": {"4000": ["0x1E2462-0x1E24BA"]},
+      "doors": [
+        {"id": 0, "target": "4020:0", "entranceId": 2},
+        {"id": 1, "target": "4030:0", "entranceId": 3, "kind": "locked"},
+        {"id": 2, "target": "40C0:2", "entranceId": 1, "doorRando": false}
+      ],
+      "items": [
+        {"itFlg": 200, "id": 10, "record": 0, "type": 12, "amount": 15}
+      ]
+    },
+    "4011": {
+      "name": "Military Training Facility: Relief stairway",
+      "rdts": ["4011", "4010"],
+      "tags": [],
+      "nop": {"4011": ["0x92AA0-0x92AD6", "0x92B80-0x92C26"]},
+      "doors": [
+        {"id": 1, "target": "4080:2", "entranceId": 2},
+        {"id": 3, "target": "40F0:1", "entranceId": 1},
+        {"id": 7, "target": "4110:16", "entranceId": 3, "offsets": {"4010": ["0xBD29E"]}},
+        {"id": 2, "target": "40C0:1", "entranceId": 0, "kind": "locked", "rdts": ["4011"]}
+      ],
+      "items": [
+        {"itFlg": 201, "id": 2, "type": 76, "amount": 1, "offsets": {"4011": ["0x92CB2", "0x92D04"]}, "requires2": ["item(56)"], "rdts": ["4011"]}
+      ]
+    },
+    "4020": {
+      "name": "Military Training Facility: Old tank room",
+      "rdts": ["4020"],
+      "tags": [],
+      "nop": {"4020": ["0x16D8C6-0x16D952"]},
+      "doors": [
+        {"id": 0, "target": "4000:0", "entranceId": 1},
+        {"id": 1, "target": "4090:0", "entranceId": 0}
+      ],
+      "items": [
+        {"itFlg": 202, "id": 5, "record": 1, "type": 18, "amount": 30}
+      ],
+      "exits": [
+        {"rdt": "4020", "at": "0x16DF5E", "target": "418 pos 0", "why": "leads to 418, a room outside the map (a cutscene)"},
+        {"rdt": "4020", "at": "0x16E156", "target": "418 pos 0", "why": "leads to 418, a room outside the map (a cutscene)"}
+      ]
+    },
+    "4030": {
+      "name": "Military Training Facility: Indigo card reader corridor",
+      "rdts": ["4030"],
+      "tags": [],
+      "nop": {"4030": ["0x1460DE-0x14611A"]},
+      "doors": [
+        {"id": 0, "target": "4000:1", "entranceId": 1},
+        {"id": 1, "target": "4040:0", "entranceId": 2},
+        {"id": 2, "target": "4160:255", "entranceId": 0}
+      ],
+      "items": [
+        {"itFlg": 203, "id": 3, "record": 0, "type": 12, "amount": 15}
+      ]
+    },
+    "4040": {
+      "name": "Military Training Facility: Diorama room",
+      "rdts": ["4040"],
+      "tags": [],
+      "doors": [
+        {"id": 0, "target": "4030:1", "entranceId": 0}
+      ],
+      "items": [
+        {"itFlg": 20, "id": 7, "model": 3, "type": 68, "amount": 1, "offsets": {"4040": ["0x3630E"]}, "requires2": ["item(77)"]},
+        {"itFlg": 204, "id": 1, "model": 1, "type": 20, "amount": 1, "offsets": {"4040": ["0x365F4"]}, "requires2": ["item(50)", "item(77)"]},
+        {"itFlg": 21, "id": 4, "model": 6, "type": 56, "amount": 1, "offsets": {"4040": ["0x366C8"]}},
+        {"itFlg": 205, "id": 10, "record": 7, "type": 31, "amount": 1}
+      ]
+    },
+    "4050": {
+      "name": "Military Training Facility: Locker room",
+      "rdts": ["4050"],
+      "tags": [],
+      "nop": {"4050": ["0x19DEA2-0x19DEE0"]},
+      "doors": [
+        {"id": 4, "target": "4060:1", "entranceId": 0},
+        {"id": 3, "target": "4080:0", "entranceId": 1}
+      ],
+      "items": [
+        {"itFlg": 206, "id": 5, "record": 0, "type": 18, "amount": 30, "offsets": {"4050": ["0x19DF58"]}},
+        {"itFlg": 208, "id": 6, "record": 1, "type": 18, "amount": 30, "offsets": {"4050": ["0x19E00C"]}},
+        {"itFlg": 207, "id": 1, "record": 2, "type": 18, "amount": 30}
+      ]
+    },
+    "4060": {
+      "name": "Military Training Facility: Pool",
+      "rdts": ["4060"],
+      "tags": [],
+      "doors": [
+        {"id": 1, "target": "4050:4", "entranceId": 0}
+      ],
+      "items": [
+        {"itFlg": 22, "id": 6, "record": 0, "type": 72, "amount": 1}
+      ]
+    },
+    "4070": {
+      "name": "Military Training Facility: Security office",
+      "rdts": ["4070"],
+      "tags": [],
+      "nop": {"4070": ["0x16C90E-0x16C93A"]},
+      "doors": [
+        {"id": 0, "target": "4080:1", "entranceId": 0}
+      ],
+      "items": [
+        {"itFlg": 214, "id": 3, "record": 0, "type": 21, "amount": 1},
+        {"itFlg": 213, "id": 5, "model": 1, "type": 12, "amount": 15, "offsets": {"4070": ["0x16CADA"]}, "requires2": ["item(50)"]},
+        {"itFlg": 211, "id": 4, "model": 4, "type": 130, "amount": 1, "offsets": {"4070": ["0x16CC64"]}, "requires2": ["item(72)"]},
+        {"itFlg": 212, "id": 7, "record": 5, "type": 18, "amount": 30}
+      ]
+    },
+    "4080": {
+      "name": "Military Training Facility: Checkered corridor",
+      "rdts": ["4080"],
+      "tags": [],
+      "nop": {"4080": ["0x9F81E-0x9F8C8"]},
+      "doors": [
+        {"id": 2, "target": "4011:1", "entranceId": 0, "requires2": ["item(62)"]},
+        {"id": 0, "target": "4050:3", "entranceId": 1},
+        {"id": 1, "target": "4070:0", "entranceId": 2},
+        {"id": 3, "target": "4090:3", "entranceId": 3},
+        {"id": 6, "target": "40D0:0", "entranceId": 5, "requires2": ["item(62)", "room(40C0)"]},
+        {"id": 5, "target": "4000", "entranceId": 4, "requires2": ["item(62)", "room(40C0)"], "doorRando": true}
+      ],
+      "items": [
+        {"itFlg": 217, "id": 15, "record": 0, "type": 22, "amount": 1},
+        {"itFlg": 218, "id": 11, "record": 1, "type": 18, "amount": 30}
+      ]
+    },
+    "4090": {
+      "name": "Military Training Facility: Entrance yard",
+      "rdts": ["4090", "4091"],
+      "tags": [],
+      "nop": {"4090": ["0xA9D6E-0xA9D8C"]},
+      "doors": [
+        {"id": 1, "target": "20C0:1", "entranceId": 0, "offsets": {"4091": ["0xEC798", "0xEC794", "0xEC796", "0xEC7A4", "0xEC7A6", "0xEC7B2", "0xEC7B4", "0xEC7A8", "0xEC7B6"]}},
+        {"id": 0, "target": "4020:1", "entranceId": 3, "kind": "locked", "rdts": ["4091"], "offsets": {"4091": ["0xEC820", "0xEC81C", "0xEC81E"]}},
+        {"id": 3, "target": "4080:3", "entranceId": 2, "offsets": {"4091": ["0xEC7EC", "0xEC7E8", "0xEC7EA"]}},
+        {"id": 2, "target": "5040", "entranceId": 1, "kind": "locked", "rdts": ["4091"], "offsets": {"4091": ["0xEC87C", "0xEC878", "0xEC87A"]}}
+      ],
+      "items": [
+        {"itFlg": 219, "id": 5, "record": 1, "type": 18, "amount": 30}
+      ]
+    },
+    "40A0": {
+      "name": "Military Training Facility: Catwalk (sub machine guns)",
+      "rdts": ["40A0"],
+      "tags": ["exclude"],
+      "doors": [
+        {"id": 0, "target": "40F0:2", "entranceId": 0},
+        {"id": 3, "target": "4120"}
+      ],
+      "items": [
+        {"itFlg": 220, "id": 254, "type": 33, "amount": 0, "offsets": {"40A0": ["0x2B7E90", "0x2B93A8"]}, "priority": "low"}
+      ]
+    },
+    "40B0": {
+      "name": "Military Training Facility: Rest room (save room)",
+      "rdts": ["40B0"],
+      "tags": ["box"],
+      "nop": {"40B0": ["0x38C7C-0x38C8C"]},
+      "doors": [
+        {"id": 0, "target": "40F0:0", "entranceId": 0}
+      ],
+      "items": [
+        {"itFlg": 23, "id": 3, "record": 0, "type": 104, "amount": 1},
+        {"itFlg": 225, "id": 6, "record": 1, "type": 21, "amount": 1},
+        {"itFlg": 227, "id": 8, "record": 2, "type": 21, "amount": 1},
+        {"itFlg": 224, "id": 9, "record": 4, "type": 31, "amount": 1}
+      ]
+    },
+    "40C0": {
+      "name": "Military Training Facility: Command room",
+      "rdts": ["40C0"],
+      "tags": [],
+      "nop": {"40C0": ["0x1AB208-0x1AB222", "0x1AB4CA-0x1AB514"]},
+      "doors": [
+        {"id": 2, "target": "4000:2", "entranceId": 2},
+        {"id": 1, "target": "4011:2", "entranceId": 0, "requires2": ["item(76)"]},
+        {"id": 4, "target": "4160:256", "entranceId": 1}
+      ],
+      "items": [
+        {"itFlg": 228, "id": 8, "record": 0, "type": 15, "amount": 6, "nop": {"40C0": ["0x1AAF2C"]}},
+        {"itFlg": 229, "id": 9, "record": 1, "type": 21, "amount": 1, "requires2": ["item(76)"]},
+        {"itFlg": 230, "id": 10, "record": 2, "type": 21, "amount": 1, "requires2": ["item(76)"]},
+        {"itFlg": 24, "id": 5, "record": 3, "type": 69, "amount": 1, "requires2": ["item(76)"]},
+        {"itFlg": 231, "id": 14, "record": 4, "type": 15, "amount": 6, "requires2": ["item(76)"]}
+      ],
+      "exits": [
+        {"rdt": "40C0", "at": "0x1AB426", "target": "40E pos 0", "why": "a story excursion, not a door: trigger 5 of 40C0 (once it_flg 24 is set, while ev_flg 219 is clear) shows an event in 40E0, whose events 0, 1, 4 and 11 return to 40C0 position 3"},
+        {"rdt": "40C0", "at": "0x1AB452", "target": "40E pos 0", "why": "a story excursion, not a door: trigger 5 of 40C0 (once it_flg 24 is set, while ev_flg 219 is clear) shows an event in 40E0, whose events 0, 1, 4 and 11 return to 40C0 position 3"}
+      ]
+    },
+    "40D0": {
+      "name": "Military Training Facility: Bio-lab entrance",
+      "rdts": ["40D0"],
+      "tags": [],
+      "doors": [
+        {"id": 0, "target": "4080:6", "entranceId": 0},
+        {"id": 1, "target": "40E0:0", "entranceId": 1, "kind": "unblock", "requires2": ["item(76)", "room(40C0)"]}
+      ],
+      "items": [
+        {"itFlg": 103, "id": 5, "record": 0, "type": 132, "amount": 1, "offsets": {"40D0": ["0x203F66"]}, "priority": "low"},
+        {"itFlg": 232, "id": 2, "record": 2, "type": 7, "amount": 30, "priority": "low"}
+      ]
+    },
+    "40E0": {
+      "name": "Military Training Facility: Bio-experiment room",
+      "rdts": ["40E0"],
+      "tags": [],
+      "nop": {"40E0": ["0x1B22A2"]},
+      "doors": [
+        {"id": 0, "target": "40D0:1", "entranceId": 0}
+      ],
+      "items": [
+        {"itFlg": 25, "id": 11, "record": 1, "type": 77, "amount": 1},
+        {"itFlg": 233, "id": 12, "record": 2, "type": 16, "amount": 6, "priority": "low", "doorRando": false},
+        {"itFlg": 233, "id": 12, "record": 2, "type": 16, "amount": 6, "doorRando": true}
+      ],
+      "exits": [
+        {"rdt": "40E0", "at": "0x1B2252", "target": "40C pos 3", "why": "a story excursion, not a door: trigger 5 of 40C0 (once it_flg 24 is set, while ev_flg 219 is clear) shows an event in 40E0, whose events 0, 1, 4 and 11 return to 40C0 position 3"},
+        {"rdt": "40E0", "at": "0x1B2288", "target": "40C pos 3", "why": "a story excursion, not a door: trigger 5 of 40C0 (once it_flg 24 is set, while ev_flg 219 is clear) shows an event in 40E0, whose events 0, 1, 4 and 11 return to 40C0 position 3"},
+        {"rdt": "40E0", "at": "0x1B25EE", "target": "40C pos 3", "why": "a story excursion, not a door: trigger 5 of 40C0 (once it_flg 24 is set, while ev_flg 219 is clear) shows an event in 40E0, whose events 0, 1, 4 and 11 return to 40C0 position 3"},
+        {"rdt": "40E0", "at": "0x1B27B6", "target": "40C pos 3", "why": "a story excursion, not a door: trigger 5 of 40C0 (once it_flg 24 is set, while ev_flg 219 is clear) shows an event in 40E0, whose events 0, 1, 4 and 11 return to 40C0 position 3"}
+      ]
+    },
+    "40F0": {
+      "name": "Military Training Facility: Silver card reader corridor",
+      "rdts": ["40F0"],
+      "tags": [],
+      "nop": {"40F0": ["0x723E2-0x724F6"]},
+      "doors": [
+        {"id": 1, "target": "4011:3", "entranceId": 0},
+        {"id": 2, "target": "40A0:0", "entranceId": 2},
+        {"id": 0, "target": "40B0:0", "entranceId": 1}
+      ],
+      "items": [
+        {"itFlg": 235, "id": 5, "record": 0, "type": 12, "amount": 15},
+        {"itFlg": 236, "id": 6, "record": 1, "type": 12, "amount": 15}
+      ]
+    },
+    "4100": {
+      "name": "Military Training Facility: Storeroom (grenade launcher)",
+      "rdts": ["4100"],
+      "tags": [],
+      "nop": {"4100": ["0x16A4A8-0x16A4DE"]},
+      "doors": [
+        {"id": 0, "target": "4140:0", "entranceId": 0},
+        {"id": 1, "target": "4120:0", "entranceId": 2},
+        {"id": 2, "target": "4110:1", "entranceId": 1},
+        {"id": 3, "target": "4120:2", "entranceId": 3, "requires2": ["item(76)"]}
+      ],
+      "items": [
+        {"itFlg": 237, "id": 5, "record": 0, "type": 6, "amount": 6, "requires2": ["item(76)"]},
+        {"itFlg": 238, "id": 6, "record": 1, "type": 15, "amount": 6, "nop": {"4100": ["0x16A2E4"]}},
+        {"itFlg": 439, "id": 7, "record": 2, "type": 15, "amount": 6}
+      ]
+    },
+    "4110": {
+      "name": "Military Training Facility: Ventilation room",
+      "rdts": ["4110"],
+      "tags": [],
+      "nop": {"4110": ["0x17E2BC-0x17E302", "0x17E3CC-0x17E3DC"]},
+      "doors": [
+        {"id": 16, "target": "4011:7", "entranceId": 2},
+        {"id": 1, "target": "4100:2", "entranceId": 1, "doorRando": false},
+        {"id": 3, "target": "4150:0", "entranceId": 0, "doorRando": false},
+        {"id": 1, "target": "4100:2", "entranceId": 1, "requires2": ["item(76)"], "doorRando": true},
+        {"id": 3, "target": "4150:0", "entranceId": 0, "requires2": ["item(76)"], "doorRando": true}
+      ]
+    },
+    "4120": {
+      "name": "Military Training Facility: Turntable control room",
+      "rdts": ["4120"],
+      "tags": ["exclude"],
+      "doors": [
+        {"id": 0, "target": "4100:1", "entranceId": 0},
+        {"id": 2, "target": "4100:3", "entranceId": 1},
+        {"id": 1, "target": "4130:0", "entranceId": 2}
+      ],
+      "items": [
+        {"itFlg": 239, "id": 3, "record": 1, "type": 18, "amount": 30}
+      ]
+    },
+    "4130": {
+      "name": "Military Training Facility: Chemical lab",
+      "rdts": ["4130"],
+      "tags": ["exclude"],
+      "doors": [
+        {"id": 0, "target": "4120:1", "entranceId": 0}
+      ]
+    },
+    "4140": {
+      "name": "Military Training Facility: Workshop",
+      "rdts": ["4140"],
+      "tags": [],
+      "doors": [
+        {"id": 0, "target": "4100:0", "entranceId": 0}
+      ],
+      "items": [
+        {"itFlg": 243, "id": 11, "model": 1, "type": 16, "amount": 6, "offsets": {"4140": ["0x1543AC"]}, "requires2": ["item(50)"]},
+        {"itFlg": 438, "id": 9, "record": 2, "type": 12, "amount": 15}
+      ]
+    },
+    "4150": {
+      "name": "Military Training Facility: Face relief room",
+      "rdts": ["4150"],
+      "tags": ["exclude"],
+      "nop": {"4150": ["0x145E74-0x145FAE"]},
+      "doors": [
+        {"id": 0, "target": "4110:3", "entranceId": 0},
+        {"id": 1, "target": "4160:257", "entranceId": 1}
+      ],
+      "items": [
+        {"itFlg": 244, "id": 9, "record": 2, "type": 12, "amount": 15}
+      ]
+    },
+    "4160": {
+      "name": "Military Training Facility: Elevator",
+      "rdts": ["4160"],
+      "tags": ["exclude"],
+      "doors": [
+        {"id": 255, "target": "4030:2", "offsets": {"4160": ["0x46468", "0x46A94", "0x47312"]}, "entranceId": 0},
+        {"id": 256, "target": "40C0:4", "offsets": {"4160": ["0x46744", "0x46D56", "0x47380", "0x478CC"]}, "entranceId": 0},
+        {"id": 257, "target": "4150:1", "offsets": {"4160": ["0x461BE", "0x46A40", "0x47050"]}, "entranceId": 0}
+      ]
+    },
+    "5000": {
+      "name": "Airport: Office",
+      "rdts": ["5000", "5001"],
+      "tags": [],
+      "nop": {"5000": ["0x18776A-0x187850"], "5001": ["0x178D3E-0x178D76"]},
+      "doors": [
+        {"id": 0, "target": "5010:1", "entranceId": 2, "rdts": ["5000"]},
+        {"id": 1, "target": "5010:0", "entranceId": 1, "rdts": ["5000"]},
+        {"id": 3, "target": "5030:5", "entranceId": 0},
+        {"id": 2, "target": "5010:2", "entranceId": 3, "rdts": ["5001"]}
+      ],
+      "items": [
+        {"itFlg": 247, "id": 6, "record": 0, "type": 14, "amount": 6, "nop": {"5000": ["0x187520"]}, "rdts": ["5000"]},
+        {"itFlg": 248, "id": 4, "record": 1, "type": 12, "amount": 15, "rdts": ["5000"]},
+        {"itFlg": 249, "id": 9, "record": 2, "type": 31, "amount": 3, "rdts": ["5000"]},
+        {"itFlg": 245, "id": 5, "record": 0, "type": 20, "amount": 1, "offsets": {"5001": ["0x178BBE", "0x178E40"]}, "requires2": ["item(50)"], "priority": "low", "doorRando": false, "rdts": ["5001"]},
+        {"itFlg": 26, "id": 254, "type": 75, "amount": 1, "offsets": {"5001": ["0x178EB0"]}, "priority": "fixed", "doorRando": false, "rdts": ["5001"]},
+        {"itFlg": 245, "id": 5, "record": 0, "type": 20, "amount": 1, "offsets": {"5001": ["0x178BBE", "0x178E40"]}, "requires2": ["item(50)"], "doorRando": true, "rdts": ["5001"]},
+        {"itFlg": 26, "id": 254, "type": 75, "amount": 1, "offsets": {"5001": ["0x178EB0"]}, "doorRando": true, "rdts": ["5001"]}
+      ],
+      "exits": [
+        {"rdt": "5000", "trigger": 12, "target": "100 pos 0", "why": "trigger 12 is a door to stage 0 room 0 position 0: all zero, an unused trigger (on at load, no script uses it)"},
+        {"rdt": "5000", "trigger": 13, "target": "100 pos 0", "why": "trigger 13 is a door to stage 0 room 0 position 0: all zero, an unused trigger (on at load, no script uses it)"},
+        {"rdt": "5000", "trigger": 14, "target": "100 pos 0", "why": "trigger 14 is a door to stage 0 room 0 position 0: all zero, an unused trigger (on at load, no script uses it)"},
+        {"rdt": "5001", "trigger": 12, "target": "100 pos 0", "why": "trigger 12 is a door to stage 0 room 0 position 0: all zero, an unused trigger (on at load, no script uses it)"},
+        {"rdt": "5001", "trigger": 13, "target": "100 pos 0", "why": "trigger 13 is a door to stage 0 room 0 position 0: all zero, an unused trigger (on at load, no script uses it)"},
+        {"rdt": "5001", "trigger": 14, "target": "100 pos 0", "why": "trigger 14 is a door to stage 0 room 0 position 0: all zero, an unused trigger (on at load, no script uses it)"}
+      ]
+    },
+    "5010": {
+      "name": "Airport: Hangar",
+      "rdts": ["5010", "5011", "5012"],
+      "tags": [],
+      "nop": {"5010": ["0x9E1CC-0x9E2B0"], "5011": ["0xA4084-0xA4172"]},
+      "doors": [
+        {"id": 2, "target": "5000:2", "entranceId": 3, "requires2": ["item(65)"], "rdts": ["5010", "5011"]},
+        {"id": 4, "target": "5020:2", "entranceId": 4, "rdts": ["5010", "5011"]},
+        {"id": 1, "target": "5000:0", "entranceId": 1, "offsets": {"5012": ["0x16ABA6", "0x16AB9A", "0x16AB9C", "0x16ABB0"]}},
+        {"id": 5, "target": "6000:5", "entranceId": 5, "requires2": ["item(69)", "item(70)", "item(71)"], "randomize": false, "offsets": {"5011": ["0xA4848", "0xA4852", "0xA485C"]}, "rdts": ["5011"]},
+        {"id": 0, "target": "5000:1", "entranceId": 0, "offsets": {"5012": ["0x16AB78", "0x16AB6C", "0x16AB6E", "0x16AB82"]}},
+        {"id": 3, "target": "5020:1", "entranceId": 2, "offsets": {"5012": ["0x16ABD4", "0x16ABC8", "0x16ABCA", "0x16ABDE"]}}
+      ]
+    },
+    "5020": {
+      "name": "Airport: Loading lift room",
+      "rdts": ["5020"],
+      "tags": [],
+      "nop": {"5020": ["0x180D34-0x180E3A"]},
+      "doors": [
+        {"id": 1, "target": "5010:3", "entranceId": 0},
+        {"id": 2, "target": "5010:4", "entranceId": 2},
+        {"id": 0, "target": "5040:0", "entranceId": 1, "requires2": ["item(75)"]}
+      ],
+      "items": [
+        {"itFlg": 252, "id": 11, "record": 1, "type": 14, "amount": 6, "nop": {"5020": ["0x1806F4"]}},
+        {"itFlg": 27, "id": 12, "record": 2, "type": 62, "amount": 1},
+        {"itFlg": 251, "id": 7, "record": 3, "type": 18, "amount": 1}
+      ]
+    },
+    "5030": {
+      "name": "Airport: Submarine dock",
+      "rdts": ["5030"],
+      "tags": [],
+      "nop": {"5030": ["0x69AE4-0x69B5C"]},
+      "doors": [
+        {"id": 5, "target": "5000:3", "entranceId": 0},
+        {"id": 4, "target": "5050:0", "entranceId": 1}
+      ]
+    },
+    "5040": {
+      "name": "Airport: Elevator",
+      "rdts": ["5040"],
+      "tags": ["exclude"],
+      "doors": [
+        {"id": 0, "target": "5020:0", "entranceId": 2}
+      ],
+      "items": [
+        {"itFlg": 253, "id": 3, "record": 0, "type": 21, "amount": 1},
+        {"itFlg": 254, "id": 4, "record": 1, "type": 21, "amount": 1},
+        {"itFlg": 255, "id": 5, "record": 2, "type": 12, "amount": 15}
+      ]
+    },
+    "5050": {
+      "name": "Airport: Submarine",
+      "rdts": ["5050"],
+      "tags": [],
+      "doors": [
+        {"id": 3, "target": "20E0:3", "entranceId": 1, "randomize": false, "offsets": {"5050": ["0x52832", "0x52820", "0x52822"]}},
+        {"id": 0, "target": "5030:4", "entranceId": 0, "offsets": {"5050": ["0x5276E", "0x52778", "0x52782", "0x5278E", "0x52798", "0x527A2", "0x52EC6"]}}
+      ],
+      "exits": [
+        {"rdt": "5050", "at": "0x52842", "target": "505 pos 1", "why": "leads into its own room (a story reload)"}
+      ]
+    },
+    "6000": {
+      "name": "Transport plane: Cockpit",
+      "rdts": ["6000", "6001"],
+      "tags": ["segment"],
+      "nop": {"6000": ["0x10BC98-0x10BCB0"]},
+      "doors": [
+        {"id": 5, "target": "5010:5", "entranceId": 0, "doorRando": false, "rdts": ["6000"]},
+        {"id": 5, "target": "5010:5", "entranceId": 0, "tags": ["segment-entry"], "randomize": false, "doorRando": true, "rdts": ["6000"]},
+        {"id": 2, "target": "6010:0", "randomize": false, "rdts": ["6001"], "offsets": {"6001": ["0x1BE02E", "0x1BE02C"]}, "entranceId": 0},
+        {"id": 255, "target": "7000:255", "kind": "noreturn", "segmentOrder": 1, "tags": ["segment-end"], "randomize": false, "rdts": ["6001"], "offsets": {"6001": ["0x1BDFB2", "0x1BDFE4"]}}
+      ],
+      "items": [
+        {"itFlg": 28, "id": 3, "record": 1, "type": 65, "amount": 1, "priority": "fixed", "doorRando": false, "rdts": ["6000"]},
+        {"itFlg": 28, "id": 3, "record": 1, "type": 65, "amount": 1, "priority": "low", "doorRando": true, "rdts": ["6000"]},
+        {"itFlg": 257, "id": 8, "record": 0, "type": 31, "amount": 3, "priority": "low", "rdts": ["6000"]},
+        {"itFlg": 257, "id": 7, "record": 0, "type": 31, "amount": 3, "priority": "low", "rdts": ["6001"]}
+      ],
+      "exits": [
+        {"rdt": "6000", "at": "0x10C3D2", "target": "600 pos 0", "why": "leads into its own room (a story reload)"},
+        {"rdt": "6000", "at": "0x10C652", "target": "600 pos 0", "why": "leads into its own room (a story reload)"},
+        {"rdt": "6001", "at": "0x1BE0D8", "target": "402 pos 0", "why": "a story exit of the plane's case-1 file (event 0) to 4020; the plane is a segment end whose doors are never moved (randomize false)"},
+        {"rdt": "6001", "at": "0x1BF248", "target": "402 pos 0", "why": "a story exit of the plane's case-1 file (event 23) to 4020; the plane is a segment end whose doors are never moved (randomize false)"}
+      ]
+    },
+    "6010": {
+      "name": "Transport plane: Cargo hold",
+      "rdts": ["6010"],
+      "tags": ["exclude"],
+      "doors": [
+        {"id": 0, "target": "6000:2", "entranceId": 0, "randomize": false}
+      ]
+    },
+    "7000": {
+      "name": "Antarctic Base: Transport plane crash site",
+      "rdts": ["7000"],
+      "tags": [],
+      "doors": [
+        {"id": 255, "target": "6000:255", "entranceId": 0, "kind": "blocked", "randomize": false},
+        {"id": 2, "target": "7050:7", "entranceId": 2},
+        {"id": 3, "target": "7010:0", "entranceId": 0},
+        {"id": 0, "target": "7030:2", "entranceId": 1}
+      ],
+      "exits": [
+        {"rdt": "7000", "trigger": 6, "target": "100 pos 0", "why": "trigger 6 is a door to stage 0 room 0 position 0: all zero, an unused trigger (on at load, no script uses it)"}
+      ]
+    },
+    "7010": {
+      "name": "Antarctic Base: Workers' quarters",
+      "rdts": ["7010"],
+      "tags": [],
+      "nop": {"7010": ["0x1A53B8-0x1A53D4"]},
+      "doors": [
+        {"id": 0, "target": "7000:3", "entranceId": 0}
+      ],
+      "items": [
+        {"itFlg": 260, "id": 1, "record": 9, "type": 130, "amount": 1},
+        {"itFlg": 261, "id": 12, "record": 2, "type": 31, "amount": 3},
+        {"itFlg": 259, "id": 3, "record": 1, "type": 12, "amount": 15},
+        {"itFlg": 263, "id": 14, "record": 5, "type": 12, "amount": 15},
+        {"itFlg": 265, "id": 6, "record": 8, "type": 12, "amount": 15},
+        {"itFlg": 104, "id": 2, "record": 4, "type": 48, "amount": 1},
+        {"itFlg": 362, "id": 8, "record": 3, "type": 12, "amount": 15},
+        {"itFlg": 258, "id": 5, "type": 20, "amount": 1, "offsets": {"7010": ["0x1A5E02"]}},
+        {"itFlg": 262, "id": 254, "type": 12, "amount": 15, "offsets": {"7010": ["0x1A5EA6"]}}
+      ]
+    },
+    "7020": {
+      "name": "Antarctic Base: Workshop",
+      "rdts": ["7020"],
+      "tags": [],
+      "doors": [
+        {"id": 0, "target": "7050:8", "entranceId": 0}
+      ],
+      "items": [
+        {"itFlg": 268, "id": 8, "record": 4, "type": 23, "amount": 1},
+        {"itFlg": 269, "id": 7, "record": 7, "type": 21, "amount": 1},
+        {"itFlg": 266, "id": 9, "record": 5, "type": 12, "amount": 15},
+        {"itFlg": 270, "id": 1, "record": 8, "type": 12, "amount": 15},
+        {"itFlg": 267, "id": 10, "record": 6, "type": 31, "amount": 3},
+        {"globalId": 1006, "id": 22, "type": 88, "amount": 1, "offsets": {"7020": ["0x14B600"]}, "requires2": ["item(87)", "room(7070)"]}
+      ]
+    },
+    "7030": {
+      "name": "Antarctic Base: Corridor (moth nest)",
+      "rdts": ["7030"],
+      "tags": [],
+      "doors": [
+        {"id": 2, "target": "7000:0", "entranceId": 1},
+        {"id": 0, "target": "7040:0", "entranceId": 0},
+        {"id": 1, "target": "7050:4", "entranceId": 2}
+      ]
+    },
+    "7040": {
+      "name": "Antarctic Base: Office (save room)",
+      "rdts": ["7040"],
+      "tags": ["box"],
+      "doors": [
+        {"id": 0, "target": "7030:0", "entranceId": 0}
+      ],
+      "items": [
+        {"itFlg": 272, "id": 1, "record": 0, "type": 31, "amount": 3},
+        {"itFlg": 105, "id": 2, "record": 2, "type": 48, "amount": 1},
+        {"itFlg": 29, "id": 6, "record": 1, "type": 126, "amount": 1},
+        {"itFlg": 273, "id": 11, "record": 6, "type": 21, "amount": 1},
+        {"itFlg": 274, "id": 12, "record": 4, "type": 18, "amount": 30},
+        {"itFlg": 113, "id": 13, "record": 5, "type": 132, "amount": 1}
+      ],
+      "exits": [
+        {"rdt": "7040", "at": "0x1AAA5E", "target": "706 pos 2", "why": "a story transition, not a door: the cutscene of 7060 event 18 ends in 7040 (rm_flg 2), and 7040 event 24 returns to 7060 (rm_flg 3); the door writer must keep both rooms of it together"}
+      ]
+    },
+    "7050": {
+      "name": "Antarctic Base: Main hall (sorter)",
+      "rdts": ["7050", "7051"],
+      "tags": [],
+      "requires2": ["item(91)", "room(7070)"],
+      "doors": [
+        {"id": 3, "target": "7080:0", "entranceId": 0},
+        {"id": 4, "target": "7030:1", "entranceId": 1},
+        {"id": 5, "target": "7090:0", "entranceId": 2},
+        {"id": 2, "target": "7060:3", "entranceId": 3, "requires2": ["item(39)", "item(90)", "item(126)"], "offsets": {"7050": ["0x198CD6"]}},
+        {"id": 8, "target": "7020:0", "entranceId": 4},
+        {"id": 7, "target": "7000:2", "entranceId": 5},
+        {"id": 6, "target": "7060:1", "entranceId": 6, "requires2": ["item(39)", "item(90)", "item(126)"], "offsets": {"7050": ["0x198D04"], "7051": ["0xFC506"]}}
+      ],
+      "items": [
+        {"itFlg": 275, "id": 22, "type": 14, "amount": 6, "offsets": {"7050": ["0x198F32", "0x199412"]}, "requires2": ["item(50)"], "rdts": ["7050"]}
+      ],
+      "exits": [
+        {"rdt": "7050", "trigger": 9, "target": "100 pos 0", "why": "trigger 9 is a door to stage 0 room 0 position 0: all zero, an unused trigger (off at load)"}
+      ]
+    },
+    "7060": {
+      "name": "Antarctic Base: Vehicle bay",
+      "rdts": ["7060"],
+      "tags": ["segment"],
+      "doors": [
+        {"id": 3, "target": "7050:2", "entranceId": 0},
+        {"id": 0, "target": "7070:1", "entranceId": 1, "requires2": ["item(39)", "item(88)"]},
+        {"id": 1, "target": "7050:6", "entranceId": 3, "offsets": {"7060": ["0x1E6BB6"]}},
+        {"id": 2, "target": "7070:0", "entranceId": 4, "requires2": ["item(39)"], "doorRando": false},
+        {"id": 255, "target": "70A0:255", "kind": "noreturn", "segmentOrder": 2, "tags": ["segment-end"], "requires2": ["item(88)"], "randomize": false, "offsets": {"7060": ["0x1E83DE"]}}
+      ],
+      "items": [
+        {"itFlg": 276, "id": 13, "record": 1, "model": 0, "type": 4, "amount": 6, "priority": "low"}
+      ],
+      "exits": [
+        {"rdt": "7060", "at": "0x1E6A84", "target": "704 pos 0", "why": "a story transition, not a door: the cutscene of 7060 event 18 ends in 7040 (rm_flg 2), and 7040 event 24 returns to 7060 (rm_flg 3); the door writer must keep both rooms of it together"}
+      ]
+    },
+    "7070": {
+      "name": "Antarctic Base: Generator room",
+      "rdts": ["7070"],
+      "twin": "A070",
+      "tags": [],
+      "doors": [
+        {"id": 1, "target": "7060:0", "entranceId": 0, "offsets": {"7070": ["0xCE1E4"]}},
+        {"id": 0, "target": "7060:2", "entranceId": 1, "doorRando": false, "offsets": {"7070": ["0xCE1F4"]}}
+      ],
+      "items": [
+        {"itFlg": 277, "id": 2, "record": 0, "type": 21, "amount": 1},
+        {"itFlg": 278, "id": 3, "record": 1, "type": 21, "amount": 1},
+        {"itFlg": 279, "id": 7, "record": 4, "type": 21, "amount": 1},
+        {"itFlg": 280, "id": 8, "record": 5, "type": 21, "amount": 1},
+        {"itFlg": 283, "id": 11, "record": 8, "type": 21, "amount": 1},
+        {"itFlg": 281, "id": 9, "record": 6, "type": 12, "amount": 15},
+        {"itFlg": 282, "id": 10, "record": 7, "type": 12, "amount": 15},
+        {"itFlg": 30, "id": 4, "record": 2, "type": 87, "amount": 1, "doorRando": false}
+      ]
+    },
+    "7080": {
+      "name": "Antarctic Base: Weapons storage",
+      "rdts": ["7080"],
+      "tags": [],
+      "nop": {"7080": ["0x1BDDF8-0x1BDE30"]},
+      "doors": [
+        {"id": 0, "target": "7050:3", "entranceId": 0}
+      ],
+      "items": [
+        {"itFlg": 285, "id": 2, "record": 0, "type": 2, "amount": 100, "offsets": {"7080": ["0x1BF210"]}, "nop": {"7080": ["0x1BE280-0x1BE2AE", "0x1BE340-0x1BE34E"]}},
+        {"itFlg": 31, "id": 13, "record": 5, "type": 90, "amount": 1, "offsets": {"7080": ["0x1BF3BE"]}, "nop": {"7080": ["0x1BDFBE", "0x1BE726", "0x1BEAA0", "0x1BEAB2"]}},
+        {"itFlg": 440, "id": 3, "type": 12, "amount": 15, "offsets": {"7080": ["0x1BFE66"]}, "requires2": ["item(64)"]},
+        {"itFlg": 441, "id": 3, "type": 12, "amount": 15, "offsets": {"7080": ["0x1BFF1A"]}},
+        {"itFlg": 442, "id": 3, "type": 12, "amount": 15, "offsets": {"7080": ["0x1BFFBA"]}},
+        {"itFlg": 289, "id": 14, "record": 3, "type": 64, "amount": 1}
+      ],
+      "exits": [
+        {"rdt": "7080", "at": "0x1BEF0C", "target": "A0B pos 1", "why": "event 19 (a pad check while the player is on floor 4) leads to Chris's A0B0: not a door of Claire's file; kept"}
+      ]
+    },
+    "7090": {
+      "name": "Antarctic Base: Cultivation room",
+      "rdts": ["7090"],
+      "tags": [],
+      "doors": [
+        {"id": 0, "target": "7050:5", "entranceId": 0}
+      ],
+      "items": [
+        {"itFlg": 32, "id": 10, "record": 0, "type": 91, "amount": 1},
+        {"itFlg": 292, "id": 11, "record": 4, "type": 23, "amount": 1},
+        {"itFlg": 293, "id": 12, "record": 7, "type": 21, "amount": 1},
+        {"itFlg": 291, "id": 3, "record": 2, "type": 18, "amount": 30},
+        {"itFlg": 63, "id": 1, "type": 39, "amount": 1, "offsets": {"7090": ["0x1396A6"]}, "priority": "low"},
+        {"itFlg": 294, "id": 13, "type": 12, "amount": 15, "offsets": {"7090": ["0x1398C8"]}},
+        {"itFlg": 295, "id": 13, "type": 12, "amount": 15, "offsets": {"7090": ["0x139972"]}}
+      ]
+    },
+    "70A0": {
+      "name": "Antarctic Base: Outside (Nosferatu battle)",
+      "rdts": ["70A0"],
+      "tags": ["exclude"],
+      "doors": [
+        {"id": 255, "target": "7060:255", "entranceId": 0, "randomize": false},
+        {"id": 256, "target": "8180:0", "entranceId": 0, "randomize": false, "offsets": {"70A0": ["0x1F3142"]}}
+      ],
+      "items": [
+        {"itFlg": 296, "id": 4, "record": 2, "type": 20, "amount": 1, "priority": "low"},
+        {"itFlg": 298, "id": 3, "record": 3, "type": 12, "amount": 15, "priority": "low"}
+      ]
+    },
+    "8000": {
+      "name": "Military Training Facility: Old tank room",
+      "rdts": ["8000"],
+      "tags": ["exclude"],
+      "doors": [
+        {"id": 0, "target": "80C0:0", "entranceId": 0},
+        {"id": 1, "target": "8080:1", "entranceId": 1, "kind": "unblock", "offsets": {"8000": ["0xD9CCC", "0xD9CCE", "0xD9CD4"]}}
+      ],
+      "items": [
+        {"itFlg": 299, "id": 8, "record": 0, "type": 12, "amount": 15},
+        {"itFlg": 202, "id": 9, "record": 1, "type": 18, "amount": 30, "priority": "low"}
+      ]
+    },
+    "8010": {
+      "name": "Military Training Facility: Elevator",
+      "rdts": ["8010"],
+      "tags": ["exclude"],
+      "doors": [
+        {"id": 0, "target": "8031:4", "entranceId": 0, "offsets": {"8010": ["0x3EB88", "0x3EB94", "0x3F19A", "0x3F1A4", "0x3F1AC"]}},
+        {"id": 1, "target": "8130:2", "entranceId": 1, "offsets": {"8010": ["0x3E8AC", "0x3E8BE", "0x3E8C6", "0x3E8C8", "0x3E8CC", "0x3E8D4", "0x3E8D6", "0x3EED8", "0x3EEEA", "0x3EEF2", "0x3EEF4", "0x3EEF8", "0x3EF00", "0x3EF02"]}},
+        {"id": 2, "target": "8060:11", "entranceId": 0, "offsets": {"8010": ["0x3E602", "0x3E60C", "0x3EE84", "0x3EE8E"]}}
+      ]
+    },
+    "8020": {
+      "name": "Military Training Facility: Diorama room",
+      "rdts": ["8020"],
+      "tags": ["exclude"],
+      "doors": [
+        {"id": 0, "target": "8130:0", "entranceId": 0, "offsets": {"8020": ["0x3C77C", "0x3C77E", "0x3C780", "0x3C78A", "0x3C78C", "0x3C78E"]}},
+        {"id": 9, "target": "8190:1", "entranceId": 1, "requires2": ["item(69)", "item(70)", "item(71)", "item(100)"], "offsets": {"8020": ["0x3C7BE", "0x3C7C8", "0x3C7D2"]}}
+      ],
+      "items": [
+        {"itFlg": 301, "id": 7, "record": 9, "type": 14, "amount": 6, "requires2": ["item(69)", "item(70)", "item(71)"], "priority": "low"},
+        {"itFlg": 302, "id": 10, "record": 10, "type": 21, "amount": 1, "requires2": ["item(69)", "item(70)", "item(71)"]},
+        {"itFlg": 303, "id": 12, "record": 11, "type": 31, "amount": 3, "nop": {"8020": ["0x3BFAC"]}, "priority": "low"},
+        {"itFlg": 304, "id": 13, "record": 12, "type": 14, "amount": 6, "requires2": ["item(69)", "item(70)", "item(71)"], "priority": "low"},
+        {"itFlg": 300, "id": 1, "model": 1, "type": 20, "amount": 1, "offsets": {"8020": ["0x3C8DC"]}, "nop": {"8020": ["0x3BFBC", "0x3C282"]}, "priority": "low"},
+        {"itFlg": 33, "id": 2, "model": 8, "type": 96, "amount": 1, "offsets": {"8020": ["0x3C932"]}, "requires2": ["item(100)"]}
+      ]
+    },
+    "8031": {
+      "name": "Military Training Facility: Command room",
+      "rdts": ["8031", "8030"],
+      "tags": ["exclude"],
+      "doors": [
+        {"id": 2, "target": "80C0:2", "entranceId": 2, "offsets": {"8031": ["0x186118", "0x18611A"]}, "rdts": ["8031"]},
+        {"id": 4, "target": "8010:0", "entranceId": 1, "offsets": {"8031": ["0x18613E", "0x186140"]}, "rdts": ["8031"]},
+        {"id": 1, "target": "80E0:2", "entranceId": 0, "offsets": {"8031": ["0x186182", "0x186184"]}, "rdts": ["8031"]}
+      ],
+      "items": [
+        {"itFlg": 228, "id": 8, "record": 0, "type": 15, "amount": 6},
+        {"itFlg": 229, "id": 9, "record": 1, "type": 21, "amount": 1, "priority": "low"},
+        {"itFlg": 230, "id": 10, "record": 2, "type": 21, "amount": 1, "priority": "low"},
+        {"itFlg": 231, "id": 11, "record": 3, "type": 15, "amount": 6, "priority": "low", "rdts": ["8031"]}
+      ]
+    },
+    "8040": {
+      "name": "Military Training Facility: Workshop",
+      "rdts": ["8040"],
+      "tags": ["exclude"],
+      "doors": [
+        {"id": 0, "target": "8140:0", "entranceId": 0}
+      ],
+      "items": [
+        {"itFlg": 243, "id": 8, "model": 1, "type": 16, "amount": 6, "offsets": {"8040": ["0x3EDE0"]}, "priority": "low"},
+        {"itFlg": 438, "id": 2, "record": 2, "type": 12, "amount": 15, "priority": "low"},
+        {"itFlg": 34, "id": 3, "record": 0, "type": 98, "amount": 1, "nop": {"8040": ["0x3EB60-0x3EB70"]}}
+      ]
+    },
+    "8050": {
+      "name": "Military Training Facility: Chemical lab",
+      "rdts": ["8050"],
+      "tags": [],
+      "doors": [
+        {"id": 0, "target": "80B0:1", "entranceId": 0}
+      ],
+      "items": [
+        {"itFlg": 35, "id": 3, "model": 0, "type": 99, "amount": 1, "offsets": {"8050": ["0xDACBA"]}, "requires2": ["item(97)"]},
+        {"itFlg": 305, "id": 5, "record": 1, "type": 129, "amount": 1, "nop": {"8050": ["0xDA45E"]}},
+        {"itFlg": 306, "id": 6, "record": 2, "type": 14, "amount": 6},
+        {"itFlg": 307, "id": 7, "record": 4, "type": 37, "amount": 6, "nop": {"8050": ["0xDA44A"]}},
+        {"itFlg": 308, "id": 8, "record": 3, "type": 22, "amount": 1},
+        {"itFlg": 309, "id": 9, "record": 5, "type": 23, "amount": 1},
+        {"itFlg": 310, "id": 10, "record": 6, "type": 12, "amount": 15}
+      ]
+    },
+    "8060": {
+      "name": "Military Training Facility: Face relief room",
+      "rdts": ["8060"],
+      "tags": [],
+      "doors": [
+        {"id": 2, "target": "8070:3", "entranceId": 0, "offsets": {"8060": ["0x193F12", "0x193F14", "0x193F18", "0x193F1A", "0x193F1C"]}},
+        {"id": 0, "target": "8150:3", "entranceId": 1, "requires2": ["item(4)"]},
+        {"id": 11, "target": "8010:2", "entranceId": 2, "requires2": ["item(4)"], "offsets": {"8060": ["0x193F36"]}},
+        {"id": 3, "target": "8080:2", "entranceId": 3, "kind": "unblock", "offsets": {"8060": ["0x193ECC", "0x193ECE", "0x193ED2", "0x193ED4", "0x193EE2"]}}
+      ],
+      "items": [
+        {"itFlg": 313, "id": 16, "record": 0, "type": 22, "amount": 1},
+        {"itFlg": 314, "id": 14, "record": 1, "type": 22, "amount": 1},
+        {"itFlg": 244, "id": 12, "record": 2, "type": 12, "amount": 15, "requires2": ["item(4)"], "priority": "low"},
+        {"itFlg": 312, "id": 13, "record": 6, "type": 17, "amount": 6},
+        {"itFlg": 316, "id": 19, "record": 4, "type": 12, "amount": 15},
+        {"itFlg": 317, "id": 20, "record": 5, "type": 31, "amount": 1}
+      ]
+    },
+    "8070": {
+      "name": "Military Training Facility: Capsule room",
+      "rdts": ["8070", "8071"],
+      "tags": [],
+      "doors": [
+        {"id": 2, "target": "80B0:2", "entranceId": 0, "offsets": {"8071": ["0x22D6B0", "0x22D6AC", "0x22D6AE"]}},
+        {"id": 3, "target": "8060:2", "entranceId": 1, "offsets": {"8071": ["0x22D694", "0x22D690", "0x22D692"]}}
+      ],
+      "items": [
+        {"itFlg": 318, "id": 12, "record": 0, "type": 42, "amount": 50},
+        {"itFlg": 319, "id": 13, "record": 1, "type": 21, "amount": 1}
+      ]
+    },
+    "8080": {
+      "name": "Military Training Facility: Lift corridor",
+      "rdts": ["8080", "8081"],
+      "tags": ["segment"],
+      "doors": [
+        {"id": 1, "target": "8000:1", "entranceId": 3, "offsets": {"8080": ["0xF98D6", "0xF98D8", "0xF98DA"], "8081": ["0xC56FC"]}, "rdts": ["8080", "8081"]},
+        {"id": 9, "target": "8090:0", "entranceId": 0, "rdts": ["8080", "8081"], "offsets": {"8080": ["0xF9B2C", "0xF9B54"], "8081": ["0xC56B6", "0xC56B0", "0xC56B2"]}},
+        {"id": 0, "target": "A090:255", "entranceId": 0, "kind": "noreturn", "segmentOrder": 3, "tags": ["segment-end"], "requires2": ["item(56)", "item(98)", "item(99)"], "randomize": false, "offsets": {"8080": ["0xF987E", "0xF9880", "0xF9882"], "8081": ["0xC567A"]}, "rdts": ["8080", "8081"]},
+        {"id": 2, "target": "8060:3", "entranceId": 2, "kind": "locked", "offsets": {"8080": ["0xF97B6"], "8081": ["0xC5522", "0xC551E", "0xC5520"]}}
+      ],
+      "items": [
+        {"itFlg": 36, "id": 5, "record": 0, "type": 94, "amount": 1, "rdts": ["8080"]},
+        {"itFlg": 321, "id": 6, "record": 1, "type": 23, "amount": 1, "rdts": ["8080"]},
+        {"itFlg": 323, "id": 8, "record": 2, "type": 21, "amount": 1, "rdts": ["8080"]},
+        {"itFlg": 322, "id": 7, "record": 4, "type": 14, "amount": 6, "rdts": ["8080"]},
+        {"itFlg": 321, "id": 6, "record": 0, "type": 23, "amount": 1, "rdts": ["8081"]},
+        {"itFlg": 323, "id": 5, "record": 1, "type": 21, "amount": 1, "rdts": ["8081"]},
+        {"itFlg": 322, "id": 7, "record": 3, "type": 14, "amount": 6, "rdts": ["8081"]}
+      ]
+    },
+    "8090": {
+      "name": "Military Training Facility: Save room (island painting)",
+      "rdts": ["8090"],
+      "tags": ["box"],
+      "doors": [
+        {"id": 0, "target": "8080:9", "entranceId": 0, "offsets": {"8090": ["0x4D99C", "0x4D9A4", "0x4D9A6"]}}
+      ],
+      "items": [
+        {"itFlg": 324, "id": 2, "record": 6, "type": 16, "amount": 6},
+        {"itFlg": 327, "id": 7, "record": 1, "type": 14, "amount": 6},
+        {"itFlg": 328, "id": 5, "record": 2, "type": 12, "amount": 15},
+        {"itFlg": 325, "id": 1, "record": 0, "type": 31, "amount": 3},
+        {"itFlg": 329, "id": 9, "record": 3, "type": 21, "amount": 1},
+        {"itFlg": 326, "id": 19, "type": 136, "amount": 1, "offsets": {"8090": ["0x4E186"]}}
+      ]
+    },
+    "80A0": {
+      "name": "Military Training Facility: Albinoid pool",
+      "rdts": ["80A0"],
+      "tags": ["exclude"],
+      "doors": [
+        {"id": 13, "target": "8190:0", "entranceId": 0, "offsets": {"80A0": ["0x15D52A"]}}
+      ],
+      "items": [
+        {"itFlg": 331, "id": 14, "record": 0, "type": 21, "amount": 1},
+        {"itFlg": 332, "id": 16, "record": 1, "type": 21, "amount": 1},
+        {"itFlg": 330, "id": 15, "record": 3, "type": 12, "amount": 15},
+        {"itFlg": 40, "id": 18, "record": 2, "type": 56, "amount": 1},
+        {"itFlg": 333, "id": 17, "record": 4, "type": 23, "amount": 1}
+      ]
+    },
+    "80B0": {
+      "name": "Military Training Facility: Turntable control room",
+      "rdts": ["80B0"],
+      "tags": ["exclude"],
+      "doors": [
+        {"id": 0, "target": "8140:1", "entranceId": 0},
+        {"id": 1, "target": "8050:0", "entranceId": 2},
+        {"id": 2, "target": "8070:2", "entranceId": 1, "offsets": {"80B0": ["0x14607E"]}},
+        {"id": 3, "target": "8100:255", "entranceId": 3, "requires2": ["item(96)"], "offsets": {"80B0": ["0x146554"]}}
+      ],
+      "items": [
+        {"itFlg": 37, "id": 8, "record": 1, "type": 93, "amount": 1, "nop": {"80B0": ["0x145C8C-0x145CA6"]}},
+        {"itFlg": 239, "id": 13, "record": 3, "type": 18, "amount": 30, "priority": "low"}
+      ]
+    },
+    "80C0": {
+      "name": "Military Training Facility: Lift hall",
+      "rdts": ["80C0"],
+      "tags": [],
+      "doors": [
+        {"id": 0, "target": "8000:0", "entranceId": 2},
+        {"id": 4, "target": "8170:255", "entranceId": 4, "offsets": {"80C0": ["0x18696C", "0x186970", "0x186972"]}},
+        {"id": 2, "target": "8031:2", "entranceId": 1, "requires2": ["item(94)"], "offsets": {"80C0": ["0x18693E", "0x186940", "0x18694A", "0x18694C"]}},
+        {"id": 3, "target": "8110:5", "entranceId": 0, "kind": "locked", "doorRando": false}
+      ],
+      "items": [
+        {"itFlg": 200, "id": 17, "record": 3, "type": 12, "amount": 15, "priority": "low"},
+        {"itFlg": 336, "id": 16, "record": 4, "type": 12, "amount": 15, "requires2": ["item(93)", "item(94)"], "doorRando": false},
+        {"itFlg": 38, "id": 11, "model": 0, "type": 100, "amount": 1, "offsets": {"80C0": ["0x1868F0", "0x1869D8"]}, "requires2": ["item(93)", "item(94)"], "doorRando": false},
+        {"itFlg": 39, "id": 1, "model": 5, "type": 97, "amount": 1, "offsets": {"80C0": ["0x18690C", "0x1869FC"]}, "requires2": ["item(94)"]}
+      ]
+    },
+    "80D0": {
+      "name": "Military Training Facility: Entrance yard",
+      "rdts": ["80D0"],
+      "tags": ["exclude"],
+      "doors": [
+        {"id": 2, "target": "9040:255", "entranceId": 0},
+        {"id": 3, "target": "8100:1", "entranceId": 1}
+      ],
+      "items": [
+        {"itFlg": 219, "id": 6, "record": 1, "type": 18, "amount": 30, "priority": "low"},
+        {"itFlg": 337, "id": 5, "record": 0, "type": 14, "amount": 6, "priority": "low"}
+      ]
+    },
+    "80E0": {
+      "name": "Military Training Facility: Relief stairway",
+      "rdts": ["80E0"],
+      "tags": ["exclude"],
+      "doors": [
+        {"id": 2, "target": "8031:1", "entranceId": 0, "offsets": {"80E0": ["0x152C6A", "0x152C6C"]}},
+        {"id": 3, "target": "8120:0", "entranceId": 1, "offsets": {"80E0": ["0x152C38", "0x152C3A", "0x152C3E", "0x152C40", "0x152C42"]}}
+      ]
+    },
+    "80F0": {
+      "name": "Military Training Facility: Security office",
+      "rdts": ["80F0"],
+      "tags": ["exclude"],
+      "doors": [
+        {"id": 0, "target": "80E0", "entranceId": 1},
+        {"id": 1, "target": "8100:0", "entranceId": 0}
+      ],
+      "items": [
+        {"itFlg": 339, "id": 11, "record": 3, "type": 18, "amount": 30, "nop": {"80F0": ["0x182F2E"]}, "priority": "low"},
+        {"itFlg": 340, "id": 7, "model": 1, "type": 12, "amount": 15, "offsets": {"80F0": ["0x1831CA"]}, "nop": {"80F0": ["0x182F3E"]}, "priority": "low"},
+        {"itFlg": 341, "id": 8, "record": 0, "type": 21, "amount": 1, "nop": {"80F0": ["0x182F4E"]}},
+        {"itFlg": 342, "id": 10, "model": 4, "type": 16, "amount": 6, "offsets": {"80F0": ["0x18311A"]}},
+        {"itFlg": 343, "id": 5, "record": 2, "type": 14, "amount": 6}
+      ]
+    },
+    "8100": {
+      "name": "Military Training Facility: Turntable landing",
+      "rdts": ["8100"],
+      "tags": ["exclude"],
+      "doors": [
+        {"id": 0, "target": "80F0:1", "entranceId": 0},
+        {"id": 1, "target": "80D0:3", "entranceId": 1},
+        {"id": 255, "target": "80B0:3", "entranceId": 1, "offsets": {"8100": ["0x8C13E", "0x8C64E", "0x8C698"]}}
+      ],
+      "items": [
+        {"itFlg": 344, "id": 3, "record": 0, "type": 130, "amount": 1, "requires2": ["item(96)"]},
+        {"itFlg": 218, "id": 5, "record": 1, "type": 18, "amount": 30, "priority": "low"}
+      ]
+    },
+    "8110": {
+      "name": "Military Training Facility: Checkered corridor",
+      "rdts": ["8110"],
+      "tags": ["exclude"],
+      "doors": [
+        {"id": 1, "target": "8120:1", "entranceId": 0, "offsets": {"8110": ["0x21E22", "0x21E24", "0x21E28", "0x21E2A", "0x21E2C"]}},
+        {"id": 5, "target": "80C0:3", "entranceId": 1, "requires2": ["item(93)"]}
+      ]
+    },
+    "8120": {
+      "name": "Military Training Facility: Bio-lab entrance",
+      "rdts": ["8120", "8121"],
+      "tags": ["exclude"],
+      "doors": [
+        {"id": 1, "target": "8110:1", "entranceId": 0, "offsets": {"8120": ["0x1642E8", "0x1642EA", "0x1642EC"]}},
+        {"id": 0, "target": "80E0:3", "entranceId": 1, "offsets": {"8120": ["0x1642CC", "0x1642CE", "0x1642D0"]}}
+      ],
+      "items": [
+        {"itFlg": 345, "id": 6, "record": 1, "type": 18, "amount": 30, "priority": "low"},
+        {"itFlg": 232, "id": 7, "type": 7, "amount": 30, "offsets": {"8120": ["0x164246", "0x164364", "0x1643DA"], "8121": ["0xBE8E0", "0xBE956"]}, "priority": "low"}
+      ]
+    },
+    "8130": {
+      "name": "Military Training Facility: Indigo card reader corridor",
+      "rdts": ["8130", "8131"],
+      "tags": ["exclude"],
+      "doors": [
+        {"id": 0, "target": "8020:0", "entranceId": 0},
+        {"id": 2, "target": "8010:1", "entranceId": 2}
+      ],
+      "items": [
+        {"itFlg": 203, "id": 5, "record": 0, "type": 12, "amount": 15, "priority": "low"}
+      ]
+    },
+    "8140": {
+      "name": "Military Training Facility: Storeroom (grenade launcher)",
+      "rdts": ["8140"],
+      "tags": ["exclude"],
+      "doors": [
+        {"id": 0, "target": "8040:0", "entranceId": 0},
+        {"id": 2, "target": "8150:1", "entranceId": 1},
+        {"id": 1, "target": "80B0:0", "entranceId": 2}
+      ],
+      "items": [
+        {"itFlg": 237, "id": 6, "record": 0, "type": 6, "amount": 6, "priority": "low"},
+        {"itFlg": 238, "id": 7, "record": 1, "type": 15, "amount": 6, "nop": {"8140": ["0xAE420"]}},
+        {"itFlg": 439, "id": 9, "record": 2, "type": 15, "amount": 6, "priority": "low"}
+      ]
+    },
+    "8150": {
+      "name": "Military Training Facility: Ventilation room",
+      "rdts": ["8150"],
+      "tags": ["exclude"],
+      "doors": [
+        {"id": 3, "target": "8060:0", "entranceId": 0},
+        {"id": 1, "target": "8140:2", "entranceId": 1},
+        {"id": 16, "target": "80F0", "entranceId": 2, "offsets": {"8150": ["0x180C0E"]}}
+      ]
+    },
+    "8160": {
+      "name": "Military Training Facility: Underground save room",
+      "rdts": ["8160", "8161"],
+      "tags": ["box"],
+      "doors": [
+        {"id": 255, "target": "8180:255", "entranceId": 0, "kind": "blocked", "randomize": false, "rdts": ["8160"]},
+        {"id": 0, "target": "8170:2", "entranceId": 1}
+      ],
+      "items": [
+        {"itFlg": 353, "id": 8, "model": 1, "type": 34, "amount": 100, "offsets": {"8160": ["0x1E08CA", "0x1E1D74", "0x1E1DBE"], "8161": ["0x1E1274", "0x1E12BE"]}},
+        {"itFlg": 350, "id": 11, "record": 0, "type": 31, "amount": 3},
+        {"itFlg": 352, "id": 13, "record": 3, "type": 21, "amount": 1},
+        {"itFlg": 354, "id": 14, "record": 4, "type": 18, "amount": 30},
+        {"itFlg": 351, "id": 15, "record": 5, "type": 16, "amount": 6, "nop": {"8160": ["0x1E04CC"], "8161": ["0x1DF9CC"]}}
+      ]
+    },
+    "8170": {
+      "name": "Military Training Facility: Underground cave",
+      "rdts": ["8170", "8171"],
+      "tags": [],
+      "doors": [
+        {"id": 2, "target": "8160:0", "entranceId": 0},
+        {"id": 255, "target": "80C0:4", "entranceId": 3, "kind": "unblock", "offsets": {"8170": ["0x14E270", "0x14E272", "0x14E274"], "8171": ["0x14E24C"]}}
+      ],
+      "items": [
+        {"itFlg": 355, "id": 6, "record": 1, "type": 21, "amount": 1},
+        {"itFlg": 356, "id": 7, "record": 2, "type": 23, "amount": 1},
+        {"itFlg": 357, "id": 8, "record": 3, "type": 12, "amount": 15},
+        {"itFlg": 358, "id": 9, "record": 4, "type": 18, "amount": 30},
+        {"globalId": 1001, "id": 254, "type": 55, "amount": 1, "offsets": {"8170": ["0x14D27A", "0x14EB74"], "8171": ["0x14D252", "0x14EB3C"]}, "priority": "low"}
+      ],
+      "exits": [
+        {"rdt": "8170", "trigger": 1, "target": "817 pos 2", "why": "trigger 1 leads into its own room (a story reload)"},
+        {"rdt": "8170", "at": "0x14E358", "target": "817 pos 1", "why": "leads into its own room (a story reload)"},
+        {"rdt": "8171", "trigger": 1, "target": "817 pos 2", "why": "trigger 1 leads into its own room (a story reload)"},
+        {"rdt": "8171", "at": "0x14E330", "target": "817 pos 1", "why": "leads into its own room (a story reload)"}
+      ]
+    },
+    "8180": {
+      "name": "Military Training Facility: Cave (Chris's start)",
+      "rdts": ["8180"],
+      "tags": ["exclude"],
+      "doors": [
+        {"id": 0, "target": "70A0:256", "entranceId": 0, "randomize": false},
+        {"id": 255, "target": "8160:255", "entranceId": 0, "randomize": false, "offsets": {"8180": ["0x7E63A", "0x7E84E"]}}
+      ]
+    },
+    "8190": {
+      "name": "Military Training Facility: Ladder room (Albinoid pool)",
+      "rdts": ["8190"],
+      "tags": [],
+      "doors": [
+        {"id": 1, "target": "8020:9", "entranceId": 0, "offsets": {"8190": ["0xDBA50"]}},
+        {"id": 0, "target": "80A0:13", "entranceId": 1, "offsets": {"8190": ["0xDBA18"]}}
+      ],
+      "items": [
+        {"itFlg": 359, "id": 2, "record": 1, "type": 15, "amount": 6},
+        {"itFlg": 360, "id": 3, "record": 0, "type": 21, "amount": 1}
+      ]
+    },
+    "9000": {
+      "name": "Airport: Office",
+      "rdts": ["9000", "9001"],
+      "tags": ["exclude"],
+      "doors": [
+        {"id": 0, "target": "9010:1", "entranceId": 1},
+        {"id": 1, "target": "9010:0", "entranceId": 2},
+        {"id": 10, "target": "9050:5", "entranceId": 0},
+        {"id": 2, "target": "9010:2", "entranceId": 3}
+      ],
+      "items": [
+        {"itFlg": 247, "id": 4, "record": 0, "type": 14, "amount": 6, "rdts": ["9000"]},
+        {"itFlg": 248, "id": 5, "record": 1, "type": 12, "amount": 15, "priority": "low", "rdts": ["9000"]},
+        {"itFlg": 249, "id": 7, "record": 2, "type": 31, "amount": 3, "priority": "low", "rdts": ["9000"]}
+      ]
+    },
+    "9010": {
+      "name": "Airport: Hangar",
+      "rdts": ["9010"],
+      "tags": ["exclude"],
+      "doors": [
+        {"id": 0, "target": "9000:0", "entranceId": 0},
+        {"id": 1, "target": "9000", "entranceId": 1, "offsets": {"9010": ["0xF5A82", "0xF5A84"]}},
+        {"id": 3, "target": "9020:255", "entranceId": 2, "offsets": {"9010": ["0xF5A9C", "0xF5A9E"]}},
+        {"id": 2, "target": "9000:2", "entranceId": 3, "offsets": {"9010": ["0xF5AB6", "0xF5AB8"]}},
+        {"id": 4, "target": "9020:257", "entranceId": 4}
+      ]
+    },
+    "9020": {
+      "name": "Airport: Loading lift room",
+      "rdts": ["9020"],
+      "tags": ["exclude"],
+      "doors": [
+        {"id": 255, "target": "9010:3", "entranceId": 0, "offsets": {"9020": ["0xAEF8E"]}},
+        {"id": 256, "target": "9040:0", "entranceId": 1, "offsets": {"9020": ["0xAEF76"]}},
+        {"id": 257, "target": "9010:4", "entranceId": 2, "offsets": {"9020": ["0xAEFA8"]}}
+      ],
+      "items": [
+        {"itFlg": 252, "id": 8, "record": 0, "type": 14, "amount": 6},
+        {"itFlg": 251, "id": 9, "record": 1, "type": 18, "amount": 30, "priority": "low"}
+      ]
+    },
+    "9040": {
+      "name": "Airport: Elevator",
+      "rdts": ["9040"],
+      "tags": ["exclude"],
+      "doors": [
+        {"id": 255, "target": "80D0:2", "entranceId": 3, "offsets": {"9040": ["0x46C54", "0x46C56", "0x46C58", "0x46DA2", "0x46DA4", "0x46DAC"]}},
+        {"id": 0, "target": "9020:256", "entranceId": 2}
+      ],
+      "items": [
+        {"itFlg": 253, "id": 3, "record": 0, "type": 21, "amount": 1, "priority": "low", "doorRando": false},
+        {"itFlg": 254, "id": 4, "record": 1, "type": 21, "amount": 1, "priority": "low", "doorRando": false},
+        {"itFlg": 255, "id": 5, "record": 2, "type": 12, "amount": 15, "priority": "low", "doorRando": false},
+        {"itFlg": 256, "id": 8, "record": 3, "type": 15, "amount": 6, "priority": "low", "doorRando": false},
+        {"itFlg": 253, "id": 3, "record": 0, "type": 21, "amount": 1},
+        {"itFlg": 254, "id": 4, "record": 1, "type": 21, "amount": 1},
+        {"itFlg": 255, "id": 5, "record": 2, "type": 12, "amount": 15},
+        {"itFlg": 256, "id": 8, "record": 3, "type": 15, "amount": 6}
+      ]
+    },
+    "9050": {
+      "name": "Airport: Submarine dock",
+      "rdts": ["9050"],
+      "tags": ["exclude"],
+      "doors": [
+        {"id": 5, "target": "9000:10", "entranceId": 0}
+      ]
+    },
+    "A000": {
+      "name": "Antarctic Base: Hangar",
+      "rdts": ["A000"],
+      "tags": ["exclude"],
+      "doors": [
+        {"id": 0, "target": "A030:2", "entranceId": 1},
+        {"id": 2, "target": "A050:0", "entranceId": 2},
+        {"id": 3, "target": "A010:0", "entranceId": 0},
+        {"id": 8, "target": "A090:0", "entranceId": 5}
+      ]
+    },
+    "A010": {
+      "name": "Antarctic Base: Workers' quarters",
+      "rdts": ["A010"],
+      "tags": ["exclude"],
+      "doors": [
+        {"id": 0, "target": "A000:3", "entranceId": 0}
+      ],
+      "items": [
+        {"itFlg": 261, "id": 12, "record": 2, "type": 31, "amount": 3, "priority": "low"},
+        {"itFlg": 259, "id": 3, "record": 1, "type": 12, "amount": 15, "priority": "low"},
+        {"itFlg": 263, "id": 14, "record": 5, "type": 12, "amount": 15, "priority": "low"},
+        {"itFlg": 265, "id": 6, "record": 8, "type": 12, "amount": 15, "priority": "low"},
+        {"itFlg": 362, "id": 8, "record": 3, "type": 15, "amount": 6, "priority": "low"},
+        {"itFlg": 260, "id": 1, "record": 9, "type": 130, "amount": 1, "priority": "low"},
+        {"itFlg": 258, "id": 5, "type": 20, "amount": 1, "offsets": {"A010": ["0x1A5002"]}, "priority": "low"},
+        {"itFlg": 262, "id": 50, "type": 12, "amount": 15, "offsets": {"A010": ["0x1A5094", "0x1A50A6"]}, "priority": "low"}
+      ]
+    },
+    "A020": {
+      "name": "Antarctic Base: Workshop",
+      "rdts": ["A020"],
+      "tags": ["exclude"],
+      "doors": [
+        {"id": 0, "target": "A050:1", "entranceId": 0}
+      ],
+      "items": [
+        {"itFlg": 266, "id": 6, "record": 4, "type": 12, "amount": 15, "priority": "low"},
+        {"itFlg": 267, "id": 8, "record": 5, "type": 31, "amount": 1, "priority": "low"},
+        {"itFlg": 364, "id": 9, "type": 129, "amount": 1, "offsets": {"A020": ["0x168B04", "0x168B16"]}},
+        {"itFlg": 363, "id": 90, "type": 14, "amount": 6, "offsets": {"A020": ["0x168BAE", "0x168BC0"]}}
+      ]
+    },
+    "A030": {
+      "name": "Antarctic Base: Corridor (moth nest)",
+      "rdts": ["A030"],
+      "tags": ["exclude"],
+      "doors": [
+        {"id": 0, "target": "A040:0", "entranceId": 0},
+        {"id": 2, "target": "A000:0", "entranceId": 1}
+      ]
+    },
+    "A040": {
+      "name": "Antarctic Base: Office (save room)",
+      "rdts": ["A040"],
+      "tags": ["exclude"],
+      "doors": [
+        {"id": 0, "target": "A030:0", "entranceId": 0}
+      ],
+      "items": [
+        {"itFlg": 272, "id": 1, "record": 0, "type": 31, "amount": 1},
+        {"itFlg": 365, "id": 6, "record": 3, "type": 31, "amount": 1, "offsets": {"A040": ["0x53046"]}},
+        {"itFlg": 41, "id": 5, "record": 2, "type": 117, "amount": 1, "offsets": {"A040": ["0x52E04"]}},
+        {"itFlg": 273, "id": 12, "record": 7, "type": 21, "amount": 1, "priority": "low"},
+        {"itFlg": 274, "id": 11, "record": 6, "type": 18, "amount": 30, "priority": "low"}
+      ]
+    },
+    "A050": {
+      "name": "Antarctic Base: Crane hall",
+      "rdts": ["A050"],
+      "tags": [],
+      "doors": [
+        {"id": 0, "target": "A000:2", "entranceId": 0},
+        {"id": 1, "target": "A020:0", "entranceId": 1},
+        {"id": 2, "target": "A0A0:2", "entranceId": 2},
+        {"id": 3, "target": "A060:1", "entranceId": 3}
+      ],
+      "items": [
+        {"itFlg": 42, "id": 13, "record": 0, "type": 107, "amount": 1, "offsets": {"A050": ["0x19B192", "0x19B1AC"]}, "requires2": ["item(54)"]}
+      ]
+    },
+    "A060": {
+      "name": "Antarctic Base: Passage to the generator room",
+      "rdts": ["A060"],
+      "tags": [],
+      "doors": [
+        {"id": 1, "target": "A050:3", "entranceId": 0},
+        {"id": 0, "target": "A070:0", "entranceId": 1}
+      ],
+      "items": [
+        {"itFlg": 48, "id": 2, "record": 0, "type": 88, "amount": 1}
+      ]
+    },
+    "A070": {
+      "name": "Antarctic Base: Generator room",
+      "rdts": ["A070"],
+      "twin": "7070",
+      "tags": [],
+      "doors": [
+        {"id": 0, "target": "A060:0", "entranceId": 0, "altId": 1}
+      ]
+    },
+    "A080": {
+      "name": "Antarctic Base: Weapons storage",
+      "rdts": ["A080"],
+      "tags": ["exclude"],
+      "doors": [
+        {"id": 15, "target": "A0B0:12", "entranceId": 0, "offsets": {"A080": ["0x1BEFC8"]}}
+      ],
+      "items": [
+        {"itFlg": 285, "id": 2, "type": 2, "amount": 100, "offsets": {"A080": ["0x1BF2CC"]}, "priority": "low"},
+        {"itFlg": 288, "id": 1, "record": 2, "type": 32, "amount": 6, "requires2": ["item(82)", "room(A0B0)"]},
+        {"itFlg": 289, "id": 14, "record": 3, "type": 64, "amount": 1, "priority": "low"},
+        {"itFlg": 43, "id": 7, "record": 4, "type": 115, "amount": 1},
+        {"itFlg": 440, "id": 3, "type": 12, "amount": 15, "offsets": {"A080": ["0x1BFF10", "0x1BFF22"]}, "priority": "low"},
+        {"itFlg": 441, "id": 254, "type": 12, "amount": 15, "offsets": {"A080": ["0x1BFFC4", "0x1BFFD6"]}, "priority": "low"},
+        {"itFlg": 442, "id": 253, "type": 12, "amount": 15, "offsets": {"A080": ["0x1C0064", "0x1C0076"]}, "priority": "low"}
+      ]
+    },
+    "A090": {
+      "name": "Antarctic Base: Emergency elevator",
+      "rdts": ["A090", "A091"],
+      "tags": ["exclude"],
+      "nop": {"A090": ["0xF9730-0xF9746"]},
+      "doors": [
+        {"id": 255, "target": "8080:0", "entranceId": 1, "kind": "blocked", "randomize": false, "rdts": ["A090"]},
+        {"id": 0, "target": "A000:8", "entranceId": 0, "rdts": ["A090"]}
+      ]
+    },
+    "A0A0": {
+      "name": "Antarctic Base: Pipe corridor",
+      "rdts": ["A0A0"],
+      "tags": [],
+      "doors": [
+        {"id": 255, "target": "A0D0:18", "entranceId": 2, "offsets": {"A0A0": ["0xE9244"]}},
+        {"id": 1, "target": "A0B0:0", "entranceId": 0},
+        {"id": 2, "target": "A050:2", "entranceId": 1}
+      ],
+      "exits": [
+        {"rdt": "A0A0", "trigger": 0, "target": "A0A pos 2", "why": "trigger 0 leads into its own room (a story reload)"},
+        {"rdt": "A0A0", "at": "0xE92A0", "target": "A0A pos 3", "why": "leads into its own room (a story reload)"}
+      ]
+    },
+    "A0B0": {
+      "name": "Antarctic Base: Drain control room",
+      "rdts": ["A0B0"],
+      "tags": [],
+      "doors": [
+        {"id": 12, "target": "A080:15", "entranceId": 1, "offsets": {"A0B0": ["0xCD94E"]}},
+        {"id": 0, "target": "A0A0:1", "entranceId": 0}
+      ],
+      "items": [
+        {"itFlg": 44, "id": 7, "record": 0, "type": 54, "amount": 1, "requires2": ["item(114)"]}
+      ]
+    },
+    "A0C0": {
+      "name": "Antarctic Base: Frozen corridor",
+      "rdts": ["A0C0"],
+      "tags": [],
+      "doors": [
+        {"id": 0, "target": "A100:1", "entranceId": 0, "requires2": ["item(88)", "room(A0E0)"]},
+        {"id": 1, "target": "A0E0:0", "entranceId": 1},
+        {"id": 2, "target": "A0D0:17", "entranceId": 2}
+      ],
+      "items": [
+        {"itFlg": 368, "id": 3, "record": 0, "type": 23, "amount": 1},
+        {"itFlg": 369, "id": 4, "record": 1, "type": 23, "amount": 1, "nop": {"A0C0": ["0x17CE3A"]}},
+        {"itFlg": 370, "id": 5, "record": 2, "type": 21, "amount": 1},
+        {"itFlg": 371, "id": 6, "record": 3, "type": 21, "amount": 1}
+      ]
+    },
+    "A0D0": {
+      "name": "Antarctic Base: Pool room",
+      "rdts": ["A0D0"],
+      "tags": [],
+      "nop": {"A0D0": ["0xD4728-0xD4786"]},
+      "doors": [
+        {"id": 19, "target": "A0F0:2", "entranceId": 0},
+        {"id": 17, "target": "A0C0:2", "entranceId": 1},
+        {"id": 18, "target": "A0A0:255", "entranceId": 2}
+      ],
+      "items": [
+        {"itFlg": 373, "id": 20, "record": 3, "type": 21, "amount": 1},
+        {"itFlg": 372, "id": 21, "record": 2, "type": 21, "amount": 1},
+        {"itFlg": 45, "id": 23, "record": 1, "type": 120, "amount": 1},
+        {"itFlg": 46, "id": 22, "record": 0, "type": 120, "amount": 1}
+      ]
+    },
+    "A0E0": {
+      "name": "Antarctic Base: Save room",
+      "rdts": ["A0E0"],
+      "tags": ["box"],
+      "requires2": ["item(88)"],
+      "doors": [
+        {"id": 0, "target": "A0C0:1", "entranceId": 0}
+      ],
+      "items": [
+        {"itFlg": 375, "id": 4, "record": 0, "type": 31, "amount": 3},
+        {"itFlg": 376, "id": 7, "record": 2, "type": 14, "amount": 6},
+        {"itFlg": 377, "id": 5, "record": 1, "type": 12, "amount": 15},
+        {"itFlg": 380, "id": 10, "record": 4, "type": 14, "amount": 6, "nop": {"A0E0": ["0x5DDFE"]}},
+        {"itFlg": 381, "id": 11, "record": 5, "type": 12, "amount": 15},
+        {"itFlg": 378, "id": 20, "record": 7, "type": 21, "amount": 1},
+        {"itFlg": 379, "id": 19, "record": 6, "type": 21, "amount": 1},
+        {"itFlg": 449, "id": 17, "record": 8, "type": 23, "amount": 1, "nop": {"A0E0": ["0x5DE06"]}},
+        {"itFlg": 450, "id": 18, "record": 9, "type": 23, "amount": 1, "nop": {"A0E0": ["0x5DE0C"]}},
+        {"itFlg": 451, "id": 16, "record": 10, "type": 23, "amount": 1}
+      ]
+    },
+    "A0F0": {
+      "name": "Antarctic Base: Mansion hall (cocoon)",
+      "rdts": ["A0F0"],
+      "tags": ["exclude"],
+      "doors": [
+        {"id": 2, "target": "A0D0:19", "entranceId": 3},
+        {"id": 1, "target": "A100:2", "entranceId": 2, "requires2": ["item(115)"]},
+        {"id": 255, "target": "A200:255", "entranceId": 2}
+      ]
+    },
+    "A100": {
+      "name": "Antarctic Base: Tiger statue room",
+      "rdts": ["A100"],
+      "tags": ["exclude"],
+      "nop": {"A100": ["0x524BA-0x524F2", "0x52B2E-0x52B82"]},
+      "doors": [
+        {"id": 1, "target": "A0C0:0", "entranceId": 1, "requires2": ["item(88)", "room(A0E0)"]},
+        {"id": 2, "target": "A0F0:1", "entranceId": 0},
+        {"id": 255, "target": "A110:0", "entranceId": 2, "requires2": ["item(88)", "room(A0E0)"], "offsets": {"A100": ["0x5403E", "0x540E4"]}}
+      ],
+      "items": [
+        {"itFlg": 386, "id": 8, "record": 5, "type": 14, "amount": 6},
+        {"itFlg": 387, "id": 9, "record": 6, "type": 12, "amount": 15},
+        {"itFlg": 49, "id": 4, "type": 112, "amount": 1, "offsets": {"A100": ["0x534EC", "0x53702"]}, "priority": "fixed"},
+        {"itFlg": 50, "id": 254, "type": 111, "amount": 1, "offsets": {"A100": ["0x53504", "0x5372A"]}, "priority": "fixed"},
+        {"itFlg": 384, "id": 253, "type": 12, "amount": 15, "offsets": {"A100": ["0x538FA", "0x545BA", "0x545CC"]}, "requires2": ["item(80)", "item(111)", "room(A0E0)"]},
+        {"itFlg": 64, "id": 252, "type": 12, "amount": 15, "offsets": {"A100": ["0x53A0A", "0x54668", "0x5467A"]}, "requires2": ["item(88)", "item(112)", "room(A0E0)"]}
+      ]
+    },
+    "A110": {
+      "name": "Antarctic Base: Tiger statue elevator",
+      "rdts": ["A110"],
+      "tags": [],
+      "nop": {"A110": ["0x111B88-0x111BD8"]},
+      "doors": [
+        {"id": 0, "target": "A100:255", "entranceId": 0},
+        {"id": 1, "target": "A120:2", "entranceId": 1},
+        {"id": 2, "target": "A130:0", "entranceId": 2}
+      ],
+      "items": [
+        {"itFlg": 51, "id": 3, "record": 0, "type": 120, "amount": 1},
+        {"itFlg": 388, "id": 4, "record": 1, "type": 21, "amount": 1},
+        {"itFlg": 389, "id": 5, "record": 2, "type": 21, "amount": 1, "nop": {"A110": ["0x111D12"]}},
+        {"itFlg": 390, "id": 6, "record": 3, "type": 21, "amount": 1}
+      ]
+    },
+    "A120": {
+      "name": "Antarctic Base: Computer room",
+      "rdts": ["A120"],
+      "tags": [],
+      "doors": [
+        {"id": 2, "target": "A110:1", "entranceId": 0}
+      ],
+      "items": [
+        {"itFlg": 52, "id": 4, "record": 0, "type": 45, "amount": 1, "requires2": ["item(117)"]}
+      ]
+    },
+    "A130": {
+      "name": "Antarctic Base: Veronica portrait room",
+      "rdts": ["A130"],
+      "tags": [],
+      "doors": [
+        {"id": 0, "target": "A110:2", "entranceId": 0}
+      ],
+      "items": [
+        {"itFlg": 400, "id": 5, "record": 1, "type": 23, "amount": 1},
+        {"itFlg": 401, "id": 6, "record": 3, "type": 21, "amount": 1},
+        {"itFlg": 397, "id": 7, "record": 4, "type": 12, "amount": 15},
+        {"itFlg": 398, "id": 8, "record": 5, "type": 12, "amount": 15},
+        {"itFlg": 399, "id": 4, "record": 2, "type": 14, "amount": 6, "nop": {"A130": ["0x175A70"]}}
+      ]
+    },
+    "A140": {
+      "name": "Antarctic Base: Mansion hallway",
+      "rdts": ["A140"],
+      "tags": [],
+      "nop": {"A140": ["0x186FD4-0x186FE6", "0x186E2E-0x186E86"]},
+      "doors": [
+        {"id": 0, "target": "A200:7", "entranceId": 0},
+        {"id": 1, "target": "A180:0", "entranceId": 4, "kind": "locked"},
+        {"id": 2, "target": "A170:1", "entranceId": 3},
+        {"id": 3, "target": "A150:0", "entranceId": 2},
+        {"id": 4, "target": "A160:3", "entranceId": 1}
+      ],
+      "items": [
+        {"itFlg": 402, "id": 5, "record": 0, "type": 21, "amount": 1},
+        {"itFlg": 403, "id": 6, "record": 1, "type": 21, "amount": 1}
+      ]
+    },
+    "A150": {
+      "name": "Antarctic Base: Library (save room)",
+      "rdts": ["A150"],
+      "tags": [],
+      "doors": [
+        {"id": 0, "target": "A140:3", "entranceId": 0}
+      ],
+      "items": [
+        {"itFlg": 53, "id": 1, "type": 92, "amount": 1, "offsets": {"A150": ["0x416F8"]}},
+        {"itFlg": 404, "id": 4, "record": 1, "type": 20, "amount": 1},
+        {"itFlg": 406, "id": 6, "record": 2, "type": 20, "amount": 1, "nop": {"A150": ["0x4162E"]}},
+        {"itFlg": 407, "id": 7, "record": 3, "type": 14, "amount": 7},
+        {"itFlg": 405, "id": 8, "record": 4, "type": 31, "amount": 3}
+      ]
+    },
+    "A160": {
+      "name": "Antarctic Base: Laboratory",
+      "rdts": ["A160"],
+      "tags": [],
+      "nop": {"A160": ["0xA9AF6-0xA9B46"]},
+      "doors": [
+        {"id": 2, "target": "A1B0:1", "entranceId": 0},
+        {"id": 3, "target": "A140:4", "entranceId": 1}
+      ],
+      "items": [
+        {"itFlg": 408, "id": 6, "record": 0, "type": 21, "amount": 1},
+        {"itFlg": 409, "id": 5, "record": 1, "type": 21, "amount": 1},
+        {"itFlg": 410, "id": 13, "record": 5, "type": 14, "amount": 7},
+        {"itFlg": 411, "id": 4, "record": 4, "type": 12, "amount": 15},
+        {"itFlg": 54, "id": 11, "record": 2, "type": 120, "amount": 1}
+      ]
+    },
+    "A170": {
+      "name": "Antarctic Base: Alfred's room",
+      "rdts": ["A170"],
+      "tags": ["exclude"],
+      "doors": [
+        {"id": 0, "target": "A180:1", "entranceId": 0},
+        {"id": 1, "target": "A140:2", "entranceId": 1},
+        {"id": 2, "target": "A190:0", "entranceId": 2, "requires2": ["item(78)", "item(112)"], "offsets": {"A170": ["0x4E454", "0x4E45E"]}}
+      ]
+    },
+    "A180": {
+      "name": "Antarctic Base: Alexia's room",
+      "rdts": ["A180"],
+      "tags": ["exclude"],
+      "doors": [
+        {"id": 0, "target": "A140:1", "entranceId": 0},
+        {"id": 1, "target": "A170:0", "entranceId": 1, "offsets": {"A180": ["0x6231E", "0x62328", "0x6233E", "0x62348"]}}
+      ],
+      "items": [
+        {"itFlg": 65, "id": 5, "type": 78, "amount": 1, "offsets": {"A180": ["0x62778", "0x6229C"]}, "nop": {"A180": ["0x621C4-0x62290"]}}
+      ]
+    },
+    "A190": {
+      "name": "Antarctic Base: Attic",
+      "rdts": ["A190"],
+      "tags": [],
+      "doors": [
+        {"id": 0, "target": "A170:2", "entranceId": 0, "offsets": {"A190": ["0x533FA"]}}
+      ],
+      "items": [
+        {"itFlg": 55, "id": 1, "type": 79, "amount": 1, "offsets": {"A190": ["0x53548"]}},
+        {"itFlg": 415, "id": 2, "record": 4, "type": 31, "amount": 3},
+        {"itFlg": 417, "id": 3, "record": 2, "type": 21, "amount": 1},
+        {"itFlg": 418, "id": 4, "record": 3, "type": 21, "amount": 1},
+        {"itFlg": 416, "id": 5, "record": 1, "type": 12, "amount": 15}
+      ]
+    },
+    "A1A0": {
+      "name": "Antarctic Base: Mansion study",
+      "rdts": ["A1A0"],
+      "tags": ["box"],
+      "doors": [
+        {"id": 0, "target": "A200:6", "entranceId": 1},
+        {"id": 1, "target": "A1B0:0", "entranceId": 0}
+      ],
+      "items": [
+        {"itFlg": 423, "id": 8, "record": 5, "type": 22, "amount": 1},
+        {"itFlg": 424, "id": 9, "record": 3, "type": 21, "amount": 1},
+        {"itFlg": 422, "id": 7, "record": 2, "type": 12, "amount": 15},
+        {"itFlg": 425, "id": 10, "record": 4, "type": 14, "amount": 6},
+        {"itFlg": 420, "id": 13, "type": 15, "amount": 15, "offsets": {"A1A0": ["0x464E6", "0x464F8"]}, "requires2": ["item(4)"]},
+        {"itFlg": 419, "id": 254, "type": 17, "amount": 6, "offsets": {"A1A0": ["0x46438", "0x4644A"]}, "requires2": ["item(4)"]}
+      ]
+    },
+    "A1B0": {
+      "name": "Antarctic Base: Mansion corridor (tentacles)",
+      "rdts": ["A1B0"],
+      "tags": [],
+      "nop": {"A1B0": ["0x77AE2-0x77AF4"]},
+      "doors": [
+        {"id": 0, "target": "A1A0:1", "entranceId": 1},
+        {"id": 1, "target": "A160:2", "entranceId": 0, "kind": "locked"},
+        {"id": 2, "target": "A1D0:2", "entranceId": 2}
+      ],
+      "items": [
+        {"itFlg": 426, "id": 3, "record": 0, "type": 18, "amount": 30},
+        {"itFlg": 427, "id": 6, "record": 4, "type": 16, "amount": 6, "nop": {"A1B0": ["0x77A4C"]}},
+        {"itFlg": 428, "id": 5, "record": 1, "type": 18, "amount": 30, "nop": {"A1B0": ["0x77A3C"]}},
+        {"itFlg": 429, "id": 4, "record": 3, "type": 15, "amount": 6}
+      ]
+    },
+    "A1C0": {
+      "name": "Antarctic Base: Steve battle room",
+      "rdts": ["A1C0"],
+      "tags": ["exclude"],
+      "doors": [
+        {"id": 0, "target": "A1D0:0", "entranceId": 0, "randomize": false}
+      ]
+    },
+    "A1D0": {
+      "name": "Antarctic Base: Cell block",
+      "rdts": ["A1D0"],
+      "tags": [],
+      "doors": [
+        {"id": 0, "target": "A1C0:0", "entranceId": 0, "randomize": false},
+        {"id": 2, "target": "A1B0:2", "entranceId": 1},
+        {"id": 1, "target": "A1E0:1", "entranceId": 2}
+      ],
+      "items": [
+        {"itFlg": 431, "id": 9, "record": 5, "type": 128, "amount": 1, "nop": {"A1D0": ["0x1D2298"]}},
+        {"itFlg": 432, "id": 10, "record": 1, "type": 18, "amount": 30},
+        {"itFlg": 433, "id": 11, "record": 2, "type": 18, "amount": 30},
+        {"itFlg": 57, "id": 12, "record": 3, "type": 121, "amount": 1, "offsets": {"A1D0": ["0x1D280A"]}},
+        {"itFlg": 56, "id": 13, "record": 4, "type": 105, "amount": 1, "offsets": {"A1D0": ["0x1D27E6"]}, "requires2": ["item(121)"]}
+      ]
+    },
+    "A1E0": {
+      "name": "Antarctic Base: Linear launcher room",
+      "rdts": ["A1E0", "A1E1", "A1E2"],
+      "tags": ["end"],
+      "doors": [
+        {"id": 0, "target": "A1F0:0", "entranceId": 0, "requires2": ["item(79)", "item(105)", "item(120)"], "randomize": false, "rdts": ["A1E0"]},
+        {"id": 1, "target": "A1D0:1", "entranceId": 1, "rdts": ["A1E0"]}
+      ],
+      "exits": [
+        {"rdt": "A1E0", "at": "0xFC6E8", "target": "A1E pos 0", "why": "leads into its own room (a story reload)"},
+        {"rdt": "A1E1", "at": "0xF20F2", "target": "A1E pos 0", "why": "leads into its own room (a story reload)"},
+        {"rdt": "A1E2", "at": "0x11D208", "target": "A24 pos 0", "why": "leads to A24, a room outside the map (a cutscene)"}
+      ]
+    },
+    "A1F0": {
+      "name": "Antarctic Base: Self-destruct terminal",
+      "rdts": ["A1F0"],
+      "tags": ["exclude"],
+      "doors": [
+        {"id": 0, "target": "A1E0:0", "entranceId": 0, "randomize": false}
+      ],
+      "items": [
+        {"itFlg": 435, "id": 5, "record": 0, "type": 21, "amount": 1, "priority": "low"},
+        {"itFlg": 436, "id": 6, "record": 1, "type": 21, "amount": 1, "priority": "low"}
+      ]
+    },
+    "A200": {
+      "name": "Antarctic Base: Mansion hall (Alexia battle)",
+      "rdts": ["A200", "A201"],
+      "tags": [],
+      "doors": [
+        {"id": 7, "target": "A140:0", "entranceId": 1, "requires2": ["item(43)", "item(45)", "item(107)"], "rdts": ["A200", "A201"], "offsets": {"A201": ["0x24CDBA"]}},
+        {"id": 2, "target": "A0D0", "entranceId": 3, "rdts": ["A200", "A201"], "offsets": {"A201": ["0x24CDC4"]}},
+        {"id": 1, "target": "A100", "entranceId": 2, "requires2": ["item(92)"], "rdts": ["A200"]},
+        {"id": 255, "target": "A0F0:255", "entranceId": 0, "doorRando": false, "rdts": ["A200"]},
+        {"id": 6, "target": "A1A0:0", "entranceId": 4, "rdts": ["A200"], "offsets": {"A200": ["0x187540"]}}
+      ],
+      "items": [
+        {"itFlg": 47, "id": 11, "record": 0, "type": 107, "amount": 1, "priority": "low", "rdts": ["A200"]},
+        {"itFlg": 382, "id": 12, "record": 1, "type": 8, "amount": 1, "priority": "low", "rdts": ["A200"]},
+        {"itFlg": 47, "id": 1, "record": 0, "type": 107, "amount": 1, "priority": "low", "rdts": ["A201"]},
+        {"itFlg": 382, "id": 6, "record": 1, "type": 8, "amount": 1, "priority": "low", "rdts": ["A201"]}
+      ],
+      "exits": [
+        {"rdt": "A200", "at": "0x187CEC", "target": "A20 pos 3", "why": "leads into its own room (a story reload)"}
+      ]
+    }
+  }
+}
