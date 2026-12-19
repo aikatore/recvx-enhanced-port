@@ -1,0 +1,55 @@
+/* Mod packs (docs/modding/README.md "Mod packs"): a folder that is a mod of its own - room files RM_*.RDX, archive
+   entries (SYSTEM.AFS/10, ...), plain disc files - plus an optional mod.ini that says which of the port's game patches
+   it needs. While a game plays the pack its folder comes before <mods>/ in every lookup (audio/adx.c mod_open_path,
+   teleport.c room_files); otherwise it is never read. Nothing here knows what made the pack: the game state that picks
+   it (pack_select) does. Today that is the BioRand pack in <mods>/biorand (biorand.c biorand_scan), whose legacy
+   packs have no mod.ini and get all behaviours through pack_select's defaults.
+
+   mod.ini (INI: "[section]", "key = value", ';' starts a comment anywhere, '#' at a line's start; names any case):
+     [mod]         name, kind (informational), disc (the disc it was made from; read, not checked yet),
+                   ignore = NAME[, NAME...] (files of the folder never served, e.g. ADV.AFS/2)
+     [behaviours]  rifle_ammo_stack, nosferatu_cure, box_key_items, script_weapon_skip, start_kit = 0 or 1 (default 0)
+     [run]         a generated mod's generator (version), seed (decimal), id (hex), config (file name); read, used later
+     [locks]       reserved (runtime door locks, not read yet)
+   Unknown sections and keys are skipped (newer mods); a line that is none of these is counted as malformed and skipped. */
+#ifndef RECVX_MODPACK_H
+#define RECVX_MODPACK_H
+#include <stddef.h>
+#include <stdint.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+enum {
+    BH_RIFLE_STACK = 1,    /* rifle_ammo_stack: rifle and assault rifle bullets stack (biorand_glue.c biorand_frame) */
+    BH_NOSFERATU = 2,      /* nosferatu_cure: Claire's poison ends with Nosferatu */
+    BH_BOX_KEYS = 4,       /* box_key_items: every key item may go in the item box (sub1.c ItemBoxChange) */
+    BH_ARMS_SKIP = 8,      /* script_weapon_skip: a weapon the script hands over that the bag lacks is not put in the hand */
+    BH_START_KIT = 16,     /* start_kit: a co-op guest gets the pack's start inventory (room 0/0's entry block) */
+};
+
+typedef struct ModIni {
+    unsigned behaviours;                  /* BH_* */
+    char name[64], kind[32], disc[96], ignore[160];
+    char generator[48], config[64];       /* [run] */
+    uint32_t seed;
+    uint64_t id;
+    int run;                              /* [run] has a seed or an id */
+} ModIni;
+
+/* text (n bytes, no NUL needed) into *m (zeroed first); the count of malformed lines, 0 all well */
+int modini_parse(const char* text, size_t n, ModIni* m);
+
+/* the pack this install plays when a game asks for it: its folder (NULL none), the mod.ini text used when the folder
+   has none (NULL: no behaviours), playing: whether the game plays it now (called on any thread). Reads dir/mod.ini. */
+void pack_select(const char* dir, const char* defaults, int (*playing)(void));
+const char* pack_path(void);              /* the selected pack's folder, played now or not; NULL none */
+const char* pack_dir(void);               /* the folder while the game plays it, else NULL */
+int pack_behaviour(unsigned bh);          /* the game plays a pack whose mod.ini switches bh on */
+int pack_serves(const char* name);        /* name (an archive entry or file) is not on the pack's ignore list */
+const ModIni* pack_ini(void);             /* the selected pack's mod.ini as read (or its defaults) */
+
+#ifdef __cplusplus
+}
+#endif
+#endif

@@ -1,0 +1,130 @@
+/* Mod packs: the selected pack's folder and its mod.ini (modpack.h). pack_select runs on the game thread (at the start
+   and the title menu); the rest is read on any thread: a field is rewritten only when it changes. */
+#include "modpack.h"
+#include "fileio.h"
+#include <SDL3/SDL.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+void host_log(const char* fmt, ...);
+
+static const struct { const char* key; unsigned bh; } behaviours[] = {
+    { "rifle_ammo_stack", BH_RIFLE_STACK }, { "nosferatu_cure", BH_NOSFERATU }, { "box_key_items", BH_BOX_KEYS },
+    { "script_weapon_skip", BH_ARMS_SKIP }, { "start_kit", BH_START_KIT },
+};
+
+static char* trim(char* s)
+{
+    char* e = s + strlen(s);
+    while (*s == ' ' || *s == '\t') s++;
+    while (e > s && (e[-1] == ' ' || e[-1] == '\t' || e[-1] == '\r')) *--e = 0;
+    return s;
+}
+
+int modini_parse(const char* text, size_t n, ModIni* m)
+{
+    enum { S_NONE, S_MOD, S_BH, S_RUN, S_SKIP } sec = S_NONE;
+    const char *p = text, *end = text + n;
+    int bad = 0;
+    memset(m, 0, sizeof(*m));
+    if (n >= 3 && !memcmp(p, "\xEF\xBB\xBF", 3)) p += 3;   /* (a BOM) */
+    while (p < end) {
+        const char *line = p, *nl = memchr(p, '\n', (size_t)(end - p));
+        size_t len = (size_t)((nl ? nl : end) - p);
+        char buf[512], *l, *v, *x;
+        p = nl ? nl + 1 : end;
+        if (len >= sizeof(buf)) { bad++; continue; }
+        memcpy(buf, line, len);
+        buf[len] = 0;
+        if ((x = strchr(buf, ';'))) *x = 0;
+        l = trim(buf);
+        if (!*l || *l == '#') continue;
+        if (*l == '[') {
+            if (!(x = strchr(l, ']')) || *trim(x + 1)) { bad++; sec = S_SKIP; continue; }
+            *x = 0;
+            l = trim(l + 1);
+            sec = !SDL_strcasecmp(l, "mod") ? S_MOD : !SDL_strcasecmp(l, "behaviours") ? S_BH : !SDL_strcasecmp(l, "run") ? S_RUN : S_SKIP;
+            continue;
+        }
+        if (!(v = strchr(l, '=')) || v == l || sec == S_NONE) { bad++; continue; }
+        *v = 0;
+        l = trim(l);
+        v = trim(v + 1);
+        if (sec == S_BH) {
+            for (size_t i = 0; i < SDL_arraysize(behaviours); i++)
+                if (!SDL_strcasecmp(l, behaviours[i].key)) {
+                    if (strcmp(v, "0") && strcmp(v, "1")) bad++;
+                    else if (*v == '1') m->behaviours |= behaviours[i].bh;
+                    else m->behaviours &= ~behaviours[i].bh;
+                }
+        } else if (sec == S_MOD) {
+            if (!SDL_strcasecmp(l, "name")) SDL_strlcpy(m->name, v, sizeof(m->name));
+            else if (!SDL_strcasecmp(l, "kind")) SDL_strlcpy(m->kind, v, sizeof(m->kind));
+            else if (!SDL_strcasecmp(l, "disc")) SDL_strlcpy(m->disc, v, sizeof(m->disc));
+            else if (!SDL_strcasecmp(l, "ignore")) SDL_strlcpy(m->ignore, v, sizeof(m->ignore));
+        } else if (sec == S_RUN) {
+            char* e;
+            if (!SDL_strcasecmp(l, "generator")) SDL_strlcpy(m->generator, v, sizeof(m->generator));
+            else if (!SDL_strcasecmp(l, "config")) SDL_strlcpy(m->config, v, sizeof(m->config));
+            else if (!SDL_strcasecmp(l, "seed")) {
+                unsigned long long s = strtoull(v, &e, 10);
+                if (!*v || *e || *v == '-' || s > 0xFFFFFFFFull) bad++;
+                else m->seed = (uint32_t)s, m->run = 1;
+            } else if (!SDL_strcasecmp(l, "id")) {
+                unsigned long long s = strtoull(v, &e, 16);
+                if (!*v || *e || *v == '-' || strlen(v) > 16) bad++;
+                else m->id = s, m->run = 1;
+            }
+        }
+    }
+    return bad;
+}
+
+static struct {
+    char dir[1100];
+    ModIni ini;
+    int (*playing)(void);
+} pk;
+
+void pack_select(const char* dir, const char* defaults, int (*playing)(void))
+{
+    char path[1200];
+    ModIni m;
+    FILE* f;
+    memset(&m, 0, sizeof(m));
+    if (dir) {
+        snprintf(path, sizeof(path), "%s/mod.ini", dir);
+        if ((f = pc_fopen(path, "rb"))) {
+            char* t = malloc(64 << 10);
+            size_t n = t ? fread(t, 1, 64 << 10, f) : 0;
+            int bad = modini_parse(t ? t : "", n, &m);
+            fclose(f);
+            free(t);
+            host_log("mods: %s: %s%s, behaviours %#x%s\n", path, m.name[0] ? m.name : "(no name)", m.run ? " (generated)" : "", m.behaviours,
+                     bad ? ", some lines not understood" : "");
+        } else if (defaults) modini_parse(defaults, strlen(defaults), &m);
+    }
+    pk.playing = playing;
+    if (memcmp(&pk.ini, &m, sizeof(m))) pk.ini = m;
+    if (strcmp(pk.dir, dir ? dir : "")) SDL_strlcpy(pk.dir, dir ? dir : "", sizeof(pk.dir));
+}
+
+const char* pack_path(void) { return pk.dir[0] ? pk.dir : NULL; }
+const char* pack_dir(void) { return pk.dir[0] && pk.playing && pk.playing() ? pk.dir : NULL; }
+int pack_behaviour(unsigned bh) { return (pk.ini.behaviours & bh) && pack_dir(); }
+const ModIni* pack_ini(void) { return &pk.ini; }
+
+int pack_serves(const char* name)
+{
+    const char* s = pk.ini.ignore;
+    size_t n = strlen(name);
+    while (*s) {
+        size_t k;
+        s += strspn(s, ", \t");
+        k = strcspn(s, ", \t");
+        if (k == n && !SDL_strncasecmp(s, name, n)) return 0;
+        s += k;
+    }
+    return 1;
+}

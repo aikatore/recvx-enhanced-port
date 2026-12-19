@@ -1516,6 +1516,38 @@ in function, as the fallback.
   links the small C core directly, +17 KB to the i686 image); Game Type in GAME SETUP and the legacy rows keep their
   names. Both come with the generator (M2).
 
+### The pack as a generic mod pack (2026-12-19, native BioRand milestone M3)
+
+The pack is now a **mod pack** ([modding/README.md "Mod packs"](modding/README.md#mod-packs),
+`pc/src/host/modpack.c/.h`), so the loader holds nothing specific to BioRand:
+
+- `biorand_scan` selects `<mods>/biorand` as the pack (`pack_select`, with `biorand_active` as "the game plays it" and
+  the legacy defaults below); the loaders ask `pack_dir()` (`adx.c mod_open_path`) and `pack_path()` (`teleport.c
+  room_files`/`mod_path`, `hdcensus.c global_path`, `biorand_room0`, `biorand_spoiler`) instead of building
+  `<mods>/biorand` themselves. `ADV.AFS/2` is left out through the pack's `ignore` list, not a name in the loader.
+- The game patches switch on with the pack's `mod.ini [behaviours]` (`pack_behaviour`), not with `biorand_active()`:
+
+  | behaviour | where |
+  |---|---|
+  | `rifle_ammo_stack` | `biorand_rifle_stack` (OR the GAMEPLAY setting), the setting's lock (`settings.c rifle_locked`) |
+  | `nosferatu_cure` | `biorand_glue.c biorand_frame` |
+  | `box_key_items` | `pc_biorand_box_any` (decomp `sub1.c` ItemBoxChange) |
+  | `script_weapon_skip` | `pc_biorand_arms_skip` (decomp `event.c` ArmsItemChange) |
+  | `start_kit` | `pc_biorand_start_kit` (a co-op guest's start inventory) |
+
+- **Legacy packs** (BioRand Classic writes no `mod.ini`) get `biorand.c legacy_ini`: `ignore = ADV.AFS/2` and all
+  five behaviours, so a legacy game is the same as before. The pack's identity (`biorand_id`: the log and the room
+  files' names and sizes), the save words, `EV_BRSEED`, the spoiler and the door map are untouched. A `mod.ini` written
+  into `mods/biorand/` replaces those defaults whole.
+- What stays tied to the BioRand game state (not a pack behaviour): "Show Randomized Item Models", the random looks'
+  seed, the pause menu's line, the spoiler screen's availability, the save words.
+- `mod.ini [run]` (generator, seed, id, config) and `[mod]` (name, kind, disc) are parsed into `pack_ini()` for the
+  native generator's later milestones; nothing uses them yet (the disc is not checked yet).
+
+**Proofs:** ctest `modpack` (parsing, malformed lines, behaviours only while the pack plays, the legacy defaults, a
+hand-made `[behaviours]`-only pack, the ignore list). `identity_check.sh` old vs new without a pack (native and
+`RECVX_NATIVE3D=0`) and with a copy of the user's legacy pack (EXTRA > BIORAND > START, then the scenarios): identical.
+
 ## Risks and open questions
 
 1. **Memory: the CLI peaked at 6.0 GB RSS** for one CVX pack. With the game running, 8 GB

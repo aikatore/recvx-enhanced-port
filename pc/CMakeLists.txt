@@ -556,6 +556,12 @@ add_test(NAME brn_config COMMAND test_brn_config ${BRN_OPTIONS})
 add_executable(test_spoiler tests/test_spoiler.c src/host/spoiler.c)
 target_compile_options(test_spoiler PRIVATE -std=gnu11 -Wall)
 add_test(NAME spoiler COMMAND test_spoiler)
+# mod packs (pc/src/host/modpack.c): mod.ini parsing (malformed lines), the behaviours only while a game plays the pack,
+# BioRand's legacy defaults, a hand-made [behaviours]-only pack, the ignore list
+add_executable(test_modpack tests/test_modpack.c src/host/modpack.c src/host/fileio.c)
+target_compile_options(test_modpack PRIVATE -std=gnu11 -Wall)
+target_link_libraries(test_modpack PRIVATE SDL3::SDL3)
+add_test(NAME modpack COMMAND test_modpack ${CMAKE_CURRENT_BINARY_DIR}/modpack_test)
 # WHAT'S NEW's lines (pc/src/host/changelog.c): a made-up changelog and the real one, nothing the game's font cannot draw
 add_executable(test_recommend tests/test_recommend.c src/host/recommend.c)
 target_compile_options(test_recommend PRIVATE -std=gnu11 -Wall)

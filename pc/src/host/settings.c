@@ -18,6 +18,7 @@
 #include "lobby.h"
 #include "savestore.h"
 #include "biorand.h"
+#include "modpack.h"
 #include "lang.h"
 #include "menu_layout.h"
 #include "touch.h"
@@ -277,7 +278,7 @@ static int subs_get(void) { int v = 1, s = lang_sub(); for (int l = 0; l < s; l+
 static void subs_set(int v) { g_subtitles = subs_at(v) < 0 ? 0 : 2 + subs_at(v); }
 static const char* subs_name(int v, char* b, int n) { snprintf(b, n, "%s", subs_at(v) < 0 ? tr("Off") : lang_names[subs_at(v)]); return b; }
 static const char* subs_locked(void) { return subs_n() < 2 ? "No language with subtitles is installed." : NULL; }
-static const char* rifle_locked(void) { return biorand_active() ? "Required by BioRand." : NULL; }
+static const char* rifle_locked(void) { return pack_behaviour(BH_RIFLE_STACK) ? "Required by BioRand." : NULL; }   /* (the only pack today: modpack.h) */
 /* "Check For Updates" under RecompLauncher (net/update.h update_launcher): Off and locked; recvx.ini keeps the choice */
 static int updates_get(void) { return update_launcher() ? UPD_SET_OFF : g_config.update_check; }
 static const char* updates_locked(void) { return update_launcher() ? "RecompLauncher keeps this up to date." : NULL; }

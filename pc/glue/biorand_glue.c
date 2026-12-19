@@ -12,6 +12,7 @@
 #include "../../decomp/include/ps2/veronica/prog/player.h"
 #include "../../decomp/include/ps2/veronica/prog/sdfunc.h"
 #include "../src/host/biorand.h"
+#include "../src/host/modpack.h"
 #include "../src/host/lang.h"
 #include "../src/host/biorand_opts.h"
 #include "../src/host/actors.h"
@@ -31,7 +32,7 @@ void itemmdl_check(void);   /* itemmdl_glue.c */
 void itemmdl_glint(void);
 void spoiler_tick(void);   /* spoiler_menu.c */
 
-/* "Rifle ammo stacks" (GAMEPLAY), always while BioRand is on (biorand_rifle_stack): the stack flag of the rifle and
+/* "Rifle ammo stacks" (GAMEPLAY), always while a pack with rifle_ammo_stack plays (biorand_rifle_stack): the stack flag of the rifle and
    assault rifle bullets (item.c itemdata 40, 42) */
 void biorand_frame(void)
 {
@@ -48,7 +49,7 @@ void biorand_frame(void)
        PS2 patch with doors on (DisableNosferatuPoison), she is then as if never poisoned, 307 too (9/15, if reached,
        plays the unpoisoned scene). Each game cures its own player; 307 reaches the co-op partner as any world flag.
        Also mends a save made poisoned. */
-    if (pc_in_game() && biorand_active() && bhCkFlg(sys->ed_flg, 205) && ((plp->stflg | sys->ply_stflg[0]) & 0x200000)) {
+    if (pc_in_game() && pack_behaviour(BH_NOSFERATU) && bhCkFlg(sys->ed_flg, 205) && ((plp->stflg | sys->ply_stflg[0]) & 0x200000)) {
         plp->stflg &= ~0x200000;
         sys->ply_stflg[0] &= ~0x200000;
         bhCrFlg(sys->ev_flg, 307);
@@ -80,7 +81,7 @@ void pc_biorand_stamp(void)
 }
 
 /* sub1.c ItemBoxChange: BioRand places key items anywhere, so Claire may box the Security Card/File and Crystal, and take key items out of the box in the Antarctic mansion study (9/26) */
-int pc_biorand_box_any(void) { return biorand_active(); }
+int pc_biorand_box_any(void) { return pack_behaviour(BH_BOX_KEYS); }
 
 /* ps2_LoadScreen.c and the lobby: the save just read (card bytes from sys->version) decides this game's BioRand state
    (biorand_game): a plain save plays without BioRand, a save of the pack there with it. A BioRand save whose pack is
@@ -264,7 +265,7 @@ void pc_biorand_start_kit(void)
     unsigned char *d, *save = bhScePtr;
     unsigned int at[PC_KIT_MAX];
     int size = 0, ops, i;
-    if (!sys || !biorand_active() || !(sys->ev_flg[0] & 0x40000000u) || !(d = biorand_room0(&size))) return;
+    if (!sys || !pack_behaviour(BH_START_KIT) || !(sys->ev_flg[0] & 0x40000000u) || !(d = biorand_room0(&size))) return;
     if ((ops = pc_startkit_scan(d, (unsigned int)size, at, PC_KIT_MAX, coop_insn_len_raw)) < 0) {   /* (checked whole first: all of it or nothing) */
         free(d);
         host_log("biorand: the start inventory of the pack's room 0/0 is damaged: not given\n");
@@ -353,7 +354,7 @@ int pc_biorand_arms_skip(int w)
     static const unsigned char item[23] = { 0, 55, 8, 5, 9, 10, 32, 33, 34, 142, 7, 4, 2, 3, 6, 6, 6, 6, 11, 7, 1, 0, 0 };
     const unsigned int* bag;
     int i, id;
-    if (w <= 0 || w >= 23 || !item[w] || !sys || !biorand_active()) return 0;
+    if (w <= 0 || w >= 23 || !item[w] || !sys || !pack_behaviour(BH_ARMS_SKIP)) return 0;
     bag = &sys->itm[sys->ply_id * 16];
     for (i = 1; i < 12; i++)
         if ((id = (bag[i] >> 16) & 0xFF) == item[w] || (w == 3 && id == 131)) return 0;

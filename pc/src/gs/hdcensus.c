@@ -127,6 +127,7 @@ int hdc_room_walk(const uint8_t* d, size_t n, void (*fn)(void* ud, int ent, uint
 #include "../ps2_platform.h"
 #include "../audio/audio.h"
 #include "../host/biorand.h"
+#include "../host/modpack.h"
 #include "../host/cast.h"
 #include "../host/fileio.h"
 #include <SDL3/SDL.h>
@@ -198,12 +199,12 @@ static void disc_open(FILE* iso, int src, Disc* g)
         if (g->ofs[i] > g->size || g->len[i] > g->size - g->ofs[i]) g->len[i] = 0;
     }
 }
-/* entry i of gfile[src] from a file: the mods folder's or BioRand's pack's (br), as adx.c serves them; 0: the disc's */
+/* entry i of gfile[src] from a file: the mods folder's or the mod pack's (br, modpack.h), as adx.c serves them; 0: the disc's */
 static int global_path(int br, int src, uint32_t i, char* path, size_t n)
 {
     char name[64];
     if (src == G_SYSTEM) snprintf(name, sizeof(name), "%s/%u", gfile[src], i); else snprintf(name, sizeof(name), "%s", gfile[src]);
-    if (br) { snprintf(path, n, "%s/biorand/%s", mods_dir(), name); if (SDL_GetPathInfo(path, NULL)) return 1; }
+    if (br && pack_path() && pack_serves(name)) { snprintf(path, n, "%s/%s", pack_path(), name); if (SDL_GetPathInfo(path, NULL)) return 1; }
     snprintf(path, n, "%s/%s", mods_dir(), name);
     if (SDL_GetPathInfo(path, NULL)) return 1;
     path[0] = 0;

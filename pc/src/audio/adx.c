@@ -8,7 +8,7 @@
  */
 #include "../ps2_platform.h"
 #include "audio.h"
-#include "../host/biorand.h"
+#include "../host/modpack.h"
 #include "../host/lang.h"
 #include "../host/hub_room.h"
 #include "../gs/hdcensus.h"
@@ -40,8 +40,9 @@
    Files in $RECVX_MODS (default ./mods) replace disc files without touching the image
    (docs/modding/README.md "The mods folder"): <mods>/NAME for files opened by name (room files RM_SRRC.RDX, also names the
    disc does not have, and plain ISO files), <mods>/<AFS file>/<id> for entries of AFS archives
-   (e.g. mods/MRY.AFS/12). While BioRand is on, <mods>/biorand/ (its pack: room files, SYSTEM.AFS/10, /11;
-   not its title picture ADV.AFS/2) comes first; off, that folder is not looked at (pc/src/host/biorand.h). */
+   (e.g. mods/MRY.AFS/12). While the game plays a mod pack (pc/src/host/modpack.h pack_dir: BioRand's <mods>/biorand/),
+   its folder comes first, but for the files its mod.ini ignores (a BioRand pack's broken title picture ADV.AFS/2);
+   otherwise that folder is not looked at. */
 /* dir/name, its letters' case as the folder has them: the game asks for upper-case names (SYSMES.ALD), a mod may
    bring sysmes.ald (Windows' file system ignores case anyway) */
 static FILE* mod_fopen(const char* dir, const char* name, char* path, size_t npath)
@@ -83,15 +84,11 @@ static FILE* mod_open_path(const char* name, uint32_t* size, char* path, size_t 
 {
     static const char* dir;
     FILE* f = NULL;
-    const char* ld;
-    int src = LF_BIORAND;
+    const char *ld, *pd;
+    int src = LF_PACK;
     if (!dir) dir = SDL_getenv("RECVX_MODS") ? SDL_getenv("RECVX_MODS") : "mods";
     while (*name == '\\' || *name == '/') name++;
-    if (biorand_active() && SDL_strcasecmp(name, "ADV.AFS/2")) {   /* (not its title picture: its colours are broken; the disc's, or an HD pack's) */
-        char bd[512];
-        snprintf(bd, sizeof bd, "%s/biorand", dir);
-        f = mod_fopen(bd, name, path, npath);
-    }
+    if ((pd = pack_dir()) && pack_serves(name)) f = mod_fopen(pd, name, path, npath);   /* the pack the game plays (modpack.h) */
     if (!f) { f = mod_fopen(dir, name, path, npath); src = LF_MODS; }
     if (!f && (ld = pc_lang_file_dir(name))) {   /* the language's version of the file (lang.h; docs/LANGUAGES.md; its names upper case) */
         char up[64];

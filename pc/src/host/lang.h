@@ -93,7 +93,7 @@ int  lang_cjk_break(unsigned char lead, const char* s);
 void pc_glyphs_utf8(const unsigned short* g, char* out, int n);
 
 /* game thread hooks (decomp, TARGET_PC; audio/adx.c; libgraph.c) */
-enum { LF_DISC, LF_LANG, LF_MODS, LF_BIORAND };     /* where a file the game opens comes from */
+enum { LF_DISC, LF_LANG, LF_MODS, LF_PACK };        /* where a file the game opens comes from */
 const char* pc_lang_file_dir(const char* name);     /* the folder of the language's version of the file (NULL: none) */
 void pc_lang_file_opened(const char* name, int src); /* a file the game opens (by name or "ARCHIVE.AFS/n"), from LF_* */
 /* the language's file f (size bytes) of a disc entry (dsize bytes at sector lsn): the parts read from the disc instead
