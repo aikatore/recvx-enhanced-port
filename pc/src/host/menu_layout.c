@@ -14,7 +14,7 @@ int g_menu_cli = -1;
 void menu_choice_apply(void) { g_new_menu = g_menu_cli >= 0 ? g_menu_cli : !(g_legacy_menu || g_menu_style == 0); }
 int menu_redesigned(void) { return g_dev_tools && g_new_menu && g_menu_style == 2 && !g_legacy_menu; }
 
-const MenuCat menu_cats[MC_COUNT] = {
+MenuCat menu_cats[MC_COUNT] = {
     [MC_GAMEPLAY] = { MS_SETTINGS, "GAMEPLAY", -1 },
     [MC_CAMERA] = { MS_SETTINGS, "CAMERA AND HUD", -1 },
     [MC_CONTROLS] = { MS_SETTINGS, "CONTROLS", -1 },
@@ -40,6 +40,9 @@ const MenuCat menu_cats[MC_COUNT] = {
     [MC_IMPORT_CHARS] = { MS_IMPORT, "CHARACTERS", -1 },
     [MC_IMPORT_LANGS] = { MS_IMPORT, "LANGUAGES", -1 },
     [MC_IMPORT_SAVES] = { MS_IMPORT, "MEMORY CARD SAVES", -1 },
+    [MC_RANDO] = { MS_RANDO, "RUN", -1 },
+    [MC_RANDO_P1] = { MS_RANDO, "", -1 }, [MC_RANDO_P2] = { MS_RANDO, "", -1 }, [MC_RANDO_P3] = { MS_RANDO, "", -1 },
+    [MC_RANDO_P4] = { MS_RANDO, "", -1 }, [MC_RANDO_P5] = { MS_RANDO, "", -1 }, [MC_RANDO_P6] = { MS_RANDO, "", -1 },
 };
 
 #define N(...) (const char* const[]){ __VA_ARGS__ }
@@ -341,6 +344,13 @@ const MenuRow menu_rows[] = {
     { MC_BIORAND, "ENEMIES", ML_INFO, NULL, SI_BIO_ENEMIES },
     { MC_BIORAND, "BIORAND PROGRAM", ML_ACTION, NULL, SA_BIO_CHECK, "Check for BioRand Updates",
       .help = "Check GitHub for the latest BioRand generator and offer to download it." },
+
+    /* ---------------------------------------------------------------- EXTRA > BIORAND: the native randomizer's RUN page (brn_menu.c; the
+       option pages after it are made from pc/biorand/data/cvx_options.json) */
+    { MC_RANDO, "SEED", ML_RANDO, "seed", .label = "Seed",
+      .help = "The same seed with the same options makes the same game. Confirm: type a number." },
+    { MC_RANDO, NULL, ML_ACTION, NULL, SA_BRN_RANDOM, "RANDOM SEED", .help = "Pick a new seed." },
+    { MC_RANDO, "GAME", ML_ACTION, NULL, SA_BRN_GENERATE, "GENERATE", .help = "Build the randomized game from your game disc with this seed and these options." },
 
     /* ---------------------------------------------------------------- GAME SETUP > CO-OP RULES */
     { MC_COOP_RULES, NULL, ML_SET, "Loot Sharing" },

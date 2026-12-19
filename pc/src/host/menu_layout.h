@@ -20,7 +20,8 @@ void menu_choice_apply(void);   /* g_new_menu from the two: at the start and on 
 int menu_redesigned(void);      /* Menu Style Redesigned is in effect: --dev, the new menus, menu_style 2 (docs/MENUS.md "Menu Style");
                                    read live by the game screens' overlay (menu_glue.c), so it applies on a screen's next open */
 
-enum { MS_SETTINGS, MS_SETUP, MS_CHEATS, MS_IMPORT, MS_COUNT };   /* screens: OPTION > SETTINGS, GAME SETUP, PAUSE > CHEATS AND TOOLS, EXTRA > IMPORT */
+enum { MS_SETTINGS, MS_SETUP, MS_CHEATS, MS_IMPORT, MS_RANDO, MS_COUNT };   /* screens: OPTION > SETTINGS, GAME SETUP, PAUSE > CHEATS AND TOOLS, EXTRA > IMPORT,
+                                                                             EXTRA > BIORAND (the native randomizer, pc/glue/brn_menu.c) */
 
 enum {   /* categories; a sub-page (Advanced, the binding pages) has its parent category */
     MC_GAMEPLAY, MC_CAMERA, MC_CONTROLS, MC_DISPLAY, MC_GRAPHICS, MC_AUDIO, MC_LANGUAGE, MC_COOP,
@@ -28,10 +29,12 @@ enum {   /* categories; a sub-page (Advanced, the binding pages) has its parent 
     MC_OVERVIEW, MC_RULES, MC_ENEMIES, MC_CHARACTERS, MC_BIORAND, MC_COOP_RULES, MC_CHAR_ADV, MC_BIO_POOL,
     MC_CHEATS,
     MC_IMPORT_CHARS, MC_IMPORT_LANGS, MC_IMPORT_SAVES,   /* EXTRA > IMPORT (import_menu.c draws them; IMPORT_CAT_* order) */
+    MC_RANDO, MC_RANDO_P1, MC_RANDO_P2, MC_RANDO_P3, MC_RANDO_P4, MC_RANDO_P5, MC_RANDO_P6,   /* EXTRA > BIORAND: RUN, then the option
+                                        definition's pages (brn_menu.c names them at the screen's open; a page without a name is not listed) */
     MC_COUNT
 };
 typedef struct MenuCat { int screen; const char* name; int parent; } MenuCat;   /* parent -1: listed on the left */
-extern const MenuCat menu_cats[MC_COUNT];
+extern MenuCat menu_cats[MC_COUNT];   /* (not const: the native BIORAND screen's page names come from its definition) */
 
 enum {
     ML_SET,        /* a settings-table row (ref: its label) */
@@ -51,12 +54,14 @@ enum {
     ML_IMPORT,     /* opens the IMPORT screen in place on category arg (MC_IMPORT_*): Import Languages, Import Characters */
     ML_GIVE,       /* PAUSE > CHEATS AND TOOLS: Give Item's list of items with icons (give_list.c) */
     ML_ENEMYMDL,   /* GAME SETUP > CHARACTERS: "Enemy Models", a model per enemy category (enemymdl_list.c) */
+    ML_RANDO,      /* EXTRA > BIORAND: an option of the native randomizer's definition (ref: its id; "seed": the run's seed; brn_menu.c) */
 };
 enum { SV_GAME_TYPE, SV_DIFFICULTY, SV_PRESET, SV_LOOK, SV_LOOK_MODE, SV_RANDOM_FROM, SV_GAME_UC, SV_GAME_DSC, SV_GAME_OB, SV_GAME_DC, SV_STORY, SV_MONSTERS,
        SV_START_FROM, SV_SHOW_PICKS };   /* (SV_START_FROM: the co-op lobby's, g_coop.start; SV_SHOW_PICKS: D17, in game; SV_GAME_*: an imported
                                         game checked in the lists, actors.h g_import_hidden, shown while it has models; before SV_STORY: setup_glue.c
                                         row_own tests arg <= SV_GAME_DC) */
-enum { SA_START, SA_ENEMY_SEED, SA_BIO_RANDOM, SA_BIO_COPY, SA_BIO_PASTE, SA_BIO_CHECK, SA_BIO_IMPORT };   /* (SA_BIO_IMPORT, SI_BIO_PC: Android only, biorand.h) */
+enum { SA_START, SA_ENEMY_SEED, SA_BIO_RANDOM, SA_BIO_COPY, SA_BIO_PASTE, SA_BIO_CHECK, SA_BIO_IMPORT,   /* (SA_BIO_IMPORT, SI_BIO_PC: Android only, biorand.h) */
+       SA_BRN_RANDOM, SA_BRN_GENERATE };   /* EXTRA > BIORAND's RANDOM SEED and GENERATE (brn_menu.c) */
 enum { SI_MODIFIERS, SI_BIO_ENEMIES, SI_BIO_PC };
 enum {
     MLF_ALWAYS = 1,     /* shown even when the row's shown() says no (LANGUAGE: Language without an imported one) */
@@ -153,6 +158,20 @@ int  setup_lobby_bio_ready(void);                    /* the installed BioRand ga
 void setup_track(void);                              /* a guest, per frame: notes what the host changes */
 const char* setup_host_changed(void);                /* ... "Extra Enemies: Up to 3" for a few seconds, else NULL */
 int  setup_lobby_lines(char out[][128], int max, int view, char* brief, int nb);   /* the lobby's GAME SETUP box; brief: "Normal, 3 changes" */
+
+/* EXTRA > BIORAND, the native randomizer (pc/glue/brn_menu.c, game thread): its pages' rows, made from the option definition
+   at the screen's open (ui_rows.c lists them after menu_rows[]), and what GAME SETUP's virtual-row calls ask of an ML_RANDO row */
+#define BRN_SEED_ID "seed"   /* the RUN page's seed row (menu_layout.c), no option of the definition */
+extern const MenuRow* g_brn_rows;
+extern int g_brn_rows_n;
+int  brn_row_get(const MenuRow* m);
+void brn_row_set(const MenuRow* m, int v);
+int  brn_row_choice(const MenuRow* m, int* n);
+void brn_row_range(const MenuRow* m, int* lo, int* hi);
+const char* brn_row_name(const MenuRow* m, int v, char* buf, int n);
+int  brn_row_default(const MenuRow* m, int* d);
+const char* brn_row_lock(const MenuRow* m);           /* why it cannot change now (English), else NULL */
+int  brn_action(const MenuRow* m);                    /* SA_BRN_*: UR_* */
 
 /* the character grid for text fields (pc/glue/text_grid.c; its cells and rules src/host/textgrid.h, kind TGK_*) */
 void tg_open(const char* title, const char* text, int max, int kind, int masked);

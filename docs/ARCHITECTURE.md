@@ -1558,7 +1558,7 @@ What the options do in detail, beyond [USER_GUIDE.md](USER_GUIDE.md#settings):
   with the same arguments in the starting directory.
   Test aids: [Environment variables](#environment-variables).
 - **BioRand update check** (`biorand.c` `biorand_auto_check` / `_offer` / `_skip`, the thread `biorand_dl.c`
-  `biorand_auto_start`): only where BioRand is used: GAME SETUP with Game Type BioRand (NEW GAME, EXTRA > BIORAND,
+  `biorand_auto_start`): only where BioRand is used: GAME SETUP with Game Type BioRand (NEW GAME, EXTRA > BIORAND LEGACY,
   the co-op host's lobby; `setup_glue.c` `bio_auto`, START GAME), the legacy BIORAND screen's open. Once a run at
   most, and only with the CLI installed, ini `biorand_check_time` (Unix seconds of the last answered check) a day old,
   `update_check` not Off and no `RECVX_UPDATE_CHECK=0` (RecompLauncher does not stop it: the launcher does not manage

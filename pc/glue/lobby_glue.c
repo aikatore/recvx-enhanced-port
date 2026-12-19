@@ -6,8 +6,9 @@
  * codes 0..94), and the player and actor models, loaded with the stock loaders into buffers of
  * our own and posed, lit and drawn in a small scene of their own in front of the picture.
  * Networking stays in pc/glue/coop_glue.c: the lobby only sets g_coop and requests.
- * The title menu's EXTRA submenu (BIORAND and IMPORT with --dev, BATTLE GAME) is here too; mode 30 is then the
- * BIORAND screen (pc/glue/biorand_menu.c) or the IMPORT screen (pc/glue/import_menu.c) instead of the lobby.
+ * The title menu's EXTRA submenu (BIORAND, BIORAND LEGACY and IMPORT while biorand_shown, BATTLE GAME) is here too; mode 30 is then
+ * the native BIORAND screen (pc/glue/brn_menu.c), BIORAND LEGACY's screen (pc/glue/biorand_menu.c) or the IMPORT screen
+ * (pc/glue/import_menu.c) instead of the lobby.
  */
 #include "../../decomp/include/ps2/veronica/prog/types.h"
 #include "../../decomp/include/ps2/veronica/prog/main.h"
@@ -68,6 +69,9 @@ int  pc_update_menu(void);              /* update_menu.c: the update dialog, onc
 void pc_update_menu_close(void);
 int  pc_update_menu_offer(void);
 void pc_import_menu_close(void);
+void pc_brn_menu_open(void);            /* brn_menu.c: EXTRA > BIORAND, the native randomizer's screen */
+int  pc_brn_menu(void);                 /* ... once per frame: 1 back to the title menu */
+void pc_brn_menu_close(void);
 int  pc_import_update_offer(void);      /* import_menu.c: the question about older imports, once per run; 1 to open it */
 int  pc_import_update(void);            /* ... once per frame: 1 back to the title menu, 2 the IMPORT screen */
 void pc_import_update_close(void);
@@ -345,6 +349,11 @@ static const Letter mp_letters[] = {
 static const Letter br_letters[] = {
     { 146, 224, 20 }, { 268, 128, 12 }, { 201, 128, 22 }, { 67, 320, 23 }, { 286, 64, 24 }, { 304, 128, 22 }, { 226, 64, 23 },
 };
+/* BIORAND LEGACY: BIORAND's, a space (u -1: nothing drawn), L of LOAD, E G A of GAME, C of MODE SELECT (v 160), Y of EASY */
+static const Letter bl_letters[] = {
+    { 146, 224, 20 }, { 268, 128, 12 }, { 201, 128, 22 }, { 67, 320, 23 }, { 286, 64, 24 }, { 304, 128, 22 }, { 226, 64, 23 },
+    { -1, 0, 12 }, { 160, 64, 20 }, { 339, 64, 20 }, { 264, 64, 23 }, { 286, 64, 24 }, { 334, 160, 22 }, { 107, 288, 23 },
+};
 /* EXTRA: E X T R A of EXTREAM (v 384, the PAL/JP battle game's plates, unused in the US menu) */
 static const Letter ex_letters[] = { { 46, 384, 18 }, { 65, 384, 21 }, { 86, 384, 19 }, { 105, 384, 22 }, { 147, 384, 22 } };
 /* IMPORT (--dev): I of OPTION, M of GAME, P O of OPTION, R of NORMAL, T of OPTION */
@@ -353,9 +362,9 @@ static const Letter im_letters[] = {
 };
 /* EXIT: E X of EXTREAM, I of OPTION, T of EXTREAM */
 static const Letter xt_letters[] = { { 46, 384, 18 }, { 65, 384, 21 }, { 268, 128, 12 }, { 86, 384, 19 } };
-enum { W_MP, W_BR, W_EX, W_IM, W_XT };
+enum { W_MP, W_BR, W_EX, W_IM, W_XT, W_BL };
 static const struct { const Letter* l; int n; } plate_words[] = {
-    { mp_letters, 11 }, { br_letters, 7 }, { ex_letters, 5 }, { im_letters, 6 }, { xt_letters, 4 },
+    { mp_letters, 11 }, { br_letters, 7 }, { ex_letters, 5 }, { im_letters, 6 }, { xt_letters, 4 }, { bl_letters, 14 },
 };
 
 /* (every language's picture: our words in English, from the US plates; the pictures are all the same size) */
@@ -368,6 +377,7 @@ static void plate_word(int word, float cx, float y, unsigned int col, unsigned i
     for (i = 0; i < n; i++) w += (l[i].w + 1) * scale;
     x = cx - w / 2;
     for (i = 0; i < n; i++) {
+        if (l[i].u < 0) { x += (l[i].w + 1) * scale; continue; }   /* (a space) */
         SetQuadPos(x, y, l[i].w * scale, 33.0f * scale, &q);
         SetQuadUv2(l[i].u, l[i].v, l[i].w, 33.0f, 1, &q);
         AdvEasyDrawTextureS(tex, col, &q, z, 1, shadow);
@@ -398,22 +408,27 @@ static float title_row_sc(int n) { return n >= 6 ? 0.875f : 1.0f; }
 
 /* The title menu: LOAD GAME, NEW GAME, OPTION, EXTRA, MULTIPLAYER, EXIT. EXIT (TITLE_EXIT) asks first (quit_menu). EXTRA (ModeCommandId TITLE_EXTRA, which CheckButton
    does nothing for) opens a submenu in level 0 itself, laid out as the difficulty screen: the word EXTRA where MODE
-   SELECT is, its rows below: BIORAND (--dev), BATTLE GAME (unlocked, or the setting), IMPORT (--dev). Without any
+   SELECT is, its rows below: BIORAND and BIORAND LEGACY (biorand_shown), BATTLE GAME (unlocked, or the setting), IMPORT (biorand_shown);
+   four rows are set as the title menu's five (the word and the rows between the logo and the copyright). Without any
    EXTRA is not there (the menu as the game's, with MULTIPLAYER). pc_title_mouse runs the submenu before CheckButton
    reads the pad and takes the keys it used (its own cursor: CheckButton moves Cursor[0] off row 0 while there is no
    save); the switch fades the menu out and in again (mode 10, then 8: ex.pending applied on mode 8's first frame). */
 #define TITLE_EXTRA 5
 #define TITLE_EXIT 6
-enum { XR_BIORAND, XR_BATTLE, XR_IMPORT };
+enum { XR_BIORAND, XR_BIORAND_LEGACY, XR_BATTLE, XR_IMPORT };   /* (BIORAND: the native randomizer; LEGACY: BioRand's program) */
 static struct {
     int on, pending, cur, n, main_row;  /* the submenu is shown; becomes shown (1) / hidden (0) at mode 8, -1 none; its
                                            cursor and rows; EXTRA's row in the menu (-1 none) */
-    int row[3];
+    int row[4];
 } ex = { .pending = -1, .main_row = -1 };
-static float ex_row_y(int i) { return 304.0f + 32.0f * i; }   /* DisplayNewGamePlate's rows; EXTRA at 272 as MODE SELECT */
+/* DisplayNewGamePlate's rows, EXTRA at 272 as MODE SELECT; four rows: the title menu's five-row layout, the word first */
+static float ex_row_y(int i) { return ex.n >= 4 ? title_row_y(i + 1, ex.n + 1) : 304.0f + 32.0f * i; }
+static float ex_word_y(void) { return ex.n >= 4 ? title_row_y(0, ex.n + 1) : 272.0f; }
+static float ex_row_h(void) { return ex.n >= 4 ? title_row_h(ex.n + 1) : 32.0f; }
 
 static int br_screen;                   /* mode 30 is the BioRand screen (biorand_menu.c), not the lobby */
-static int gs_screen;                   /* ... GAME SETUP (setup_glue.c, the new menu): NEW GAME, EXTRA > BIORAND */
+static int gs_screen;                   /* ... GAME SETUP (setup_glue.c, the new menu): NEW GAME, EXTRA > BIORAND LEGACY */
+static int nb_screen;                   /* ... the native BIORAND screen (brn_menu.c) */
 static int im_screen;                   /* ... the IMPORT screen (import_menu.c) */
 static int up_screen;                   /* ... the update dialog (update_menu.c) */
 static int iu_screen;                   /* ... the question about older imports (import_menu.c pc_import_update) */
@@ -434,7 +449,7 @@ void pc_title_menu_init(void)
     biorand_scan();   /* BioRand's pack (the BIORAND screen, the lobby) */
     biorand_game(0);   /* NEW GAME and BATTLE GAME are plain games; START (BIORAND), a save or the lobby's rule turn it on */
     ex.n = 0;
-    if (biorand_shown()) ex.row[ex.n++] = XR_BIORAND;
+    if (biorand_shown()) { ex.row[ex.n++] = XR_BIORAND; ex.row[ex.n++] = XR_BIORAND_LEGACY; }
     if (ap->ExtraFlag) ex.row[ex.n++] = XR_BATTLE;
     if (biorand_shown()) ex.row[ex.n++] = XR_IMPORT;   /* (--dev, as BIORAND: held back) */
     ap->ModeCommandId[n++] = 0;
@@ -471,7 +486,7 @@ void pc_title_plates(int cursor, int n, float fade, int flag)
     int i;
     pc_tex_keep_original(1);   /* our words are cut from it: no HD replacement (texture_glue.c) */
     if (ex.on) {
-        plate_word(W_EX, 320.0f, 272.0f, (PM_FTOU(fade) << 24) | 0xFFFFFF, PM_FTOU(fade), 1.0f);   /* as MODE SELECT */
+        plate_word(W_EX, 320.0f, ex_word_y(), (PM_FTOU(fade) << 24) | 0xFFFFFF, PM_FTOU(fade), 1.0f);   /* as MODE SELECT */
         n = ex.n;
     }
     for (i = 0; i < n; i++) {
@@ -485,6 +500,7 @@ void pc_title_plates(int cursor, int n, float fade, int flag)
         else if (id == TITLE_EXTRA) plate_word(W_EX, 320.0f, y, alpha | col, PM_FTOU(fade), sc);
         else if (id == TITLE_EXIT) plate_word(W_XT, 320.0f, y, alpha | col, PM_FTOU(fade), sc);
         else if (id == -1 - XR_BIORAND) plate_word(W_BR, 320.0f, y, alpha | col, PM_FTOU(fade), 1.0f);
+        else if (id == -1 - XR_BIORAND_LEGACY) plate_word(W_BL, 320.0f, y, alpha | col, PM_FTOU(fade), 1.0f);
         else if (id == -1 - XR_IMPORT) plate_word(W_IM, 320.0f, y, alpha | col, PM_FTOU(fade), 1.0f);
         else {
             QUAD q;
@@ -554,13 +570,18 @@ static void extra_input(void)
     unsigned int press = Pad[ap->PortId].press, rept = Pad[ap->PortId].Rept;
     int hit = -1, i;
     for (i = 0; i < ex.n; i++)
-        if (mt.x >= 140 && mt.x < 500 && mt.y >= ex_row_y(i) && mt.y < ex_row_y(i) + 32) hit = i;
+        if (mt.x >= 140 && mt.x < 500 && mt.y >= ex_row_y(i) && mt.y < ex_row_y(i) + ex_row_h()) hit = i;
     Pad[ap->PortId].press &= ~(ok | cancel | BTN_UP | BTN_DOWN);
     Pad[ap->PortId].Rept &= ~(BTN_UP | BTN_DOWN);
     if (hit >= 0 && (mt.moved || mt.left) && hit != ex.cur) { ex.cur = hit; CallSystemSe(0, 2); }
     if ((mt.left && hit >= 0) || (press & ok)) {
         switch (ex.row[ex.cur]) {
-        case XR_BIORAND:   /* (the new menu: GAME SETUP with Game Type BioRand, on its BIORAND category) */
+        case XR_BIORAND:   /* the native randomizer's screen (both menu styles: a row screen) */
+            pc_brn_menu_open();
+            to_screen(&nb_screen);
+            CallSystemSe(0, 3);
+            break;
+        case XR_BIORAND_LEGACY:   /* BioRand's program, as BIORAND was (the new menu: GAME SETUP with Game Type BioRand, on its BIORAND category) */
             if (g_new_menu) { pc_game_setup_open(1); to_screen(&gs_screen); }
             else to_screen(&br_screen);
             CallSystemSe(0, 3);
@@ -2247,12 +2268,13 @@ void pc_lobby_close(void)
     if (br_screen) pc_biorand_menu_close();
     if (gs_screen) pc_game_setup_close();
     if (im_screen) pc_import_menu_close();
+    if (nb_screen) pc_brn_menu_close();
     if (up_screen) pc_update_menu_close();
     if (iu_screen) pc_import_update_close();
     if (cv_screen) pc_chd_menu_close();
     if (wn_screen) pc_whatsnew_close();
     if (bm_screen) pc_bench_menu_close();
-    br_screen = gs_screen = im_screen = up_screen = iu_screen = cv_screen = qt_screen = wn_screen = bm_screen = 0;
+    br_screen = gs_screen = im_screen = nb_screen = up_screen = iu_screen = cv_screen = qt_screen = wn_screen = bm_screen = 0;
     lobby_close(0);
 }
 
@@ -3260,6 +3282,11 @@ int pc_lobby(void)
     if (im_screen) {   /* the IMPORT screen (import_menu.c): 1 back to the menu */
         title_font();
         if ((r = pc_import_menu())) im_screen = 0;
+        return r;
+    }
+    if (nb_screen) {   /* the native BIORAND screen (brn_menu.c): 1 back to the menu */
+        title_font();
+        if ((r = pc_brn_menu())) nb_screen = 0;
         return r;
     }
     if (gs_screen) {   /* GAME SETUP (setup_glue.c): 1 back to the menu, 2 its new game; a look row's model page over it */

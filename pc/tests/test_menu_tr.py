@@ -5,11 +5,13 @@ literals the new menu's screens pass to tr(), ui_hint(), the text functions and 
 pause_glue.c, text_grid.c, import_menu.c, lobby_glue.c: the MULTIPLAYER screens and the lobby, give_list.c, chd_menu.c: the CHD question; bench_glue.c: the benchmark and Recommended Settings; menu_glue.c: the Redesigned overlay; spoiler_menu.c: the spoiler log), with
 their static string arrays an element of which goes to tr(), the literals their functions return (row_help, cast_list.c's
 game names), settings.c's value lists, and IMPORT's texts from src/import (import.c's sources: help and refusal; the
-rvz_open_id refusals). A text without a row, or
+rvz_open_id refusals), and native BioRand's option definition (biorand/data/cvx_options.json, shown by glue/brn_menu.c:
+its labels, descriptions and options as written, its page and group labels in capitals). A text without a row, or
 with an empty column, fails ("" = English shown; where the word is the same in a language, write it out). A button bar's
 word is looked up as "word (button hint)" first (lang.h tr_ctx). A translation that is another row's English must translate to itself (the texts are translated
 twice: the callers' tr() and the text functions'). Reads the sources.
    test_menu_tr.py <pc dir>"""
+import json
 import re
 import sys
 
@@ -23,7 +25,8 @@ KEEP = {'EU', 'US', 'Claire', 'Chris', 'Steve', 'Wesker', 'BioRand', 'BIORAND', 
         " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.!?'",
         '0123456789.:abcdefghijklmnopqrstuvwxyz-#ABCDEFGHJKLMNPQRSTUVWXYZ'}   # (character sets)
 SCREENS = ['glue/ui_rows.c', 'glue/setup_glue.c', 'glue/pause_glue.c', 'glue/text_grid.c', 'glue/import_menu.c', 'glue/lobby_glue.c', 'glue/give_list.c', 'glue/whatsnew_menu.c', 'glue/enemymdl_list.c',
-           'glue/menu_glue.c', 'glue/cast_list.c', 'glue/chd_menu.c', 'glue/bench_glue.c', 'glue/hub_menu.c', 'glue/hub_glue.c', 'glue/spoiler_menu.c']
+           'glue/menu_glue.c', 'glue/cast_list.c', 'glue/chd_menu.c', 'glue/bench_glue.c', 'glue/hub_menu.c', 'glue/hub_glue.c', 'glue/spoiler_menu.c',
+           'glue/brn_menu.c']
 IMPORTS = ['src/import/import.c', 'src/import/dsc.c', 'src/import/uc.c', 'src/import/ob2.c', 'src/import/dc.c', 'src/import/lang.c']
 CALLS = r'\b(?:tr|hm_row|hm_lock|ui_hint|text|text_c|text_m|text_fit|line_at|say|ui_rows_say|pc_ui_text\w*|pc_ui_dialog\w*|nm_text)\('
 
@@ -101,6 +104,20 @@ def import_texts(src):
     return out
 
 
+def definition_texts(d):
+    """the option definition's texts as brn_menu.c shows them (headings: the English in capitals, ASCII)"""
+    out = set()
+    for page in d['pages']:
+        out.add(page['label'].upper())
+        for g in page['groups']:
+            out.add(g['label'].upper())
+            if g.get('warning'):
+                out.add(g['warning'])
+            for i in g['items']:
+                out |= {i['label'], i['description']} | set(i.get('options', []))
+    return out
+
+
 def unescape(texts):
     """C's \\xHH escapes as the compiler makes them (a UTF-8 letter written as bytes: "Patriots \\xC3\\x87eviri")"""
     hexes = r'(?:\\x[0-9A-Fa-f]{2})+'
@@ -152,6 +169,7 @@ def main():
     for f in IMPORTS:
         texts |= unescape(import_texts(joined(rd(f))))
     texts |= array_texts(joined(rd('src/host/settings.c')), True)
+    texts |= definition_texts(json.loads(rd('biorand/data/cvx_options.json')))
     rows = table(rd('src/host/tr_table.inc'))
     bad = missing(texts, rows) + twice(rows)
     # self-test: a text without a row must be caught
@@ -170,6 +188,10 @@ def main():
     if import_texts('{ "x", "T", "S", IMPORT_CAT_CHARACTERS,\n "Help.",\n "Needs: %s.", 0 }; rvz_open_id(p, "ID", "Use it.");'
                     ' [IMPORT_X] = { 2, "why" }, #define MARK "mark"') != {'Help.', 'Needs: %s.', 'Use it.', 'why', 'mark'}:
         print("menu_tr self-test: an import source's texts were not read")
+        return 1
+    if definition_texts({'pages': [{'label': 'Pg', 'groups': [{'label': 'Grp', 'items': [{'label': 'L', 'description': 'D.', 'options': ['O']}]}]}]}) \
+            != {'PG', 'GRP', 'L', 'D.', 'O'}:
+        print("menu_tr self-test: the option definition's texts were not read")
         return 1
     if unescape({'a \\xC3\\x87b'}) != {'a Çb'}:
         print('menu_tr self-test: a \\x escape was not read as UTF-8')

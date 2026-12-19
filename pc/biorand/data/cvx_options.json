@@ -1,0 +1,99 @@
+{
+  "pages": [
+    {
+      "label": "Doors",
+      "groups": [
+        {
+          "label": "Door Randomizer",
+          "items": [
+            { "id": "doors/random", "label": "Randomize Doors", "description": "Connect doors to other rooms than in the original game.", "type": "switch", "default": false },
+            { "id": "doors/segments", "label": "Number of Segments", "description": "The game is built in parts; a part needs no key items from the parts before it.", "type": "range", "min": 1, "max": 4, "step": 1, "default": 4 },
+            { "id": "doors/rooms", "label": "Number of Rooms", "description": "The share of the game's rooms the doors lead through.", "type": "percent", "min": 0, "max": 1, "step": 0.05, "default": 0.6 }
+          ]
+        },
+        {
+          "label": "Door Locks",
+          "items": [
+            { "id": "locks/random", "label": "Randomize Locks", "description": "Doors may need another key, or a key where none was needed.", "type": "switch", "default": false },
+            { "id": "locks/preserve", "label": "Keep Original Locks", "description": "Doors locked in the original game keep their lock.", "type": "switch", "default": true },
+            { "id": "locks/ratio", "label": "Amount of Locked Doors", "description": "The share of doors that get a lock.", "type": "percent", "min": 0, "max": 1, "step": 0.05, "default": 0.25 }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Inventory",
+      "groups": [
+        {
+          "label": "Starting Inventory",
+          "items": [
+            { "id": "inventory/weapon/knife", "label": "Knife", "description": "Start with the combat knife.", "type": "dropdown", "options": ["Random", "Never", "Always"], "default": "Always" },
+            { "id": "inventory/min", "label": "Min. Starting Items", "description": "The fewest items you start with.", "type": "range", "min": 0, "max": 8, "step": 1, "default": 4 },
+            { "id": "inventory/max", "label": "Max. Starting Items", "description": "The most items you start with.", "type": "range", "min": 0, "max": 8, "step": 1, "default": 8 }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Items",
+      "groups": [
+        {
+          "label": "Item Randomizer",
+          "items": [
+            { "id": "items/random", "label": "Randomize Items", "description": "Place the items of the game in other places.", "type": "switch", "default": true },
+            { "id": "items/hidden/keys", "label": "Hidden Key Items", "description": "Key items may also lie where items are hard to see.", "type": "switch", "default": true }
+          ]
+        },
+        {
+          "label": "Item Distribution",
+          "items": [
+            { "id": "items/distribution/ammo", "label": "Ammo", "description": "How often an item found is ammunition.", "type": "range", "min": 0, "max": 1, "step": 0.05, "default": 0.5 },
+            { "id": "items/distribution/health", "label": "Health", "description": "How often an item found heals.", "type": "range", "min": 0, "max": 1, "step": 0.05, "default": 0.5 },
+            { "id": "items/distribution/ink", "label": "Ink Ribbons", "description": "How often an item found is an ink ribbon.", "type": "range", "min": 0, "max": 1, "step": 0.05, "default": 0.5 },
+            { "id": "items/distribution/gunpowder", "label": "Gunpowder", "description": "How often an item found is gunpowder.", "type": "range", "min": 0, "max": 1, "step": 0.05, "default": 0.5 }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Enemies",
+      "groups": [
+        {
+          "label": "Enemy Randomizer",
+          "items": [
+            { "id": "enemies/random", "label": "Enemy Randomizer", "description": "Change which enemies appear in a room.", "type": "switch", "default": false },
+            { "id": "enemies/selection", "label": "Enemy Selection", "description": "Mild: enemies like the room's own. Wild: any enemy. Custom: your rates.", "type": "dropdown", "options": ["Wild", "Mild", "Custom"], "default": "Mild" },
+            { "id": "enemies/extra", "label": "Extra Enemies", "description": "Up to this many more enemies in a room.", "type": "range", "min": 0, "max": 8, "step": 1, "default": 0 }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Characters",
+      "groups": [
+        {
+          "label": "Looks and Voices",
+          "items": [
+            { "id": "cast/random", "label": "Randomize Cutscene Cast", "description": "Other characters' looks in the cutscenes.", "type": "switch", "default": false },
+            { "id": "voices/random", "label": "Voices Match Used Character", "description": "The voices follow the looks.", "type": "switch", "default": false },
+            { "id": "appearance/random", "label": "Random Look", "description": "Claire and Chris get a random look.", "type": "switch", "default": false }
+          ]
+        }
+      ]
+    }
+  ],
+  "internal": {
+    "requires": {
+      "doors/segments": "doors/random",
+      "doors/rooms": "doors/random",
+      "locks/preserve": "locks/random",
+      "locks/ratio": "locks/random",
+      "items/hidden/keys": "items/random",
+      "items/distribution/ammo": "items/random",
+      "items/distribution/health": "items/random",
+      "items/distribution/ink": "items/random",
+      "items/distribution/gunpowder": "items/random",
+      "enemies/selection": "enemies/random"
+    }
+  }
+}

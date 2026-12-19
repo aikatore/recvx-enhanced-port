@@ -166,7 +166,7 @@ generates no packs; it plays a pack generated on a computer:
 2. Zip that folder: Windows: right-click `biorand` > Send to (Compress to) > ZIP file; macOS: Compress
    "biorand"; Linux: `cd mods && zip -r biorand.zip biorand`. A ZIP of the folder's contents works too.
 3. Copy the ZIP to the phone or tablet (for example into `Download/`).
-4. In the app: EXTRA > BIORAND (or NEW GAME with Game Type BioRand) > BIORAND PACK > **Import BioRand
+4. In the app: EXTRA > BIORAND LEGACY (or NEW GAME with Game Type BioRand) > BIORAND PACK > **Import BioRand
    Pack**, and choose the ZIP. The app checks it (a `log_pl0.txt` with a BioRand seed and room files;
    stored or deflated entries, no ZIP64, encryption or split archives; nothing outside the pack's own
    file names is written, and a path that leaves the folder refuses the whole ZIP), asks before it
