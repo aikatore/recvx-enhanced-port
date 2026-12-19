@@ -17,6 +17,18 @@ namespace brn
         return i >= 0 ? _in.Values[i] : -1;
     }
 
+    int ClassicRandomizer::Value(const char* id, int scale, int dflt) const
+    {
+        int i = _in.Def ? brn_def_find(_in.Def, id) : -1;
+        if (i < 0)
+            return dflt;
+        const BrnItem& it = _in.Def->item[i];
+        if (it.type == BRN_SWITCH || it.type == BRN_DROPDOWN)
+            return _in.Values[i];
+        long long v = (long long)(it.min + _in.Values[i] * it.step) * scale;
+        return (int)(v >= 0 ? (v + it.scale / 2) / it.scale : -((-v + it.scale / 2) / it.scale));   // (half away from zero)
+    }
+
     void ClassicRandomizer::Stage(int stage, const char* name, void (ClassicRandomizer::*fn)())
     {
         CheckCancel();
@@ -45,9 +57,6 @@ namespace brn
         Stage(BRN_ST_ITEMS, "items", &ClassicRandomizer::Items);
         Stage(BRN_ST_SEEDS, "seeds", &ClassicRandomizer::Seeds);
     }
-
-    // CS/InventoryRandomizer.cs (milestone M5)
-    void ClassicRandomizer::Inventory() { Vanilla("inventory", "the start inventory is not randomized yet"); }
 
     // CS/DoorRandomizer.cs (M8): per segment, attempts with "doors/<seg>/a<attempt>/..." streams
     void ClassicRandomizer::Doors()
@@ -108,12 +117,6 @@ namespace brn
                              std::to_string(_in.SolverWallMs / 1000) + " s (" + std::to_string(e.Steps) + " of " +
                              std::to_string(_in.SolverSteps) + " steps). See generation.log.");
         }
-    }
-
-    // CS/ItemRandomizer.cs (M5)
-    void ClassicRandomizer::Items()
-    {
-        Vanilla("items", Option("items/random") == 1 ? "asked for, not implemented yet" : "off");
     }
 
     // the seeds of the game's own randomizers (plan §5.5): one stream each, so changing one option moves no other

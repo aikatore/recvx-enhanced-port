@@ -5,8 +5,9 @@
 ### Changes
 
 - **BioRand**: EXTRA now has **BIORAND LEGACY**, the randomizer as before, and **BIORAND**, the built-in randomizer in
-  preparation: its seed and options can already be set and GENERATE starts a game with them, but nothing is randomized
-  yet. GAME SETUP's Game Type is now Standard, BioRand Legacy or BioRand.
+  preparation: GENERATE starts a game with a random start inventory and randomized items (ammo, health items, ink
+  ribbons and weapons) by its seed and options; key items and doors stay as they are for now. GAME SETUP's Game Type
+  is now Standard, BioRand Legacy or BioRand.
 
 ## 0.9.1 (2026-12-18)
 

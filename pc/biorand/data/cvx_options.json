@@ -31,6 +31,83 @@
             { "id": "inventory/min", "label": "Min. Starting Items", "description": "The fewest items you start with.", "type": "range", "min": 0, "max": 8, "step": 1, "default": 4 },
             { "id": "inventory/max", "label": "Max. Starting Items", "description": "The most items you start with.", "type": "range", "min": 0, "max": 8, "step": 1, "default": 8 }
           ]
+        },
+        {
+          "label": "Primary Weapon",
+          "items": [
+            { "id": "inventory/primary/none", "label": "None", "description": "You may start without a first weapon.", "type": "switch", "default": true },
+            { "id": "inventory/primary/weapon/handgun", "label": "Handgun", "description": "You may start with this as your first weapon.", "type": "switch", "default": true },
+            { "id": "inventory/primary/weapon/glock17", "label": "Glock 17", "description": "You may start with this as your first weapon.", "type": "switch", "default": true },
+            { "id": "inventory/primary/weapon/shotgun", "label": "Shotgun", "description": "You may start with this as your first weapon.", "type": "switch", "default": true },
+            { "id": "inventory/primary/weapon/bowgun", "label": "Bowgun", "description": "You may start with this as your first weapon.", "type": "switch", "default": true },
+            { "id": "inventory/primary/weapon/grenadelauncher", "label": "Grenade Launcher", "description": "You may start with this as your first weapon.", "type": "switch", "default": true },
+            { "id": "inventory/primary/weapon/magnum", "label": "Magnum", "description": "You may start with this as your first weapon.", "type": "switch", "default": true },
+            { "id": "inventory/primary/weapon/sniperrifle", "label": "Sniper Rifle", "description": "You may start with this as your first weapon.", "type": "switch", "default": true },
+            { "id": "inventory/primary/weapon/assaultrifle", "label": "Assault Rifle", "description": "You may start with this as your first weapon.", "type": "switch", "default": true },
+            { "id": "inventory/primary/weapon/smg", "label": "Sub Machine Gun", "description": "You may start with this as your first weapon.", "type": "switch", "default": true },
+            { "id": "inventory/primary/weapon/m1p", "label": "M-100P", "description": "You may start with this as your first weapon.", "type": "switch", "default": true },
+            { "id": "inventory/primary/weapon/rocketlauncher", "label": "Rocket Launcher", "description": "You may start with this as your first weapon.", "type": "switch", "default": true },
+            { "id": "inventory/primary/weapon/linearlauncher", "label": "Linear Launcher", "description": "You may start with this as your first weapon.", "type": "switch", "default": true }
+          ]
+        },
+        {
+          "label": "Secondary Weapon",
+          "items": [
+            { "id": "inventory/secondary/none", "label": "None", "description": "You may start without a second weapon.", "type": "switch", "default": true },
+            { "id": "inventory/secondary/weapon/handgun", "label": "Handgun", "description": "You may start with this as your second weapon.", "type": "switch", "default": true },
+            { "id": "inventory/secondary/weapon/glock17", "label": "Glock 17", "description": "You may start with this as your second weapon.", "type": "switch", "default": true },
+            { "id": "inventory/secondary/weapon/shotgun", "label": "Shotgun", "description": "You may start with this as your second weapon.", "type": "switch", "default": true },
+            { "id": "inventory/secondary/weapon/bowgun", "label": "Bowgun", "description": "You may start with this as your second weapon.", "type": "switch", "default": true },
+            { "id": "inventory/secondary/weapon/grenadelauncher", "label": "Grenade Launcher", "description": "You may start with this as your second weapon.", "type": "switch", "default": true },
+            { "id": "inventory/secondary/weapon/magnum", "label": "Magnum", "description": "You may start with this as your second weapon.", "type": "switch", "default": true },
+            { "id": "inventory/secondary/weapon/sniperrifle", "label": "Sniper Rifle", "description": "You may start with this as your second weapon.", "type": "switch", "default": true },
+            { "id": "inventory/secondary/weapon/assaultrifle", "label": "Assault Rifle", "description": "You may start with this as your second weapon.", "type": "switch", "default": true },
+            { "id": "inventory/secondary/weapon/smg", "label": "Sub Machine Gun", "description": "You may start with this as your second weapon.", "type": "switch", "default": true },
+            { "id": "inventory/secondary/weapon/m1p", "label": "M-100P", "description": "You may start with this as your second weapon.", "type": "switch", "default": true },
+            { "id": "inventory/secondary/weapon/rocketlauncher", "label": "Rocket Launcher", "description": "You may start with this as your second weapon.", "type": "switch", "default": true },
+            { "id": "inventory/secondary/weapon/linearlauncher", "label": "Linear Launcher", "description": "You may start with this as your second weapon.", "type": "switch", "default": true }
+          ]
+        },
+        {
+          "label": "Starting Ammo",
+          "items": [
+            { "id": "inventory/primary/ammo/min", "label": "Min. Primary Ammo", "description": "The fewest rounds for the weapon, as a share of a full load (more than full: extra ammo).", "type": "percent", "min": 0, "max": 8, "step": 0.1, "default": 1 },
+            { "id": "inventory/primary/ammo/max", "label": "Max. Primary Ammo", "description": "The most rounds for the weapon, as a share of a full load (more than full: extra ammo).", "type": "percent", "min": 0, "max": 8, "step": 0.1, "default": 2 },
+            { "id": "inventory/secondary/ammo/min", "label": "Min. Secondary Ammo", "description": "The fewest rounds for the weapon, as a share of a full load (more than full: extra ammo).", "type": "percent", "min": 0, "max": 8, "step": 0.1, "default": 1 },
+            { "id": "inventory/secondary/ammo/max", "label": "Max. Secondary Ammo", "description": "The most rounds for the weapon, as a share of a full load (more than full: extra ammo).", "type": "percent", "min": 0, "max": 8, "step": 0.1, "default": 2 }
+          ]
+        },
+        {
+          "label": "Starting Items (Min.)",
+          "items": [
+            { "id": "inventory/health/fas/min", "label": "First Aid Spray", "description": "The fewest of this item you start with, while there is room.", "type": "range", "min": 0, "max": 1, "step": 1, "default": 0 },
+            { "id": "inventory/health/g/min", "label": "Green Herb", "description": "The fewest of this item you start with, while there is room.", "type": "range", "min": 0, "max": 1, "step": 1, "default": 0 },
+            { "id": "inventory/health/r/min", "label": "Red Herb", "description": "The fewest of this item you start with, while there is room.", "type": "range", "min": 0, "max": 1, "step": 1, "default": 0 },
+            { "id": "inventory/health/b/min", "label": "Blue Herb", "description": "The fewest of this item you start with, while there is room.", "type": "range", "min": 0, "max": 1, "step": 1, "default": 0 },
+            { "id": "inventory/health/gg/min", "label": "Mixed Herb (G+G)", "description": "The fewest of this item you start with, while there is room.", "type": "range", "min": 0, "max": 1, "step": 1, "default": 0 },
+            { "id": "inventory/health/gr/min", "label": "Mixed Herb (G+R)", "description": "The fewest of this item you start with, while there is room.", "type": "range", "min": 0, "max": 1, "step": 1, "default": 0 },
+            { "id": "inventory/health/gb/min", "label": "Mixed Herb (G+B)", "description": "The fewest of this item you start with, while there is room.", "type": "range", "min": 0, "max": 1, "step": 1, "default": 0 },
+            { "id": "inventory/health/ggb/min", "label": "Mixed Herb (G+G+B)", "description": "The fewest of this item you start with, while there is room.", "type": "range", "min": 0, "max": 1, "step": 1, "default": 0 },
+            { "id": "inventory/health/ggg/min", "label": "Mixed Herb (G+G+G)", "description": "The fewest of this item you start with, while there is room.", "type": "range", "min": 0, "max": 1, "step": 1, "default": 0 },
+            { "id": "inventory/health/grb/min", "label": "Mixed Herb (G+R+B)", "description": "The fewest of this item you start with, while there is room.", "type": "range", "min": 0, "max": 1, "step": 1, "default": 0 },
+            { "id": "inventory/ink/min", "label": "Ink Ribbons", "description": "The fewest of this item you start with, while there is room.", "type": "range", "min": 0, "max": 32, "step": 1, "default": 0 }
+          ]
+        },
+        {
+          "label": "Starting Items (Max.)",
+          "items": [
+            { "id": "inventory/health/fas/max", "label": "First Aid Spray", "description": "The most of this item you start with, while there is room.", "type": "range", "min": 0, "max": 1, "step": 1, "default": 1 },
+            { "id": "inventory/health/g/max", "label": "Green Herb", "description": "The most of this item you start with, while there is room.", "type": "range", "min": 0, "max": 1, "step": 1, "default": 1 },
+            { "id": "inventory/health/r/max", "label": "Red Herb", "description": "The most of this item you start with, while there is room.", "type": "range", "min": 0, "max": 1, "step": 1, "default": 1 },
+            { "id": "inventory/health/b/max", "label": "Blue Herb", "description": "The most of this item you start with, while there is room.", "type": "range", "min": 0, "max": 1, "step": 1, "default": 1 },
+            { "id": "inventory/health/gg/max", "label": "Mixed Herb (G+G)", "description": "The most of this item you start with, while there is room.", "type": "range", "min": 0, "max": 1, "step": 1, "default": 1 },
+            { "id": "inventory/health/gr/max", "label": "Mixed Herb (G+R)", "description": "The most of this item you start with, while there is room.", "type": "range", "min": 0, "max": 1, "step": 1, "default": 1 },
+            { "id": "inventory/health/gb/max", "label": "Mixed Herb (G+B)", "description": "The most of this item you start with, while there is room.", "type": "range", "min": 0, "max": 1, "step": 1, "default": 1 },
+            { "id": "inventory/health/ggb/max", "label": "Mixed Herb (G+G+B)", "description": "The most of this item you start with, while there is room.", "type": "range", "min": 0, "max": 1, "step": 1, "default": 1 },
+            { "id": "inventory/health/ggg/max", "label": "Mixed Herb (G+G+G)", "description": "The most of this item you start with, while there is room.", "type": "range", "min": 0, "max": 1, "step": 1, "default": 1 },
+            { "id": "inventory/health/grb/max", "label": "Mixed Herb (G+R+B)", "description": "The most of this item you start with, while there is room.", "type": "range", "min": 0, "max": 1, "step": 1, "default": 1 },
+            { "id": "inventory/ink/max", "label": "Ink Ribbons", "description": "The most of this item you start with, while there is room.", "type": "range", "min": 0, "max": 32, "step": 1, "default": 3 }
+          ]
         }
       ]
     },
@@ -45,12 +122,69 @@
           ]
         },
         {
+          "label": "Weapons",
+          "items": [
+            { "id": "items/weapon/enabled/weapon/handgun", "label": "Handgun", "description": "One of this weapon lies somewhere in the game.", "type": "switch", "default": true },
+            { "id": "items/weapon/enabled/weapon/glock17", "label": "Glock 17", "description": "One of this weapon lies somewhere in the game.", "type": "switch", "default": true },
+            { "id": "items/weapon/enabled/weapon/shotgun", "label": "Shotgun", "description": "One of this weapon lies somewhere in the game.", "type": "switch", "default": true },
+            { "id": "items/weapon/enabled/weapon/bowgun", "label": "Bowgun", "description": "One of this weapon lies somewhere in the game.", "type": "switch", "default": true },
+            { "id": "items/weapon/enabled/weapon/grenadelauncher", "label": "Grenade Launcher", "description": "One of this weapon lies somewhere in the game.", "type": "switch", "default": true },
+            { "id": "items/weapon/enabled/weapon/magnum", "label": "Magnum", "description": "One of this weapon lies somewhere in the game.", "type": "switch", "default": true },
+            { "id": "items/weapon/enabled/weapon/sniperrifle", "label": "Sniper Rifle", "description": "One of this weapon lies somewhere in the game.", "type": "switch", "default": true },
+            { "id": "items/weapon/enabled/weapon/assaultrifle", "label": "Assault Rifle", "description": "One of this weapon lies somewhere in the game.", "type": "switch", "default": true },
+            { "id": "items/weapon/enabled/weapon/smg", "label": "Sub Machine Gun", "description": "One of this weapon lies somewhere in the game.", "type": "switch", "default": true },
+            { "id": "items/weapon/enabled/weapon/m1p", "label": "M-100P", "description": "One of this weapon lies somewhere in the game.", "type": "switch", "default": true },
+            { "id": "items/weapon/enabled/weapon/rocketlauncher", "label": "Rocket Launcher", "description": "One of this weapon lies somewhere in the game.", "type": "switch", "default": true },
+            { "id": "items/weapon/enabled/weapon/linearlauncher", "label": "Linear Launcher", "description": "One of this weapon lies somewhere in the game.", "type": "switch", "default": true }
+          ]
+        },
+        {
+          "label": "Stack Size (Min.)",
+          "items": [
+            { "id": "items/stack/min/ammo/handgun", "label": "Handgun Bullets", "description": "The smallest amount found in one place.", "type": "range", "min": 1, "max": 30, "step": 1, "default": 1 },
+            { "id": "items/stack/min/ammo/magnum", "label": "Magnum Bullets", "description": "The smallest amount found in one place.", "type": "range", "min": 1, "max": 12, "step": 1, "default": 1 },
+            { "id": "items/stack/min/ammo/shotgun", "label": "Shotgun Shells", "description": "The smallest amount found in one place.", "type": "range", "min": 1, "max": 14, "step": 1, "default": 1 },
+            { "id": "items/stack/min/ammo/grenadelauncher", "label": "Grenade Rounds", "description": "The smallest amount found in one place.", "type": "range", "min": 1, "max": 12, "step": 1, "default": 1 },
+            { "id": "items/stack/min/ammo/bowgun", "label": "Bowgun Arrows", "description": "The smallest amount found in one place.", "type": "range", "min": 1, "max": 60, "step": 1, "default": 1 },
+            { "id": "items/stack/min/ammo/sniperrifle", "label": "Rifle Bullets", "description": "The smallest amount found in one place.", "type": "range", "min": 1, "max": 14, "step": 1, "default": 1 },
+            { "id": "items/stack/min/ammo/assaultrifle", "label": "Assault Rifle Bullets", "description": "The smallest amount found in one place.", "type": "range", "min": 1, "max": 150, "step": 1, "default": 1 },
+            { "id": "items/stack/min/ink", "label": "Ink Ribbons", "description": "The smallest amount found in one place.", "type": "range", "min": 1, "max": 6, "step": 1, "default": 1 }
+          ]
+        },
+        {
+          "label": "Stack Size (Max.)",
+          "items": [
+            { "id": "items/stack/max/ammo/handgun", "label": "Handgun Bullets", "description": "The largest amount found in one place.", "type": "range", "min": 1, "max": 30, "step": 1, "default": 15 },
+            { "id": "items/stack/max/ammo/magnum", "label": "Magnum Bullets", "description": "The largest amount found in one place.", "type": "range", "min": 1, "max": 12, "step": 1, "default": 12 },
+            { "id": "items/stack/max/ammo/shotgun", "label": "Shotgun Shells", "description": "The largest amount found in one place.", "type": "range", "min": 1, "max": 14, "step": 1, "default": 14 },
+            { "id": "items/stack/max/ammo/grenadelauncher", "label": "Grenade Rounds", "description": "The largest amount found in one place.", "type": "range", "min": 1, "max": 12, "step": 1, "default": 12 },
+            { "id": "items/stack/max/ammo/bowgun", "label": "Bowgun Arrows", "description": "The largest amount found in one place.", "type": "range", "min": 1, "max": 60, "step": 1, "default": 15 },
+            { "id": "items/stack/max/ammo/sniperrifle", "label": "Rifle Bullets", "description": "The largest amount found in one place.", "type": "range", "min": 1, "max": 14, "step": 1, "default": 14 },
+            { "id": "items/stack/max/ammo/assaultrifle", "label": "Assault Rifle Bullets", "description": "The largest amount found in one place.", "type": "range", "min": 1, "max": 150, "step": 1, "default": 15 },
+            { "id": "items/stack/max/ink", "label": "Ink Ribbons", "description": "The largest amount found in one place.", "type": "range", "min": 1, "max": 6, "step": 1, "default": 6 }
+          ]
+        },
+        {
           "label": "Item Distribution",
           "items": [
-            { "id": "items/distribution/ammo", "label": "Ammo", "description": "How often an item found is ammunition.", "type": "range", "min": 0, "max": 1, "step": 0.05, "default": 0.5 },
-            { "id": "items/distribution/health", "label": "Health", "description": "How often an item found heals.", "type": "range", "min": 0, "max": 1, "step": 0.05, "default": 0.5 },
-            { "id": "items/distribution/ink", "label": "Ink Ribbons", "description": "How often an item found is an ink ribbon.", "type": "range", "min": 0, "max": 1, "step": 0.05, "default": 0.5 },
-            { "id": "items/distribution/gunpowder", "label": "Gunpowder", "description": "How often an item found is gunpowder.", "type": "range", "min": 0, "max": 1, "step": 0.05, "default": 0.5 }
+            { "id": "items/distribution/ammo/handgun", "label": "Handgun Bullets", "description": "How often an item found is this one.", "type": "range", "min": 0, "max": 1, "step": 0.05, "default": 0.5 },
+            { "id": "items/distribution/ammo/magnum", "label": "Magnum Bullets", "description": "How often an item found is this one.", "type": "range", "min": 0, "max": 1, "step": 0.05, "default": 0.5 },
+            { "id": "items/distribution/ammo/shotgun", "label": "Shotgun Shells", "description": "How often an item found is this one.", "type": "range", "min": 0, "max": 1, "step": 0.05, "default": 0.5 },
+            { "id": "items/distribution/ammo/grenadelauncher", "label": "Grenade Rounds", "description": "How often an item found is this one.", "type": "range", "min": 0, "max": 1, "step": 0.05, "default": 0.5 },
+            { "id": "items/distribution/ammo/bowgun", "label": "Bowgun Arrows", "description": "How often an item found is this one.", "type": "range", "min": 0, "max": 1, "step": 0.05, "default": 0.5 },
+            { "id": "items/distribution/ammo/sniperrifle", "label": "Rifle Bullets", "description": "How often an item found is this one.", "type": "range", "min": 0, "max": 1, "step": 0.05, "default": 0.5 },
+            { "id": "items/distribution/ammo/assaultrifle", "label": "Assault Rifle Bullets", "description": "How often an item found is this one.", "type": "range", "min": 0, "max": 1, "step": 0.05, "default": 0.5 },
+            { "id": "items/distribution/health/fas", "label": "First Aid Spray", "description": "How often an item found is this one.", "type": "range", "min": 0, "max": 1, "step": 0.05, "default": 0.5 },
+            { "id": "items/distribution/health/g", "label": "Green Herb", "description": "How often an item found is this one.", "type": "range", "min": 0, "max": 1, "step": 0.05, "default": 0.5 },
+            { "id": "items/distribution/health/r", "label": "Red Herb", "description": "How often an item found is this one.", "type": "range", "min": 0, "max": 1, "step": 0.05, "default": 0.5 },
+            { "id": "items/distribution/health/b", "label": "Blue Herb", "description": "How often an item found is this one.", "type": "range", "min": 0, "max": 1, "step": 0.05, "default": 0.5 },
+            { "id": "items/distribution/health/gg", "label": "Mixed Herb (G+G)", "description": "How often an item found is this one.", "type": "range", "min": 0, "max": 1, "step": 0.05, "default": 0.5 },
+            { "id": "items/distribution/health/gr", "label": "Mixed Herb (G+R)", "description": "How often an item found is this one.", "type": "range", "min": 0, "max": 1, "step": 0.05, "default": 0.5 },
+            { "id": "items/distribution/health/gb", "label": "Mixed Herb (G+B)", "description": "How often an item found is this one.", "type": "range", "min": 0, "max": 1, "step": 0.05, "default": 0.5 },
+            { "id": "items/distribution/health/ggb", "label": "Mixed Herb (G+G+B)", "description": "How often an item found is this one.", "type": "range", "min": 0, "max": 1, "step": 0.05, "default": 0.5 },
+            { "id": "items/distribution/health/ggg", "label": "Mixed Herb (G+G+G)", "description": "How often an item found is this one.", "type": "range", "min": 0, "max": 1, "step": 0.05, "default": 0.5 },
+            { "id": "items/distribution/health/grb", "label": "Mixed Herb (G+R+B)", "description": "How often an item found is this one.", "type": "range", "min": 0, "max": 1, "step": 0.05, "default": 0.5 },
+            { "id": "items/distribution/ink", "label": "Ink Ribbons", "description": "How often an item found is this one.", "type": "range", "min": 0, "max": 1, "step": 0.05, "default": 0.5 }
           ]
         }
       ]
@@ -89,11 +223,53 @@
       "locks/preserve": "locks/random",
       "locks/ratio": "locks/random",
       "items/hidden/keys": "items/random",
-      "items/distribution/ammo": "items/random",
-      "items/distribution/health": "items/random",
-      "items/distribution/ink": "items/random",
-      "items/distribution/gunpowder": "items/random",
-      "enemies/selection": "enemies/random"
+      "enemies/selection": "enemies/random",
+      "items/weapon/enabled/weapon/handgun": "items/random",
+      "items/weapon/enabled/weapon/glock17": "items/random",
+      "items/weapon/enabled/weapon/shotgun": "items/random",
+      "items/weapon/enabled/weapon/bowgun": "items/random",
+      "items/weapon/enabled/weapon/grenadelauncher": "items/random",
+      "items/weapon/enabled/weapon/magnum": "items/random",
+      "items/weapon/enabled/weapon/sniperrifle": "items/random",
+      "items/weapon/enabled/weapon/assaultrifle": "items/random",
+      "items/weapon/enabled/weapon/smg": "items/random",
+      "items/weapon/enabled/weapon/m1p": "items/random",
+      "items/weapon/enabled/weapon/rocketlauncher": "items/random",
+      "items/weapon/enabled/weapon/linearlauncher": "items/random",
+      "items/stack/min/ammo/handgun": "items/random",
+      "items/stack/min/ammo/magnum": "items/random",
+      "items/stack/min/ammo/shotgun": "items/random",
+      "items/stack/min/ammo/grenadelauncher": "items/random",
+      "items/stack/min/ammo/bowgun": "items/random",
+      "items/stack/min/ammo/sniperrifle": "items/random",
+      "items/stack/min/ammo/assaultrifle": "items/random",
+      "items/stack/min/ink": "items/random",
+      "items/stack/max/ammo/handgun": "items/random",
+      "items/stack/max/ammo/magnum": "items/random",
+      "items/stack/max/ammo/shotgun": "items/random",
+      "items/stack/max/ammo/grenadelauncher": "items/random",
+      "items/stack/max/ammo/bowgun": "items/random",
+      "items/stack/max/ammo/sniperrifle": "items/random",
+      "items/stack/max/ammo/assaultrifle": "items/random",
+      "items/stack/max/ink": "items/random",
+      "items/distribution/ammo/handgun": "items/random",
+      "items/distribution/ammo/magnum": "items/random",
+      "items/distribution/ammo/shotgun": "items/random",
+      "items/distribution/ammo/grenadelauncher": "items/random",
+      "items/distribution/ammo/bowgun": "items/random",
+      "items/distribution/ammo/sniperrifle": "items/random",
+      "items/distribution/ammo/assaultrifle": "items/random",
+      "items/distribution/health/fas": "items/random",
+      "items/distribution/health/g": "items/random",
+      "items/distribution/health/r": "items/random",
+      "items/distribution/health/b": "items/random",
+      "items/distribution/health/gg": "items/random",
+      "items/distribution/health/gr": "items/random",
+      "items/distribution/health/gb": "items/random",
+      "items/distribution/health/ggb": "items/random",
+      "items/distribution/health/ggg": "items/random",
+      "items/distribution/health/grb": "items/random",
+      "items/distribution/ink": "items/random"
     }
   }
 }

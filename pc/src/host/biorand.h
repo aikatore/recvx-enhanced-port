@@ -101,7 +101,7 @@ void biorand_frame(void);             /* game thread, every frame: rifle ammo st
 typedef struct BrItemModel { const unsigned char *mlb, *tex; int mlen, tlen, mmis, tmis, room; } BrItemModel;
 int biorand_item_models_want(void);
 const BrItemModel* biorand_item_model(int id);   /* NULL: no ground model of item id (or not read yet) */
-int biorand_item_models_on(void);     /* the setting is on and this game plays a pack */
+int biorand_item_models_on(void);     /* the setting is on and this game plays a pack (legacy, or a native run: brn.h) */
 double biorand_ms(void);              /* a monotonic clock in ms (the room load's cost in the log) */
 
 /* game thread (biorand_glue.c): the save words, a co-op guest's start inventory */

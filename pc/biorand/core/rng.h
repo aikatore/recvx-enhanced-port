@@ -10,4 +10,7 @@ namespace brn
     using biorand::routing::Mix64;
     using biorand::routing::Priority;
     using biorand::routing::Rng;
+    using biorand::routing::ExpRace;
+    using biorand::routing::ExpRaceKey;
+    using biorand::routing::ExpRaceLess;
 }

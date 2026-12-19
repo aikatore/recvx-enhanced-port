@@ -82,7 +82,7 @@ static int is_seed(const MenuRow* m) { return m->ref && !strcmp(m->ref, BRN_SEED
 static int fill(FILE* f, void* ud) { return fputs((const char*)ud, f) < 0 ? -1 : 0; }
 static void save(void)
 {
-    char path[1100], cfg[4096], out[4200];
+    char path[1100], cfg[BRN_CFG_MAX], out[BRN_CFG_MAX + 64];
     if (!b || brn_cfg_write(&b->def, b->v, cfg, sizeof(cfg)) < 0) return;
     snprintf(out, sizeof(out), "{\"seed\":%d,\"config\":%s}\n", b->seed, cfg);
     voices_cache_path(path, sizeof(path), CFG_FILE);
@@ -156,7 +156,7 @@ static struct {
 
 static void flow_begin(int d)
 {
-    char cfg[4096];
+    char cfg[BRN_CFG_MAX];
     fl.on = 1, fl.d = d, fl.cancelling = fl.failed = 0;
     fl.seed = (unsigned)b->seed;
     brn_cfg_write(&b->def, b->v, cfg, sizeof(cfg));
@@ -251,7 +251,7 @@ void pc_brn_menu_open(void)
     g_brn_rows_n = b->def.n;
     ui_rows_open(MS_RANDO, "EXTRA>BIORAND");
     {
-        char cfg[4096];
+        char cfg[BRN_CFG_MAX];
         brn_cfg_write(&b->def, b->v, cfg, sizeof(cfg));
         host_log("biorand: native screen open: %d pages, %d options; seed %d, config %s\n", b->def.npages, b->def.n, b->seed, cfg);
     }
