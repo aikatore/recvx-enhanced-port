@@ -10,6 +10,10 @@
   is now Standard, BioRand Legacy or BioRand.
 - **BioRand**: with Show Randomized Item Models, mixed herbs are drawn 2.5 times bigger, so they are easier to see.
 
+### Fixes
+
+- **Windows**: the game no longer hangs at startup with some wired Xbox 360 controllers.
+
 ## 0.9.1 (2026-12-18)
 
 ### Changes

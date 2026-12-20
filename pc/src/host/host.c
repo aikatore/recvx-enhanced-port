@@ -555,6 +555,13 @@ int main(int argc, char** argv)
        out 1 off the x86 builds' in a third of the samples): the plain C ones */
     SDL_SetHint(SDL_HINT_CPU_FEATURE_MASK, "-neon");
 #endif
+#ifdef _WIN32
+    /* no Windows.Gaming.Input: SDL's RawInput gamepads start it by default (to match Xbox pads with WGI's readings),
+       and with a wired Xbox 360 controller on Windows 10 that start never returned - the game hung in SDL_Init (a
+       player's report; SDL_JOYSTICK_WGI=0 fixed it). XInput and RawInput still serve every Xbox pad. The environment
+       variable still wins (SDL_JOYSTICK_WGI=1) */
+    SDL_SetHint(SDL_HINT_JOYSTICK_WGI, "0");
+#endif
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD))
         host_fatal("Cannot start the game: %s", SDL_GetError());
     bind_apply_source();   /* Gamepad only: gamepads also in the background */
