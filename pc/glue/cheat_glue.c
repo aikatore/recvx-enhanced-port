@@ -415,12 +415,16 @@ void cheat_warp_sound(int after)
    title, a co-op session closing) must not make the next ordinary door take the warp's music rule; a
    quick knife drawn when the game ended gives nothing back in the next one (knife_glue.c); the third-person
    camera of the game that ended no longer counts as on (tps_glue.c) */
-void cheat_game_exit(void) { warp_sound = 0; nsite = recording = 0; knife_game_exit(); wpn_game_exit(); tps_game_exit(); }
+static int warp_mnw;   /* a warp asked for, its room not loaded yet (cheat_warp_arrive) */
+void cheat_game_exit(void) { warp_sound = warp_mnw = 0; nsite = recording = 0; knife_game_exit(); wpn_game_exit(); tps_game_exit(); }
 
 /* the game's own door transition (door type 255: no animation), for the teleport, the co-op
    follow and test aids. An enemy grab plays the player on the enemy's motion set (en01sub.c);
    the new room frees it, and the room change would animate from it (crash in bhSetMotion), so
-   take the player's own set back first, as the game does when a grab ends.
+   take the player's own set back first, as the game does when a grab ends. Again when the room is loaded
+   (room.c bhFinishRoom, before bhInitRoomChangePlayer poses the player): the player's own step can take a
+   borrowed set once more on the frames before the door runs (a scene's room motion, mode 7: a test scene's
+   warp in 9/14 posed the player on the freed RM_9140 motions in 9/15, a crash).
    The room file is RM_<stage><room><case>: a door's script picks the case (RoomCaseNo) before it calls the
    door, a warp has none of its own. It loads `rcase` (the co-op host's), or our case as it is, as the room
    has it; else the room's first case. A case only another room has (the prison yard 0/3 has two, 0/10 one)
@@ -451,8 +455,12 @@ void cheat_room_warp(int stg, int rom, int pos, int rcase)
         if (room_case_exists(stg, rom, c)) { host_log("warp: room %d/%d has no case %d: case %d\n", stg, rom, rcase, c); rcase = c; }
     sys->rcase = (char)rcase;
     plp->mnwP = plp->mnwPb;
-    warp_sound = 1;
+    warp_sound = warp_mnw = 1;
     bhSetDoorDemo(0, stg, rom, pos, 255);
+}
+void cheat_warp_arrive(void)
+{
+    if (warp_mnw) { warp_mnw = 0; plp->mnwP = plp->mnwPb; }
 }
 
 static void teleport(int stg, int rom, int pos, int rcase)

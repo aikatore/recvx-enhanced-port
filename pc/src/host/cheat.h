@@ -36,6 +36,7 @@ void cheat_put_player(float x, float z, int ay);   /* game thread, test aids: th
 void cheat_room_warp(int stg, int rom, int pos, int rcase);   /* game thread: to that room as a door without its animation
                                                                   (rcase: its room case, -1 ours as it is) */
 void cheat_warp_sound(int after);  /* sdfunc.c: around the entry script of the room it leads to */
+void cheat_warp_arrive(void);      /* room.c bhFinishRoom: a warp's room loaded, the player's own motion set back */
 /* enemy spawner (pc/glue/spawn_glue.c): the list (constant, any thread) and the game-thread calls */
 int spawn_count(void);
 const char* spawn_name(int i);
