@@ -51,6 +51,22 @@ int main(int argc, char** argv)
     /* the Gold Lugers' rounds (native BioRand M6): 1..255, else malformed and 0 */
     CHECK(parse("[run]\ngold_lugers = 14\n", &m) == 0 && m.gold_lugers == 14);
     CHECK(parse("[run]\ngold_lugers = 0\ngold_lugers = 256\ngold_lugers = x\n", &m) == 3 && m.gold_lugers == 0);
+    /* [locks] (native BioRand M7: pc/glue/doorlock_glue.c): the four kinds, hex rooms, bad lines counted and skipped */
+    CHECK(m.nlocks == 0);
+    CHECK(parse("[locks]\n1000:3 = side 470\n10E0:12 = key 84 463 717\n7050:0 = unlock 470\nA1F0:254 = blocked\n1040:1 = key 67 464 0\n", &m) == 0);
+    CHECK(m.nlocks == 5 && m.locks[0].rdt == 0x1000 && m.locks[0].trig == 3 && m.locks[0].kind == LK_SIDE && m.locks[0].flag == 470);
+    CHECK(m.locks[1].rdt == 0x10E0 && m.locks[1].trig == 12 && m.locks[1].kind == LK_KEY && m.locks[1].item == 84 && m.locks[1].flag == 463 &&
+          m.locks[1].hold == 717);
+    CHECK(m.locks[2].kind == LK_UNLOCK && m.locks[3].rdt == 0xA1F0 && m.locks[3].trig == 254 && m.locks[3].kind == LK_BLOCKED && m.locks[4].hold == 0);
+    CHECK(parse("[locks]\n1000 = side 470\n100:3 = side 470\n1000:255 = side 470\n1000:3 = side 0\n1000:3 = side 1024\n1000:3 = side\n"
+                "1000:3 = blocked 5\n1000:3 = key 0 463 0\n1000:3 = key 84 463\n1000:3 = key 84 463 0 1\n1000:3 = open 470\n0FFF:3 = side 470\n"
+                "1000:-3 = side 470\n1000:3 = side +5\n1000:3 = side 4x\n1000:3 = side 470\n", &m) == 15 && m.nlocks == 1);
+    {
+        static char t[PACK_LOCKS * 24 + 64];
+        size_t n = (size_t)snprintf(t, sizeof(t), "[locks]\n");
+        for (int i = 0; i <= PACK_LOCKS; i++) n += (size_t)snprintf(t + n, sizeof(t) - n, "%04X:1 = side 500\n", 0x1000 + i);
+        CHECK(parse(t, &m) == 1 && m.nlocks == PACK_LOCKS && m.locks[PACK_LOCKS - 1].rdt == 0x1000 + PACK_LOCKS - 1);
+    }
     /* an overlong line is malformed; an overlong value is cut */
     {
         static char t[2048];

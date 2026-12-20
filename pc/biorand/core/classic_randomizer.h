@@ -6,8 +6,9 @@
 // A stage that can fail runs in Attempts: a failed attempt (StageFailure) is logged with its reason and retried with
 // the next attempt number (which goes into its streams' names, plan §3.5), up to MaxAttempts; then the run fails
 // (GenFailure). The cancel flag is checked between stages and attempts (Cancelled).
-// Milestone M6: the start inventory, the key items (core/keys.cpp) and the items (core/items.cpp) are real; doors and
-// locks are still stubs that keep the game as it is ("vanilla") and say so; the seeds are real.
+// Milestone M7: the start inventory, the locks (core/locks.cpp), the key items (core/keys.cpp) and the items
+// (core/items.cpp) are real; doors are still a stub that keeps the game as it is ("vanilla") and says so; the seeds are
+// real. The lock stage hands the key stage the doors' new requirements (Requires) and the mod its [locks] lines.
 // The key stage gets its route from FindRoute: the softlock solver's step budget decides (out of steps, the
 // attempt fails and the next attempt's streams are tried). No time limit: steps only (IntelOrca), so every machine
 // gets the same run; a slow one just takes longer.
@@ -19,8 +20,10 @@
 #include "mod_builder.h"
 
 #include <cstdint>
+#include <map>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 namespace brn
 {
@@ -52,6 +55,10 @@ namespace brn
     {
         using std::runtime_error::runtime_error;
     };
+    struct AttemptsExhausted : GenFailure   // every attempt of a stage failed: an earlier stage may try its next attempt
+    {
+        using GenFailure::GenFailure;
+    };
 
     class ClassicRandomizer
     {
@@ -79,7 +86,7 @@ namespace brn
                 {
                     _log.Retry(stage, a, e.what());
                     if (a + 1 >= MaxAttempts)
-                        throw GenFailure(std::string(stage) + ": " + e.what() + " (" + std::to_string(MaxAttempts) + " attempts)");
+                        throw AttemptsExhausted(std::string(stage) + ": " + e.what() + " (" + std::to_string(MaxAttempts) + " attempts)");
                 }
             }
         }
@@ -87,6 +94,9 @@ namespace brn
         // The route finder (biorand_routing) for one attempt of stage, logging each softlock check's steps. Out of solver
         // steps: StageFailure (Attempts tries the next attempt). Cancelled: Cancelled.
         biorand::routing::Route FindRoute(const char* stage, uint64_t seed, biorand::routing::GraphPtr graph);
+
+        // an entry's requirements (requires2): a door's as the lock stage left it (a lock's key), else the map's
+        std::vector<std::string> Requires(const BjNode* e) const;
 
     private:
         void CheckCancel() const;
@@ -107,5 +117,7 @@ namespace brn
         GenLog& _log;
         ModBuilder& _mod;
         const GenHooks& _hooks;
+        std::map<const BjNode*, std::vector<std::string>> _doorRequires;   // the lock stage's (CS/LockRandomizer.cs AssignDoorLock)
+        int _lockAttempt = 0;   // the lock stage's attempt: the key stage failing every attempt moves the locks (plan §3.5)
     };
 }

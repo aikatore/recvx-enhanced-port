@@ -11,7 +11,10 @@
      [behaviours]  rifle_ammo_stack, nosferatu_cure, box_key_items, script_weapon_skip, start_kit = 0 or 1 (default 0)
      [run]         a generated mod's generator (version), seed (decimal), id (hex), config (file name); read, used later;
                    gold_lugers (the Gold Lugers' rounds at their pickup, a native run's: biorand_glue.c pc_pickup_rounds)
-     [locks]       reserved (runtime door locks, not read yet)
+     [locks]       door locks the game enforces (pc/glue/doorlock_glue.c), one line per door trigger of a room file:
+                   "<rdt>:<trigger> = blocked | side F | unlock F | key ITEM F HOLD" (rdt: the map's 4 hex digits, stage + 1,
+                   room, case; F, HOLD: ev_flg bits 1..1023; HOLD 0 none): blocked never opens, side opens once F is set,
+                   unlock sets F when used, key sets F when used with ITEM in the bag (HOLD: see doorlock_glue.c)
    Unknown sections and keys are skipped (newer mods); a line that is none of these is counted as malformed and skipped. */
 #ifndef RECVX_MODPACK_H
 #define RECVX_MODPACK_H
@@ -29,6 +32,15 @@ enum {
     BH_START_KIT = 16,     /* start_kit: a co-op guest gets the pack's start inventory (room 0/0's entry block) */
 };
 
+enum { LK_BLOCKED = 1, LK_SIDE, LK_UNLOCK, LK_KEY };
+typedef struct PackLock {
+    uint16_t rdt;                         /* the map's room id: (stage + 1) << 12 | room << 4 | case */
+    uint8_t trig, kind;                   /* the door's trigger (rom->etcp index), LK_* */
+    uint16_t flag, hold;                  /* ev_flg bits (0: none) */
+    uint8_t item, pad;
+} PackLock;
+#define PACK_LOCKS 1024
+
 typedef struct ModIni {
     unsigned behaviours;                  /* BH_* */
     char name[64], kind[32], disc[96], ignore[160];
@@ -37,6 +49,8 @@ typedef struct ModIni {
     uint64_t id;
     int run;                              /* [run] has a seed or an id */
     int gold_lugers;                      /* [run] gold_lugers: the Gold Lugers' rounds at their pickup (1..255), 0 none */
+    int nlocks;                           /* [locks] */
+    PackLock locks[PACK_LOCKS];
 } ModIni;
 
 /* text (n bytes, no NUL needed) into *m (zeroed first); the count of malformed lines, 0 all well */

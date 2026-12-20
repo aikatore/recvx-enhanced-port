@@ -27,10 +27,16 @@ namespace brn
         std::map<std::string, Given> Slots;
         int LugersRounds = 0;              // the Gold Lugers' rounds at their pickup (mod.ini [run] gold_lugers), 0 none placed
         std::set<std::string> KeySlots;   // the slots the key stage decided (a key, or its own key kept): not the item stage's
+        std::vector<std::string> LockLines;   // mod.ini [locks] (host/modpack.h): "<rdt>:<trigger> = key <item> <flag> <hold>", ...
 
         void Set(const std::string& name, const std::string& json) { _decisions[name] = json; }
         void SetText(const std::string& name, const std::string& text);
         void SetNumber(const std::string& name, uint64_t v) { _decisions[name] = std::to_string(v); }
+        void Erase(const std::string& prefix)   // the decision named prefix and every one under prefix + "/"
+        {
+            for (auto d = _decisions.lower_bound(prefix); d != _decisions.end() && !d->first.compare(0, prefix.size(), prefix);)
+                d = d->first.size() == prefix.size() || d->first[prefix.size()] == '/' ? _decisions.erase(d) : std::next(d);
+        }
         const std::map<std::string, std::string>& Decisions() const { return _decisions; }
 
         // {"config":<canonical>,"decisions":{...},"generator":"<version>","id":"<16 hex>","seed":<n>} and a newline

@@ -7,8 +7,9 @@
 - **BioRand**: EXTRA now has **BIORAND LEGACY**, the randomizer as before, and **BIORAND**, the built-in randomizer in
   preparation: GENERATE starts a game with a random start inventory and randomized items (ammo, health items, ink
   ribbons and weapons) and key items, placed so the game can always be finished, by its seed and options (the Gold
-  Lugers come loaded and can be fired before they open their door); doors stay as they are for now. GAME SETUP's Game Type
-  is now Standard, BioRand Legacy or BioRand.
+  Lugers come loaded and can be fired before they open their door); with Randomize Locks, more doors are locked and
+  need one of the game's door keys, which the randomizer places where you can get them; doors stay as they are for now.
+  GAME SETUP's Game Type is now Standard, BioRand Legacy or BioRand.
 - **BioRand**: with Show Randomized Item Models, mixed herbs are drawn 4 times bigger, so they are easier to see; a
   swapped item now rests on its floor or shelf instead of floating, and an item where a green herb was now glints like
   any other pickup.

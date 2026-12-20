@@ -29,7 +29,7 @@ namespace fs = std::filesystem;
 static int fails;
 #define CHECK(c) ((c) ? (void)0 : (void)(fails++, printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c)))
 
-static const uint64_t kGolden = 0xb394c94fd652e534ull;   // all cases' run.json, digested in order (printed on a mismatch)
+static const uint64_t kGolden = 0x61d0059b06392ac8ull;   // all cases' run.json, digested in order (printed on a mismatch)
 
 static std::string Slurp(const fs::path& p)
 {
@@ -112,7 +112,7 @@ int main(int argc, char** argv)
 {
     // golden decisions
     static const uint32_t seeds[] = {1, 2, 3, 42, 123456};
-    static const char* const cfgs[] = {"{}", "{\"doors/random\":true}", "{\"locks/random\":true,\"locks/ratio\":1}",
+    static const char* const cfgs[] = {"{}", "{\"doors/random\":true}", "{\"locks/random\":true,\"locks/ratio\":0.5}",
                                        "{\"items/distribution/ammo/handgun\":1,\"items/distribution/health/g\":0,\"enemies/random\":true,"
                                        "\"inventory/primary/none\":false,\"inventory/max\":2}",
                                        "{\"items/random\":false,\"inventory/weapon/knife\":\"Random\"}"};

@@ -1852,6 +1852,114 @@ items, as staging runs KeyRandomizer then ItemRandomizer under `items/random`); 
 - **Not in M6**: door rando's amounts (the Eagle Plate 3, the music box plate 2: M8); a key given by a script slot
   keeps that script's own conditions (as M5).
 
+**M7 (2026-12-20): runtime door locks and the lock randomizer.** Doors a run locks stay shut in the game until their
+condition holds, and with **Randomize Locks** (and the item randomizer) more doors need one of the game's door keys,
+which the key route then places.
+
+- **The stage** (`pc/biorand/core/locks.cpp`, classic staging's `LockRandomizer.cs` at 9f86215, and the lock part of its
+  RE1 controller's `GetMap`): which doors may take a lock (staging's map data `allowedLocks`, see below), keep the box
+  route clear (`KeepBoxRouteClear`: a keyless route from the start to a box room; none exists in CVX's map, the cell
+  block's exits need keys, so it does nothing), keep the route itemful (`KeepRouteItemful`: from the start and behind
+  every no-return door a keyless walk until two item spots; where it gets stuck a lockable door is forced open), then
+  `RandomizeLocks`: the pairs in key order (`lock-priority` first) take a lock while the count is under the ratio's share
+  of all door pairs, a lock's key one of the keys both sides allow; `SetDoorLocks` writes them. Staging's one "lock"
+  stream is a key per entity (`Priority`): the box route by its rooms, a forced door by its start room and door, the
+  pairs' order by the pair, a pair's key by the pair and the key. A pair is a decision named by its lower door,
+  `locks/<room>:<door>`: `{"doors":[A,B],"flag":F,"id":k,"key":I}`; `locks` is the count (or `"vanilla"` when off).
+- **What it hands on**: the key stage routes a locked side with its key as a requirement (`ClassicRandomizer::Requires`);
+  the game gets mod.ini `[locks]`, one line per door trigger of every room file of the place (`host/modpack.h`):
+  `blocked`, `side F` (locked from this side until ev_flg F), `unlock F` (using this side sets F), `key I F HOLD`. A
+  lock id k has the flag `FreeFlag(k - 1)`: the free, saved ev_flg bits 463..699, 701..803, 805..962 in order (no retail
+  script and no C code uses them; docs/modding/ROOM_FORMAT.md "Flags"), a generic key's hold flag after the 254 lock ids.
+- **Retries** (plan §3.5): when every attempt of the key stage fails, the locks move to their next attempt (their streams
+  named `locks/a<n>/...`), up to 20 layouts; the log says `retry: locks attempt n failed: ...`.
+- **In the game** (`pc/glue/doorlock_glue.c`; decomp `TARGET_PC` hooks in `hitchk.c bhCheckExmAtari` for a door trigger,
+  type 0, and a message trigger a script turns into a door, type 3, and in `event.c bhPlItemLost`): a locked door shows
+  the game's own message and does not open: "It's locked." (a key lock without the key, RM_5000's), "It's locked from
+  the other side." (RM_3030's), "The door is locked. I can't open it." (blocked, RM_3100's); using the open side of a
+  side lock, or a key lock with the key in the bag, sets the flag and says "You've unlocked the door." (RM_3000's); the
+  next use opens it. Texts are the room messages in the player's language (the translation's room text, else the
+  disc's), shown as a message trigger shows one. The key stays in the bag while one of its locks is shut: a room
+  script's `PlItemLost` of it (its own door in the game) is held back and noted in the hold flag, and the last of its
+  locks takes it. Every hook is a no-op unless a native run plays (`brn_playing`) and its mod.ini has `[locks]`: no
+  other game and no legacy BioRand pack is touched.
+- **Saves**: the flags are ev_flg bits, saved with the game: a save made after "You've unlocked the door." holds ev_flg
+  600 (headless, `RECVX_CHEAT_SAVE`; the save's ev_flg block read back). A save of a native run loads today without the
+  run (each title menu ends it): its locks then do nothing. **M9** must make a loaded save of a native run play that run
+  again (pack selected, `brn_playing`), so its `[locks]` apply with the flags the save carries.
+- **Co-op**: the lock flags are ordinary ev_flg bits, which co-op's flag diff (`coop_glue.c diff_flags`) sends to the
+  partner as any world flag, so both sides would see an unlock. Co-op cannot play a native run yet (the lobby's Game
+  Type has no native BioRand; M9), so the locks never act in co-op today; M9 must check it with `coop_*_check.sh`.
+- **Deviations from staging, each forced by CVX or its map** (IntelOrca: port as it is):
+  - **The generic keys.** Staging's lock keys are the catalogue's `discard` items; classic's CVX helper names none, so
+    `cvx_map.json` marks the door keys: Silver Key, Gold Key, Key With Tag, Padlock Key, Mining Room Key, Sterile Room
+    Key, Turn Table Key, Chem. Storage Key (`pc/tools/biorand_cvx_map.py DISCARD`). Not the Airport Key (its slot is
+    fixed), the Crane Key (no door), the Machine Room Key (no slot in the map), cards, plates, puzzle objects, nor the
+    unused Crest Keys (no inventory icon: checked in the game). A CVX room script takes such a key away at its own door,
+    which staging's game never does to a discard key; hence the hold above (the route counts the key as reusable, M6).
+  - **Which doors may take a lock** (staging: the map's `allowedLocks`): the CVX map has none, so a door may take every
+    generic key when it is a plain exit by its trigger (id below 255, no kind, requirement, condition, door-rando filter
+    or `randomize: false`, not a segment end) between two rooms not tagged `exclude` (story rooms); 62 of the 166 pairs.
+    No area tags: every generic key may lock every such door (staging's door-rando branch, not RE1's areas).
+  - **Vanilla locks stay.** CVX's locks are room scripts, which the lock stage cannot take away, so "Keep Original
+    Locks" off keeps them too. A pair the game locks itself (an item requirement on a side, or locked/unlock) counts
+    towards the ratio, as staging's pairs with a LockId: 44 of the 166 pairs, so the ratio must exceed about 0.27 for
+    any new lock. The default ratio is 0.4 (staging's 0.25 would add none); ~22 new locks.
+  - **Only with the item randomizer.** Staging locks doors without it too (its keys then where the disc has them, no
+    route checked: a key could lie behind its own lock). Here Randomize Locks needs Randomize Items (greyed without it).
+  - The lock limit rounds half up (staging: banker's rounding); the lock stage retries with the key stage (above).
+  - A key lock opens with the key in the bag at the first use (with "You've unlocked the door."), not through the item
+    screen's Use: CVX's own key doors want the key used at a floor trigger the room's script reads, which a generated
+    lock has not.
+- **Fixed in M6's code on the way**: two doors joining the same two rooms (5010 <-> 5020) are one route edge, the one with
+  fewer requirements; with two different locks on them (as many requirements) both directions now pick the same one (the
+  lower requirement text), so the graph never gets two inverse edges with different requirements.
+- **The independent walk** (`test_biorand_keys ... locks`) needs a lock's key in hand at both of its doors; it now also
+  takes a door whose target names a room only (80F0 -> "80E0") as two-way, as staging's `GraphBuilder.Door`: the other
+  room is a story room (`exclude`) whose own exit the map does not list (RM_7140's trigger 1 leads to 80F0 on the disc);
+  a lock on 80F0's side had made the walk stricter than the route.
+- **The generator version** is 0.4.0; the golden digest `61d0059b06392ac8` (the lock case is now ratio 0.5: a ratio of 1
+  locks every lockable door, and no layout leaves a route), the same on i686 and x86_64. With the lock randomizer off
+  every decision equals 0.3.0's (seed 5 on the disc: 342 of 342).
+- **Tests**: `biorand_locks` (`test_biorand_keys 30 1 30 locks`: 30 seeds with locks, each re-checked by the walk);
+  `biorand_sweep` sweeps the lock options too: one step of `locks/ratio` each way and "Keep Original Locks" off move no
+  inventory decision, door or seed, and a run whose key slots stayed keeps every other slot (an item decision moves only
+  through the keys); `modpack` (`[locks]` lines: the four kinds, hex rooms, 15 malformed lines, the table's limit);
+  `biorand_golden`.
+- **Proofs**: `identity_check.sh` old (main 5814a3d, built alongside) vs new **without a pack**, 8
+  scenarios (intro play door fx water tour spawn movie): i686 and x86_64, each native and `RECVX_NATIVE3D=0`, and i686
+  vs x86_64 (both renderers): every frame, stream and sample identical; **with a read-only copy of the user's legacy
+  pack** (new menu: EXTRA > BIORAND LEGACY > OVERVIEW > START GAME, item models off, the scenarios' presses 60 frames
+  later): i686 native and x86_64 `RECVX_NATIVE3D=0`, intro play door tour identical (the legacy game plays the pack;
+  its door scenario does not reach the door with the shifted presses). **10,000 seeds with locks (the
+  default ratio 0.4): 0 failed, all 10,000 re-checked by the walk: 0 not reached**; 22 locks per seed; softlock checks
+  545,274, at most 183 steps (seed 1968), mean 129; the first lock layout and key attempt held on 8,676 seeds, the
+  worst seed took 81 key attempts over 5 lock layouts (5956); i686 and x86_64 the same line for line. Below the
+  default: at ratio 0.5 (100 seeds) 0 failed, worst 141 attempts; a ratio of 0.75 or more leaves no layout a route
+  (100 of 100 failed before the lock retries; generation then fails after 20 layouts with the key stage's reason).
+  `biorand_sweep` (lock part, 10 seeds): +0.05 moves 10 lock decisions per run (32 at most, a run whose layout moved),
+  17 key slots and 16 other slots on average (all through the keys); "Keep Original Locks" off moves nothing.
+  **Headless in a native run** (EXTRA > BIORAND > GENERATE, mod.ini `[locks]` lines added by hand): `1060:8 = side 600`
+  refuses 0/6's door to 0/7 with "It's locked from the other side." (`doorlock: 1060 trigger 8: locked from the other
+  side`); with `1070:0 = unlock 600` the door's other side in 0/7 says "You've unlocked the door.", then opens, and back
+  in 0/6 the door opens to 0/7; `1060:8 = key 72 601 602`: without the Key With Tag "It's locked.", with it "You've
+  unlocked the door." and through; the key's own use in 3/7 (unlock cheat at its floor trigger, the room script's
+  `PlItemLost 72`) is held back while the lock is shut (`item 72 kept`), and opening the lock then takes it from the
+  bag (`its last lock opened, the game had used it: taken`). Save: `RECVX_CHEAT_SAVE` after the unlock wrote a save
+  whose ev_flg block holds bit 600. The generated seed-1 run's own mod.ini: 22 locks, 58 lines. Co-op on the new build
+  (no BioRand): `coop_join/items/roomchange_check.sh` pass under `unshare -rn` (23 checks).
+  **All-scenes sweep** (crash9370's `sweep.py`, a copy with config "both": cast swaps + imported looks + extra enemies
+  in one, every game the native run of seed 1 with locks; 3 workers each): i686 and x86_64 the same per scene: ok 457,
+  timeout 40, battle-game 23, not-reached 3, 17 stalls (screens the harness does not close), 1 crash: scene #3
+  (RM_0000 ev 0:16, devcine's run_block at the disc's script offset: the harness limit M5 named) - M6's picture
+  exactly. The 2-hour job limit stopped both drivers with 11 scenes left; those ran afterwards in chains of their
+  original workers' settings (the counts include them). A key's hold acted in 6 scenes (their scripts' PlItemLost of a
+  lock key); one of them stalls (#337, RM_7050 ev 0:11) and stalls the same alone with the run's [locks] removed: not
+  the locks'.
+  ctest on build (with `RECVX_ISO`) and build64, the network tests under `unshare -rn`: all pass (95 / 96; the CHD
+  tests skip without a CHD), the network tests 6 / 6 each. Windows x86/x64
+  (`--target recvx`) build.
+
 ### The pack as a generic mod pack (2026-12-19, native BioRand milestone M3)
 
 The pack is now a **mod pack** ([modding/README.md "Mod packs"](modding/README.md#mod-packs),

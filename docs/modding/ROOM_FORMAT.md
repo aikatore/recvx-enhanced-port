@@ -371,7 +371,8 @@ set) != byte 5; `Set` byte 5: 0 set, 1 clear, 2 toggle. `ev/ky/ed/it/mp_flg` are
 Bits never referenced by retail scripts (`rdx.py census`): `ev_flg` 463..699, 701..803,
 805..962, 964..1023; `it_flg` 452..511; `ed_flg` 358..1023; `ky_flg` 216..511; `mp_flg`
 247..255. Some C code uses `ev_flg` bits directly (2, 57..66, 72, 75; `it_flg` 326): grep
-`bhCkFlg(sys->ev_flg` before taking a bit. **Persistence flags must be below 512**:
+`bhCkFlg(sys->ev_flg` before taking a bit. A native BioRand run's door locks take free `ev_flg` bits from 463 on
+(`pc/biorand/core/locks.cpp` `FreeFlag`: lock id k the k-th, then a key's hold flag). **Persistence flags must be below 512**:
 `ItmSetCk`/`EneSetCk` mask their bit to 9 bits while `ItmCk`/`DieCk` use 10, so a higher bit is
 set on pickup/death but tested as another bit on re-entry.
 

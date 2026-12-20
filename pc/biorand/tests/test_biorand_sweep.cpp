@@ -11,6 +11,7 @@
 //    sequence, which moved 246 of 256), so the guard here is loose: at most 20% of the randomized slots per item of
 //    the option's kind. A stack size step changes no slot's item, only amounts of that kind; every other option is
 //    reported (a weapon on or off, the start inventory: allowed knock-on effects).
+// The lock options (M7) are swept at the end, with the lock randomizer on.
 // Usage: test_biorand_sweep [SEEDS] (default 40; the proof used 200)
 #include "../capi.h"
 #include "../core/brn_config.h"
@@ -21,6 +22,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -182,6 +184,80 @@ int main(int argc, char** argv)
         if (stack && max)
             verdict = "  FAIL: a stack size moved an item", fails++;
         printf("%-48s %6.1f %6d %6d %6d%s\n", it.id, (double)sum / (double)moved.size(), median, max, amounts, verdict);
+    }
+
+    // the lock stage (M7): with the lock randomizer on, its ratio one step each way and "Keep Original Locks" off. No
+    // inventory decision, door or seed moves; an item decision moves only through the keys (plan §6 M7): a run whose
+    // key slots stayed keeps every other slot too. Reported: locks, key slots and other slots changed per run.
+    {
+        auto set = [&](std::vector<int>& v, const char* id, int d) {
+            int i = brn_def_find(&def, id);
+            v[(size_t)i] = std::max(0, std::min(def.item[i].count - 1, v[(size_t)i] + d));
+        };
+        std::vector<int> lv = v0;
+        set(lv, "locks/random", 1);
+        brn_cfg_write(&def, lv.data(), buf.data(), buf.size());
+        std::vector<std::map<std::string, std::string>> lbase;
+        for (int s = 1; s <= seeds; s++)
+            lbase.push_back(Split(Decisions((uint32_t)s, buf.data())));
+        printf("%-48s %6s %6s %6s  (per run, mean / max)\n", "lock option one step", "locks", "keys", "others");
+        for (int c = 0; c < 3; c++)
+        {
+            std::vector<int> v = lv;
+            const char* what = c == 0 ? "locks/ratio +0.05" : c == 1 ? "locks/ratio -0.05" : "locks/preserve off";
+            if (c < 2)
+                set(v, "locks/ratio", c ? -1 : 1);
+            else
+                set(v, "locks/preserve", -1);
+            brn_cfg_write(&def, v.data(), buf.data(), buf.size());
+            long long sl = 0, sk = 0, so = 0;
+            int ml = 0, mk = 0, mo = 0;
+            for (int s = 1; s <= seeds; s++)
+            {
+                auto now = Split(Decisions((uint32_t)s, buf.data()));
+                const auto& was = lbase[(size_t)s - 1];
+                if (now.empty() || was.empty())
+                {
+                    printf("FAIL %s: seed %d did not generate\n", what, s);
+                    fails++;
+                    continue;
+                }
+                auto isKey = [&](const std::string& v) {
+                    auto d = cat.find(atoi(ItemOf(v).c_str()));
+                    return !ItemOf(v).empty() && d != cat.end() && !d->second.Kind.compare(0, 4, "key/");
+                };
+                int nl = 0, nk = 0, no = 0;
+                std::set<std::string> names;
+                for (const auto& d : now)
+                    names.insert(d.first);
+                for (const auto& d : was)
+                    names.insert(d.first);
+                for (const std::string& name : names)
+                {
+                    auto w = was.find(name);
+                    auto n = now.find(name);
+                    if (w != was.end() && n != now.end() && w->second == n->second)
+                        continue;
+                    if (!name.compare(0, 5, "locks"))
+                        nl++;
+                    else if (!name.compare(0, 6, "items/") && w != was.end() && n != now.end())
+                        (isKey(w->second) || isKey(n->second) ? nk : no)++;
+                    else
+                    {
+                        printf("FAIL %s: seed %d: %s moved\n", what, s, name.c_str());
+                        fails++;
+                    }
+                }
+                if (no && !nk)
+                {
+                    printf("FAIL %s: seed %d: %d item slots moved with every key slot kept\n", what, s, no);
+                    fails++;
+                }
+                sl += nl, sk += nk, so += no;
+                ml = std::max(ml, nl), mk = std::max(mk, nk), mo = std::max(mo, no);
+            }
+            printf("%-48s %3lld/%-3d %3lld/%-3d %3lld/%-3d\n", what, sl / seeds, ml, sk / seeds, mk, so / seeds, mo);
+        }
     }
     brn_def_free(&def);
     printf("%s (%d failed)\n", fails ? "FAIL" : "ok", fails);

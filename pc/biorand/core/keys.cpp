@@ -31,7 +31,9 @@
 //    the game would lose the item;
 //  - documents, special and unknown items keep their slots, as the item stage does (staging's documents off);
 //  - two doors joining the same two rooms the same way (4100 -> 4120 by trigger 1, and by trigger 3 with the Emblem
-//    Card) are one edge, the one with fewer requirements (the graph has one edge per pair);
+//    Card) are one edge, the one with fewer requirements, of as many the lower requirement text (the graph has one edge
+//    per pair, and both directions must pick the same door: two locks of the run on 5010 <-> 5020's two doors);
+//  - a door's requirements are the lock stage's where it locked the door (locks.cpp: the lock's key);
 //  - the back side of a no-return door (70A0 -> 7060: no exit on the disc) is no edge (staging's maps mark it blocked);
 //  - the other side of a door locked from one side (1080 -> 1090 locked; 1090 -> 1080 plain in the map) opens it from
 //    there only: staging's "unlock" (the map leaves it plain; as a plain two-way edge the locked side was passable);
@@ -68,14 +70,6 @@ namespace brn
         {
             int v;
             return bj_fixed(bj_get(o, key), 1, &v) ? dflt : v;
-        }
-        std::vector<std::string> Strings(const BjNode* arr)
-        {
-            std::vector<std::string> v;
-            for (const BjNode* x = arr ? arr->kid : nullptr; x; x = x->next)
-                if (bj_str(x))
-                    v.push_back(bj_str(x));
-            return v;
         }
         const BjNode* Kids(const BjNode* o, const char* key) { return bj_get(o, key) ? bj_get(o, key)->kid : nullptr; }
         // the map entry is in the game without door rando (staging's Map.For(filter))
@@ -168,7 +162,7 @@ namespace brn
         for (const BjNode* r = rooms ? rooms->kid : nullptr; r; r = r->next)
         {
             auto scan = [&](const BjNode* e) {
-                for (const std::string& q : Strings(bj_get(e, "requires2")))
+                for (const std::string& q : Requires(e))
                     if (StartsWith(q, "item("))
                     {
                         required.insert(atoi(q.c_str() + 5));
@@ -242,7 +236,7 @@ namespace brn
             // an entry's requirements, for the character playing in its room
             auto reqs = [&](const BjNode* e, int ch) {
                 std::vector<rt::Requirement> v;
-                for (const std::string& r : Strings(bj_get(e, "requires2")))
+                for (const std::string& r : Requires(e))
                 {
                     size_t open_ = r.find('(');
                     std::string arg = open_ == std::string::npos || r.back() != ')' ? "" : r.substr(open_ + 1, r.size() - open_ - 2);
@@ -279,6 +273,7 @@ namespace brn
                 rt::EdgeKind Kind;
                 std::vector<rt::Requirement> Rq;
                 std::string Name;
+                std::vector<std::string> Text;   // the requirements as the map writes them, sorted (the tie-break)
             };
             std::vector<Spec> specs;
             for (const BjNode* r = rooms ? rooms->kid : nullptr; r; r = r->next)
@@ -296,18 +291,22 @@ namespace brn
                     if (otherKind == "noreturn" && kind != "noreturn")
                         continue;   // (the back side of a no-return door)
                     std::vector<rt::Requirement> rq = reqs(d, charOf(r->key));
+                    std::vector<std::string> text = Requires(d);
+                    std::sort(text.begin(), text.end());
                     if (otherKind == "unblock")   // (the graph library hates it when you have unblock[key] <--> [key])
-                        rq.clear();
+                        rq.clear(), text.clear();
                     rt::Node t = roomNodes[TargetRoom(target)];
                     rt::EdgeKind ek = kind == "oneway"                        ? rt::EdgeKind::OneWay
                                       : kind == "noreturn"                    ? rt::EdgeKind::NoReturn
                                       : kind == "unblock" || kind == "unlock" || otherKind == "locked" ? rt::EdgeKind::UnlockTwoWay
                                                                               : rt::EdgeKind::TwoWay;
                     auto same = std::find_if(specs.begin(), specs.end(), [&](const Spec& x) { return x.S == source && x.T == t && x.Kind == ek; });
+                    // (the fewer requirements; of two as many, the lower text: both directions pick the same door, a lock
+                    // on one of the two doors and another key's on the other included)
                     if (same == specs.end())
-                        specs.push_back({source, t, ek, rq, std::string(r->key) + " -> " + target});
-                    else if (rq.size() < same->Rq.size())
-                        same->Rq = rq;
+                        specs.push_back({source, t, ek, rq, std::string(r->key) + " -> " + target, text});
+                    else if (rq.size() < same->Rq.size() || (rq.size() == same->Rq.size() && text < same->Text))
+                        same->Rq = rq, same->Text = text;
                 }
             }
             for (const Spec& x : specs)
