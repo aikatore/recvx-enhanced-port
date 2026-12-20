@@ -1692,7 +1692,7 @@ items changed and a start inventory; key items and doors stay as the disc has th
     `start_kit`), as the legacy packs (REQUIREMENTS §7).
 - **In the game**: "Show Randomized Item Models" (`biorand_item_models_on`) is on in a native run too (`brn_playing`);
   nothing else changed: the room files come through the run's pack folder (M3), the start inventory through room 0/0.
-- **The generator version** is 0.2.0 (every decision changed). `BRN_API_VERSION` is unchanged.
+- **The generator version** is 0.2.1 (0.2.0: every decision changed; 0.2.1: the Assault Rifle, SMG and MG bullets have the game's full loads 300/400/600 instead of classic's 255, so 100% is a full load). `BRN_API_VERSION` is unchanged.
 - **Tests**: `biorand_golden` (new digest; a config with items off and a random knife; the made-up disc now holds a
   small room 0/0: RM_0000.RDX is written, its block is where it belongs, every offset behind it moved, the co-op scan
   finds its actions); **`biorand_sweep`** (each inventory and item option one step on 40 seeds, 200 for the proof:

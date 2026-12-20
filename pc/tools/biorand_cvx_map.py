@@ -421,6 +421,10 @@ def catalogue(cdir, disc):
         mx = maxes.get(nm)
         if mx and mx != '0':
             e['max'] = int(mx)
+        # classic caps these at 255; the game's full load (getbulletmax, Normal) is more, so 100% would show 63% (user)
+        e['max'] = {'AssaultRifle': 300, 'SubMachineGun': 400, 'MGunBullets': 600}.get(nm, e.get('max'))
+        if e['max'] is None:
+            del e['max']
         if sizes.get(nm) == '2':
             e['size'] = 2
         if nm in amounts and amounts[nm] != '1':

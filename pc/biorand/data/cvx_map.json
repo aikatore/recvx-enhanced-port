@@ -56,7 +56,7 @@
       "name": "AssaultRifle",
       "kind": "weapon/assaultrifle",
       "ammo": [42],
-      "max": 255,
+      "max": 300,
       "size": 2
     },
     "3": {
@@ -217,7 +217,7 @@
     "34": {
       "name": "SubMachineGun",
       "kind": "weapon/smg",
-      "max": 255,
+      "max": 400,
       "size": 2
     },
     "35": {
@@ -238,7 +238,7 @@
     "38": {
       "name": "MGunBullets",
       "kind": "ammo/smg",
-      "max": 255
+      "max": 600
     },
     "39": {
       "name": "GasMask",
