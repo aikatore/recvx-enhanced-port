@@ -173,7 +173,7 @@ static int flow_frame(void)
 {
     ADV_WORK* ap = &AdvWork;
     unsigned int press = Pad[ap->PortId].press, ok = AdvGetOkButton() | 0x800 /* START */, cancel = AdvGetCancelButton();
-    char head[64], line[96], *m = b->got;
+    char head[64], line[192], *m = b->got;
     float y0, y1, f;
     int stage = 0, st = fl.failed ? BRN_FAILED : brn_gen_poll(&stage, m, sizeof(b->got)), hit;
     const char* btn = st == BRN_BUSY ? "CANCEL" : "OK";
@@ -193,7 +193,15 @@ static int flow_frame(void)
     }
     if (st == BRN_BUSY) {
         snprintf(head, sizeof(head), tr("BIORAND - GENERATING SEED %d"), (int)fl.seed);
-        snprintf(line, sizeof(line), tr("Step %d of %d"), stage + 1, BRN_ST_COUNT);
+        /* the step's name (capi.h BRN_ST_*) and dots that cycle . .. ... so a long step (the room files: ~10 s on a
+           tablet) visibly still runs */
+        static const char* const names[BRN_ST_COUNT] = { "Preparing", "Reading the disc", "Start inventory", "Doors", "Locks",
+                                                         "Key items", "Items", "Enemies and characters", "Writing room files" };
+        char step[64];
+        snprintf(step, sizeof(step), tr("Step %d of %d"), stage + 1, BRN_ST_COUNT);
+        int dots = (int)(SDL_GetTicks() / 400 % 3) + 1;
+        snprintf(line, sizeof(line), "%s - %s%.*s%.*s", step, tr(names[stage >= 0 && stage < BRN_ST_COUNT ? stage : 0]), dots,
+                 "...", 3 - dots, "   ");   /* (padded: the centred line keeps its place) */
         pc_ui_dialog_place(head, line, 0.55f, 2, 30, &y0, &y1);
         pc_ui_dialog(y0, y1, Z_BOX, head, fl.cancelling ? tr("Cancelling...") : line, 0.55f, 0xFFC0C0C0, 2, btn, NULL, 0, 0);
         f = (float)stage / BRN_ST_COUNT;   /* the done part and the rest (as the legacy screen's bar) */
