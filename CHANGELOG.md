@@ -8,6 +8,7 @@
   preparation: GENERATE starts a game with a random start inventory and randomized items (ammo, health items, ink
   ribbons and weapons) by its seed and options; key items and doors stay as they are for now. GAME SETUP's Game Type
   is now Standard, BioRand Legacy or BioRand.
+- **BioRand**: with Show Randomized Item Models, mixed herbs are drawn 2.5 times bigger, so they are easier to see.
 
 ## 0.9.1 (2026-12-18)
 

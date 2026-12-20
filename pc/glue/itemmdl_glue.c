@@ -174,10 +174,12 @@ static float rest_shift(const ML_WORK* old, const ML_WORK* nw)
 /* A really small new model is drawn bigger (always on: only a spot BioRand changed, and only what is drawn; the pickup's
    trigger is the room's own record). Its largest side is brought up to GROW_FLOOR, by at most GROW_MAX; rest_shift then
    puts its lowest point where the original's was, so it grows up from the floor or shelf, not into it. A model with a
-   vertex chunk of another kind is left as it is (it would be scaled in part). Returns the factor (1: as it is). */
+   vertex chunk of another kind is left as it is (it would be scaled in part). Mixed herbs (items 24-29) always grow by
+   GROW_HERBS: their models are hard to see on the floor (the user). Returns the factor (1: as it is). */
 #define GROW_FLOOR 1.5f
 #define GROW_MAX   1.6f
-static float grow(ML_WORK* m, float* side)
+#define GROW_HERBS 2.5f
+static float grow(ML_WORK* m, int item, float* side)
 {
     static const float zero[3];
     float lo[3], hi[3], k;
@@ -185,8 +187,9 @@ static float grow(ML_WORK* m, float* side)
     *side = 0;
     if (m->obj_num > 256 || !extent(m, lo, hi, &odd) || odd) return 1;
     for (int a = 0; a < 3; a++) if (hi[a] - lo[a] > *side) *side = hi[a] - lo[a];
-    if (*side <= 0 || *side >= GROW_FLOOR) return 1;
-    k = GROW_FLOOR / *side < GROW_MAX ? GROW_FLOOR / *side : GROW_MAX;
+    if (item >= 24 && item <= 29 && *side > 0) k = GROW_HERBS;
+    else if (*side <= 0 || *side >= GROW_FLOOR) return 1;
+    else k = GROW_FLOOR / *side < GROW_MAX ? GROW_FLOOR / *side : GROW_MAX;
     extent_node(m->objP, zero, lo, hi, k, &odd, 0);
     return k;
 }
@@ -201,7 +204,7 @@ static int linked(int i, int nodes)
 }
 
 /* spot i shows model m (the catalogue's of item id); NULL done, else why not */
-static const char* swap(int i, const BrItemModel* m)
+static const char* swap(int i, const BrItemModel* m, int item)
 {
     O_WRK* op = &sys->itwp[i];
     ML_WORK nm;
@@ -236,7 +239,7 @@ static const char* swap(int i, const BrItemModel* m)
         if (!spawn_keep_texlist(nm.texP)) { njReleaseTexture(nm.texP); return "texture list table full"; }
     }
     swapped[nswapped].spot = i;
-    swapped[nswapped].k = grow(&nm, &swapped[nswapped].side);   /* (before the rest: it rests as the original grown) */
+    swapped[nswapped].k = grow(&nm, item, &swapped[nswapped].side);   /* (before the rest: it rests as the original grown) */
     swapped[nswapped].dy = op->ax || op->az ? 0 : rest_shift(&op->mdl[0], &nm);   /* (a tilted spot: as it is) */
     op->py += swapped[nswapped].dy;
     swapped[nswapped++].orig = op->mdl[0];
@@ -311,7 +314,7 @@ void itemmdl_room(void)
             continue;
         }
         if (linked(i, m->mlb[6] | m->mlb[7] << 8)) { kept++; host_log("items: spot %d (%d) gives %d: an effect or light follows a node its model lacks, kept\n", i, r->id, give); continue; }
-        if ((why = swap(i, m))) { kept++; host_log("items: spot %d (%d) gives %d: %s, kept\n", i, r->id, give, why); continue; }
+        if ((why = swap(i, m, give))) { kept++; host_log("items: spot %d (%d) gives %d: %s, kept\n", i, r->id, give, why); continue; }
         done++;
         {
             char src[24];
