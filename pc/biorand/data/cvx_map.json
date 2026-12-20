@@ -11,7 +11,8 @@
     "  document, special, none, key/consumable|reusable|removable (consumable: a room script takes it away when used);",
     "  max (largest stack); ammo (a weapon's ammo items); size (inventory cells); group (key routing group); amount (copies",
     "  of a key with door rando, ReCvItemHelper GetItemQuantity; the Eagle Plate needs 2 without); weapon (a key that is",
-    "  also a weapon).",
+    "  also a weapon); discard (a generic key of the lock randomizer, staging's discard keys: the door keys, chosen for the",
+    "  port as classic's CVX helper names none).",
     "beginEndRooms: start and end room; doorRando filters (true: only with door rando, false: only without).",
     "rooms.<key>: name; rdts (every room file of the place, the key first: story cases, and Claire's/Chris's generator",
     "  room); tags (begin, end, box, exclude = not door-randomized, segment = holds a segment end); requires2; nop",
@@ -378,12 +379,14 @@
     "67": {
       "name": "SilverKey",
       "kind": "key/consumable",
-      "group": 1
+      "group": 1,
+      "discard": true
     },
     "68": {
       "name": "GoldKey",
       "kind": "key/consumable",
-      "group": 1
+      "group": 1,
+      "discard": true
     },
     "69": {
       "name": "ArmyProof",
@@ -403,7 +406,8 @@
     "72": {
       "name": "KeyWithTag",
       "kind": "key/consumable",
-      "group": 1
+      "group": 1,
+      "discard": true
     },
     "73": {
       "name": "IDCard",
@@ -463,7 +467,8 @@
     "84": {
       "name": "PadlockKey",
       "kind": "key/consumable",
-      "group": 1
+      "group": 1,
+      "discard": true
     },
     "85": {
       "name": "TG01",
@@ -494,7 +499,8 @@
     "90": {
       "name": "MiningRoomKey",
       "kind": "key/consumable",
-      "group": 1
+      "group": 1,
+      "discard": true
     },
     "91": {
       "name": "BarCodeSticker",
@@ -504,7 +510,8 @@
     "92": {
       "name": "SterileRoomKey",
       "kind": "key/consumable",
-      "group": 1
+      "group": 1,
+      "discard": true
     },
     "93": {
       "name": "DoorKnob",
@@ -524,12 +531,14 @@
     "96": {
       "name": "TurnTableKey",
       "kind": "key/consumable",
-      "group": 1
+      "group": 1,
+      "discard": true
     },
     "97": {
       "name": "ChemStorageKey",
       "kind": "key/consumable",
-      "group": 1
+      "group": 1,
+      "discard": true
     },
     "98": {
       "name": "ClementAlpha",

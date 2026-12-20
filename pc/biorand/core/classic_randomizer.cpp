@@ -52,8 +52,28 @@ namespace brn
     {
         Stage(BRN_ST_INVENTORY, "inventory", &ClassicRandomizer::Inventory);
         Stage(BRN_ST_DOORS, "doors", &ClassicRandomizer::Doors);
-        Stage(BRN_ST_LOCKS, "locks", &ClassicRandomizer::Locks);
-        Stage(BRN_ST_KEYS, "keys", &ClassicRandomizer::Keys);
+        // the locks, then the keys routed through them; when no attempt of the key stage finds a route, the locks move
+        // to their next attempt (their streams' names carry it), up to MaxAttempts (plan §3.5: a downstream failure
+        // retries its own stage first)
+        for (_lockAttempt = 0;; _lockAttempt++)
+        {
+            Stage(BRN_ST_LOCKS, "locks", &ClassicRandomizer::Locks);
+            try
+            {
+                Stage(BRN_ST_KEYS, "keys", &ClassicRandomizer::Keys);
+                break;
+            }
+            catch (const AttemptsExhausted& e)
+            {
+                if (_mod.LockLines.empty() || _lockAttempt + 1 >= MaxAttempts)
+                    throw GenFailure(_mod.LockLines.empty() ? std::string(e.what())
+                                                            : std::string(e.what()) + ", with each of " + std::to_string(MaxAttempts) + " lock layouts");
+                _log.Retry("locks", _lockAttempt, e.what());
+                _mod.Erase("locks");
+                _mod.LockLines.clear();
+                _doorRequires.clear();
+            }
+        }
         Stage(BRN_ST_ITEMS, "items", &ClassicRandomizer::Items);
         Stage(BRN_ST_SEEDS, "seeds", &ClassicRandomizer::Seeds);
     }
@@ -64,11 +84,7 @@ namespace brn
         Attempts("doors", [&](int) { Vanilla("doors", Option("doors/random") == 1 ? "asked for, not implemented yet" : "off"); });
     }
 
-    // CS/LockRandomizer.cs (M7)
-    void ClassicRandomizer::Locks()
-    {
-        Vanilla("locks", Option("locks/random") == 1 ? "asked for, not implemented yet" : "off");
-    }
+    // (the lock stage, CS/LockRandomizer.cs: locks.cpp)
 
     // (the key stage, CS/KeyRandomizer.cs over biorand_routing: keys.cpp)
 

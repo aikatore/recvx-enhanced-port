@@ -43,7 +43,8 @@ items: the catalogue by item id. name (ReCvItemIds); kind: weapon/<k>, ammo/<k>,
   document, special, none, key/consumable|reusable|removable (consumable: a room script takes it away when used);
   max (largest stack); ammo (a weapon's ammo items); size (inventory cells); group (key routing group); amount (copies
   of a key with door rando, ReCvItemHelper GetItemQuantity; the Eagle Plate needs 2 without); weapon (a key that is
-  also a weapon).
+  also a weapon); discard (a generic key of the lock randomizer, staging's discard keys: the door keys, chosen for the
+  port as classic's CVX helper names none).
 beginEndRooms: start and end room; doorRando filters (true: only with door rando, false: only without).
 rooms.<key>: name; rdts (every room file of the place, the key first: story cases, and Claire's/Chris's generator
   room); tags (begin, end, box, exclude = not door-randomized, segment = holds a segment end); requires2; nop
@@ -359,6 +360,12 @@ def method(src, name):
     return src[i:j]
 
 
+# the generic keys a randomized lock may take (staging's "discard" items; classic's CVX helper names none): the keys
+# that open plain doors in the game. Not the Airport Key (its slot is fixed), the Crane Key (no door), the Machine Room
+# Key (no slot in the map), the cards, plates and puzzle objects, nor the unused Crest Keys (no inventory icon).
+DISCARD = {'SilverKey', 'GoldKey', 'KeyWithTag', 'PadlockKey', 'MiningRoomKey', 'SterileRoomKey', 'TurnTableKey', 'ChemStorageKey'}
+
+
 def catalogue(cdir, disc):
     ids_src = open(os.path.join(cdir, 'RECV', 'ReCvItemIds.cs'), encoding='utf-8-sig').read()
     helper = open(os.path.join(cdir, 'RECV', 'ReCvItemHelper.cs'), encoding='utf-8-sig').read()
@@ -416,6 +423,8 @@ def catalogue(cdir, disc):
             e['group'] = 1
             if 'Weapon' in a:
                 e['weapon'] = True
+            if nm in DISCARD:
+                e['discard'] = True
         else:
             e['kind'] = 'none'   # no attribute in ReCvItemHelper: unused ids, files, the case variants
         mx = maxes.get(nm)

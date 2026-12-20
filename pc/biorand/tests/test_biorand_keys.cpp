@@ -5,7 +5,11 @@
 //    "has the key" requirements, Claire's and Chris's inventories apart (the player switches at the no-return door of
 //    segmentOrder 2), no-return doors crossed only when nothing else is left: every room the story reaches is reached,
 //    every slot holding a key is picked up, and the end room is reached.
-// Usage: test_biorand_keys [SEEDS [FIRST [REACH]]] (default 60 seeds from 1, all re-checked; the proof: 10000, 1000)
+//  - with "locks" (M7): the lock randomizer on (locks/random; RATIO in 1/10000, default the definition's 0.4), and
+//    the walk needs a lock's key in hand at both of its doors (the attempts count the key stage's over every lock layout).
+// Usage: test_biorand_keys [SEEDS [FIRST [REACH [locks [RATIO]]]]] (default 60 seeds from 1, all re-checked; the
+// proof: 10000, 1000). Debug aids: BRN_DUMP=1 prints a failing seed's log and the doors the walk stopped at, BRN_LOG=1
+// every seed's log.
 #include "../capi.h"
 #include "../core/classic_randomizer.h"
 #include "../core/items.h"
@@ -69,6 +73,21 @@ namespace
             auto d = decisions.find(s.Name);
             gives[s.Name] = d == decisions.end() ? s.Item : GivenItem(d->second);
         }
+        // the run's locks (locks/<pair>: {"doors":["R:d","R:d"],...,"key":k}): each side needs the key (M7)
+        std::map<std::string, int> lockKey;   // "room:door" -> key
+        for (const auto& [name, v] : decisions)
+        {
+            size_t d = v.find("\"doors\":[\""), k = v.find("\"key\":");
+            if (name.compare(0, 6, "locks/") || d == std::string::npos || k == std::string::npos)
+                continue;
+            size_t a0 = d + 10, b0 = v.find('"', v.find(',', a0)) + 1;
+            std::string a = v.substr(a0, v.find('"', a0) - a0), b = v.substr(b0, v.find('"', b0) - b0);
+            lockKey[a] = lockKey[b] = atoi(v.c_str() + k + 6);
+        }
+        auto lockOf = [&](const std::string& room, const BjNode* door) {
+            auto l = lockKey.find(room + ":" + std::to_string(Int(door, "id", -1)));
+            return l == lockKey.end() ? -1 : l->second;
+        };
         // the characters naming each item in a requirement (a key only one needs is needed `amount` times at once)
         std::map<int, int> byChars;
         int ch = 0;
@@ -117,6 +136,8 @@ namespace
                     if (!InGame(d) || Str(d, "kind") == "blocked" || Str(d, "target").empty())
                         continue;
                     mark(d);
+                    if (lockOf(r, d) >= 0)
+                        byChars[lockOf(r, d)] |= 1 << c;
                     bool nr = Str(d, "kind") == "noreturn";
                     todo.push_back({Room(Str(d, "target")), nr && Int(d, "segmentOrder", 0) >= 2 ? 1 : c});
                 }
@@ -156,10 +177,25 @@ namespace
                             continue;   // (opened from the other side only)
                         if ((ok2 != "unblock" || kind == "unblock") && ok2 != "unblock" && !ok(d))
                             continue;
+                        if (lockOf(r, d) >= 0 && !inv[(size_t)ch].count(lockOf(r, d)))
+                            continue;   // (a lock of the run: its key in hand)
                         reached.insert(t), active.insert(t);
                         more = true;
                     }
                 }
+                // a door whose target names a room only ("80E0"): the other room's own exit is not in the map (a story
+                // room's, tag exclude), so it is two-way, as staging's GraphBuilder.Door (80E0 -> 80F0: trigger 1 on
+                // the disc; a lock of the run on 80F0's side made the walk depend on it)
+                for (const BjNode* r = rooms->kid; r; r = r->next)
+                    for (const BjNode* d = Kids(r, "doors"); d; d = d->next)
+                    {
+                        std::string kind = Str(d, "kind"), t = Str(d, "target");
+                        if (!InGame(d) || t.find(':') != std::string::npos || !active.count(t) || active.count(r->key) || !kind.empty() ||
+                            !ok(d) || (lockOf(r->key, d) >= 0 && !inv[(size_t)ch].count(lockOf(r->key, d))))
+                            continue;
+                        reached.insert(r->key), active.insert(r->key);
+                        more = true;
+                    }
             }
             // nothing else: through a no-return door
             const BjNode* next = nullptr;
@@ -175,6 +211,17 @@ namespace
             reached.insert(Room(Str(next, "target")));
         }
         std::string miss;
+        if (getenv("BRN_DUMP"))   // (the debug aid: the doors out of what the walk reached)
+            for (const std::string& r : reached)
+                for (const BjNode* d = Kids(bj_get(rooms, r.c_str()), "doors"); d; d = d->next)
+                    if (InGame(d) && !reached.count(Room(Str(d, "target"))))
+                    {
+                        std::string rq;
+                        for (const BjNode* q = Kids(d, "requires2"); q; q = q->next)
+                            rq += std::string(" ") + bj_str(q);
+                        printf("  stuck %s:%d -> %s kind %s other %s lock %d req%s\n", r.c_str(), Int(d, "id", -1), Str(d, "target").c_str(),
+                               Str(d, "kind").c_str(), otherKind(d).c_str(), lockOf(r, d), rq.c_str());
+                    }
         for (const auto& [r, c] : roomChar)
             if (!reached.count(r))
                 miss += " room " + r;
@@ -200,6 +247,16 @@ int main(int argc, char** argv)
     const brn::Catalogue cat = brn::ReadCatalogue(map);
     std::vector<int> v(BRN_ITEMS);
     brn_cfg_defaults(&def, v.data());
+    int nlocks = 0, lockedSeeds = 0;
+    if (argc > 4 && !strcmp(argv[4], "locks"))
+    {
+        v[(size_t)brn_def_find(&def, "locks/random")] = 1;
+        if (argc > 5)   // (a percent's value is its step index)
+        {
+            const BrnItem& it = def.item[brn_def_find(&def, "locks/ratio")];
+            v[(size_t)brn_def_find(&def, "locks/ratio")] = (atoi(argv[5]) - it.min) / it.step;
+        }
+    }
     int fails = 0, unreached = 0, worstAttempts = 0, worstSeed = 0;
     unsigned long long maxSteps = 0, checks = 0, stepsSum = 0;
     int maxStepsSeed = 0;
@@ -217,12 +274,14 @@ int main(int argc, char** argv)
         }
         catch (const std::exception& e)
         {
-            printf("FAIL seed %d: %s\n", s, e.what());
+            printf("FAIL seed %d: %s\n%s", s, e.what(), getenv("BRN_DUMP") ? log.Text().c_str() : "");
             fails++;
             continue;
         }
         int attempts = 1;
         const std::string& t = log.Text();
+        if (getenv("BRN_LOG"))
+            printf("%s\n", t.c_str());
         for (size_t p = 0; (p = t.find('\n', p)) != std::string::npos; p++)
         {
             const char* l = t.c_str() + p + 1;
@@ -237,6 +296,10 @@ int main(int argc, char** argv)
             }
         }
         attemptsHist[attempts]++;
+        int n = 0;
+        for (const auto& [name, val] : mod.Decisions())
+            n += !name.compare(0, 6, "locks/");
+        nlocks += n, lockedSeeds += n > 0;
         if (attempts > worstAttempts)
             worstAttempts = attempts, worstSeed = s;
         if (s - first < reach)
@@ -245,6 +308,8 @@ int main(int argc, char** argv)
             if (!miss.empty())
             {
                 printf("FAIL seed %d: the walk does not reach:%s\n", s, miss.c_str());
+                if (getenv("BRN_DUMP"))
+                    printf("%s\n", log.Text().c_str());
                 unreached++;
             }
         }
@@ -256,6 +321,8 @@ int main(int argc, char** argv)
     for (const auto& [a, n] : attemptsHist)
         printf(" %dx%d", a, n);
     printf("\n");
+    if (argc > 4)
+        printf("locks: %d in all, %d seeds with locks\n", nlocks, lockedSeeds);
     bj_free(map);
     return fails || unreached ? 1 : 0;
 }

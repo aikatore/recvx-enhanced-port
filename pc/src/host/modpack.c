@@ -22,9 +22,42 @@ static char* trim(char* s)
     return s;
 }
 
+/* a number of the line: digits only, at most max; -1 else */
+static long lock_num(const char* s, int base, long max)
+{
+    char* e;
+    long v;
+    if (!*s || !SDL_isxdigit((unsigned char)*s)) return -1;
+    v = strtol(s, &e, base);
+    return *e || v > max ? -1 : v;
+}
+
+/* a [locks] line ("1040:1" = "key 84 463 717"); 0 added, -1 malformed or the table full */
+static int lock_line(char* key, char* v, ModIni* m)
+{
+    PackLock k;
+    char *w[5], *c = strchr(key, ':');
+    long rdt, trig, a, b = 0, h = 0;
+    int n = 0;
+    memset(&k, 0, sizeof(k));
+    for (char* t = SDL_strtok_r(v, " \t", &v); t && n < 5; t = SDL_strtok_r(NULL, " \t", &v)) w[n++] = t;
+    if (!c || c - key != 4 || !n || m->nlocks >= PACK_LOCKS) return -1;
+    *c = 0;
+    if ((rdt = lock_num(key, 16, 0xFFFF)) < 0x1000 || (trig = lock_num(c + 1, 10, 254)) < 0) return -1;
+    a = n > 1 ? lock_num(w[1], 10, 1023) : -1;
+    if (!strcmp(w[0], "blocked") && n == 1) k.kind = LK_BLOCKED;
+    else if ((!strcmp(w[0], "side") || !strcmp(w[0], "unlock")) && n == 2 && a >= 1) k.kind = w[0][0] == 's' ? LK_SIDE : LK_UNLOCK, k.flag = (uint16_t)a;
+    else if (!strcmp(w[0], "key") && n == 4 && a >= 1 && a <= 255 && (b = lock_num(w[2], 10, 1023)) >= 1 && (h = lock_num(w[3], 10, 1023)) >= 0)
+        k.kind = LK_KEY, k.item = (uint8_t)a, k.flag = (uint16_t)b, k.hold = (uint16_t)h;
+    else return -1;
+    k.rdt = (uint16_t)rdt, k.trig = (uint8_t)trig;
+    m->locks[m->nlocks++] = k;
+    return 0;
+}
+
 int modini_parse(const char* text, size_t n, ModIni* m)
 {
-    enum { S_NONE, S_MOD, S_BH, S_RUN, S_SKIP } sec = S_NONE;
+    enum { S_NONE, S_MOD, S_BH, S_RUN, S_LOCKS, S_SKIP } sec = S_NONE;
     const char *p = text, *end = text + n;
     int bad = 0;
     memset(m, 0, sizeof(*m));
@@ -44,14 +77,17 @@ int modini_parse(const char* text, size_t n, ModIni* m)
             if (!(x = strchr(l, ']')) || *trim(x + 1)) { bad++; sec = S_SKIP; continue; }
             *x = 0;
             l = trim(l + 1);
-            sec = !SDL_strcasecmp(l, "mod") ? S_MOD : !SDL_strcasecmp(l, "behaviours") ? S_BH : !SDL_strcasecmp(l, "run") ? S_RUN : S_SKIP;
+            sec = !SDL_strcasecmp(l, "mod") ? S_MOD : !SDL_strcasecmp(l, "behaviours") ? S_BH : !SDL_strcasecmp(l, "run") ? S_RUN
+                : !SDL_strcasecmp(l, "locks") ? S_LOCKS : S_SKIP;
             continue;
         }
         if (!(v = strchr(l, '=')) || v == l || sec == S_NONE) { bad++; continue; }
         *v = 0;
         l = trim(l);
         v = trim(v + 1);
-        if (sec == S_BH) {
+        if (sec == S_LOCKS) {
+            if (lock_line(l, v, m)) bad++;
+        } else if (sec == S_BH) {
             for (size_t i = 0; i < SDL_arraysize(behaviours); i++)
                 if (!SDL_strcasecmp(l, behaviours[i].key)) {
                     if (strcmp(v, "0") && strcmp(v, "1")) bad++;

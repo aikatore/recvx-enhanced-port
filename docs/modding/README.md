@@ -93,10 +93,20 @@ generator = 1.0.0+abc1234
 seed = 1234567            ; decimal
 id = 9f3a0c1d22e4b7aa     ; hex, up to 64 bits
 config = run.json
+
+[locks]                   ; doors the game keeps shut (only while a native BioRand run plays)
+1060:8 = side 600         ; room file 1060 (the map's id: stage + 1, room, case), trigger 8: opens once ev_flg 600 is set
+1070:0 = unlock 600       ; using this door sets ev_flg 600 ("You've unlocked the door.")
+1040:1 = key 72 601 602   ; needs the Key With Tag in the bag; using it sets 601; 602 notes a use the game made meanwhile
+A1F0:3 = blocked          ; never opens
 ```
 
 - Unknown sections and keys are skipped, so a newer mod still loads; a line that is none of the
-  above is skipped too and the log says `some lines not understood`. `[locks]` is reserved.
+  above is skipped too and the log says `some lines not understood`.
+- `[locks]` acts only while the game plays a native BioRand run (its generator writes the section): a hand-made
+  pack's lines are read but nothing enforces them. A locked door shows the game's own message ("It's locked.", "It's
+  locked from the other side.", "The door is locked. I can't open it.") and opens once its condition holds; the flags
+  are saved with the game. See [BIORAND_INGAME.md](../BIORAND_INGAME.md) "M7".
 - The log shows `mods: <pack>/mod.ini: <name>, behaviours <mask>` when a pack's `mod.ini` is read
   (at the start and at each title menu).
 - **A pack without `mod.ini`** gets the defaults of whatever selects it. BioRand Classic writes none,
