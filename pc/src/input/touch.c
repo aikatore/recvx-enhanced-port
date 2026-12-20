@@ -695,6 +695,7 @@ int touch_mouse(float* x, float* y, int* held_out)
 /* ---------------------------------------------------------------- the game's side */
 void touch_set_mode(int mode, unsigned confirm, unsigned skip, unsigned cancel, int pause)
 {
+    if (sim && mode != gmode) host_log("touch: frame %llu mode %d\n", (unsigned long long)gs_frame_count(), mode);   /* (TM_*: the checks) */
     gmode = mode; confirm_bits = confirm; skip_bits = skip; cancel_bits = cancel; pause_start = pause;
 }
 

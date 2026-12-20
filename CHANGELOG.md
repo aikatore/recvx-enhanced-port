@@ -10,6 +10,12 @@
   is now Standard, BioRand Legacy or BioRand.
 - **BioRand**: with Show Randomized Item Models, mixed herbs are drawn 2.5 times bigger, so they are easier to see.
 
+### Fixes
+
+- **Android**: documents can be read page by page and closed with the touch controls (the d-pad's arrows turn the
+  pages, ○ closes); close-up views that wait for ○ or a direction (such as the Palace office's) can be left again, and
+  a question's answers can be chosen during an event.
+
 ## 0.9.1 (2026-12-18)
 
 ### Changes

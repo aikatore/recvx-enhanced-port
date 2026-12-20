@@ -1237,7 +1237,17 @@ village, collision. The render thread (GS emulation, replays: `r_exec`, `r_inter
   nothing. Before, they were play (the dial: a floating stick, only a drag turned it), a cutscene (the
   monitor camera, the Battle Game's select; the crane's and the tanks' scripts set the cinema too: a tap
   confirmed and skipped) or hidden (the keyboard: a tap only confirmed, typing the letter under the
-  cursor). CLOSE is a right click (the item grid closes,
+  cursor). Also `TM_DPAD`: a document read page by page (`touch_glue.c file_reading`: `fileview.c`
+  FileViewMain, `fvwork.mode_00` 2 with the status screen's `statusflg` 0x800; a file picked up, opened on
+  FILE, an item read with CHECK; the page turns with the d-pad's left / right, before only a drag on the
+  stick did), and an event or cutscene whose room script waits for a button a tap does not give
+  (`pad_check` wraps `bhScenarioJmpT[0x5d]`, `bhPadCheck`, while the touch controls are on and records the
+  bits its modes 0-2 ask for this game frame and the last; any but the key type's confirm 0xB00: the
+  close-ups that wait for cancel or a direction to go back, e.g. 1/09's event 13, before a cutscene where a
+  tap only confirmed: no way out). The game's own menus come before the cutscene mode (a question in an
+  event's cinema). `pc/tools/touch_doc_check.sh` checks the reader and 1/09's close-up in the simulation
+  (`touch:` lines `mode N` with every mode change, `document page N`); the screens checked are listed in
+  [ANDROID.md](ANDROID.md#screens-that-take-input). CLOSE is a right click (the item grid closes,
   other states step back; without the menu mouse the key type's cancel bits). The layout: the default
   (`touch_layout`) keeps the stick and the face buttons above y 362 of the 2D screen and the face buttons
   in from the edge, clear of the HUD's corner (`overlay.cpp hud_draw`); the editor (`touch_edit_*`,
