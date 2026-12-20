@@ -71,6 +71,10 @@ int modini_parse(const char* text, size_t n, ModIni* m)
                 unsigned long long s = strtoull(v, &e, 10);
                 if (!*v || *e || *v == '-' || s > 0xFFFFFFFFull) bad++;
                 else m->seed = (uint32_t)s, m->run = 1;
+            } else if (!SDL_strcasecmp(l, "gold_lugers")) {
+                long r = strtol(v, &e, 10);
+                if (!*v || *e || r < 1 || r > 255) bad++;
+                else m->gold_lugers = (int)r;
             } else if (!SDL_strcasecmp(l, "id")) {
                 unsigned long long s = strtoull(v, &e, 16);
                 if (!*v || *e || *v == '-' || strlen(v) > 16) bad++;

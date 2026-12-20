@@ -55,6 +55,7 @@ namespace brn
             d.Kind = Str(n, "kind");
             d.Max = Int(n, "max", 0);
             d.Size = Int(n, "size", 1);
+            d.Weapon = bj_get(n, "weapon") && bj_get(n, "weapon")->type == BJ_BOOL && bj_get(n, "weapon")->b;
             const BjNode* a = bj_get(n, "ammo");
             for (const BjNode* x = a ? a->kid : nullptr; x; x = x->next)
             {
@@ -89,14 +90,58 @@ namespace brn
         return d != cat.end() && Stackable(d->second.Kind) ? std::min(std::max(amount, 0), 255) : 0;
     }
 
+    const ItemDef& ItemOf(const Catalogue& cat, int id)
+    {
+        static const ItemDef none;
+        auto d = cat.find(id);
+        return d == cat.end() ? none : d->second;
+    }
+
+    std::vector<Slot> ReadSlots(const BjNode* map, const Catalogue& cat)
+    {
+        std::map<std::string, Slot> by;
+        const BjNode* rooms = bj_get(map, "rooms");
+        for (const BjNode* r = rooms ? rooms->kid : nullptr; r; r = r->next)
+        {
+            const BjNode* items = bj_get(r, "items");
+            for (const BjNode* e = items ? items->kid : nullptr; e; e = e->next)
+            {
+                std::string key = SlotKey(e);
+                if (key.empty() || !SlotInGame(e, false))   // (doors are not randomized yet: milestone M8)
+                    continue;
+                auto it = by.find(key);
+                Slot& s = by[key];
+                if (it == by.end())
+                {
+                    s.Key = key, s.Place = r->key, s.Room = Str(r, "name");
+                    s.Item = Int(e, "type", 0), s.Amount = Int(e, "amount", 0);
+                }
+                else if (strcmp(r->key, s.Place.c_str()) < 0)
+                    s.Place = r->key, s.Room = Str(r, "name");
+                s.Entries.push_back({r->key, e});
+                std::string pr = Str(e, "priority");
+                s.Low |= pr == "low";
+                s.Fixed |= pr == "fixed";
+            }
+        }
+        std::vector<Slot> out;
+        for (auto& [k, s] : by)
+        {
+            const std::string& kind = ItemOf(cat, s.Item).Kind;
+            s.Name = "items/" + s.Place + "/" + (k[0] == 'f' ? k.substr(1) : k);
+            if (s.Fixed)
+                s.Keep = "fixed";
+            else if (kind == "document" || kind == "special" || kind == "none" || kind.empty())
+                s.Keep = kind.empty() ? "unknown item" : kind;
+            out.push_back(s);
+        }
+        std::sort(out.begin(), out.end(), [](const Slot& a, const Slot& b) { return a.Name < b.Name; });
+        return out;
+    }
+
     namespace
     {
-        const ItemDef& Of(const Catalogue& cat, int id)
-        {
-            static const ItemDef none;
-            auto d = cat.find(id);
-            return d == cat.end() ? none : d->second;
-        }
+        const ItemDef& Of(const Catalogue& cat, int id) { return ItemOf(cat, id); }
 
         // the start inventory: words in the order they are given, at most the bag's 8 cells
         struct Bag
@@ -130,58 +175,6 @@ namespace brn
                 return w;
             }
         };
-
-        struct Slot
-        {
-            std::string Key, Place, Name, Room;   // Name: the decision (items/<place>/<flag>)
-            int Item = 0, Amount = 0;             // the disc's
-            bool Low = false;                     // priority low: weapons go to the others first
-            std::string Keep;                     // why it keeps the disc's item, "" randomized
-        };
-
-        std::vector<Slot> ReadSlots(const BjNode* map, const Catalogue& cat)
-        {
-            std::map<std::string, Slot> by;
-            const BjNode* rooms = bj_get(map, "rooms");
-            for (const BjNode* r = rooms ? rooms->kid : nullptr; r; r = r->next)
-            {
-                const BjNode* items = bj_get(r, "items");
-                for (const BjNode* e = items ? items->kid : nullptr; e; e = e->next)
-                {
-                    std::string key = SlotKey(e);
-                    if (key.empty() || !SlotInGame(e, false))   // (doors are not randomized yet: milestone M8)
-                        continue;
-                    auto it = by.find(key);
-                    Slot& s = by[key];
-                    if (it == by.end())
-                    {
-                        s.Key = key, s.Place = r->key, s.Room = Str(r, "name");
-                        s.Item = Int(e, "type", 0), s.Amount = Int(e, "amount", 0);
-                    }
-                    else if (strcmp(r->key, s.Place.c_str()) < 0)
-                        s.Place = r->key, s.Room = Str(r, "name");
-                    std::string pr = Str(e, "priority");
-                    s.Low |= pr == "low";
-                    if (pr == "fixed")
-                        s.Keep = "fixed";
-                }
-            }
-            std::vector<Slot> out;
-            for (auto& [k, s] : by)
-            {
-                const std::string& kind = Of(cat, s.Item).Kind;
-                s.Name = "items/" + s.Place + "/" + (k[0] == 'f' ? k.substr(1) : k);
-                if (!s.Keep.empty())
-                    ;
-                else if (StartsWith(kind, "key/"))
-                    s.Keep = "key item";
-                else if (kind == "document" || kind == "special" || kind == "none" || kind.empty())
-                    s.Keep = kind.empty() ? "unknown item" : kind;
-                out.push_back(s);
-            }
-            std::sort(out.begin(), out.end(), [](const Slot& a, const Slot& b) { return a.Name < b.Name; });
-            return out;
-        }
 
         std::string GivenJson(int item, int amount, const std::string& keep)
         {
@@ -335,6 +328,9 @@ namespace brn
         const uint32_t seed = _in.Seed;
         std::vector<Slot> slots = ReadSlots(_in.Map, cat);
         std::vector<int> give(slots.size(), -1), amount(slots.size(), 0);   // -1: not decided yet
+        for (Slot& s : slots)   // (the key stage's: decided there)
+            if (_mod.KeySlots.count(s.Key))
+                s.Keep = "key stage";
 
         // weapons: one of each enabled group the start inventory does not have, to normal-priority slots first
         struct Weapon
@@ -345,7 +341,11 @@ namespace brn
         auto info = [&](const ItemDef& d) { return Weapon{&d, Switch("items/weapon/enabled/" + d.Kind)}; };
         std::set<std::string> groups;
         std::vector<Weapon> placed;
-        for (const Given& w : _mod.Inventory)
+        std::vector<Given> have = _mod.Inventory;   // (and a weapon the key stage placed: the Shotgun a door requires)
+        for (const Slot& s : slots)
+            if (_mod.KeySlots.count(s.Key) && _mod.Slots.count(s.Key))
+                have.push_back(_mod.Slots[s.Key]);
+        for (const Given& w : have)
             if (StartsWith(Of(cat, w.Item).Kind, "weapon/"))
             {
                 placed.push_back(info(Of(cat, w.Item)));
@@ -446,10 +446,15 @@ namespace brn
                 amount[(size_t)pr.Slot] = lo + (int)Rng(seed, {slots[(size_t)pr.Slot].Name, "amount"}).Below((uint32_t)(hi - lo + 1));
             }
 
-        int moved = 0, kept = 0;
+        int moved = 0, kept = 0, keys = 0;
         for (size_t i = 0; i < slots.size(); i++)
         {
             const Slot& s = slots[i];
+            if (_mod.KeySlots.count(s.Key))
+            {
+                keys++;
+                continue;
+            }
             std::string keep = !s.Keep.empty() ? s.Keep : give[i] < 0 ? "nothing to place" : "";
             if (!keep.empty())
             {
@@ -464,6 +469,7 @@ namespace brn
                        s.Room.c_str());
             moved++;
         }
-        _log.Linef("items: %d slots, %d randomized (%d weapons), %d kept; %d item kinds by the distribution", (int)slots.size(), moved, (int)nweapons, kept, (int)weights.size());
+        _log.Linef("items: %d slots, %d randomized (%d weapons), %d kept, %d the key stage's; %d item kinds by the distribution", (int)slots.size(),
+                   moved, (int)nweapons, kept, keys, (int)weights.size());
     }
 }

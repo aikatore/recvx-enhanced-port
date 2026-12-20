@@ -13,6 +13,7 @@
 #include "../../decomp/include/ps2/veronica/prog/sdfunc.h"
 #include "../src/host/biorand.h"
 #include "../src/host/modpack.h"
+#include "../src/host/brn.h"
 #include "../src/host/lang.h"
 #include "../src/host/biorand_opts.h"
 #include "../src/host/actors.h"
@@ -82,6 +83,9 @@ void pc_biorand_stamp(void)
 
 /* sub1.c ItemBoxChange: BioRand places key items anywhere, so Claire may box the Security Card/File and Crystal, and take key items out of the box in the Antarctic mansion study (9/26) */
 int pc_biorand_box_any(void) { return pack_behaviour(BH_BOX_KEYS); }
+/* native BioRand (docs/BIORAND_INGAME.md "M6"): the rounds a Gold Lugers pickup (item 33) is loaded with, the run's
+   mod.ini [run] gold_lugers (retail empties Claire's; they fire as they are). 0 (retail) in any other game, legacy too */
+int pc_pickup_rounds(int item) { return item == 33 && brn_playing() ? pack_ini()->gold_lugers : 0; }
 
 /* ps2_LoadScreen.c and the lobby: the save just read (card bytes from sys->version) decides this game's BioRand state
    (biorand_game): a plain save plays without BioRand, a save of the pack there with it. A BioRand save whose pack is

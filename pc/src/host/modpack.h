@@ -9,7 +9,8 @@
      [mod]         name, kind (informational), disc (the disc it was made from; read, not checked yet),
                    ignore = NAME[, NAME...] (files of the folder never served, e.g. ADV.AFS/2)
      [behaviours]  rifle_ammo_stack, nosferatu_cure, box_key_items, script_weapon_skip, start_kit = 0 or 1 (default 0)
-     [run]         a generated mod's generator (version), seed (decimal), id (hex), config (file name); read, used later
+     [run]         a generated mod's generator (version), seed (decimal), id (hex), config (file name); read, used later;
+                   gold_lugers (the Gold Lugers' rounds at their pickup, a native run's: biorand_glue.c pc_pickup_rounds)
      [locks]       reserved (runtime door locks, not read yet)
    Unknown sections and keys are skipped (newer mods); a line that is none of these is counted as malformed and skipped. */
 #ifndef RECVX_MODPACK_H
@@ -35,6 +36,7 @@ typedef struct ModIni {
     uint32_t seed;
     uint64_t id;
     int run;                              /* [run] has a seed or an id */
+    int gold_lugers;                      /* [run] gold_lugers: the Gold Lugers' rounds at their pickup (1..255), 0 none */
 } ModIni;
 
 /* text (n bytes, no NUL needed) into *m (zeroed first); the count of malformed lines, 0 all well */

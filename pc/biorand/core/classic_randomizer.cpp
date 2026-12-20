@@ -70,17 +70,17 @@ namespace brn
         Vanilla("locks", Option("locks/random") == 1 ? "asked for, not implemented yet" : "off");
     }
 
-    // CS/KeyRandomizer.cs over biorand_routing (M6): attempts with "keys/a<attempt>" streams
-    void ClassicRandomizer::Keys()
-    {
-        Attempts("keys", [&](int) { Vanilla("keys", "key items stay where the disc has them"); });
-    }
+    // (the key stage, CS/KeyRandomizer.cs over biorand_routing: keys.cpp)
 
     biorand::routing::Route ClassicRandomizer::FindRoute(const char* stage, uint64_t seed, biorand::routing::GraphPtr graph)
     {
         namespace rt = biorand::routing;
         rt::RouteFinderOptions o;
-        int checks = 0;
+        int checks = 0, deadends = 0;
+        o.DebugDeadendCallback = [&](const rt::DeadEndInfo&) {   // (CS/KeyRandomizer.cs: 1000 dead ends, then it gives up)
+            if (++deadends >= 1000)
+                throw StageFailure("failed to find a route, possibly a lack of slots to place keys (1000 dead ends)");
+        };
         o.SolverStepBudget = _in.SolverSteps;
         o.AcceptOutOfSteps = false;   // (the plan's choice: retry; IntelOrca's accept stays an option of the library)
         o.Interrupt = [&](uint64_t) {   // only a cancel: no time limit (steps alone decide, IntelOrca)

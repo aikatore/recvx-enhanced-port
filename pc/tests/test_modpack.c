@@ -48,6 +48,9 @@ int main(int argc, char** argv)
                 "[run]\nseed = -1\nseed = 12x\nseed = 4294967296\nid = zz\nid = 00000000000000001\n", &m) == 10);
     CHECK(m.behaviours == BH_START_KIT && !m.name[0] && !m.run);
     CHECK(parse("[run]\nseed = 4294967295\nid = FFFFFFFFFFFFFFFF\n", &m) == 0 && m.seed == 4294967295u && m.id == ~0ull);
+    /* the Gold Lugers' rounds (native BioRand M6): 1..255, else malformed and 0 */
+    CHECK(parse("[run]\ngold_lugers = 14\n", &m) == 0 && m.gold_lugers == 14);
+    CHECK(parse("[run]\ngold_lugers = 0\ngold_lugers = 256\ngold_lugers = x\n", &m) == 3 && m.gold_lugers == 0);
     /* an overlong line is malformed; an overlong value is cut */
     {
         static char t[2048];
