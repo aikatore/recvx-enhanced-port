@@ -11,7 +11,10 @@
 //    sequence, which moved 246 of 256), so the guard here is loose: at most 20% of the randomized slots per item of
 //    the option's kind. A stack size step changes no slot's item, only amounts of that kind; every other option is
 //    reported (a weapon on or off, the start inventory: allowed knock-on effects).
-// The lock options (M7) are swept at the end, with the lock randomizer on.
+// The lock options (M7) are swept at the end, with the lock randomizer on, then the door options (M8: door rando is on
+// by default): one step of doors/rooms each way and one segment less move no inventory decision and no seed; the doors,
+// locks, keys and items they move are reported (the door stage grows each segment step by step: its knock-on effects
+// stay inside it and the stages after it, REQUIREMENTS §10's exception).
 // Usage: test_biorand_sweep [SEEDS] (default 40; the proof used 200)
 #include "../capi.h"
 #include "../core/brn_config.h"
@@ -146,7 +149,8 @@ int main(int argc, char** argv)
                     auto d = cat.find(atoi(ItemOf(v).c_str()));
                     return !ItemOf(v).empty() && d != cat.end() && !d->second.Kind.compare(0, 4, "key/");
                 };
-                bool independent = !name.compare(0, 6, "seeds/") || name == "doors" || name == "locks" || (name == "keys" && !stage) ||
+                // (door rando's layouts move only when the key stage fails every attempt of one, as items/random can make it)
+                bool independent = !name.compare(0, 6, "seeds/") || (!name.compare(0, 5, "doors") && !stage) || name == "locks" || (name == "keys" && !stage) ||
                                    (item_opt && !name.compare(0, 10, "inventory/")) ||
                                    (!stage && !name.compare(0, 6, "items/") && w != was.end() && (isKey(w->second) || isKey(val)));
                 if (independent && !same)
@@ -196,6 +200,7 @@ int main(int argc, char** argv)
         };
         std::vector<int> lv = v0;
         set(lv, "locks/random", 1);
+        set(lv, "doors/random", -1);   // (M7's measure, without door rando: with it a lock layout no key route fits moves the doors too)
         brn_cfg_write(&def, lv.data(), buf.data(), buf.size());
         std::vector<std::map<std::string, std::string>> lbase;
         for (int s = 1; s <= seeds; s++)
@@ -257,6 +262,65 @@ int main(int argc, char** argv)
                 ml = std::max(ml, nl), mk = std::max(mk, nk), mo = std::max(mo, no);
             }
             printf("%-48s %3lld/%-3d %3lld/%-3d %3lld/%-3d\n", what, sl / seeds, ml, sk / seeds, mk, so / seeds, mo);
+        }
+    }
+    // the door stage (M8): door rando on (the default)
+    {
+        auto set = [&](std::vector<int>& v, const char* id, int d) {
+            int i = brn_def_find(&def, id);
+            v[(size_t)i] = std::max(0, std::min(def.item[i].count - 1, v[(size_t)i] + d));
+        };
+        printf("%-48s %6s %6s %6s %6s  (per run, mean / max)\n", "door option one step", "doors", "locks", "keys", "others");
+        for (int c = 0; c < 3; c++)
+        {
+            std::vector<int> v = v0;
+            const char* what = c == 0 ? "doors/rooms +0.05" : c == 1 ? "doors/rooms -0.05" : "doors/segments -1";
+            set(v, c < 2 ? "doors/rooms" : "doors/segments", c == 0 ? 1 : -1);
+            brn_cfg_write(&def, v.data(), buf.data(), buf.size());
+            long long sd = 0, sl = 0, sk = 0, so = 0;
+            int md = 0, ml = 0, mk = 0, mo = 0;
+            for (int s = 1; s <= seeds; s++)
+            {
+                auto now = Split(Decisions((uint32_t)s, buf.data()));
+                const auto& was = base[(size_t)s - 1];
+                if (now.empty() || was.empty())
+                {
+                    printf("FAIL %s: seed %d did not generate\n", what, s);
+                    fails++;
+                    continue;
+                }
+                auto isKey = [&](const std::string& v) {
+                    auto d = cat.find(atoi(ItemOf(v).c_str()));
+                    return !ItemOf(v).empty() && d != cat.end() && !d->second.Kind.compare(0, 4, "key/");
+                };
+                int nd = 0, nl = 0, nk = 0, no = 0;
+                std::set<std::string> names;
+                for (const auto& d : now)
+                    names.insert(d.first);
+                for (const auto& d : was)
+                    names.insert(d.first);
+                for (const std::string& name : names)
+                {
+                    auto w = was.find(name);
+                    auto n = now.find(name);
+                    if (w != was.end() && n != now.end() && w->second == n->second)
+                        continue;
+                    if (!name.compare(0, 5, "doors"))
+                        nd++;
+                    else if (!name.compare(0, 5, "locks"))
+                        nl++;
+                    else if (!name.compare(0, 6, "items/"))   // (a slot of a room the layout adds or removes too)
+                        ((w != was.end() && isKey(w->second)) || (n != now.end() && isKey(n->second)) ? nk : no)++;
+                    else
+                    {
+                        printf("FAIL %s: seed %d: %s moved\n", what, s, name.c_str());
+                        fails++;
+                    }
+                }
+                sd += nd, sl += nl, sk += nk, so += no;
+                md = std::max(md, nd), ml = std::max(ml, nl), mk = std::max(mk, nk), mo = std::max(mo, no);
+            }
+            printf("%-48s %3lld/%-3d %3lld/%-3d %3lld/%-3d %3lld/%-3d\n", what, sd / seeds, md, sl / seeds, ml, sk / seeds, mk, so / seeds, mo);
         }
     }
     brn_def_free(&def);

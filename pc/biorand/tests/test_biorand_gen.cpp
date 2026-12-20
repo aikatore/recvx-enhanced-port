@@ -29,7 +29,7 @@ namespace fs = std::filesystem;
 static int fails;
 #define CHECK(c) ((c) ? (void)0 : (void)(fails++, printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c)))
 
-static const uint64_t kGolden = 0x61d0059b06392ac8ull;   // all cases' run.json, digested in order (printed on a mismatch)
+static const uint64_t kGolden = 0x779d6dbf388e7b20ull;   // all cases' run.json, digested in order (printed on a mismatch)
 
 static std::string Slurp(const fs::path& p)
 {
@@ -112,7 +112,7 @@ int main(int argc, char** argv)
 {
     // golden decisions
     static const uint32_t seeds[] = {1, 2, 3, 42, 123456};
-    static const char* const cfgs[] = {"{}", "{\"doors/random\":true}", "{\"locks/random\":true,\"locks/ratio\":0.5}",
+    static const char* const cfgs[] = {"{}", "{\"doors/random\":false}", "{\"locks/random\":true,\"locks/ratio\":0.5}",
                                        "{\"items/distribution/ammo/handgun\":1,\"items/distribution/health/g\":0,\"enemies/random\":true,"
                                        "\"inventory/primary/none\":false,\"inventory/max\":2}",
                                        "{\"items/random\":false,\"inventory/weapon/knife\":\"Random\"}"};
@@ -141,11 +141,11 @@ int main(int argc, char** argv)
     std::string d = Canon("{}");
     CHECK(!d.empty() && d == Canon(d.c_str()));
     CHECK(d == Canon("\xEF\xBB\xBF{ // a user's file\n \"unknown/option\": 3, }"));
-    CHECK(Canon("[1") .empty() && Canon("{\"doors/random\":true}") != d);
+    CHECK(Canon("[1") .empty() && Canon("{\"doors/random\":false}") != d);
     CHECK(brn_run_id(1, d.c_str()) == brn_run_id(1, d.c_str()) && brn_run_id(1, d.c_str()) != brn_run_id(2, d.c_str()));
-    CHECK(brn_run_id(1, d.c_str()) != brn_run_id(1, Canon("{\"doors/random\":true}").c_str()));
+    CHECK(brn_run_id(1, d.c_str()) != brn_run_id(1, Canon("{\"doors/random\":false}").c_str()));
     CHECK(Decisions(1, "{}") == Decisions(1, d.c_str()));   // (a config and its canonical form are one run)
-    CHECK(Decisions(1, "{}").find("\"seeds/enemies\":") != std::string::npos && Decisions(1, "{}").find("\"doors\":\"vanilla\"") != std::string::npos);
+    CHECK(Decisions(1, "{}").find("\"seeds/enemies\":") != std::string::npos && Decisions(1, "{\"doors/random\":false}").find("\"doors\":\"vanilla\"") != std::string::npos);
     CHECK(Value(Decisions(1, "{}"), "seeds/enemies") == Value(Decisions(1, "{\"enemies/random\":true,\"doors/random\":true}"), "seeds/enemies"));   // (independent)
 
     // retries: a failed attempt is logged and retried; MaxAttempts failures fail the run
@@ -248,7 +248,7 @@ int main(int argc, char** argv)
     std::string runs = dir.u8string();
     FakeDisc disc;
     BrnProgress p{};
-    const char* fc = "{\"items/random\":false}";   // (the made-up disc has no rooms but 0/0)
+    const char* fc = "{\"items/random\":false,\"doors/random\":false}";   // (the made-up disc has no rooms but 0/0)
     std::string f = Canon(fc);
     char hex[17];
     snprintf(hex, sizeof(hex), "%016llx", (unsigned long long)brn_run_id(7, f.c_str()));

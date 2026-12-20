@@ -33,7 +33,7 @@ file(CONFIGURE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/gen/rdx_names.inc CONTENT "${r
 set(BRN_CXX CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF POSITION_INDEPENDENT_CODE ON
             C_VISIBILITY_PRESET hidden CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
 add_library(biorand_gen STATIC core/brn_json.c core/brn_config.c core/gen_log.cpp core/mod_builder.cpp
-            core/classic_randomizer.cpp core/items.cpp core/keys.cpp core/locks.cpp cvx/disc.cpp cvx/lz.cpp cvx/mod_writer.cpp cvx/rooms.cpp ../src/host/parse.c)
+            core/classic_randomizer.cpp core/doors.cpp core/items.cpp core/keys.cpp core/locks.cpp cvx/disc.cpp cvx/lz.cpp cvx/mod_writer.cpp cvx/rooms.cpp cvx/doors.cpp ../src/host/parse.c)
 set_target_properties(biorand_gen PROPERTIES ${BRN_CXX})
 target_include_directories(biorand_gen PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/core ${CMAKE_CURRENT_SOURCE_DIR}/../include)
 target_include_directories(biorand_gen PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/gen)
@@ -104,6 +104,10 @@ if(NOT ANDROID)
     set_tests_properties(biorand_keys PROPERTIES TIMEOUT 600)
     add_test(NAME biorand_locks COMMAND test_biorand_keys 30 1 30 locks)   # (M7: the lock randomizer on, the walk through its locks)
     set_tests_properties(biorand_locks PROPERTIES TIMEOUT 600)
+    add_test(NAME biorand_doors COMMAND test_biorand_keys 100 1 100 doors)   # (M8: door rando, the walk over run.json's doors, the door checks)
+    set_tests_properties(biorand_doors PROPERTIES TIMEOUT 600)
+    add_test(NAME biorand_doors_locks COMMAND test_biorand_keys 40 1 40 doors,locks)
+    set_tests_properties(biorand_doors_locks PROPERTIES TIMEOUT 600)
     # the room pass on the disc (RECVX_ISO; skipped without it): written rooms parse, every slot gives what run.json says
     add_executable(test_biorand_disc tests/test_biorand_disc.cpp ../src/import/chd.c ../src/host/fileio.c
                    $<$<TARGET_EXISTS:glibc_compat>:$<TARGET_OBJECTS:glibc_compat>>)

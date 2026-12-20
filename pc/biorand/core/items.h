@@ -35,7 +35,8 @@ namespace brn
     // Rdt.GetCvPickupQuantity
     int PickupQuantity(const Catalogue& cat, int item, int amount);
 
-    // A slot (items.cpp ReadSlots): every map entry of one identity (doors not randomized), named by its first place
+    // A slot (items.cpp ReadSlots): every map entry of one identity (in the game with or without door rando), named by
+    // its first place
     struct Slot
     {
         std::string Key, Place, Name, Room;   // Name: the decision (items/<place>/<flag>)
@@ -46,6 +47,6 @@ namespace brn
         std::vector<std::pair<std::string, const BjNode*>> Entries;   // its map entries: place, entry
     };
     // the slots in name order; Keep set for fixed slots, documents, special and unknown items (key items: the key stage)
-    std::vector<Slot> ReadSlots(const BjNode* map, const Catalogue& cat);
+    std::vector<Slot> ReadSlots(const BjNode* map, const Catalogue& cat, bool doors);
     const ItemDef& ItemOf(const Catalogue& cat, int id);   // (an empty one for an id the catalogue lacks)
 }

@@ -6,7 +6,7 @@
         {
           "label": "Door Randomizer",
           "items": [
-            { "id": "doors/random", "label": "Randomize Doors", "description": "Connect doors to other rooms than in the original game.", "type": "switch", "default": false },
+            { "id": "doors/random", "label": "Randomize Doors", "description": "Connect doors to other rooms than in the original game.", "type": "switch", "default": true },
             { "id": "doors/segments", "label": "Number of Segments", "description": "The game is built in parts; a part needs no key items from the parts before it.", "type": "range", "min": 1, "max": 4, "step": 1, "default": 4 },
             { "id": "doors/rooms", "label": "Number of Rooms", "description": "The share of the game's rooms the doors lead through.", "type": "percent", "min": 0, "max": 1, "step": 0.05, "default": 0.6 }
           ]

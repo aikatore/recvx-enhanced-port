@@ -2064,7 +2064,8 @@ and game frames for game-state aids, as noted. Co-op test aids (`RECVX_COOP_*`,
 | `RECVX_FLAGS="set:bit,..."` | set story flags at the first game frame (1 `ev_flg`, 2 `ky_flg`, 3 `ed_flg`, 7 `it_flg`, 8 `mp_flg`) |
 | `RECVX_TEST_READ_HOLD=n` | each room file takes n more frames to read (`system.c`, as from the disc or the PS2's wait for a pad's vibration): the room data stay cleared that long (`pc/tools/coop_roomchange_check.sh`) |
 | `RECVX_INF_AMMO=1`, `RECVX_INF_HEALTH=1`, `RECVX_UNLOCK=1` | infinite ammo / health / unlock all cheats on (unlock all logs each key it uses: `unlock: item N used in S/R, taken` or `nothing reacts`). `RECVX_UNLOCK="f:0/1,..."` switches unlock all at game frame f; a switch in a room logs each lock the entry script set up by the key: `unlock: S/R entry script block X now takes its then/else part` |
-| `RECVX_NOCLIP="f:mode,..."` | noclip mode 0/1/2 from game frame f, logs position every 15 frames |
+| `RECVX_NOCLIP="f:mode,..."` | noclip mode 0/1/2 from game frame f, logs position (with the room's case) every 15 frames |
+| `RECVX_BRN_RUN=dir` | the next game from the title plays that native BioRand run folder (`<mods>/biorand-runs/<id>`), as GENERATE does (`lobby_glue.c`; the door walks of docs/BIORAND_INGAME.md "M8") |
 | `RECVX_APPEAR="f:chr,..."` | set "Character Model" (`coop_char` value) at game frame f |
 | `RECVX_EFFECT="f:effno:type:mode1"` | spawn effect effno at the player (e.g. `60:110:0:1`: full-screen distortion) |
 | `RECVX_EFF_MODE1="f:id:type:mode1,..."` | set mode1 of every live effect of that id and type at game frame f (`40:263:0:1` in 5/82: the fires laid out in Alexia's hall burn, as in her fight) |

@@ -6,9 +6,10 @@
 // A stage that can fail runs in Attempts: a failed attempt (StageFailure) is logged with its reason and retried with
 // the next attempt number (which goes into its streams' names, plan §3.5), up to MaxAttempts; then the run fails
 // (GenFailure). The cancel flag is checked between stages and attempts (Cancelled).
-// Milestone M7: the start inventory, the locks (core/locks.cpp), the key items (core/keys.cpp) and the items
-// (core/items.cpp) are real; doors are still a stub that keeps the game as it is ("vanilla") and says so; the seeds are
-// real. The lock stage hands the key stage the doors' new requirements (Requires) and the mod its [locks] lines.
+// Milestone M8: every stage is real - the start inventory (core/items.cpp), the doors (core/doors.cpp: with door rando
+// the later stages read its map, Map()), the locks (core/locks.cpp), the key items (core/keys.cpp), the items
+// (core/items.cpp) and the seeds. The lock stage hands the key stage the doors' new requirements (Requires) and the mod
+// its [locks] lines.
 // The key stage gets its route from FindRoute: the softlock solver's step budget decides (out of steps, the
 // attempt fails and the next attempt's streams are tried). No time limit: steps only (IntelOrca), so every machine
 // gets the same run; a slow one just takes longer.
@@ -21,6 +22,7 @@
 
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -98,6 +100,11 @@ namespace brn
         // an entry's requirements (requires2): a door's as the lock stage left it (a lock's key), else the map's
         std::vector<std::string> Requires(const BjNode* e) const;
 
+        // the map the stages after the doors read: the door stage's (core/doors.cpp: the new targets, its locks and
+        // seals, the unused rooms gone) when doors are randomized, else the input's
+        const BjNode* Map() const { return _doorMap ? _doorMap.get() : _in.Map; }
+        bool DoorRando() const { return _doorMap != nullptr; }   // (the map entries' doorRando filter)
+
     private:
         void CheckCancel() const;
         int Option(const char* id) const;   // the item's value index, -1 when the definition has no such item
@@ -119,5 +126,11 @@ namespace brn
         const GenHooks& _hooks;
         std::map<const BjNode*, std::vector<std::string>> _doorRequires;   // the lock stage's (CS/LockRandomizer.cs AssignDoorLock)
         int _lockAttempt = 0;   // the lock stage's attempt: the key stage failing every attempt moves the locks (plan §3.5)
+        int _doorAttempt = 0;   // the door stage's next attempt: the locks and keys failing every attempt move the doors
+        struct FreeTree
+        {
+            void operator()(BjNode* n) const { bj_free(n); }
+        };
+        std::unique_ptr<BjNode, FreeTree> _doorMap;
     };
 }
