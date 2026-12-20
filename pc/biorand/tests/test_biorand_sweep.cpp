@@ -137,8 +137,16 @@ int main(int argc, char** argv)
             {
                 auto w = was.find(name);
                 bool same = w != was.end() && w->second == val;
-                bool independent = !name.compare(0, 6, "seeds/") || name == "doors" || name == "locks" || name == "keys" ||
-                                   (item_opt && !name.compare(0, 10, "inventory/"));
+                // (items/random switches the key stage too, as staging; the key route depends on no other option of these
+                // pages: a slot holding a key keeps it)
+                bool stage = !strcmp(it.id, "items/random");
+                auto isKey = [&](const std::string& v) {
+                    auto d = cat.find(atoi(ItemOf(v).c_str()));
+                    return !ItemOf(v).empty() && d != cat.end() && !d->second.Kind.compare(0, 4, "key/");
+                };
+                bool independent = !name.compare(0, 6, "seeds/") || name == "doors" || name == "locks" || (name == "keys" && !stage) ||
+                                   (item_opt && !name.compare(0, 10, "inventory/")) ||
+                                   (!stage && !name.compare(0, 6, "items/") && w != was.end() && (isKey(w->second) || isKey(val)));
                 if (independent && !same)
                 {
                     printf("FAIL %s: seed %d: %s moved (%s -> %s)\n", it.id, s, name.c_str(), w == was.end() ? "-" : w->second.c_str(), val.c_str());

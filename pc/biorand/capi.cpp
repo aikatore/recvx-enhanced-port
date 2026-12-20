@@ -21,7 +21,7 @@
 
 namespace
 {
-    const char kVersion[] = "0.2.1";   // the generator: bump whenever any decision can change (it is part of the run id)
+    const char kVersion[] = "0.3.0";   // the generator: bump whenever any decision can change (it is part of the run id)
 
     const char kDefinition[] = {
 #include "brn_options.inc"
@@ -242,6 +242,8 @@ BRN_EXPORT int brn_generate(uint32_t seed, const char* config, BrnRead rd, void*
         brn::WriteRooms(brn::Disc{rd, ctx}, map.n, mod, log, *w, check);
         log.Timing("rooms", NowMs() - t1);
         w->File("run.json", mod.RunJson(kVersion, seed, id, canon));
+        if (mod.LugersRounds)   // (the Gold Lugers' rounds at their pickup: sub1.c GetItem, biorand_glue.c pc_pickup_rounds)
+            seeds += "gold_lugers = " + std::to_string(mod.LugersRounds) + "\n";
         w->File("mod.ini", brn::ModWriter::ModIni(seed, id, kVersion, disc, seeds));
         log.Line("into " + w->Folder());
         log.Timing("all", NowMs() - t0);

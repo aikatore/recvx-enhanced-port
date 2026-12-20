@@ -1464,13 +1464,42 @@ pickups") shows the new item instead of the old one. Picking it up is unchanged 
   arena for at least the original's node count. The spot is moved up or down so the new model's lowest point is where
   the original's was (`rest_shift`; its nodes' rotations are not counted). A spot whose room effect or light follows a
   node the new model lacks keeps its own model.
-- **Small models grow** (2026-12-15, `grow`, always on): a new model whose largest side is under 1.5 units (the green
-  herb pot and the grenade rounds are about 1.5..1.7, the handgun bullets 2.3; an ink ribbon or magnum bullets 1.0, the
+- **Small models grow** (2026-12-15, `grow`, always on): a new model whose largest side is under 1.5 units (the
+  grenade rounds about 1.7, the handgun bullets 2.3, the green herb pot 5.2; an ink ribbon or magnum bullets 1.0, the
   F. Aid Spray 0.5, keys and mixed herbs 0.3..0.9) is scaled up to 1.5, at most 1.6 times: its vertices, node
   translations and bounding spheres in the spawn-pool copy, once at the room load (no cost per frame; normals as they
   are, so it is lit the same). `rest_shift` then puts the grown model's lowest point where the original's was, so it
   grows up from its floor or shelf. A model with vertex chunks other than 51/41 stays as it is. The pickup's trigger
   and record are untouched; an item at its own spot is never scaled. The log line gives `size <largest side> x<factor>`.
+  Mixed herbs (items 24-29: no floor record, their display model, a flat paper packet 0.3 across) always grow 4 times
+  (2026-12-20, the user: 2.5 was still overlooked; 3.5 and 4 compared on a bench, a cabinet top and a desk: 4 reads
+  clearly and stays on its surface).
+- **Resting fixed** (2026-12-20; the user: herbs float): the extent (`extent_node`) restarted its lowest and highest
+  point at the first vertex of every child node (a count of its own call), so a model of several nodes was measured
+  by its last branch only (the green herb pot as y -2.88..-1.46 of -2.88..2.28), and `rest_shift` picked the side to
+  align by the "bulk" of the original (a side above 0: y down), which aligned the tops of a green herb and of what
+  replaced it: a mixed herb there hung 1.4 units above the floor (1.58 up, measured from the bugged extent). y is up
+  (the player's floor is y 0; a green herb's record at py 3 reaches down to 0.12), so the lowest points meet now
+  (moved -2.83 for a mixed herb at a green herb's spot); a spot tilted up to 15 degrees rests too (it was left as it
+  was at any tilt; 4 and 8 degree tilts are common), a model with other vertex chunks is not moved. A tour of 72 room
+  files of a seed-1 native run: 170 swapped spots, moves -2.83..+2.77, 23 not moved (tilted further, or other chunks).
+- **Glint where the record has none** (2026-12-20; the user: replacement models without their glow): the glint is
+  objitm.c's light sweep driven by the record's `aspd`, and every green herb's record has aspd 0 (the game's plants do
+  not glint), so whatever BioRand put there showed without one (105 of those 170 spots, 62%: green herbs are the
+  commonest pickup). Such a spot now gets the game's sweep from `own_glint` (every 80 game frames, Item Glint Brighter
+  every 40, 8 frames of a light of 0.1 x 100, each spot at its own phase): `aspd` 100 so `bhDrawObjItm` lights it, its
+  counters held in the game's sweep state (ct0 2, ct1 1) so objitm.c never ends a sweep and draws no `rand()` for it
+  (as for a spot without a glint), mdflg 0x80 and `ayp` set every frame after the control; `unswap` gives the record's
+  values back. Measured: the spot's brightest tenth 35 -> 46-48 for 2 frames every 40 (handgun bullets at a green herb's
+  spot in 2/8), none before; the room's own pickups unchanged. Screenshots: `recvx-native-biorand/m6-shots/` (outside
+  the repo).
+- **A spot a script fades** (2026-12-20; found by M6's all-scenes sweep): a scene fades a pickup's model by the joints
+  of the room's own model (`bhSetAlphaFadeObject`: first joint, count; `bhControlAlphaFadeObject` then sets each
+  node's material alpha from its polygon list). On a swapped spot that read past the new model's node array: a NULL
+  polygon list on x86_64 (all four scenes of RM_7050 with M6's seed 1, whose spot 0 now shows a key), a heap
+  corruption on i686 (a crash much later, at RM_5010's load). The decomp asks `pc_itemmdl_fade` first: a swapped spot
+  shows its own model again for the rest of the room (logged "faded by a script"). The old binary crashed on the same
+  run's files the same way; with the hook both scenes play.
 - **Lifetime**: the swapped spots' original `ML_WORK`s are put back before the room's textures are released
   (`spawn_release` from `bhReleaseMainTexture`, and on `njReleaseTextureAll`), so the room's own release is the
   original's and nothing points at the copy any more; every frame `itemmdl_check` makes sure a swapped spot's copy is
@@ -1733,6 +1762,95 @@ items changed and a start inventory; key items and doors stay as the disc has th
   the game's load); staging's counting kept as it is, so a ratio step moves ~7% of the slots, not the plan's 3% / 1%;
   the Android memory and time on the tablet are not measured (no
   tablet run in M5).
+
+**M6 (2026-12-20): the key items.** With the item randomizer on, the key items move too (a key stage before the
+items, as staging runs KeyRandomizer then ItemRandomizer under `items/random`); doors stay as the disc has them (M8).
+
+- **The stage** (`pc/biorand/core/keys.cpp`, classic staging's `KeyRandomizer.cs` at 9f86215): the map becomes a graph
+  of common's route finder (`pc/biorand/routing`, unchanged): a node per room (`<key>|<name>`), START joined to the start
+  room, an edge per in-game door (`oneway`, `noreturn`, `unblock`/`unlock` as staging's kinds; `blocked` and `locked`
+  sides left out; the other side of an `unblock` without requirements), an item node per slot (labelled by its decision
+  `items/<place>/<flag>`, so its random priority is its own), the requirements `item(n)`, `room(k)`, `flag(x)`. The
+  route's seed is the stream `keys/a<attempt>`; a failed attempt (no route, a softlock, the solver out of its 2,000,000
+  steps, 1000 dead ends as the C#'s limit) retries with the next. Every slot the route fills gives its key (run.json
+  `items/<place>/<flag>`: `{"amount":1,"item":k}`); the item stage fills the rest (a vanilla key slot no key went to
+  gets an ordinary item). The log has the route finder's own log (each node visited, each key placed and where), the
+  segments, every check's steps.
+- **Deviations from staging, each forced by CVX or its map** (IntelOrca: port as it is; the rest of the code is
+  staging's):
+  - **Two inventories.** CVX switches to Chris at the no-return door 7060 -> 70A0 (`segmentOrder` 2); Claire's bag
+    never reaches him (only the item box is shared, and no route may depend on the player boxing a key for him). The
+    rooms are split into segments at the no-return doors as staging's `GetSegmentTree` does (seed 1: 1000 70 rooms,
+    7000 10 (the plane), 70A0 32 (Chris), A090 33); each key exists once per character, a requirement in a room takes
+    its segment's character's copy, and a slot takes only its character's keys (group 2 Claire, 4 Chris; the map gives
+    slots no group). So a key both need is placed for each: the Eagle Plate twice in all (classic's quantity 2
+    without door rando; it routes as Removable, IntelOrca's kind, needing one at a time for Claire), the music box
+    plate, the octa valve handle, the three proofs, the extinguisher. A flag in two places (4000 and 80C0) is one slot
+    in its first segment's place (two edges made it a passage between Claire's and Chris's rooms).
+  - **"Has the key" requirements.** The map's `requires2` lists are classic's (its ItemRandomiser walked them with a
+    set of items had): one lock is listed on the door and on every item behind it (the Emblem Card on 8 entries, the
+    Octa Valve Handle on 7). Routed as consumable, every entry took a copy of its own and the softlock solver tried
+    every order of them: out of its 2,000,000 steps on 17 of 20 attempts of seed 1, the rest "softlock", no run. So
+    the keys route as reusable (staging's discard keys: the game takes a key away after its use), the Eagle Plate as
+    removable. With no consumable left the softlock check has nothing to order: it runs (as staging's) and proves
+    reachability in 75..146 steps.
+  - **Copies.** The catalogue's CVX `amount` counts copies (ReCvItemHelper's GetItemQuantity), not a pickup's stack: a
+    key only one character needs is required that many times at its use (the Wing Object: the dragonfly takes four,
+    so four are placed); one both need, once per character. A key slot gives the game's own amount.
+  - A room's own `requires2` (classic's room `requires`: a key used there that opens no door of the map: 1050 the
+    Padlock Key, 7050 the Bar Code Sticker, A0E0 the Octa Valve Handle) is one of staging's room flags (an edge to a
+    node of its own), so the key is placed.
+  - The Shotgun (no key, named by 8060's doors and items and A1A0's) is routed as a reusable key (classic placed it
+    as one); the item stage then counts it as a placed weapon.
+  - A slot marked `fixed` keeps its key (the Airport Key, the Control Lever, the Blue and Red Jewels); a requirement
+    of it is that slot reached. The Lighter and the Luger Replica, which nothing requires, keep their slots (the route
+    would never place them: the game would lose them). Documents, special and unknown items keep theirs (as M5).
+  - The other side of a door locked from one side (1080 -> 1090 `locked`, 1090 -> 1080 plain) opens from there only,
+    staging's `unlock` (as a plain two-way edge the locked side was passable: the independent walk below found it).
+  - Two doors joining the same rooms the same way (4100 -> 4120 by trigger 1, and by trigger 3 with the Emblem Card)
+    are one edge, the one with fewer requirements (the graph has one edge per pair); the back side of a no-return door
+    (70A0 -> 7060, no exit on the disc) is none.
+- **The Gold Lugers** (the user: let them fire before they open their door). Retail can equip them for Claire
+  (sub1.c `WeaponSet`: item 33 -> `wpnr_no` 7, dual-wielded, with model, motion, flash and sound) and fires them while
+  they have rounds (RECVX_EQUIP 33 with 10: 10 -> 9 -> 8 -> 7, screenshots `lugers-*.png`); it only loads none: the
+  pickup clears Claire's count (`GetItem`: `sb_id == 33 && ply_id == 0`), `getbulletmax[33]` and `itemdata[33].max` are
+  0 (no reload, no ammo item). In a native run the pickup now gives 1..15 rounds (the catalogue's max; the slot's
+  stream `<slot>/rounds`, run.json's amount of that slot): the generator writes them to mod.ini `[run] gold_lugers`
+  (most such slots are given by a script, with no record's `wrk_no` to carry them), `biorand_glue.c pc_pickup_rounds`
+  returns them only while a native run plays (`brn_playing()`; 0, retail, in any other game and in legacy BioRand),
+  and the decomp's `GetItem` (`TARGET_PC`) sets the count. They stay key item 33: the 2080 door takes them whatever
+  their count. Seed 4, headless: picked up in 10E0 as "Gold Lugers(33) 9", as run.json says. A co-op partner picks up
+  its own copy the same way (both play the same run); nothing new is sent.
+- **The generator version** is 0.3.0 (every key decision new); the golden digest `b394c94fd652e534`, the same on i686
+  and x86_64.
+- **Tests**: `biorand_keys` (`tests/test_biorand_keys.cpp`): N seeds generate (failures, attempts, every softlock
+  check's steps), and an independent walk re-checks each run's decisions (plain code over the map, not the route
+  finder: "has the key" requirements, the two inventories, no-return doors crossed when nothing else is left): every
+  room the story reaches, the end room and every slot holding a key are reached; ctest runs 60 seeds. The proof:
+  **10,000 seeds, 0 failed, 0 retries (every seed's first attempt), all 10,000 re-checked by the walk: 0 not reached;
+  softlock checks 499,968, at most 146 steps (seed 9281), mean 107.** `biorand_sweep`: `items/random` may switch the
+  key stage; no other item or inventory option moves a slot holding a key (the key route depends on none of them).
+  `modpack`: `gold_lugers` parsed (1..255). Headless key pickups in native runs: the Padlock Key (1040), the Sp. Alloy
+  Emblem (10E0), the Rusted Sword (1090) given as run.json says; the Gold Lugers loaded (above).
+- **Proofs** (the final build): `identity_check.sh` old (main 9a5d6c6, built alongside) vs new **without a pack**, 8
+  scenarios (intro play door fx water tour spawn movie): i686 and x86_64, each native and `RECVX_NATIVE3D=0`, and i686
+  vs x86_64 (both renderers): every frame, stream and sample identical; **with a read-only copy of the user's legacy
+  pack** (EXTRA > BIORAND LEGACY > START, item models off, offline): i686 native and x86_64 `RECVX_NATIVE3D=0`, intro
+  play door tour identical. `coop_items/join/roomchange_check.sh` and `coop_lugers_check.sh` (Steve's Luger swap in
+  3/10) pass under `unshare -rn`. ctest on build and build64, the network tests under a namespace. The golden digest
+  the same on i686 and x86_64; the 10,000-seed `biorand_keys` run the same on both. Windows x86/x64 build.
+- **All-scenes sweep** (crash9370's `sweep.py`, every game the native run of seed 1, cast swaps + imported looks +
+  extra enemies in one configuration, i686 and x86_64, 3 workers each): the same per scene on both: ok 457, timeout
+  40, battle-game 23, not-reached 3, 17 stalls (screens the harness does not close; counted HANG, as this build logs no
+  vsync ticks), 1 crash: scene #3 (RM_0000 ev 0:16), the harness limit M5 named (devcine runs the disc's script offset;
+  the start block moved it). RM_7050's four scenes crashed before the fade fix (x86_64; i686 corrupted the heap).
+- **Found by the sweeps, outside M6**: RM_5010 ev 0:15 (the plane's Tyrant 2 scene) crashes at its room load
+  (`SetMtnNormal` <- `bhInitRoomChangePlayer`) after a chain of 59 scenes (one worker's order with 4 workers); the same
+  chain crashes the same way with main's binary and its own M5 run, and with the item models off: older than M6, not
+  caused by its data. RM_7050 ev 0:15 stalls the harness (a screen it does not close) with main's binary and M5 data
+  too. Both left open (separate issues).
+- **Not in M6**: door rando's amounts (the Eagle Plate 3, the music box plate 2: M8); a key given by a script slot
+  keeps that script's own conditions (as M5).
 
 ### The pack as a generic mod pack (2026-12-19, native BioRand milestone M3)
 

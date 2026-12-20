@@ -33,7 +33,7 @@ file(CONFIGURE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/gen/rdx_names.inc CONTENT "${r
 set(BRN_CXX CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF POSITION_INDEPENDENT_CODE ON
             C_VISIBILITY_PRESET hidden CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
 add_library(biorand_gen STATIC core/brn_json.c core/brn_config.c core/gen_log.cpp core/mod_builder.cpp
-            core/classic_randomizer.cpp core/items.cpp cvx/disc.cpp cvx/lz.cpp cvx/mod_writer.cpp cvx/rooms.cpp ../src/host/parse.c)
+            core/classic_randomizer.cpp core/items.cpp core/keys.cpp cvx/disc.cpp cvx/lz.cpp cvx/mod_writer.cpp cvx/rooms.cpp ../src/host/parse.c)
 set_target_properties(biorand_gen PROPERTIES ${BRN_CXX})
 target_include_directories(biorand_gen PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/core ${CMAKE_CURRENT_SOURCE_DIR}/../include)
 target_include_directories(biorand_gen PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/gen)
@@ -95,6 +95,13 @@ if(NOT ANDROID)
     target_compile_options(test_biorand_sweep PRIVATE -Wall)
     add_test(NAME biorand_sweep COMMAND test_biorand_sweep 40)
     set_tests_properties(biorand_sweep PROPERTIES TIMEOUT 600)
+    # the key stage (M6): every seed generates, its softlock checks' steps, and an independent walk reaches everything
+    add_executable(test_biorand_keys tests/test_biorand_keys.cpp)
+    set_target_properties(test_biorand_keys PROPERTIES ${BRN_CXX})
+    target_link_libraries(test_biorand_keys PRIVATE biorand_capi)
+    target_compile_options(test_biorand_keys PRIVATE -Wall -fsigned-char)
+    add_test(NAME biorand_keys COMMAND test_biorand_keys 60)
+    set_tests_properties(biorand_keys PROPERTIES TIMEOUT 600)
     # the room pass on the disc (RECVX_ISO; skipped without it): written rooms parse, every slot gives what run.json says
     add_executable(test_biorand_disc tests/test_biorand_disc.cpp ../src/import/chd.c ../src/host/fileio.c
                    $<$<TARGET_EXISTS:glibc_compat>:$<TARGET_OBJECTS:glibc_compat>>)

@@ -7,6 +7,7 @@
 
 #include <cstdint>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -24,6 +25,8 @@ namespace brn
         // items first) and, by slot identity ("f<it_flg>", "g<globalId>": items.cpp SlotKey), what a randomized slot gives
         std::vector<Given> Inventory;
         std::map<std::string, Given> Slots;
+        int LugersRounds = 0;              // the Gold Lugers' rounds at their pickup (mod.ini [run] gold_lugers), 0 none placed
+        std::set<std::string> KeySlots;   // the slots the key stage decided (a key, or its own key kept): not the item stage's
 
         void Set(const std::string& name, const std::string& json) { _decisions[name] = json; }
         void SetText(const std::string& name, const std::string& text);

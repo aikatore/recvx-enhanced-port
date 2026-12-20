@@ -180,7 +180,12 @@ int main(int argc, char** argv)
                 for (const BjNode* o = bj_get(bj_get(it, "offsets"), rdt.c_str()) ? bj_get(bj_get(it, "offsets"), rdt.c_str())->kid : nullptr; o;
                      o = o->next, ops++)
                 {
-                    const uint8_t* s = &R.d[strtoul(bj_str(o), nullptr, 16)];
+                    // (room 0/0: an operand behind the start inventory's block, inserted at the entry script's head, moved with
+                    // it; a key slot there, the Lockpick's, is randomized since M6)
+                    size_t at = strtoul(bj_str(o), nullptr, 16), x = rd32(R.disc, 0x1C) + rd32(R.disc, rd32(R.disc, 0x1C));
+                    if (R.d.size() != R.disc.size() && at >= x)
+                        at += R.d.size() - R.disc.size();
+                    const uint8_t* s = &R.d[at];
                     int v = s[0] == 0x08 ? s[2] : s[0] == 0x06 ? s[3] : s[0] == 0x11 ? s[1] : s[0] == 0xC7 ? s[2] : s[0] == 0x7C ? s[4] : -1;
                     CHECK(v == item, "%s %s: the script at %s gives %d, run.json %d", rdt.c_str(), key.c_str(), bj_str(o), v, item);
                 }
