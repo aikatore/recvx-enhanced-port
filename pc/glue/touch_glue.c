@@ -15,6 +15,7 @@
 #include "../src/host/lang.h"
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
 
 float pc_hor_scale(void);
 int pc_in_game(void);
@@ -61,20 +62,60 @@ static int dpad_screen(void)
     return 0;
 }
 
+/* a document read page by page (fileview.c FileViewMain, fvwork.mode_00 2 from FileViewInit, with the status screen's
+   0x800): a file picked up, one opened on the inventory's FILE screen, an item read with CHECK (85). The game turns the
+   page with the d-pad's left / right (FileScrollSet: pad_on 0x4 / 0x8) and leaves with confirm or cancel; in the menus'
+   compact set only a drag on the stick turned it (a tap there is a click, which the reader ignores) */
+extern S_WORK swork;    /* sub1.c */
+extern FV_WORK fvwork;  /* fileview.c */
+static int file_reading(void)
+{
+    static int sim = -1, page = -1;
+    int on = pc_game_menu() && (swork.statusflg & 0x800) && fvwork.mode_00 == 2;
+    if (sim < 0) sim = getenv("RECVX_TOUCH_SIM") && atoi(getenv("RECVX_TOUCH_SIM"));
+    if (sim && on && fvwork.page != page) printf("touch: document page %d\n", fvwork.page);   /* (touch_doc_check.sh) */
+    page = on ? fvwork.page : -1;
+    return on;
+}
+
+/* a room script waiting for a button (event.c bhPadCheck, script op 0x5d: "While PadCheck"): its close-up views wait for
+   cancel (1/05's switch panel, 1/09's office, 3/13, 9/18) or a direction (2/04, 0/15, 1/09, 8/00 ...) to go back. A tap
+   in an event only confirms, so there it was a dead end. The bits it asked for this game frame and the last (the op runs
+   each frame its event loops; pad_check wraps the table's entry, installed with the touch controls only) */
+extern unsigned int (*bhScenarioJmpT[256])();
+extern unsigned char* bhScePtr;
+unsigned int bhPadCheck();
+static unsigned int (*pad_check_orig)(), pad_check_hooked;
+static unsigned asked, asked_last;
+static unsigned int pad_check(void)
+{
+    if (bhScePtr[2] <= 2 && bhScePtr[1] < 32) asked |= 1u << bhScePtr[1];   /* (modes 0-2: that bit pressed / held; 3-6 any
+                                                                               button or confirm, which a tap gives) */
+    return pad_check_orig();
+}
+static int script_waits(void)
+{
+    unsigned w = asked | asked_last;
+    asked_last = asked; asked = 0;
+    return (w & ~0xB00u) != 0;   /* (0xB00: the key type's confirm, a tap's) */
+}
+
 /* what the game does, for the input side: the pad in play and on screens with mouse support, else a tap confirms
    (in a cutscene also skips) */
 static int game_mode(void)
 {
-    int play;
+    int play, wait;
     if (!sys) return TM_HIDDEN;
-    if (pc_in_game() && dpad_screen()) return TM_DPAD;
-    if (sys->cb_flg & 0x4) return TM_CUT;
-    if (pc_game_menu()) return TM_GMENU;   /* the inventory, the item box, the files, the map, a message's choices */
+    wait = script_waits() && pc_in_game();
+    if (pc_in_game() && (dpad_screen() || file_reading())) return TM_DPAD;
+    if (pc_game_menu()) return TM_GMENU;   /* the inventory, the item box, the files, the map, a message's choices (also in
+                                              an event's cinema, where a tap only confirmed the highlighted choice) */
+    if (sys->cb_flg & 0x4) return wait ? TM_DPAD : TM_CUT;
     if (g_menu_mouse.active && !g_menu_mouse.play) return TM_MENU;
     /* play: the game running, no event, door or pause (hits and grabs too, where the stick and buttons break free) */
     play = g_menu_mouse.play || (pc_in_game() && (sys->sp_flg & 0x40) && !(sys->ss_flg & 0x400000) && !(sys->cb_flg & 0x5) &&
                                  !(sys->ts_flg & 0x80) && !sys->mn_md0);
-    if (!play) return TM_HIDDEN;
+    if (!play) return wait ? TM_DPAD : TM_HIDDEN;
     return g_tps.on && g_tps.cam_active ? TM_LOOK : TM_PLAY;
 }
 
@@ -237,6 +278,7 @@ void pc_frame_2d(void)
     int mode, ok = pc_keytype_mask(11), skip = pc_keytype_mask(16), cancel = pc_keytype_mask(12);
     float l, r, s = g_touch.size / 100.0f, dx, dy;
     if (!touch_available()) return;
+    if (!pad_check_hooked++ && bhScenarioJmpT[0x5d] == bhPadCheck) pad_check_orig = bhScenarioJmpT[0x5d], bhScenarioJmpT[0x5d] = pad_check;
     touch_set_mode(game_mode(), ok < 0 ? 0x4000 | 0x8 /* Cross, Start */ : (unsigned)ok, skip < 0 ? 0 : (unsigned)skip, cancel < 0 ? 0x2000 /* Circle */ : (unsigned)cancel,
                    pc_in_game() && g_tps.pad_play);
     if (!touch_visible(&mode)) return;

@@ -578,6 +578,10 @@ add_test(NAME recommend COMMAND test_recommend)   # first-start detection: exist
 if(NOT WIN32)   # the same with the game (RECVX_ISO; skipped without): 64 existing recvx.ini byte for byte, the benchmark's save folder too
     add_test(NAME recommend_check COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tools/recommend_check.sh $<TARGET_FILE_DIR:recvx>)
     set_tests_properties(recommend_check PROPERTIES SKIP_RETURN_CODE 77 LABELS disc TIMEOUT 1800)
+    # the touch controls on a document read page by page and on a close-up that waits for cancel (docs/ANDROID.md)
+    add_test(NAME touch_doc_check COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tools/touch_doc_check.sh)
+    set_tests_properties(touch_doc_check PROPERTIES SKIP_RETURN_CODE 77 LABELS disc TIMEOUT 600
+                         ENVIRONMENT "RECVX_BIN=$<TARGET_FILE:recvx>")
     # a room's background SE starts although the room before still faded its own out (sdfunc.c PcStopFadingBgSe):
     # Chris's airport office -> submarine dock, the palace passage's stairs -> the residence's front garden
     add_test(NAME room_ambience_check COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tools/room_ambience_check.sh $<TARGET_FILE_DIR:recvx>)

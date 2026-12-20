@@ -83,13 +83,14 @@ PlayStation controller does (with the game's KEY CONFIG type A and the default b
   (with every Input Devices choice: the screen is not the mouse). In play a tap that misses the pad does
   nothing.
 - In the game's own menus (inventory, item box, files, map, a question's answers) the pad shrinks to the
-  stick, ✕, ○ and CLOSE: tap the items; CLOSE leaves. The stick stays for what taps cannot do there
-  (turning a file's pages).
-- On the screens the game drives with the d-pad (a terminal's keyboard: the passwords, the ID; the
-  temperature dial, the crane, the monitor camera, the tanks; the Battle Game's player and view select;
-  the game over's Retry? Yes / No) the stick becomes a d-pad with ✕ ○ □ △ beside it: a tap on an arrow is
-  one press, holding it repeats as a controller's d-pad does, a diagonal between two arrows moves both
-  ways. A tap elsewhere does nothing there (no letter typed by mistake).
+  stick, ✕, ○ and CLOSE: tap the items; CLOSE leaves. The stick stays for what taps cannot do there.
+- On the screens the game drives with the d-pad (a document you read: ◀ ▶ turn the pages, ○ closes it,
+  ✕ too after ▶ on the last page; a terminal's keyboard: the passwords, the ID; the temperature dial, the
+  crane, the monitor camera, the tanks; the Battle Game's player and view select; the game over's Retry?
+  Yes / No; a close-up view that waits for ○ or a direction to go back) the stick becomes a d-pad with
+  ✕ ○ □ △ beside it: a tap on an arrow is one press, holding it repeats as a controller's d-pad does, a
+  diagonal between two arrows moves both ways. A tap elsewhere does nothing there (no letter typed by
+  mistake).
 - The pad hides in cutscenes, movies, doors and events; there a tap confirms, and in a cutscene or movie
   skips it.
 - A short vibration answers each button press (Vibration on Press). The game's own vibration (OPTION >
@@ -108,6 +109,28 @@ drag a control to move it, pinch it or tap - and + to resize the chosen one (50-
 SHOW, RESET (the default layout), DONE. The layout is kept in `recvx.ini` (`touch_pos_<control> = <x>
 <y> <size> <shown>`, x and y as parts of the screen's width and height, so another resolution or aspect
 keeps it). The floating stick works on the side its ring is on; the look area is the other half.
+
+#### Screens that take input
+
+Every screen where the game waits for the player, with what the touch controls show there (checked on the
+desktop with `RECVX_TOUCH_SIM=1`; the room scripts of all 205 room files were searched for the op that
+waits for a button, `PadCheck`, with `pc/tools/rdx.py script`). Recheck: `pc/tools/touch_doc_check.sh`
+(a document and 1/09's close-up), the `touch: ... mode N` log lines for the others (0 hidden, 1 menu, 2
+play, 4 cutscene, 5 the game's menus, 6 d-pad).
+
+| Screen | Touch shows | Result |
+|---|---|---|
+| Play (also hits, grabs) | the whole pad | ok |
+| Inventory, CHECK (the 3D view), COMBINE, item box, MAP, FILE's binders and list | the game's menus: stick, ✕ ○, CLOSE; taps pick | ok (screens_check's run: mode 5 throughout) |
+| A document read page by page (a file picked up, opened on FILE, an item read with CHECK) | d-pad, ✕ ○ □ △ | **fixed**: was the menus' set, where only a drag on the stick turned a page; now ◀ ▶ turn, ○ closes (touch_doc_check) |
+| "You've filed ..." after a pickup, any message | menus' set / hidden: a tap goes on | ok |
+| A question's choices (the typewriter's ink ribbon, a switch panel's) | the game's menus | ok; now also during an event's cinema (there a tap could only confirm the highlighted choice) |
+| The typewriter's save screen, LOAD GAME | menu: taps are clicks, the pad's buttons work | ok (a save written) |
+| Close-ups whose script waits for ○ (1/05's switch panel, 1/09's office, 3/13, 9/18) or a direction (0/15, 1/00 case 1, 2/04 after the music box, 8/00 case 1, 9/11) | d-pad, ✕ ○ □ △, while the script waits | **fixed**: was a cutscene or hidden, a tap only confirmed: no way out (1/09 reproduced and checked; the others by the same rule) |
+| Scripts that wait for any button (2/05, 3/09 case 1, 7/22, 6/08's confirm) | hidden / cutscene: a tap | ok |
+| Terminals' keyboards, the temperature dial, the crane, the monitor camera, the tanks, the Battle Game's select, the game over's Retry? | d-pad | ok (since 0.9.0) |
+| Piano, portraits, music boxes, Gold Luger, turntable, valve and the other puzzles | no input screen of their own: examine, use an item, a question, then the close-ups above | ok |
+| Cutscenes, movies, doors | hidden: a tap confirms / skips | ok |
 
 ### Other controls
 

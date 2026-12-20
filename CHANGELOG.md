@@ -13,6 +13,9 @@
 ### Fixes
 
 - **Windows**: the game no longer hangs at startup with some wired Xbox 360 controllers.
+- **Android**: documents can be read page by page and closed with the touch controls (the d-pad's arrows turn the
+  pages, ○ closes); close-up views that wait for ○ or a direction (such as the Palace office's) can be left again, and
+  a question's answers can be chosen during an event.
 
 ## 0.9.1 (2026-12-18)
 
