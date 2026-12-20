@@ -1464,13 +1464,35 @@ pickups") shows the new item instead of the old one. Picking it up is unchanged 
   arena for at least the original's node count. The spot is moved up or down so the new model's lowest point is where
   the original's was (`rest_shift`; its nodes' rotations are not counted). A spot whose room effect or light follows a
   node the new model lacks keeps its own model.
-- **Small models grow** (2026-12-15, `grow`, always on): a new model whose largest side is under 1.5 units (the green
-  herb pot and the grenade rounds are about 1.5..1.7, the handgun bullets 2.3; an ink ribbon or magnum bullets 1.0, the
+- **Small models grow** (2026-12-15, `grow`, always on): a new model whose largest side is under 1.5 units (the
+  grenade rounds about 1.7, the handgun bullets 2.3, the green herb pot 5.2; an ink ribbon or magnum bullets 1.0, the
   F. Aid Spray 0.5, keys and mixed herbs 0.3..0.9) is scaled up to 1.5, at most 1.6 times: its vertices, node
   translations and bounding spheres in the spawn-pool copy, once at the room load (no cost per frame; normals as they
   are, so it is lit the same). `rest_shift` then puts the grown model's lowest point where the original's was, so it
   grows up from its floor or shelf. A model with vertex chunks other than 51/41 stays as it is. The pickup's trigger
   and record are untouched; an item at its own spot is never scaled. The log line gives `size <largest side> x<factor>`.
+  Mixed herbs (items 24-29: no floor record, their display model, a flat paper packet 0.3 across) always grow 4 times
+  (2026-12-20, the user: 2.5 was still overlooked; 3.5 and 4 compared on a bench, a cabinet top and a desk: 4 reads
+  clearly and stays on its surface).
+- **Resting fixed** (2026-12-20; the user: herbs float): the extent (`extent_node`) restarted its lowest and highest
+  point at the first vertex of every child node (a count of its own call), so a model of several nodes was measured
+  by its last branch only (the green herb pot as y -2.88..-1.46 of -2.88..2.28), and `rest_shift` picked the side to
+  align by the "bulk" of the original (a side above 0: y down), which aligned the tops of a green herb and of what
+  replaced it: a mixed herb there hung 1.4 units above the floor (1.58 up, measured from the bugged extent). y is up
+  (the player's floor is y 0; a green herb's record at py 3 reaches down to 0.12), so the lowest points meet now
+  (moved -2.83 for a mixed herb at a green herb's spot); a spot tilted up to 15 degrees rests too (it was left as it
+  was at any tilt; 4 and 8 degree tilts are common), a model with other vertex chunks is not moved. A tour of 72 room
+  files of a seed-1 native run: 170 swapped spots, moves -2.83..+2.77, 23 not moved (tilted further, or other chunks).
+- **Glint where the record has none** (2026-12-20; the user: replacement models without their glow): the glint is
+  objitm.c's light sweep driven by the record's `aspd`, and every green herb's record has aspd 0 (the game's plants do
+  not glint), so whatever BioRand put there showed without one (105 of those 170 spots, 62%: green herbs are the
+  commonest pickup). Such a spot now gets the game's sweep from `own_glint` (every 80 game frames, Item Glint Brighter
+  every 40, 8 frames of a light of 0.1 x 100, each spot at its own phase): `aspd` 100 so `bhDrawObjItm` lights it, its
+  counters held in the game's sweep state (ct0 2, ct1 1) so objitm.c never ends a sweep and draws no `rand()` for it
+  (as for a spot without a glint), mdflg 0x80 and `ayp` set every frame after the control; `unswap` gives the record's
+  values back. Measured: the spot's brightest tenth 35 -> 46-48 for 2 frames every 40 (handgun bullets at a green herb's
+  spot in 2/8), none before; the room's own pickups unchanged. Screenshots: `recvx-native-biorand/m6-shots/` (outside
+  the repo).
 - **Lifetime**: the swapped spots' original `ML_WORK`s are put back before the room's textures are released
   (`spawn_release` from `bhReleaseMainTexture`, and on `njReleaseTextureAll`), so the room's own release is the
   original's and nothing points at the copy any more; every frame `itemmdl_check` makes sure a swapped spot's copy is

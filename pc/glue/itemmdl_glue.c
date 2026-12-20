@@ -45,18 +45,26 @@ int spawn_texlist_kept(const NJS_TEXLIST* l);
 #define HEAP_KEEP (1 << 20)
 #define ROOM_KEEP (512 << 10)
 
-static struct { int spot; ML_WORK orig; float dy, side, k; } swapped[SPOTS];
+#define GLINT_ASPD 100
+int pc_item_glint(void);
+
+static struct { int spot, glint; ML_WORK orig; float dy, side, k; } swapped[SPOTS];   /* glint: ours (own_glint) */
 static int nswapped;
+
+/* swapped spot k as the room has it: its model, its height and (own_glint) no glint */
+static void unswap(int k)
+{
+    O_WRK* op = &sys->itwp[swapped[k].spot];
+    op->mdl[0] = swapped[k].orig;
+    op->mlwP = &op->mdl[0];
+    op->py -= swapped[k].dy;
+    if (swapped[k].glint) { op->aspd = 0; op->ct0 = op->ct1 = 0; op->mdflg &= ~0x80; }
+}
 
 /* the swapped spots' own models back (bhReleaseMainTexture before the room's item textures, njReleaseTextureAll) */
 void itemmdl_release(void)
 {
-    for (int k = 0; k < nswapped; k++) {
-        O_WRK* op = &sys->itwp[swapped[k].spot];
-        op->mdl[0] = swapped[k].orig;
-        op->mlwP = &op->mdl[0];
-        op->py -= swapped[k].dy;   /* (as itemmdl_check: also right should the room stay) */
-    }
+    for (int k = 0; k < nswapped; k++) unswap(k);   /* (also right should the room stay) */
     nswapped = 0;
 }
 
@@ -72,8 +80,6 @@ void itemmdl_room_setup(void) { nswapped = 0; }   /* room.c bhSetRoom (spawn_roo
    is 1, so clearing it there is the original state); no extra draw, light or pass. Every frame from biorand_frame
    (after the frame's control, before the next one's: a one-frame lag). Back to Original, the faint ones get their
    record's aspd back (objitm.c bhSetItem's). Each player's own; nothing is sent. */
-#define GLINT_ASPD 100
-int pc_item_glint(void);
 void itemmdl_glint(void)
 {
     static int was;
@@ -91,18 +97,38 @@ void itemmdl_glint(void)
     }
 }
 
+/* A swapped spot whose record has no glint (aspd 0: every green herb's, the game's plants don't glint) would show its new
+   item without one, unlike that item's own pickups: it gets ours, the game's sweep (8 frames of a light of 0.1 * aspd
+   around it) every 80 game frames (Item Glint Brighter: every 40), each spot at its own phase. aspd is set so
+   bhDrawObjItm lights it; the spot's counters are held in the game's sweep state (ct0 2, ct1 1), whose step then
+   never ends a sweep, so objitm.c draws no rand() for it (a spot without a glint draws none in the game either) and
+   only mdflg 0x80 and ayp, set here after the frame's control, decide what is drawn. unswap gives the record's back. */
+static void own_glint(int k, unsigned tick, int brighter)
+{
+    O_WRK* op = &sys->itwp[swapped[k].spot];
+    int t = (int)((tick + 23u * (unsigned)k) % 80u);
+    if (brighter) t %= 40;
+    op->ct0 = 2; op->ct1 = 1;
+    if (t < 8) { op->mdflg |= 0x80; op->ayp = (t + 1) * 8192; }
+    else op->mdflg &= ~0x80;
+}
+
 /* every frame (biorand_glue.c biorand_frame, before the frame is drawn): a swapped spot whose copy or texture list is no
-   longer held (never expected: the release puts the originals back first) logs and shows its original again */
+   longer held (never expected: the release puts the originals back first) logs and shows its original again; the
+   others' own_glint (tick: this call's, one a game frame) */
 void itemmdl_check(void)
 {
     static int logged;
+    static unsigned tick;
+    tick++;
     for (int k = 0; k < nswapped; k++) {
         const ML_WORK* m = &sys->itwp[swapped[k].spot].mdl[0];
-        if (spawn_pool_owns(m->datP) && (!m->texP || spawn_texlist_kept(m->texP))) continue;
+        if (spawn_pool_owns(m->datP) && (!m->texP || spawn_texlist_kept(m->texP))) {
+            if (swapped[k].glint) own_glint(k, tick, pc_item_glint());
+            continue;
+        }
         if (logged++ < 8) host_log("items: spot %d's model or textures were released while shown: its original is back\n", swapped[k].spot);
-        sys->itwp[swapped[k].spot].mdl[0] = swapped[k].orig;
-        sys->itwp[swapped[k].spot].mlwP = &sys->itwp[swapped[k].spot].mdl[0];
-        sys->itwp[swapped[k].spot].py -= swapped[k].dy;
+        unswap(k);
         swapped[k--] = swapped[--nswapped];
     }
 }
@@ -142,8 +168,8 @@ static int extent_node(NJS_CNK_OBJECT* o, const float at[3], float lo[3], float 
                         memcpy(&c, v + at0 + step * i + 4 * a, 4);
                         if (k != 1 && !seen) { c *= k; memcpy(v + at0 + step * i + 4 * a, &c, 4); }
                         c = p[a] + c;
-                        if (!n || c < lo[a]) lo[a] = c;
-                        if (!n || c > hi[a]) hi[a] = c;
+                        if (c < lo[a]) lo[a] = c;   /* (lo/hi start empty: extent; a count of this call alone would */
+                        if (c > hi[a]) hi[a] = c;   /*  restart them at each child's first vertex) */
                     }
             else ++*odd;
             v += 4 + 4 * size;
@@ -153,21 +179,25 @@ static int extent_node(NJS_CNK_OBJECT* o, const float at[3], float lo[3], float 
     return n;
 }
 
+static void extent_empty(float lo[3], float hi[3]) { for (int a = 0; a < 3; a++) lo[a] = 1e30f, hi[a] = -1e30f; }
+
 static int extent(const ML_WORK* m, float lo[3], float hi[3], int* odd)
 {
     static const float zero[3];
     *odd = 0;
+    extent_empty(lo, hi);
     return m->objP ? extent_node(m->objP, zero, lo, hi, 1, odd, 0) : 0;
 }
 
-/* how far the new model is moved up or down so that it rests where the original did (its lowest point, on the side
-   away from the original's bulk: the floor or shelf the spot is on); 0 when either has no vertices or it is odd */
+/* how far the new model is moved up or down so that it rests where the original did: its lowest point where the
+   original's was (y is up: a record's py is about the floor or shelf it lies on, the player's floor is y 0, and a green
+   herb's pot reaches down to it from py 3); 0 when either has no vertices or a vertex chunk of another kind */
 static float rest_shift(const ML_WORK* old, const ML_WORK* nw)
 {
     float lo0[3], hi0[3], lo1[3], hi1[3], dy;
-    int odd;
-    if (!extent(old, lo0, hi0, &odd) || !extent(nw, lo1, hi1, &odd)) return 0;
-    dy = hi0[1] + lo0[1] < 0 ? hi0[1] - hi1[1] : lo0[1] - lo1[1];   /* (y grows downward when the original's bulk lies below 0) */
+    int odd0, odd1;
+    if (!extent(old, lo0, hi0, &odd0) || !extent(nw, lo1, hi1, &odd1) || odd0 || odd1) return 0;
+    dy = lo0[1] - lo1[1];
     return dy > -20 && dy < 20 ? dy : 0;
 }
 
@@ -178,7 +208,7 @@ static float rest_shift(const ML_WORK* old, const ML_WORK* nw)
    GROW_HERBS: their models are hard to see on the floor (the user). Returns the factor (1: as it is). */
 #define GROW_FLOOR 1.5f
 #define GROW_MAX   1.6f
-#define GROW_HERBS 2.5f
+#define GROW_HERBS 4.0f
 static float grow(ML_WORK* m, int item, float* side)
 {
     static const float zero[3];
@@ -190,6 +220,7 @@ static float grow(ML_WORK* m, int item, float* side)
     if (item >= 24 && item <= 29 && *side > 0) k = GROW_HERBS;
     else if (*side <= 0 || *side >= GROW_FLOOR) return 1;
     else k = GROW_FLOOR / *side < GROW_MAX ? GROW_FLOOR / *side : GROW_MAX;
+    extent_empty(lo, hi);
     extent_node(m->objP, zero, lo, hi, k, &odd, 0);
     return k;
 }
@@ -201,6 +232,14 @@ static int linked(int i, int nodes)
     for (int k = 0; k < rom->eff_n; k++) if (rom->effp[k].lkflg == 4 && rom->effp[k].lkno == i && rom->effp[k].lkono >= nodes) return 1;
     for (int k = 0; k < rom->lgt_n; k++) if (rom->lgtp[k].lkflg == 4 && rom->lgtp[k].lkno == i && rom->lgtp[k].lkono >= nodes) return 1;
     return 0;
+}
+
+/* a spot's tilt (ax or az, 65536 a turn) past 15 degrees: its model is not moved to rest (at a small tilt, as many
+   records lie on a slanted floor or a heap, the lowest points still meet) */
+static int tilted(int a)
+{
+    a &= 0xFFFF;
+    return a > 2731 && a < 65536 - 2731;
 }
 
 /* spot i shows model m (the catalogue's of item id); NULL done, else why not */
@@ -240,8 +279,9 @@ static const char* swap(int i, const BrItemModel* m, int item)
     }
     swapped[nswapped].spot = i;
     swapped[nswapped].k = grow(&nm, item, &swapped[nswapped].side);   /* (before the rest: it rests as the original grown) */
-    swapped[nswapped].dy = op->ax || op->az ? 0 : rest_shift(&op->mdl[0], &nm);   /* (a tilted spot: as it is) */
+    swapped[nswapped].dy = tilted(op->ax) || tilted(op->az) ? 0 : rest_shift(&op->mdl[0], &nm);   /* (a spot tilted further: as it is) */
     op->py += swapped[nswapped].dy;
+    if ((swapped[nswapped].glint = !op->aspd)) { op->aspd = GLINT_ASPD; op->ct0 = 2; op->ct1 = 1; }   /* (own_glint) */
     swapped[nswapped++].orig = op->mdl[0];
     nodes = nm.obj_num;
     if (op->mdl[0].obj_num > nm.obj_num) nm.obj_num = op->mdl[0].obj_num;   /* (O_WORKs for every node the original had) */
@@ -319,8 +359,9 @@ void itemmdl_room(void)
         {
             char src[24];
             snprintf(src, sizeof(src), m->room < 0 ? "its display model" : "from RM_%04d", m->room);
-            host_log("items: spot %d (%d) shows %d (%s) at %.0f %.0f floor %d, moved %+.2f to rest as the original, size %.1f x%.2f\n", i, r->id, give,
-                     src, r->px, r->pz, r->flr_no, sys->itwp[i].py - r->py, swapped[nswapped - 1].side, swapped[nswapped - 1].k);
+            host_log("items: spot %d (%d) shows %d (%s) at %.0f %.0f floor %d, moved %+.2f to rest as the original, size %.1f x%.2f%s\n", i, r->id, give,
+                     src, r->px, r->pz, r->flr_no, sys->itwp[i].py - r->py, swapped[nswapped - 1].side, swapped[nswapped - 1].k,
+                     swapped[nswapped - 1].glint ? ", our glint (the record has none)" : "");
         }
     }
     if (done || kept || none)
