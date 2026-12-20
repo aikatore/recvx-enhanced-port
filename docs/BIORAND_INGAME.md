@@ -1832,6 +1832,23 @@ items, as staging runs KeyRandomizer then ItemRandomizer under `items/random`); 
   key stage; no other item or inventory option moves a slot holding a key (the key route depends on none of them).
   `modpack`: `gold_lugers` parsed (1..255). Headless key pickups in native runs: the Padlock Key (1040), the Sp. Alloy
   Emblem (10E0), the Rusted Sword (1090) given as run.json says; the Gold Lugers loaded (above).
+- **Proofs** (the final build): `identity_check.sh` old (main 9a5d6c6, built alongside) vs new **without a pack**, 8
+  scenarios (intro play door fx water tour spawn movie): i686 and x86_64, each native and `RECVX_NATIVE3D=0`, and i686
+  vs x86_64 (both renderers): every frame, stream and sample identical; **with a read-only copy of the user's legacy
+  pack** (EXTRA > BIORAND LEGACY > START, item models off, offline): i686 native and x86_64 `RECVX_NATIVE3D=0`, intro
+  play door tour identical. `coop_items/join/roomchange_check.sh` and `coop_lugers_check.sh` (Steve's Luger swap in
+  3/10) pass under `unshare -rn`. ctest on build and build64, the network tests under a namespace. The golden digest
+  the same on i686 and x86_64; the 10,000-seed `biorand_keys` run the same on both. Windows x86/x64 build.
+- **All-scenes sweep** (crash9370's `sweep.py`, every game the native run of seed 1, cast swaps + imported looks +
+  extra enemies in one configuration, i686 and x86_64, 3 workers each): the same per scene on both: ok 457, timeout
+  40, battle-game 23, not-reached 3, 17 stalls (screens the harness does not close; counted HANG, as this build logs no
+  vsync ticks), 1 crash: scene #3 (RM_0000 ev 0:16), the harness limit M5 named (devcine runs the disc's script offset;
+  the start block moved it). RM_7050's four scenes crashed before the fade fix (x86_64; i686 corrupted the heap).
+- **Found by the sweeps, outside M6**: RM_5010 ev 0:15 (the plane's Tyrant 2 scene) crashes at its room load
+  (`SetMtnNormal` <- `bhInitRoomChangePlayer`) after a chain of 59 scenes (one worker's order with 4 workers); the same
+  chain crashes the same way with main's binary and its own M5 run, and with the item models off: older than M6, not
+  caused by its data. RM_7050 ev 0:15 stalls the harness (a screen it does not close) with main's binary and M5 data
+  too. Both left open (separate issues).
 - **Not in M6**: door rando's amounts (the Eagle Plate 3, the music box plate 2: M8); a key given by a script slot
   keeps that script's own conditions (as M5).
 

@@ -68,7 +68,7 @@ void itemmdl_release(void)
     nswapped = 0;
 }
 
-void itemmdl_room_setup(void) { nswapped = 0; }
+void itemmdl_room_setup(void) { nswapped = 0; }   /* room.c bhSetRoom (spawn_room_setup): the records are set up anew */
 
 /* objitm.c bhSetAlphaFadeObject: a script fades a pickup's model by the joints of the room's own (pv: first joint, count)
    and reads each node's polygon list; a swapped spot's model has other nodes (fewer, or none with polygons: a display
@@ -83,7 +83,7 @@ void pc_itemmdl_fade(void* p)
             swapped[k] = swapped[--nswapped];
             return;
         }
-}   /* room.c bhSetRoom (spawn_room_setup): the records are set up anew */
+}
 
 /* "Item Glint" (DISPLAY / GRAPHICS, ini item_glint, default 1 Brighter; 0 Original: nothing is touched). A pickup's
    glint is objitm.c's: a spot with aspd waits ct2 = 60..89 game frames (ct0 1, ct1 counting), then for 8 frames
