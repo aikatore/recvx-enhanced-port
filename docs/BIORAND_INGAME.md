@@ -1493,6 +1493,13 @@ pickups") shows the new item instead of the old one. Picking it up is unchanged 
   values back. Measured: the spot's brightest tenth 35 -> 46-48 for 2 frames every 40 (handgun bullets at a green herb's
   spot in 2/8), none before; the room's own pickups unchanged. Screenshots: `recvx-native-biorand/m6-shots/` (outside
   the repo).
+- **A spot a script fades** (2026-12-20; found by M6's all-scenes sweep): a scene fades a pickup's model by the joints
+  of the room's own model (`bhSetAlphaFadeObject`: first joint, count; `bhControlAlphaFadeObject` then sets each
+  node's material alpha from its polygon list). On a swapped spot that read past the new model's node array: a NULL
+  polygon list on x86_64 (all four scenes of RM_7050 with M6's seed 1, whose spot 0 now shows a key), a heap
+  corruption on i686 (a crash much later, at RM_5010's load). The decomp asks `pc_itemmdl_fade` first: a swapped spot
+  shows its own model again for the rest of the room (logged "faded by a script"). The old binary crashed on the same
+  run's files the same way; with the hook both scenes play.
 - **Lifetime**: the swapped spots' original `ML_WORK`s are put back before the room's textures are released
   (`spawn_release` from `bhReleaseMainTexture`, and on `njReleaseTextureAll`), so the room's own release is the
   original's and nothing points at the copy any more; every frame `itemmdl_check` makes sure a swapped spot's copy is

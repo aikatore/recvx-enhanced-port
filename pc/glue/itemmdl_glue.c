@@ -68,7 +68,22 @@ void itemmdl_release(void)
     nswapped = 0;
 }
 
-void itemmdl_room_setup(void) { nswapped = 0; }   /* room.c bhSetRoom (spawn_room_setup): the records are set up anew */
+void itemmdl_room_setup(void) { nswapped = 0; }
+
+/* objitm.c bhSetAlphaFadeObject: a script fades a pickup's model by the joints of the room's own (pv: first joint, count)
+   and reads each node's polygon list; a swapped spot's model has other nodes (fewer, or none with polygons: a display
+   model), which read past its node array and crashed the fade (x86_64, a key item's spot in RM_7050's scenes). The spot
+   shows its own model again for good (this room) before the fade starts. */
+void pc_itemmdl_fade(void* p)
+{
+    for (int k = 0; k < nswapped; k++)
+        if ((O_WRK*)p == &sys->itwp[swapped[k].spot]) {
+            host_log("items: spot %d is faded by a script: its own model again\n", swapped[k].spot);
+            unswap(k);
+            swapped[k] = swapped[--nswapped];
+            return;
+        }
+}   /* room.c bhSetRoom (spawn_room_setup): the records are set up anew */
 
 /* "Item Glint" (DISPLAY / GRAPHICS, ini item_glint, default 1 Brighter; 0 Original: nothing is touched). A pickup's
    glint is objitm.c's: a spot with aspd waits ct2 = 60..89 game frames (ct0 1, ct1 counting), then for 8 frames
