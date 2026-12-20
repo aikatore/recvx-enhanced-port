@@ -278,6 +278,9 @@ namespace brn
 
         int written = 0;
         uint64_t bytes = 0, disc_bytes = 0;
+        // one set of buffers for all rooms (a room's are MBs; fresh ones per room left Android's allocator holding
+        // ~370 MB it had freed, the tablet test)
+        std::vector<uint8_t> packed, old, neu, out, back;
         for (const auto& [rdt, ed] : edits)
         {
             check();
@@ -289,7 +292,8 @@ namespace brn
             uint32_t off, len;
             if (idx < 0 || !pc_afs_entry(table.data(), (uint32_t)idx, (uint64_t)afs, &off, &len))
                 Misfit(rdt, "no such room file on the disc");
-            std::vector<uint8_t> packed(len), old(std::max<size_t>(len * 4u, 1u << 20));
+            packed.resize(len);
+            old.resize(std::max(old.size(), std::max<size_t>((size_t)len * 4u, 1u << 20)));
             if (!disc.At("RDX_LNK.AFS", off, packed.data(), len))
                 throw DiscFailure("The disc image cannot be read (" + name + ").");
             int32_t n;
@@ -298,7 +302,7 @@ namespace brn
             if (n < 0x80)
                 throw DiscFailure("The disc's " + name + " does not expand.");
             old.resize((size_t)n);
-            std::vector<uint8_t> neu = old, out;
+            neu = old;
             Apply(neu, rdt, ed);
             std::string kit;
             if (rdt == "1000" && !mod.Inventory.empty())
@@ -309,7 +313,7 @@ namespace brn
             bool spliced = neu.size() == old.size();
             if (spliced ? !LzSplice(packed.data(), len, old.data(), neu.data(), neu.size(), out) : (out = LzCompress(neu.data(), neu.size()), false))
                 throw DiscFailure("The disc's " + name + " does not expand as it should.");
-            std::vector<uint8_t> back(neu.size() + 1);   // (what the game will read: checked once)
+            back.resize(neu.size() + 1);   // (what the game will read: checked once)
             if (pc_prs_decode(out.data(), (uint32_t)out.size(), back.data(), (uint32_t)back.size()) != (int32_t)neu.size() ||
                 memcmp(back.data(), neu.data(), neu.size()))
                 throw GenFailure("Internal error: " + name + " does not compress back to itself.");

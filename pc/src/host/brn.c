@@ -6,6 +6,9 @@
 #include "../../biorand/capi.h"
 #include "../../biorand/core/brn_config.h"
 #include <SDL3/SDL.h>
+#ifdef __ANDROID__
+#include <malloc.h>
+#endif
 #include <stdio.h>
 #include <string.h>
 
@@ -127,6 +130,11 @@ int brn_gen_poll(int* stage, char* msg, int n)
         g.thread = NULL;
         SDL_UnloadObject(g.so);
         g.so = NULL;
+#ifdef M_PURGE_ALL   /* Android's allocator keeps what the generator freed (~370 MB on the tablet): give it back */
+        mallopt(M_PURGE_ALL, 0);
+#elif defined(M_PURGE)
+        mallopt(M_PURGE, 0);
+#endif
         g.state = g.result == BRN_OK || g.result == BRN_EXISTS ? BRN_DONE : g.result == BRN_CANCELLED ? BRN_STOPPED : BRN_FAILED;
         snprintf(g.msg, sizeof(g.msg), "%s", g.p.msg);
         if (g.state == BRN_FAILED) {   /* (the module keeps the newest failure's log) */
