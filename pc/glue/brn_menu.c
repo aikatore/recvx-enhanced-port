@@ -192,7 +192,7 @@ static int flow_frame(void)
         fl.failed = 1;
     }
     if (st == BRN_BUSY) {
-        snprintf(head, sizeof(head), tr("BIORAND - GENERATING SEED %d"), (int)fl.seed);
+        snprintf(head, sizeof(head), "%s", tr("BIORAND - GENERATING SEED"));   /* (the seed on a line of its own: it overran) */
         /* the step's name (capi.h BRN_ST_*) and dots that cycle . .. ... so a long step (the room files: ~10 s on a
            tablet) visibly still runs */
         static const char* const names[BRN_ST_COUNT] = { "Preparing", "Reading the disc", "Start inventory", "Doors", "Locks",
@@ -200,13 +200,14 @@ static int flow_frame(void)
         char step[64];
         snprintf(step, sizeof(step), tr("Step %d of %d"), stage + 1, BRN_ST_COUNT);
         int dots = (int)(SDL_GetTicks() / 400 % 3) + 1;
-        snprintf(line, sizeof(line), "%s - %s%.*s%.*s", step, tr(names[stage >= 0 && stage < BRN_ST_COUNT ? stage : 0]), dots,
-                 "...", 3 - dots, "   ");   /* (padded: the centred line keeps its place) */
-        pc_ui_dialog_place(head, line, 0.55f, 2, 30, &y0, &y1);
-        pc_ui_dialog(y0, y1, Z_BOX, head, fl.cancelling ? tr("Cancelling...") : line, 0.55f, 0xFFC0C0C0, 2, btn, NULL, 0, 0);
+        if (fl.cancelling) snprintf(line, sizeof(line), "%u\n%s", (unsigned)fl.seed, tr("Cancelling..."));
+        else snprintf(line, sizeof(line), "%u\n%s - %s%.*s%.*s", (unsigned)fl.seed, step,
+                      tr(names[stage >= 0 && stage < BRN_ST_COUNT ? stage : 0]), dots, "...", 3 - dots, "   ");   /* (padded: the centred line keeps its place) */
+        pc_ui_dialog_place(head, line, 0.55f, 3, 30, &y0, &y1);
+        pc_ui_dialog(y0, y1, Z_BOX, head, line, 0.55f, 0xFFC0C0C0, 3, btn, NULL, 0, 0);
         f = (float)stage / BRN_ST_COUNT;   /* the done part and the rest (as the legacy screen's bar) */
         {
-            float x = BOX_X0 + 20 + (BOX_X1 - BOX_X0 - 40) * f, yb = y0 + 54 + 34 + 2.5f;
+            float x = BOX_X0 + 20 + (BOX_X1 - BOX_X0 - 40) * f, yb = y1 - 73.5f;   /* (under the text however many lines it took) */
             if (f > 0) pc_ui_rect(BOX_X0 + 20, yb, x, yb + 12, 0xFFFFE080, Z_FILL);
             if (f < 1) pc_ui_rect(x, yb, BOX_X1 - 20, yb + 12, 0xFF303038, Z_BAR);
         }

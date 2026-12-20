@@ -220,7 +220,7 @@ static float dlg_rtl_w(const char* s, int n, void* sc)
 
 /* l2: the words that fit in w per line (as pc_ui_text_wrap), each line centred; the lines (draw 0: only counted).
    Arabic (display order, lang.h lang_shape): the lines are taken from the text's right end (lang_rtl_cut) */
-static int text_wrap_c(int draw, float y, float w, const char* s, float sc, unsigned int argb, int max_lines)
+static int wrap_part(int draw, float y, float w, const char* s, float sc, unsigned int argb, int max_lines)
 {
     char line[160];
     int n;
@@ -254,6 +254,22 @@ static int text_wrap_c(int draw, float y, float w, const char* s, float sc, unsi
         if (draw) pc_ui_text(320 - pc_ui_text_w(line, sc) / 2, y + n * 28 * sc * 1.05f, line, sc, argb);
         s += fit;
         while (*s == ' ') s++;
+    }
+    return n;
+}
+
+/* wrap_part per '\n'-separated part: a '\n' starts a new line (GENERATE's seed above its step) */
+static int text_wrap_c(int draw, float y, float w, const char* s, float sc, unsigned int argb, int max_lines)
+{
+    char part[400];
+    int n = 0;
+    for (const char* e; n < max_lines; s = e + 1) {
+        size_t len;
+        if (!(e = strchr(s, '\n'))) return n + wrap_part(draw, y + n * 28 * sc * 1.05f, w, s, sc, argb, max_lines - n);
+        if ((len = (size_t)(e - s)) >= sizeof(part)) len = sizeof(part) - 1;
+        memcpy(part, s, len);
+        part[len] = 0;
+        n += wrap_part(draw, y + n * 28 * sc * 1.05f, w, part, sc, argb, max_lines - n);
     }
     return n;
 }
