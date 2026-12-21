@@ -28,6 +28,20 @@ namespace brn
         int LugersRounds = 0;              // the Gold Lugers' rounds at their pickup (mod.ini [run] gold_lugers), 0 none placed
         std::set<std::string> KeySlots;   // the slots the key stage decided (a key, or its own key kept): not the item stage's
         std::vector<std::string> LockLines;   // mod.ini [locks] (host/modpack.h): "<rdt>:<trigger> = key <item> <flag> <hold>", ...
+        // the door randomizer (core/doors.cpp; the room writer cvx/doors.cpp writes them): on, and each door whose exit
+        // leads elsewhere now. A door is the map's (data/cvx_map.json, as the generator read it): its room's key and its
+        // index in that room's "doors"; Target the key of the room it leads to (its first room file: the case is its
+        // last digit), Entrance the entry position there (the target door's entranceId). A door rando leaves unconnected
+        // keeps its exit and gets a "blocked" lock (LockLines); the rooms no segment uses are never entered.
+        struct DoorWrite
+        {
+            std::string Room;
+            int Index = -1;
+            std::string Target;
+            int Entrance = -1;
+        };
+        bool DoorsRandom = false;
+        std::vector<DoorWrite> DoorWrites;   // in (Room, Index) order
 
         void Set(const std::string& name, const std::string& json) { _decisions[name] = json; }
         void SetText(const std::string& name, const std::string& text);

@@ -7,9 +7,17 @@
 //    every slot holding a key is picked up, and the end room is reached.
 //  - with "locks" (M7): the lock randomizer on (locks/random; RATIO in 1/10000, default the definition's 0.4), and
 //    the walk needs a lock's key in hand at both of its doors (the attempts count the key stage's over every lock layout).
-// Usage: test_biorand_keys [SEEDS [FIRST [REACH [locks [RATIO]]]]] (default 60 seeds from 1, all re-checked; the
-// proof: 10000, 1000). Debug aids: BRN_DUMP=1 prints a failing seed's log and the doors the walk stopped at, BRN_LOG=1
-// every seed's log.
+//  - with "doors" (M8): door rando on ("doors,locks": both). The walk runs on a map rebuilt from run.json alone (not the
+//    door stage's map): the doors' targets (doors/<room>:<id>), the sealed doors shut, door rando's own locks (the
+//    "unlock" side opens, the "locked" side only once opened from there: never used by the walk, which is stricter),
+//    the removed rooms gone, the map's doorRando filter, Claire only (door rando keeps her from becoming Chris), a key's
+//    amount needed at once only when one entry names it. Also, every seed: no stale exit (every in-game door of a used
+//    room is moved by a decision, sealed, or a door never moved whose target is used), no door into its own room, no
+//    room with doors into both visits of one place (twin rooms 7070 / A070), every connection named from both sides,
+//    and the sealed doors with no trigger to lock (script exits only) are counted.
+// Usage: test_biorand_keys [SEEDS [FIRST [REACH [locks|doors|doors,locks [RATIO]]]]] (default 60 seeds from 1, all
+// re-checked; the proof: 10000, 1000). Debug aids: BRN_DUMP=1 prints a failing seed's log and the doors the walk stopped
+// at, BRN_LOG=1 every seed's log.
 #include "../capi.h"
 #include "../core/classic_randomizer.h"
 #include "../core/items.h"
@@ -44,7 +52,8 @@ namespace
         return bj_fixed(bj_get(o, key), 1, &v) ? dflt : v;
     }
     const BjNode* Kids(const BjNode* o, const char* key) { return bj_get(o, key) ? bj_get(o, key)->kid : nullptr; }
-    bool InGame(const BjNode* e) { return brn::SlotInGame(e, false); }
+    bool g_doors = false;   // door rando (the map entries' doorRando filter, one character)
+    bool InGame(const BjNode* e) { return brn::SlotInGame(e, g_doors); }
     std::string Room(const std::string& t) { return t.substr(0, t.find(':')); }
     int Id(const std::string& t) { return t.find(':') == std::string::npos ? -1 : atoi(t.c_str() + t.find(':') + 1); }
 
@@ -66,7 +75,7 @@ namespace
         // slot of each item entry, and what it gives now
         std::map<const BjNode*, std::string> slotOf;
         std::map<std::string, int> gives;
-        for (const brn::Slot& s : brn::ReadSlots(map, cat))
+        for (const brn::Slot& s : brn::ReadSlots(map, cat, g_doors))
         {
             for (const auto& [place, e] : s.Entries)
                 slotOf[e] = s.Name;
@@ -94,8 +103,21 @@ namespace
         std::set<std::string> reached, active, picked;
         std::vector<std::multiset<int>> inv(2);
         std::map<std::string, int> roomChar;   // (the character who first reached the room: its requirements' copies)
+        std::map<int, int> uses;   // (door rando: the entries naming each item)
+        for (const BjNode* r = rooms->kid; r; r = r->next)
+            for (const char* what : {"", "doors", "items"})
+                for (const BjNode* e = *what ? Kids(r, what) : r; e; e = *what ? e->next : nullptr)
+                {
+                    if (*what && !InGame(e))
+                        continue;
+                    for (const BjNode* q = Kids(e, "requires2"); q; q = q->next)
+                        if (bj_str(q) && !strncmp(bj_str(q), "item(", 5))
+                            uses[atoi(bj_str(q) + 5)]++;
+                }
         auto need = [&](int id) {
             int amount = Int(bj_get(bj_get(map, "items"), std::to_string(id).c_str()), "amount", 1);
+            if (g_doors)
+                return uses[id] == 1 ? std::max(1, amount) : 1;
             return byChars[id] == 3 ? 1 : std::max(1, amount);
         };
         auto ok = [&](const BjNode* e) {
@@ -139,7 +161,7 @@ namespace
                     if (lockOf(r, d) >= 0)
                         byChars[lockOf(r, d)] |= 1 << c;
                     bool nr = Str(d, "kind") == "noreturn";
-                    todo.push_back({Room(Str(d, "target")), nr && Int(d, "segmentOrder", 0) >= 2 ? 1 : c});
+                    todo.push_back({Room(Str(d, "target")), !g_doors && nr && Int(d, "segmentOrder", 0) >= 2 ? 1 : c});
                 }
             }
             roomChar = seg;
@@ -205,7 +227,7 @@ namespace
                         next = d;
             if (!next)
                 break;
-            if (Int(next, "segmentOrder", 0) >= 2)
+            if (!g_doors && Int(next, "segmentOrder", 0) >= 2)
                 ch = 1;
             active = {Room(Str(next, "target"))};
             reached.insert(Room(Str(next, "target")));
@@ -228,9 +250,153 @@ namespace
         if (!reached.count(end))
             miss += " the end " + end;
         for (const auto& [name, item] : gives)
+        {
+            auto d = decisions.find(name);   // (door rando: a key the run's map no longer requires stays where it was)
+            if (g_doors && d != decisions.end() && d->second.find("\"keep\":\"a key nothing requires\"") != std::string::npos)
+                continue;
             if (!brn::ItemOf(cat, item).Kind.compare(0, 4, "key/") && !picked.count(name))
                 miss += " " + name + " (" + brn::ItemOf(cat, item).Name + ")";
+        }
         return miss;
+    }
+}
+
+namespace
+{
+    void Json(const BjNode* n, std::string& o)
+    {
+        switch (n->type)
+        {
+        case BJ_NULL: o += "null"; break;
+        case BJ_BOOL: o += n->b ? "true" : "false"; break;
+        case BJ_NUM: o += n->s; break;
+        case BJ_STR: o += brn::JsonString(n->s); break;
+        default:
+            o += n->type == BJ_ARR ? '[' : '{';
+            for (const BjNode* k = n->kid; k; k = k->next)
+            {
+                if (k != n->kid)
+                    o += ',';
+                if (n->type == BJ_OBJ)
+                    o += brn::JsonString(k->key) + ":";
+                Json(k, o);
+            }
+            o += n->type == BJ_ARR ? ']' : '}';
+        }
+    }
+    std::string Field(const std::string& v, const char* key)   // a decision's string field ("" none)
+    {
+        size_t p = v.find(std::string("\"") + key + "\":\"");
+        if (p == std::string::npos)
+            return "";
+        p += strlen(key) + 4;
+        return v.substr(p, v.find('"', p) - p);
+    }
+
+    // the map as run.json's door decisions make it (plain code over the map and the decisions, not the door stage), and
+    // the door checks; issues appended to why
+    BjNode* DoorMap(const BjNode* map, const std::map<std::string, std::string>& decisions, std::string& why)
+    {
+        std::set<std::string> removed;
+        auto rm = decisions.find("doors/removed");
+        for (size_t p = rm == decisions.end() ? std::string::npos : 0; p != std::string::npos && (p = rm->second.find('"', p)) != std::string::npos;)
+        {
+            size_t e = rm->second.find('"', p + 1);
+            removed.insert(rm->second.substr(p + 1, e - p - 1));
+            p = e + 1;
+        }
+        const BjNode* rooms = bj_get(map, "rooms");
+        auto twin = [&](const std::string& r) { return Str(bj_get(rooms, r.c_str()), "twin"); };
+        std::map<std::string, std::set<std::string>> into;   // room -> the rooms its doors lead into
+        std::string o = "{";
+        for (const BjNode* m = map->kid; m; m = m->next)
+        {
+            o += (m == map->kid ? "" : ",") + brn::JsonString(m->key) + ":";
+            if (strcmp(m->key, "rooms"))
+            {
+                Json(m, o);
+                continue;
+            }
+            o += "{";
+            bool firstRoom = true;
+            for (const BjNode* r = m->kid; r; r = r->next)
+            {
+                if (removed.count(r->key))
+                    continue;
+                o += (firstRoom ? "" : ",") + brn::JsonString(r->key) + ":{";
+                firstRoom = false;
+                for (const BjNode* x = r->kid; x; x = x->next)
+                {
+                    o += (x == r->kid ? "" : ",") + brn::JsonString(x->key) + ":";
+                    if (strcmp(x->key, "doors"))
+                    {
+                        Json(x, o);
+                        continue;
+                    }
+                    o += "[";
+                    for (const BjNode* d = x->kid; d; d = d->next)
+                    {
+                        if (d != x->kid)
+                            o += ",";
+                        std::string id = std::string(r->key) + ":" + std::to_string(Int(d, "id", -1));
+                        auto dec = decisions.find("doors/" + id);
+                        if (!InGame(d) || dec == decisions.end())
+                        {
+                            if (InGame(d) && !Str(d, "target").empty())   // (a door never moved: its target is in the run)
+                            {
+                                std::string t = Room(Str(d, "target"));
+                                if (removed.count(t))
+                                    why += " stale exit " + id + " -> " + Str(d, "target") + " (removed)";
+                                into[r->key].insert(t);
+                            }
+                            Json(d, o);
+                            continue;
+                        }
+                        // a moved door: everything but target, kind, requires2 as the map; those from the decision
+                        o += "{";
+                        for (const BjNode* y = d->kid; y; y = y->next)
+                            if (strcmp(y->key, "target") && strcmp(y->key, "kind") && (dec->second != "\"sealed\"" || strcmp(y->key, "requires2")))
+                            {
+                                o += brn::JsonString(y->key) + ":";
+                                Json(y, o);
+                                o += ",";
+                            }
+                        if (dec->second == "\"sealed\"")
+                        {
+                            o += "\"kind\":\"blocked\"}";
+                            if (Int(d, "id", -1) >= 255)
+                                why += " ~script-only sealed " + id;
+                            continue;
+                        }
+                        std::string t = Field(dec->second, "target"), kind = Field(dec->second, "kind");
+                        if (!kind.empty())
+                            o += "\"kind\":" + brn::JsonString(kind) + ",";
+                        o += "\"target\":" + brn::JsonString(t) + "}";
+                        if (Room(t) == r->key)
+                            why += " self-loop " + id;
+                        if (removed.count(Room(t)) || !bj_get(rooms, Room(t).c_str()))
+                            why += " stale exit " + id + " -> " + t;
+                        auto back = decisions.find("doors/" + t);
+                        if (back == decisions.end() || Field(back->second, "target") != id)
+                            why += " one-sided " + id + " -> " + t;
+                        into[r->key].insert(Room(t));
+                    }
+                    o += "]";
+                }
+                o += "}";
+            }
+            o += "}";
+        }
+        o += "}";
+        for (const auto& [r, ts] : into)
+            for (const std::string& t : ts)
+                if (!twin(t).empty() && ts.count(twin(t)) && t < twin(t))
+                    why += " two visits " + r + " -> " + t + " and " + twin(t);
+        char err[160];
+        BjNode* n = bj_parse(o.c_str(), o.size(), err, sizeof(err));
+        if (!n)
+            why += std::string(" the door map does not parse: ") + err;
+        return n;
     }
 }
 
@@ -248,7 +414,9 @@ int main(int argc, char** argv)
     std::vector<int> v(BRN_ITEMS);
     brn_cfg_defaults(&def, v.data());
     int nlocks = 0, lockedSeeds = 0;
-    if (argc > 4 && !strcmp(argv[4], "locks"))
+    const bool doors = argc > 4 && strstr(argv[4], "doors");   // (M8: door rando on; "doors,locks" both)
+    v[(size_t)brn_def_find(&def, "doors/random")] = doors;
+    if (argc > 4 && strstr(argv[4], "locks"))
     {
         v[(size_t)brn_def_find(&def, "locks/random")] = 1;
         if (argc > 5)   // (a percent's value is its step index)
@@ -257,7 +425,8 @@ int main(int argc, char** argv)
             v[(size_t)brn_def_find(&def, "locks/ratio")] = (atoi(argv[5]) - it.min) / it.step;
         }
     }
-    int fails = 0, unreached = 0, worstAttempts = 0, worstSeed = 0;
+    int fails = 0, unreached = 0, worstAttempts = 0, worstSeed = 0, doorFails = 0, scriptSealed = 0, doorAttempts = 0, maxLines = 0;
+    g_doors = doors;
     unsigned long long maxSteps = 0, checks = 0, stepsSum = 0;
     int maxStepsSeed = 0;
     std::map<int, int> attemptsHist;
@@ -282,12 +451,17 @@ int main(int argc, char** argv)
         const std::string& t = log.Text();
         if (getenv("BRN_LOG"))
             printf("%s\n", t.c_str());
+        if (getenv("BRN_DECISIONS"))   // (debug: run.json's decisions, one a line)
+            for (const auto& [name, val] : mod.Decisions())
+                printf("decision %s = %s\n", name.c_str(), val.c_str());
         for (size_t p = 0; (p = t.find('\n', p)) != std::string::npos; p++)
         {
             const char* l = t.c_str() + p + 1;
             unsigned long long st;
             if (!strncmp(l, "retry: keys", 11))
                 attempts++;
+            else if (!strncmp(l, "retry: doors", 12))
+                doorAttempts++;
             else if (sscanf(l, "keys: softlock check %*d: %llu of", &st) == 1)
             {
                 checks++, stepsSum += st;
@@ -302,7 +476,47 @@ int main(int argc, char** argv)
         nlocks += n, lockedSeeds += n > 0;
         if (attempts > worstAttempts)
             worstAttempts = attempts, worstSeed = s;
-        if (s - first < reach)
+        maxLines = std::max(maxLines, (int)mod.LockLines.size());
+        if (mod.LockLines.size() > 1024)   // (host/modpack.h PACK_LOCKS: the game reads no more)
+        {
+            printf("FAIL seed %d: %d [locks] lines, the game reads 1024\n", s, (int)mod.LockLines.size());
+            doorFails++;
+        }
+        if (doors)
+        {
+            std::string why;
+            BjNode* dm = DoorMap(map, mod.Decisions(), why);
+            std::string hard;
+            for (size_t p = 0; p < why.size();)   // (the "~" items are counts, not failures)
+            {
+                size_t e = why.find(' ', p + 1);
+                std::string item = why.substr(p, e == std::string::npos ? std::string::npos : e - p);
+                if (item.find('~') != std::string::npos)
+                    scriptSealed++;
+                p = e == std::string::npos ? why.size() : e;
+            }
+            for (const char* bad : {" stale exit", " self-loop", " one-sided", " two visits", " the door map"})
+                if (why.find(bad) != std::string::npos)
+                    hard = why;
+            if (!hard.empty())
+            {
+                printf("FAIL seed %d: doors:%s\n", s, hard.c_str());
+                doorFails++;
+            }
+            if (dm && s - first < reach)
+            {
+                std::string miss = Reach(dm, brn::ReadCatalogue(dm), mod.Decisions());
+                if (!miss.empty())
+                {
+                    printf("FAIL seed %d: the walk does not reach:%s\n", s, miss.c_str());
+                    if (getenv("BRN_DUMP"))
+                        printf("%s\n", log.Text().c_str());
+                    unreached++;
+                }
+            }
+            bj_free(dm);
+        }
+        else if (s - first < reach)
         {
             std::string miss = Reach(map, cat, mod.Decisions());
             if (!miss.empty())
@@ -323,6 +537,9 @@ int main(int argc, char** argv)
     printf("\n");
     if (argc > 4)
         printf("locks: %d in all, %d seeds with locks\n", nlocks, lockedSeeds);
+    if (doors)
+        printf("doors: %d seeds failed the door checks (stale exit, self-loop, one-sided, two visits); door layouts retried %d times; "
+               "sealed script-only doors %d; [locks] lines at most %d\n", doorFails, doorAttempts, scriptSealed, maxLines);
     bj_free(map);
-    return fails || unreached ? 1 : 0;
+    return fails || unreached || doorFails ? 1 : 0;
 }

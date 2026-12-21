@@ -527,8 +527,8 @@ static void scripted(unsigned int* inv)
         ap = getenv("RECVX_APPEAR");
     }
     if (nclog && sys->gfrm_ct != prev && clock % 15 == 0)   /* with RECVX_NOCLIP: the path taken */
-        printf("test: game frame %d room %d/%d pos %.1f %.1f %.1f floor %d noclip %d\n", clock, sys->stg_no, sys->rom_no, plp->px, plp->py,
-               plp->pz, plp->flr_no, g_cheat.noclip);
+        printf("test: game frame %d room %d/%d pos %.1f %.1f %.1f floor %d noclip %d case %d\n", clock, sys->stg_no, sys->rom_no, plp->px, plp->py,
+               plp->pz, plp->flr_no, g_cheat.noclip, sys->rcase);
     if (nclog) {   /* and any jump of more than 2 units in one tick (the player moved by code, not by walking) */
         static float lx, lz;
         static int lroom = -1;

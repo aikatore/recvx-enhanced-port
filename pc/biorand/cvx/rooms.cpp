@@ -2,6 +2,7 @@
 
 #include "../core/classic_randomizer.h"
 #include "../core/items.h"
+#include "doors.h"
 #include "lz.h"
 #include "pc_parse.h"
 
@@ -43,7 +44,8 @@ namespace brn
             for (const auto& e : t)
                 if (e[0] == sub)
                     return 1 + e[1];
-            return 0;
+            return 1;   // (an unknown sub-command is not consumed: the game runs its byte as the next opcode, RM_3020 event 6
+                        // relies on it; rdx.py insn_len, coop_insn_len_raw)
         }
 
         uint32_t Rd32(const std::vector<uint8_t>& d, size_t o) { return o + 4 <= d.size() ? pc_rd32(d.data() + o) : 0; }
@@ -65,11 +67,6 @@ namespace brn
             std::vector<std::string> Nops;                // "0xA" or "0xA-0xB"
             int Slots = 0;
         };
-
-        [[noreturn]] void Misfit(const std::string& rdt, const std::string& why)
-        {
-            throw GenFailure("The map data does not fit this disc: " + RoomFile(rdt) + " (" + rdt + "): " + why + ".");
-        }
 
         uint32_t Hex(const std::string& s) { return (uint32_t)strtoul(s.c_str(), nullptr, 16); }
 
@@ -113,18 +110,7 @@ namespace brn
                 }
             }
             for (const std::string& n : e.Nops)
-            {
-                size_t dash = n.find('-');
-                uint32_t a = Hex(n.substr(0, dash)), b = dash == std::string::npos ? a : Hex(n.substr(dash + 1));
-                for (uint32_t o = a; o <= b;)
-                {
-                    int len = o + 2 <= d.size() ? InsnLen(&d[o]) : 0;
-                    if (len <= 0 || o + (uint32_t)len > d.size())
-                        Misfit(rdt, "no instruction at " + n);
-                    memset(&d[o], 0xF4, (size_t)len);   // (classic's CV nop: every byte 0xF4, ComNext)
-                    o += (uint32_t)len;
-                }
-            }
+                Nop(d, rdt, n);
         }
 
         // the start inventory's block: IfelCk n, Ck ev_flg 1 clear, the items, Endif; then, to a multiple of 64 bytes, a
@@ -143,18 +129,51 @@ namespace brn
             }
             b.insert(b.end(), {0x03, 0x00});
             b[1] = (uint8_t)(b.size() - 2);
-            size_t pad = (64 - b.size() % 64) % 64;
-            if (pad && pad < 14)
-                pad += 64;
-            if (pad)
-            {
-                size_t at = b.size();
-                b.insert(b.end(), {0x01, (uint8_t)(pad - 2)});
-                b.insert(b.end(), ck, ck + 6);
-                b.insert(b.end(), {0x04, 0x01, 0x01, 0x00, 0x00, 0x00});
-                b.resize(at + pad, 0);
-            }
+            PadBlock(b);
             return b;
+        }
+    }
+
+    [[noreturn]] void Misfit(const std::string& rdt, const std::string& why)
+    {
+        throw GenFailure("The map data does not fit this disc: " + RoomFile(rdt) + " (" + rdt + "): " + why + ".");
+    }
+
+    std::vector<uint32_t> Insns(const std::vector<uint8_t>& d, const std::string& rdt, const std::string& spec)
+    {
+        size_t dash = spec.find('-');
+        uint32_t a = Hex(spec.substr(0, dash)), b = dash == std::string::npos ? a : Hex(spec.substr(dash + 1));
+        std::vector<uint32_t> at;
+        for (uint32_t o = a; o <= b;)
+        {
+            int len = o + 2 <= d.size() ? InsnLen(&d[o]) : 0;
+            if (len <= 0 || o + (uint32_t)len > d.size())
+                Misfit(rdt, "no instruction at " + spec);
+            at.push_back(o);
+            o += (uint32_t)len;
+        }
+        return at;
+    }
+
+    void Nop(std::vector<uint8_t>& d, const std::string& rdt, const std::string& spec)
+    {
+        for (uint32_t o : Insns(d, rdt, spec))
+            memset(&d[o], 0xF4, (size_t)InsnLen(&d[o]));   // (classic's CV nop: every byte 0xF4, ComNext)
+    }
+
+    void PadBlock(std::vector<uint8_t>& b)
+    {
+        static const uint8_t ck[6] = {0x04, 0x01, 0x01, 0x00, 0x00, 0x01};
+        size_t pad = (64 - b.size() % 64) % 64;
+        if (pad && pad < 14)
+            pad += 64;
+        if (pad)
+        {
+            size_t at = b.size();
+            b.insert(b.end(), {0x01, (uint8_t)(pad - 2)});
+            b.insert(b.end(), ck, ck + 6);
+            b.insert(b.end(), {0x04, 0x01, 0x01, 0x00, 0x00, 0x00});
+            b.resize(at + pad, 0);
         }
     }
 
@@ -184,36 +203,55 @@ namespace brn
             return "";
         if (inv.size() > 30)
             return "more than 30 items";
-        uint32_t size = (uint32_t)d.size(), rom = Rd32(d, HED), hed03 = Rd32(d, 0x1C), scd0 = Rd32(d, hed03), x = hed03 + scd0;
-        if (size < 0x80 || rom + 0x100 > size || !hed03 || hed03 + 8 > size || scd0 < 8 || x >= size)
+        return InsertBlock(d, 0, KitBlock(inv));
+    }
+
+    std::string InsertBlock(std::vector<uint8_t>& d, int proc, const std::vector<uint8_t>& b, bool atEnd)
+    {
+        uint32_t size = (uint32_t)d.size(), rom = Rd32(d, HED), hed03 = Rd32(d, 0x1C), scd0 = Rd32(d, hed03);
+        if (size < 0x80 || rom + 0x100 > size || !hed03 || hed03 + 8 > size || scd0 < 8 || proc < 0 || (uint32_t)proc * 4 >= scd0)
             return "no room file";
-        std::vector<uint8_t> b = KitBlock(inv);
+        uint32_t at = Rd32(d, hed03 + 4 * (uint32_t)proc), x = hed03 + at;   // the procedure's head
+        if (at < 8 || x >= size)
+            return "no room file";
+        uint32_t first = scd0, scripts = 0;   // the script table: offsets up to the first code
+        for (uint32_t k = 0; k * 4 < first && hed03 + k * 4 + 4 <= size; k++, scripts++)
+            if (Rd32(d, hed03 + k * 4) && Rd32(d, hed03 + k * 4) < first)
+                first = Rd32(d, hed03 + k * 4);
+        if ((uint32_t)proc >= scripts)
+            return "no such script";
+        if (atEnd)   // in front of its last 2 bytes, its End (the next procedure's head - 2; classic's AppendFrameOpcodes)
+        {
+            uint32_t next = 0;
+            for (uint32_t k = 0; k < scripts; k++)
+                if (Rd32(d, hed03 + 4 * k) > at && (!next || Rd32(d, hed03 + 4 * k) < next))
+                    next = Rd32(d, hed03 + 4 * k);
+            if (!next || next - at < 2 || hed03 + next > size || d[hed03 + next - 2] || d[hed03 + next - 1])
+                return "the script does not end with its End in front of the next one";
+            x = hed03 + next - 2;
+        }
         uint32_t n = (uint32_t)b.size();
-        auto move = [&](size_t at) {   // an offset in the file: behind the block, it moves with it
-            uint32_t v = Rd32(d, at);
+        auto move = [&](size_t o) {   // an offset in the file: behind the block, it moves with it
+            uint32_t v = Rd32(d, o);
             if (v >= x && v < size)
-                Wr32(d, at, v + n);
+                Wr32(d, o, v + n);
         };
-        // what may point behind the entry script: the header's sections, the tables of models, motions and textures, the
-        // script table; the room block's records lie in front of it in every room (checked, not moved)
+        // what may point behind the procedure: the header's sections, the tables of models, motions and textures, the
+        // script table; the room block's records lie in front of the scripts in every room (checked, not moved)
         for (int p = 0; p < 16; p++)
         {
             uint32_t v = Rd32(d, rom + ROM_PTR + 4 * (uint32_t)p);
             if (p != P_EVT && v >= x && v < size)   // (evtp: unused, hed03 is the scripts')
-                return "the room block points behind the entry script";
+                return "the room block points behind the script";
         }
         for (uint32_t c = 0, cut = Rd32(d, rom + ROM_PTR + 4 * P_CUT), nc = Rd32(d, rom + ROM_CNT); c < nc; c++)
             if (Rd32(d, cut + c * CUT + 4) >= x)
-                return "a camera's areas lie behind the entry script";
+                return "a camera's areas lie behind the script";
         uint32_t hed01 = Rd32(d, 0x14), hed02 = Rd32(d, 0x18), hed04 = Rd32(d, 0x20);
         uint32_t ene = Rd32(d, rom + ROM_CNT + 4 * P_ENE), obj = Rd32(d, rom + ROM_CNT + 12), itm = Rd32(d, rom + ROM_CNT + 4 * P_ITM);
         uint32_t models = 1 + (obj > 4 ? obj - 4 : 0) + itm, enep = Rd32(d, rom + ROM_PTR + 4 * P_ENE);
         for (uint32_t e = 0; e < ene; e++)
             models += Rd32(d, enep + e * ETTY) & 1;
-        uint32_t first = scd0, scripts = 0;   // the script table: offsets up to the first code
-        for (uint32_t k = 0; k * 4 < first && hed03 + k * 4 + 4 <= size; k++, scripts++)
-            if (Rd32(d, hed03 + k * 4) && Rd32(d, hed03 + k * 4) < first)
-                first = Rd32(d, hed03 + k * 4);
         if (hed04 < x || hed04 + 4 > size)
             return "the texture table is not behind the scripts";
         for (uint32_t k = 0; k < models; k++)
@@ -222,8 +260,8 @@ namespace brn
             move(hed02 + 4 * k);
         for (uint32_t k = 0, nt = Rd32(d, hed04); k < nt; k++)
             move(hed04 + 4 + 4 * k);
-        for (uint32_t k = 1; k < scripts; k++)   // (relative to the table; scd0 itself now starts with the block)
-            if (Rd32(d, hed03 + 4 * k) > scd0)
+        for (uint32_t k = 0; k < scripts; k++)   // (relative to the table; a procedure starting at x now starts with the block)
+            if (hed03 + Rd32(d, hed03 + 4 * k) > x)
                 Wr32(d, hed03 + 4 * k, Rd32(d, hed03 + 4 * k) + n);
         move(0x20);
         d.insert(d.begin() + x, b.begin(), b.end());
@@ -241,7 +279,7 @@ namespace brn
             for (const BjNode* e = items ? items->kid : nullptr; e; e = e->next)
             {
                 auto g = mod.Slots.find(SlotKey(e));
-                if (g == mod.Slots.end() || !SlotInGame(e, false))
+                if (g == mod.Slots.end() || !SlotInGame(e, mod.DoorsRandom))
                     continue;
                 int rec = -1, shown = -1;
                 bj_fixed(bj_get(e, "record"), 1, &rec);
@@ -267,6 +305,9 @@ namespace brn
         }
         if (!mod.Inventory.empty())
             edits["1000"];   // (room 0/0: the start inventory)
+        std::map<std::string, DoorEdits> doors = PlanDoors(map, mod);   // (Begin's patches in every run)
+        for (const auto& d : doors)
+            edits[d.first];
 
         // the room archive's table
         int64_t afs = disc.Size("RDX_LNK.AFS");
@@ -289,8 +330,14 @@ namespace brn
             for (int i = 0; i < count; i++)
                 if (name == kRoomNames[i])
                     idx = i;
-            uint32_t off, len;
-            if (idx < 0 || !pc_afs_entry(table.data(), (uint32_t)idx, (uint64_t)afs, &off, &len))
+            auto door = doors.find(rdt);
+            DoorEdits none;
+            DoorEdits& de = door != doors.end() ? door->second : none;
+            uint32_t off = 0, len = 0;
+            bool entry = idx >= 0 && pc_afs_entry(table.data(), (uint32_t)idx, (uint64_t)afs, &off, &len);
+            if ((!entry || !len) && de.BeginOnly() && !ed.Slots && !(rdt == "1000" && !mod.Inventory.empty()))
+                continue;   // (Begin's edits of a room the disc lacks: classic drops them; the made-up disc of biorand_golden)
+            if (!entry)
                 Misfit(rdt, "no such room file on the disc");
             packed.resize(len);
             old.resize(std::max(old.size(), std::max<size_t>((size_t)len * 4u, 1u << 20)));
@@ -303,7 +350,11 @@ namespace brn
                 throw DiscFailure("The disc's " + name + " does not expand.");
             old.resize((size_t)n);
             neu = old;
+            // in place first (every offset the disc's), the doors before the items: where both write a byte (A100's
+            // script item, Begin's Sq. Valve Handle patch) the run's item wins (classic's Save writes its patches last)
+            WriteDoorsInPlace(neu, rdt, de);
             Apply(neu, rdt, ed);
+            InsertDoorBlocks(neu, rdt, de);
             std::string kit;
             if (rdt == "1000" && !mod.Inventory.empty())
                 if (!(kit = InsertStartKit(neu, mod.Inventory)).empty())
@@ -318,11 +369,15 @@ namespace brn
                 memcmp(back.data(), neu.data(), neu.size()))
                 throw GenFailure("Internal error: " + name + " does not compress back to itself.");
             w.File(name, std::string(out.begin(), out.end()));
-            log.Linef("%s (%s): %d slot%s, %d record%s, %d shown, %d script operand%s, %d nop%s%s; %u bytes (the disc's %u)", name.c_str(),
-                      rdt.c_str(), ed.Slots, ed.Slots == 1 ? "" : "s", (int)ed.Records.size(), ed.Records.size() == 1 ? "" : "s",
+            log.Linef("%s (%s): %d slot%s, %d record%s, %d shown, %d script operand%s, %d nop%s%s; doors: %d exit%s (%d trigger%s, "
+                      "%d EtcAtariSet2, %d script exit%s), %d nop%s, %d patch%s, %u+%u+%u bytes of blocks; %u bytes (the disc's %u)",
+                      name.c_str(), rdt.c_str(), ed.Slots, ed.Slots == 1 ? "" : "s", (int)ed.Records.size(), ed.Records.size() == 1 ? "" : "s",
                       (int)ed.Shown.size(), (int)ed.Ops.size(), ed.Ops.size() == 1 ? "" : "s", (int)ed.Nops.size(),
                       ed.Nops.size() == 1 ? "" : "s", rdt == "1000" && !mod.Inventory.empty() ? ", the start inventory" : "",
-                      (unsigned)out.size(), (unsigned)len);
+                      (int)(de.Exits.size() + de.Calls.size()), de.Exits.size() + de.Calls.size() == 1 ? "" : "s", de.Triggers,
+                      de.Triggers == 1 ? "" : "s", de.Atari2, de.Ops, de.Ops == 1 ? "" : "s", (int)de.Nops.size(), de.Nops.size() == 1 ? "" : "s",
+                      (int)de.Patches.size(), de.Patches.size() == 1 ? "" : "es", (unsigned)de.Init.size(), (unsigned)de.Early.size(),
+                      (unsigned)de.Frame.size(), (unsigned)out.size(), (unsigned)len);
             written++;
             bytes += out.size(), disc_bytes += len;
         }

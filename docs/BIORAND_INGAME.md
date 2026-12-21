@@ -1960,6 +1960,186 @@ which the key route then places.
   tests skip without a CHD), the network tests 6 / 6 each. Windows x86/x64
   (`--target recvx`) build.
 
+**M8 (2026-12-20): the door randomizer.** With **Randomize Doors** (now on by default) the doors lead to other rooms:
+the game is built in segments that end at the story's no-return transitions, each grown door by door from its start
+until it reaches its end, the loose doors then joined back to each other (locked from one side) or sealed. The locks,
+the key route and the items then work on that layout; the room files get the new exits.
+
+- **The stage** (`pc/biorand/core/doors.cpp`, classic staging's `DoorRandomizer.cs` at 9f86215; its classes and functions
+  by name: Randomize, GetPieces, CreateSegments, Distribute, TakeRoom, RandomizeSegment, ConnectAnotherDoor,
+  ConnectBackDoors, FindConnectBackDoors, PickUnconnectedDoorForSegmentEnd, DistributeLocks, Segment, RoomPiece,
+  RoomPieceDoor): pieces of rooms joined by doors that never move; the segment-end pieces (the plane, Claire's
+  capture, the lift to Antarctica) a pool in random order, `doors/segments` = N using N-1 of them (1: none) and the
+  unused ones' rooms removed; the start (1000) and the end (A1E0, the Alexia fight) pieces; the box rooms, the hub rooms
+  (the most doors) and `doors/rooms` (a share of the pieces) dealt to the segments; each segment grown from its start
+  (ConnectAnotherDoor with a free door kept open), joined to its end piece at one of the deepest loose doors (tagged
+  lock-priority), grown on from the end piece's doors, its loose doors connected back to each other (a lock: "unlock"
+  on one side, "locked" on the other) and the rest sealed; the rooms a segment does not use go to the next one's
+  bucket, the last one's leave the game; with Randomize Locks, DistributeLocks (each segment its own generic key, the
+  others shared by 1..3 segments: a door's allowed keys). The random numbers are the generator's: every shuffle and pick
+  is an order by a per-entity key named by the attempt, the segment and the step (`doors/a<n>/<seg>/connect/<step>/from`,
+  `.../to`, `/end-door`, `/end-target`, `/loop`, `/enders`, `/hubs`, `/rest`, `/distribute/<what>`, `/bag/...`,
+  `/locks`): the growth is step by step, so its knock-on effects stay in the door stage and the stages after it
+  (REQUIREMENTS §10's exception).
+- **What it hands on**: a copy of the map as the stage leaves it (staging edits its map in place): the moved doors'
+  targets, door rando's locks (`kind` unlock/locked + `lockId`), the sealed doors (`kind` blocked, `sealed`), the rooms
+  no segment uses gone, every used room tagged `segment-<n>`; the lock, key and item stages read that map
+  (`ClassicRandomizer::Map()`, the map entries' `doorRando` filter on). run.json: `doors` (the connections),
+  `doors/<room>:<id>` = `{"target":"ROOM:id"}` (with `"kind"` and `"lock"` for door rando's own locks) or `"sealed"`,
+  `doors/removed` (the rooms out of the game), `doors/segment/<n>` (`start`, `end`, `rooms`). The room writer gets
+  `ModBuilder::DoorWrites` (room, the door's index in the map, the target room's key = its case, the entry position).
+  mod.ini `[locks]`: a sealed door `blocked` in every room file of its room (doorlock_glue.c: "The door is locked. I
+  can't open it."), door rando's locks `unlock F` / `side F` as M7's (lock ids 1..254 from door rando first, the lock
+  randomizer's after them).
+- **Retries** (plan §3.5): a door layout that fails (a segment that cannot reach its end; a kept room the start cannot
+  walk into, below) is tried again with the next attempt's names; when every lock layout (with Randomize Locks) or
+  every key attempt fails on a layout, the doors move to their next layout; 20 layouts at most. A key attempt that dead
+  ends with no key missing (every stuck door waits for a room the route cannot reach) ends the key stage's attempts at
+  once, as no placement of the keys gets further (ours: also without door rando, where it only shortens a failing
+  attempt's way to the next lock layout).
+- **Deviations from staging, each forced by CVX or its map** (IntelOrca: port as it is; the rest is staging's):
+  - **Story rooms stay with their neighbours.** A room tagged exclude (classic's doorRando category "not door-randomized")
+    keeps its doors, and the doors of other rooms into it stay too: such a door joins the two rooms into one piece as
+    staging's randomize:false does (RE1's map marks both sides; CVX's names the room). Pieces are joined both ways (4080's
+    door to "4000" is known on one side only; staging's walk from one side would have made two pieces sharing rooms).
+  - **One-sided doors stay.** A door locked from one side (kind locked) and an unblock door, with their other sides,
+    are never moved: CVX's one-sided locks are room scripts on both triggers tied to the vanilla pair (RE1's are lock ids
+    the map moves with the door). The far side of an unblock door is shut until opened from there (staging's maps mark
+    it blocked; CVX's does not).
+  - **Script-only doors stay** (id 255 and up: 20C0's ladder, 3040's, A0A0's fall into A0D0, a forced story event): the
+    game has no trigger its lock could hold shut, so such a door could be neither locked nor sealed (M7's open point;
+    no hook in bhSetDoorCall is needed).
+  - **The segment ends are story transitions inside a piece** (6000 -> 7000 the plane, 7060 -> 70A0 Claire's capture,
+    8080 -> A090 the lift: randomize false), not doors door rando connects: such a piece is a segment ender, and its
+    doors behind the transition (in the rooms its no-return door leads to) are staging's segment-end doors, the next
+    segment's way on. They stay two-way: staging makes its segment-end door no-return and its far side blocked, which
+    the transition already is.
+  - **A piece is not always open inside** (a story transition, a one-sided door kept): a door is a way in only when every
+    room of its piece can be walked into from its room (keys aside); a piece whose own fixed doors need a room joins a
+    segment only once that room is used there (40D0 -> 40E0 needs 40C0; as staging asks of a door's requirements before
+    it connects out); a key the game keeps in its slot (priority fixed: A100's jewels) counts as its room; a finished
+    layout in which a kept room cannot be walked into from the start (keys aside) is retried.
+  - **Two visits of one place** (7070 and A070, "twin"): no room gets doors into both. A door whose target a story exit
+    takes as its own ("as": 20E0's submarine arrival takes 5050:0's and sets no room case) leads to a case-0 room only.
+  - **Sealed, not self-looped**: a door left unconnected gets a `blocked` lock (the plan's A1); staging locks it for good
+    (lock 255) or makes it a door into its own room.
+  - Staging's RE1 map tags connect-out / connect-back and noUnlock doors; CVX's has none, so those branches are ported
+    but idle (and, with every unblock door kept, so is ConnectAnotherDoor's shouldLock).
+- **The key stage with door rando** (`keys.cpp`): Claire's game all the way (classic's door helper keeps her from
+  becoming Chris at 70A0: one inventory, no character split); the catalogue's amounts are the copies in the game
+  (classic's GetItemQuantity with RandomDoors: the Eagle Plate 3, the music box plate 2, the octa valve handle 2, the
+  wing object 4): a key one entry requires is needed that many at once (the dragonfly's four wings), any other one at
+  each use, and the copies the route does not place go into open slots of their own (`keys/a<n>/extra/<item>`); the
+  Eagle Plate routes as reusable (common's `RouteFinder.GetRemovableKeyCount` counts the plates a door needs along the
+  cheapest way back to the start whatever else that way needs, so door rando's layouts often made a removable key's door
+  free before any plate was placed - the independent walk found it, seed 504; reported to IntelOrca; the game's plate is
+  still removable); an entry that requires a room the run removed is never reached (staging's `roomNodes[...]` would
+  throw); a door whose other side is out of the game (A0F0's story exit to A200) is one way; the far side of an unblock
+  door is no edge (opened from the unblock side).
+- **The lock stage with door rando** (`locks.cpp`): door rando's locks are read from the map (staging's LockId) and
+  their pairs count as locked (restricted: their lock ids are reserved); a door may take only its segment's generic keys
+  (the map's allowedLocks from DistributeLocks); "Keep Original Locks" keeps door rando's locks out of the randomizer;
+  a lock taken away (the box route kept clear) leaves the door's own requirements (its room script's lock: staging
+  clears them, in RE1 they are its lock); the sealed doors' `blocked` lines are written with the lock randomizer off too
+  (REQUIREMENTS §3: the game enforces door rando's locks whenever door rando is on).
+- **The room writer** (`pc/biorand/cvx/doors.cpp`, classic master's `Rdt.SetDoorTarget` CV branch, `OverrideDoor`,
+  `PrependOpcodes`/`AppendFrameOpcodes`, `RECV/ReCvDoorHelper.cs` Begin/End, `ScdCondition.GenerateCv`): for every room
+  file of a moved door: its trigger record (a native door, type 0) and every EtcAtariSet2 that makes it a door get the
+  target's stage, room and entry position; its script exits (offsets: SetDoorCall, RoomCaseNo, RoomSoundCase) the
+  target and its case; a door without script exits in a file gets classic's override (in the frame script, "player at
+  the trigger: case, SetDoorCall", under the door's condition) and the early block that sets the case once a native door
+  transition through it has started; the "as" exit (20E0's submarine arrival) takes 5050:0's target; with door rando
+  the rooms' door rando nops. **Generalized mirroring**: a place is one map room with all its room files (1020/1021,
+  1030/1031, 5000/5001, 5010/5011/5012, 7050/7051, ...), so every write goes to each file the door is in - classic's End
+  (MirrorDoorTargets 1021 -> 1020, 1031 -> 1030) is that. Begin is ported whole with classic's on/off conditions:
+  always (with or without door rando) Rodrigo's lighter and gift, the first-visit cutscene rooms (every door leads to
+  1021 and 1031, which pass to 1020 / 1030 for the graveyard and Steve cutscenes on the first visit and return), Steve's
+  handover given by 1031 (the item of slot `g1000`, retried until taken), the palace hall reload 2021 -> 2020 until the
+  ID card door is open, 1070's window, 3050's Steve/Alfred scene, 5000's Steve, the Sq. Valve Handle in A100, 8170's
+  gift; without door rando 1010/1050's case choice, 3060's ladder, 4080/40F0's 4011 condition; with door rando the
+  flags of 20E0, 5040, 4080, 6000, 8080, 80A0, the Chris switch in 70A0 removed and A1C0's security card gated by
+  A1E0's gold dragonfly door. Blocks go to the heads of scd0 (flags) and scd1 (early blocks); the overrides to the end of
+  scd1 in front of its End when the room has events, else behind the early blocks (classic's AppendFrameOpcodes),
+  each padded to 64 bytes (rooms.h `InsertBlock`; the room's data keep their alignment).
+  Deviations: the padding; a native door record is written also for a door with script exits (classic only without:
+  7050's trigger 2, 8090's 0 are records the script switches on later, which led to the vanilla room - the leak check);
+  altId's record and EtcAtariSet2s too (A070's trigger 1); a door with script exits gets an override when nothing starts
+  them any more (no native record and no instruction asking for the trigger once the door rando nops are in: 10B0's
+  trigger 11, whose first-visit event and later door the room's nop removes - classic gives it none, so it never opened:
+  the door walk found it); no override for a script-only door (it would never fire); Begin's Sq. Valve Handle patch in
+  A100 gives way to the run's item when that slot is randomized; Begin's edits are skipped for a file the disc lacks
+  (the golden test's made-up disc); `InsnLen` gives an unknown controller sub-command length 1 (as `rdx.py`).
+- **The generator version** is 0.5.0 (every decision of a door run new; without door rando only the attempts that dead
+  end move); the golden digest `779d6dbf388e7b20`, the same on i686 and x86_64. **Default**: Randomize Doors on
+  (`cvx_options.json`), as the plan's default after M8.
+- **Tests**: `biorand_doors` (`test_biorand_keys 100 1 100 doors`) and `biorand_doors_locks` (`... 40 1 40 doors,locks`):
+  every seed generates; from run.json alone (a map rebuilt from the door decisions, not the door stage's) the
+  independent walk through doors, door rando's locks, the lock randomizer's locks and keys reaches every kept room, the
+  end room and every slot holding a key a kept room requires; and the door checks: no stale exit (every in-game door of
+  a kept room moved by a decision, sealed, or never moved with its target kept), no door into its own room, no room with
+  doors into both visits of one place, every connection named from both sides, no more than 1024 `[locks]` lines.
+  `biorand_sweep` sweeps the door options (with door rando on): one step of `doors/rooms` each way and one segment less
+  move no inventory decision and no seed. `biorand_golden` (`{"doors/random":false}` is the door-free case now).
+  `biorand_disc` (RECVX_ISO, the writer's own test: hand-made door decisions written into the disc's files and read
+  back byte by byte, the blocks parse, everything else as the disc). `pc/tests/biorand_leaks.py RUN_DIR` (RECVX_ISO):
+  every exit of every room file a run wrote leads where run.json says (or is a door never moved, a kept story exit, a
+  reload of its own room). `pc/tools/brn_door_walk.py`: the headless door walk.
+- **Proofs** (the final build):
+  - **10,000 seeds with door rando** (`test_biorand_keys 10000 1 10000 doors`): 0 failed, all 10,000 re-checked by the
+    walk: 0 not reached; 0 stale exits, 0 self-loops, 0 rooms with doors into both visits of a place, every connection
+    named from both sides; 0 sealed script-only doors; at most 65 `[locks]` lines; softlock checks 22,463, at most 119
+    steps (seed 4507), mean 79; door layouts retried 4,185 times in all (the first key attempt held on 9,610 seeds, the
+    worst seed 23 key attempts); i686 and x86_64 the same line for line. **With Randomize Locks** too (2,000 seeds): 0
+    failed, 0 not reached, at most 101 lines, worst seed 401 key attempts (seed 33, 20 lock layouts on a door layout).
+    About 30 ms a seed without the room files.
+  - **Leak check on the disc** (`biorand_leaks.py`, the room files of 20 generated runs, seeds 1..20, defaults): 0
+    leaks in about 500 exits each.
+  - **Door walks** (`brn_door_walk.py`, seeds 1..20, 11 doors each, 4 games at once): 220 doors walked, 210 landed in
+    the room and case run.json says (some of them a door rando lock's open side: "You've unlocked the door." and then
+    through), the other 10 led into 1031 and were in its first-visit cutscene room 1030 at once (classic's
+    AddFirstVisitCutscenes: as designed); 0 into another room, 0 the harness could not use. Found on the way and fixed:
+    10B0's trigger 11 (no override), the native records of doors with script exits (the leak check).
+  - **Story rooms through randomized doors** (a game of 6,000 frames after each door): Steve's 1031 (the first visit in
+    1030; walking on plays Steve's scene and his handover gives the run's slot `g1000` item, "You've taken the
+    Briefcase."), the graveyard 1021 (1020 on the first visit), Alexia's hall A200 (two doors), the end room A1E0, the
+    hangar 5010 (the plane's piece), the crash site 7000 (behind the plane), the vehicle bay 7060 (Claire's capture),
+    the lift corridor 8080: every game ran to its end, no crash.
+  - `identity_check.sh` old (main b97923d, built alongside) vs new **without a pack**, 8 scenarios (intro play door fx
+    water tour spawn movie): i686 and x86_64, each native and `RECVX_NATIVE3D=0`, and new i686 vs new x86_64 (both
+    renderers): every frame, stream and sample identical; **with a read-only copy of the user's legacy pack** (new menu,
+    `--dev`: EXTRA > BIORAND LEGACY > OVERVIEW > START GAME, the pack's seed string in the ini): i686 native and x86_64
+    `RECVX_NATIVE3D=0`, intro play door tour identical, the pack's room files served. The game's side of M8 is only the
+    test aid `RECVX_BRN_RUN`, the room case on the noclip log line and, after these runs, devcine's scene start (below:
+    a `--dev` / `RECVX_TEST_SCENE` path no scenario takes); no decomp change.
+  - **devcine reads a pack's room file** (`devcine_glue.c relocate`, dev tools only): the scene list is read from the
+    title's room files (the disc's), and run_block ran a scene's block at the disc's offset, which a pack moves (M5's
+    start block; now Begin's and the doors' blocks in many rooms): the first sweep's chains crashed in `run_block` ->
+    `bhCk` on x86_64. A scene started while a pack plays is now found again in the pack's room file; the old harness
+    crash of scene #3 (RM_0000 ev 0:16, M5-M7) is gone with it.
+  - ctest on build (with `RECVX_ISO`) and build64: all pass (97 / 98; the CHD tests skip without a CHD), the network
+    tests under `unshare -rn` 6 / 6 each. Windows x86 / x64 (`--target recvx`, with `recvx_biorand.dll`) build.
+  - Generation on the desktop: about 10 s a run (the door stage 4 ms, the keys 16 ms, the room files the rest: about
+    140 files, 396 MB; a run without door rando now 360 MB, Begin's always-on edits); the tablet not measured.
+  - **All-scenes sweep** (crash9370's `sweep.py`, a copy with config "both": cast swaps + imported looks + extra enemies
+    in one; every game the native run of seed 1 with door rando (`RECVX_BRN_RUN`); 3 workers each, scenes 0..270 and
+    271..540 as two jobs per architecture; the final binaries): i686 and x86_64 the same per scene: ok 455, timeout 39,
+    battle-game 23, not-reached 5, 18 stalls (screens the harness does not close: RM_1020, 1090, 2070, 3130, 6080, 7050
+    x2, 7180, 7181, 8010 x3, 9040, 9080, 9160 x3, 9310), **0 crashes** (M7: one, the harness's scene #3, gone with the
+    devcine fix); the last scene of two chains (RM_6020 ev 0:45, RM_9370 ev 0:2) still ran when its job was stopped
+    (no next scene times it out in a split job). Only one run per architecture: three runs per architecture did not fit
+    the load rules (about 3 hours per run and architecture).
+- **Open**:
+  - The kept story exits one way out of a piece (6001's events 0 and 23 to 4020, 7080's floor-4 pad check to A0B0) stay
+    as M4 keeps them: if Claire can set them off in a door run they lead to a room of another segment or none.
+  - Begin's always-on edits change the first-visit rooms 1020/1021/1030/1031 and 2021 in every run (door rando or not):
+    the door walks and the Steve scene above work; a playthrough of the prison opening with and without door rando is
+    still worth it before a release. Devcine's scene catalogue reads the disc's script offsets, which these rooms'
+    blocks move (as RM_0000's start block, M5).
+  - common's `GetRemovableKeyCount` (above) is to be reported to IntelOrca; door rando routes the Eagle Plate as
+    reusable meanwhile.
+  - The spoiler (F8, door map) does not show a native run's doors yet: it reads the legacy log; a `spoiler.txt` in its
+    syntax is M9's.
+
 ### The pack as a generic mod pack (2026-12-19, native BioRand milestone M3)
 
 The pack is now a **mod pack** ([modding/README.md "Mod packs"](modding/README.md#mod-packs),

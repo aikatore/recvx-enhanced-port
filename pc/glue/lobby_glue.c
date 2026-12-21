@@ -450,6 +450,8 @@ void pc_title_menu_init(void)
     biorand_scan();   /* BioRand's pack (the BIORAND screen, the lobby) */
     biorand_game(0);   /* NEW GAME and BATTLE GAME are plain games; START (BIORAND), a save or the lobby's rule turn it on */
     brn_game(0);       /* ... nor a native BioRand run (GENERATE, Game Type BioRand's START GAME: brn_menu.c) */
+    if (getenv("RECVX_BRN_RUN") && *getenv("RECVX_BRN_RUN"))   /* (test aid: the next game plays that run folder, as GENERATE) */
+        brn_play(getenv("RECVX_BRN_RUN"));
     ex.n = 0;
     if (biorand_shown()) { ex.row[ex.n++] = XR_BIORAND; ex.row[ex.n++] = XR_BIORAND_LEGACY; }
     if (ap->ExtraFlag) ex.row[ex.n++] = XR_BATTLE;

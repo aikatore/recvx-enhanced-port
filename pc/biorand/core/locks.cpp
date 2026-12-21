@@ -30,6 +30,9 @@
 //    unlock) counts towards the limit as staging's pairs with a LockId (CVX's have none: their locks are scripts);
 //  - the locks need the item randomizer (staging's would lock doors with the keys left where the disc has them and no
 //    route checked: a key could lie behind its own lock).
+// With door rando (M8) the map is the door stage's: its locks (lockId, kind unlock / locked) are staging's LockIds, its
+// segments' allowedLocks limit the generic keys a door may take, a lock taken away keeps the door's own requirements (a
+// CVX door's are its room script's), and its sealed doors get "blocked" lines whether the lock randomizer runs or not.
 #include "classic_randomizer.h"
 #include "items.h"
 #include "rng.h"
@@ -55,7 +58,7 @@ namespace brn
             return bj_fixed(bj_get(o, key), 1, &v) ? dflt : v;
         }
         const BjNode* Kids(const BjNode* o, const char* key) { return bj_get(o, key) ? bj_get(o, key)->kid : nullptr; }
-        bool InGame(const BjNode* e) { return SlotInGame(e, false); }
+        bool InGame(const BjNode* e, bool doors) { return SlotInGame(e, doors); }
         bool HasTag(const BjNode* e, const char* tag)
         {
             for (const BjNode* t = Kids(e, "tags"); t; t = t->next)
@@ -111,8 +114,8 @@ namespace brn
     // CS/LockRandomizer.cs Randomise
     void ClassicRandomizer::Locks()
     {
-        const Catalogue cat = ReadCatalogue(_in.Map);
-        const BjNode* rooms = bj_get(_in.Map, "rooms");
+        const Catalogue cat = ReadCatalogue(Map());
+        const BjNode* rooms = bj_get(Map(), "rooms");
         const uint32_t seed = _in.Seed;
         const std::string L = _lockAttempt ? "locks/a" + std::to_string(_lockAttempt) : "locks";   // (the streams' names)
         // (with the item randomizer only: staging locks doors without it too, its keys then staying where the disc has
@@ -121,7 +124,7 @@ namespace brn
 
         // the generic keys (CS: map.Items where Discard), in id order
         std::vector<int> generic;
-        for (const BjNode* it = Kids(_in.Map, "items"); it; it = it->next)
+        for (const BjNode* it = Kids(Map(), "items"); it; it = it->next)
         {
             const BjNode* d = bj_get(it, "discard");
             if (d && d->type == BJ_BOOL && d->b)
@@ -135,13 +138,14 @@ namespace brn
         for (const BjNode* r = rooms ? rooms->kid : nullptr; r; r = r->next)
             for (const BjNode* d = Kids(r, "doors"); d; d = d->next)
             {
-                if (!InGame(d) || Int(d, "id", -1) < 0)
+                if (!InGame(d, DoorRando()) || Int(d, "id", -1) < 0)
                     continue;
                 Door x;
                 x.Room = r->key, x.Node = d, x.RoomNode = r;
                 x.Identity = x.Room + ":" + std::to_string(Int(d, "id", -1));
                 x.Target = Str(d, "target");
                 x.Req = Requires(d);
+                x.LockId = Int(d, "lockId", 0);   // (a lock door rando made: doors.cpp)
                 byId[x.Identity] = doors.size();
                 doors.push_back(x);
             }
@@ -159,8 +163,24 @@ namespace brn
                              !HasTag(d.RoomNode, "exclude") && !HasTag(t, "exclude");
                 if (plain)
                     d.Allowed = generic;
+                // (door rando's DistributeLocks: a door may take only the keys of its segment, the map's allowedLocks)
+                if (const BjNode* al = bj_get(d.Node, "allowedLocks"))
+                {
+                    std::vector<int> v;
+                    for (int k : d.Allowed)
+                        for (const BjNode* a = al->kid; a; a = a->next)
+                        {
+                            int x;
+                            if (!bj_fixed(a, 1, &x) && x == k)
+                                v.push_back(k);
+                        }
+                    d.Allowed = v;
+                }
             }
-        (void)preserve;   // (CVX: every vanilla lock is a room script and stays; no door has a LockId to preserve)
+        if (preserve)   // (CS: a door with a lock keeps it; CVX's vanilla locks are room scripts and stay anyway)
+            for (Door& d : doors)
+                if (d.LockId)
+                    d.Allowed.clear();
 
         // GetDoorPairs: a door and the door its target names, when that one's target names it back (the first found)
         struct Pair
@@ -196,7 +216,13 @@ namespace brn
         }
         auto assign = [&](Door& d, int id, int key) {   // CS AssignDoorLock (id 0: none)
             d.LockId = id, d.LockKey = id ? key : -1, d.ReqSet = true;
+            // (staging clears the door's requirements: in RE1 they are its lock. A CVX door's own requirements are its
+            // room script's lock, which stays whatever the run does - a door door rando locked keeps them, M8; the doors
+            // the lock randomizer locks have none)
             d.Req.clear();
+            for (const BjNode* x = Kids(d.Node, "requires2"); x; x = x->next)
+                if (bj_str(x))
+                    d.Req.push_back(bj_str(x));
             if (id && key != kLocked)
                 d.Req.push_back("item(" + std::to_string(key) + ")");
         };
@@ -206,8 +232,8 @@ namespace brn
             if (_lockAttempt)
                 _log.Linef("locks: attempt %d", _lockAttempt);
             std::string start;
-            for (const BjNode* be = Kids(_in.Map, "beginEndRooms"); be; be = be->next)
-                if (InGame(be) && start.empty())
+            for (const BjNode* be = Kids(Map(), "beginEndRooms"); be; be = be->next)
+                if (InGame(be, DoorRando()) && start.empty())
                     start = Str(be, "start");
 
             // KeepBoxRouteClear: every keyless route from the start that ends at a box room, the most direct ones, one
@@ -301,7 +327,7 @@ namespace brn
                 auto countItems = [&](const std::string& room) {
                     int n = 0;
                     for (const BjNode* e = Kids(bj_get(rooms, room.c_str()), "items"); e; e = e->next)
-                        if (InGame(e) && !bj_get(e, "requires2") && !(bj_get(e, "optional") && bj_get(e, "optional")->b))
+                        if (InGame(e, DoorRando()) && !bj_get(e, "requires2") && !(bj_get(e, "optional") && bj_get(e, "optional")->b))
                             n++;
                     return n;
                 };
@@ -435,14 +461,31 @@ namespace brn
             if (!p.A->LockId && !p.B->LockId)
                 continue;
             int id = p.A->LockId ? p.A->LockId : p.B->LockId, key = p.A->LockKey != kLocked ? p.A->LockKey : p.B->LockKey;
+            if (key < 0)
+                continue;   // (a lock door rando made, opened from its other side: run.json's doors/<door>)
             _mod.Set("locks/" + p.Name, "{\"doors\":[" + JsonString(p.A->Identity) + "," + JsonString(p.B->Identity) + "],\"flag\":" +
                                             std::to_string(LockFlag(id)) + ",\"id\":" + std::to_string(id) + ",\"key\":" + std::to_string(key) + "}");
             _log.Linef("locks/%s: %s <-> %s, lock %d (ev_flg %d), %s", p.Name.c_str(), p.A->Identity.c_str(), p.B->Identity.c_str(), id, LockFlag(id),
                        ItemOf(cat, key).Name.c_str());
             locked++;
         }
+        int sealed = 0;
         for (const Door& d : doors)
         {
+            const BjNode* seal = bj_get(d.Node, "sealed");
+            if (seal && seal->type == BJ_BOOL && seal->b)   // (a door door rando left unconnected: it never opens)
+            {
+                const BjNode* rdts = bj_get(d.Node, "rdts") ? bj_get(d.Node, "rdts") : bj_get(d.RoomNode, "rdts");
+                std::vector<int> trig = {Int(d.Node, "id", -1)};
+                if (Int(d.Node, "altId", -1) >= 0)
+                    trig.push_back(Int(d.Node, "altId", -1));
+                for (const BjNode* r = rdts ? rdts->kid : nullptr; r; r = r->next)
+                    for (int t : trig)
+                        if (bj_str(r) && t < 255)
+                            _mod.LockLines.push_back(std::string(bj_str(r)) + ":" + std::to_string(t) + " = blocked");
+                sealed++;
+                continue;
+            }
             if (!d.LockId)
                 continue;
             std::string kind = Str(d.Node, "kind");
@@ -469,9 +512,8 @@ namespace brn
         if (!random)
             Vanilla("locks", Switch("locks/random") ? "off: the lock randomizer needs the item randomizer" : "off");
         else
-        {
             _mod.SetNumber("locks", (uint64_t)locked);
-            _log.Linef("locks: %d locked, %d lines for the game", locked, (int)_mod.LockLines.size());
-        }
+        if (random || !_mod.LockLines.empty())
+            _log.Linef("locks: %d locked, %d doors sealed by door rando, %d lines for the game", locked, sealed, (int)_mod.LockLines.size());
     }
 }

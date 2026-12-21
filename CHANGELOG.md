@@ -8,7 +8,10 @@
   preparation: GENERATE starts a game with a random start inventory and randomized items (ammo, health items, ink
   ribbons and weapons) and key items, placed so the game can always be finished, by its seed and options (the Gold
   Lugers come loaded and can be fired before they open their door); with Randomize Locks, more doors are locked and
-  need one of the game's door keys, which the randomizer places where you can get them; doors stay as they are for now.
+  need one of the game's door keys, which the randomizer places where you can get them; with Randomize Doors (on by
+  default) doors lead to other rooms, the game built in parts that end at the plane, Claire's capture and the lift to
+  Antarctica in a random order, a door left over stays shut ("The door is locked. I can't open it.") and some are
+  locked from one side until opened from the other.
   GAME SETUP's Game Type is now Standard, BioRand Legacy or BioRand.
 - **BioRand**: with Show Randomized Item Models, mixed herbs are drawn 4 times bigger, so they are easier to see; a
   swapped item now rests on its floor or shelf instead of floating, and an item where a green herb was now glints like

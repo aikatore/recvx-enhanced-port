@@ -97,7 +97,7 @@ namespace brn
         return d == cat.end() ? none : d->second;
     }
 
-    std::vector<Slot> ReadSlots(const BjNode* map, const Catalogue& cat)
+    std::vector<Slot> ReadSlots(const BjNode* map, const Catalogue& cat, bool doors)
     {
         std::map<std::string, Slot> by;
         const BjNode* rooms = bj_get(map, "rooms");
@@ -107,7 +107,7 @@ namespace brn
             for (const BjNode* e = items ? items->kid : nullptr; e; e = e->next)
             {
                 std::string key = SlotKey(e);
-                if (key.empty() || !SlotInGame(e, false))   // (doors are not randomized yet: milestone M8)
+                if (key.empty() || !SlotInGame(e, doors))
                     continue;
                 auto it = by.find(key);
                 Slot& s = by[key];
@@ -196,7 +196,7 @@ namespace brn
     // CS/InventoryRandomizer.cs Randomize
     void ClassicRandomizer::Inventory()
     {
-        const Catalogue cat = ReadCatalogue(_in.Map);
+        const Catalogue cat = ReadCatalogue(Map());
         const uint32_t seed = _in.Seed;
         auto choice = [&](const char* id, const char* dflt) {
             int i = _in.Def ? brn_def_find(_in.Def, id) : -1;
@@ -324,9 +324,9 @@ namespace brn
             Vanilla("items", "off");
             return;
         }
-        const Catalogue cat = ReadCatalogue(_in.Map);
+        const Catalogue cat = ReadCatalogue(Map());
         const uint32_t seed = _in.Seed;
-        std::vector<Slot> slots = ReadSlots(_in.Map, cat);
+        std::vector<Slot> slots = ReadSlots(Map(), cat, DoorRando());
         std::vector<int> give(slots.size(), -1), amount(slots.size(), 0);   // -1: not decided yet
         for (Slot& s : slots)   // (the key stage's: decided there)
             if (_mod.KeySlots.count(s.Key))

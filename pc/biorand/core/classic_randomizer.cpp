@@ -51,24 +51,43 @@ namespace brn
     void ClassicRandomizer::Run()
     {
         Stage(BRN_ST_INVENTORY, "inventory", &ClassicRandomizer::Inventory);
-        Stage(BRN_ST_DOORS, "doors", &ClassicRandomizer::Doors);
-        // the locks, then the keys routed through them; when no attempt of the key stage finds a route, the locks move
-        // to their next attempt (their streams' names carry it), up to MaxAttempts (plan §3.5: a downstream failure
-        // retries its own stage first)
-        for (_lockAttempt = 0;; _lockAttempt++)
+        // the doors, the locks, then the keys routed through them (plan §3.5: a downstream failure retries its own stage
+        // first): when no attempt of the key stage finds a route, the lock randomizer moves to its next layout (its
+        // streams' names carry the attempt), up to MaxAttempts; when that fails too, door rando moves to its next layout
+        const bool lockRando = Switch("locks/random") && Switch("items/random");
+        for (_doorAttempt = 0;;)
         {
-            Stage(BRN_ST_LOCKS, "locks", &ClassicRandomizer::Locks);
+            Stage(BRN_ST_DOORS, "doors", &ClassicRandomizer::Doors);
             try
             {
-                Stage(BRN_ST_KEYS, "keys", &ClassicRandomizer::Keys);
+                for (_lockAttempt = 0;; _lockAttempt++)
+                {
+                    Stage(BRN_ST_LOCKS, "locks", &ClassicRandomizer::Locks);
+                    try
+                    {
+                        Stage(BRN_ST_KEYS, "keys", &ClassicRandomizer::Keys);
+                        break;
+                    }
+                    catch (const AttemptsExhausted& e)
+                    {
+                        if (!lockRando || _lockAttempt + 1 >= MaxAttempts)
+                            throw AttemptsExhausted(!lockRando ? std::string(e.what())
+                                                               : std::string(e.what()) + ", with each of " + std::to_string(MaxAttempts) + " lock layouts");
+                        _log.Retry("locks", _lockAttempt, e.what());
+                        _mod.Erase("locks");
+                        _mod.LockLines.clear();
+                        _doorRequires.clear();
+                    }
+                }
                 break;
             }
             catch (const AttemptsExhausted& e)
             {
-                if (_mod.LockLines.empty() || _lockAttempt + 1 >= MaxAttempts)
-                    throw GenFailure(_mod.LockLines.empty() ? std::string(e.what())
-                                                            : std::string(e.what()) + ", with each of " + std::to_string(MaxAttempts) + " lock layouts");
-                _log.Retry("locks", _lockAttempt, e.what());
+                if (!DoorRando() || _doorAttempt + 1 >= MaxAttempts)
+                    throw GenFailure(!DoorRando() ? std::string(e.what())
+                                                  : std::string(e.what()) + ", with each of " + std::to_string(MaxAttempts) + " door layouts");
+                _log.Retry("doors", _doorAttempt, e.what());
+                _doorAttempt++;
                 _mod.Erase("locks");
                 _mod.LockLines.clear();
                 _doorRequires.clear();
@@ -78,11 +97,7 @@ namespace brn
         Stage(BRN_ST_SEEDS, "seeds", &ClassicRandomizer::Seeds);
     }
 
-    // CS/DoorRandomizer.cs (M8): per segment, attempts with "doors/<seg>/a<attempt>/..." streams
-    void ClassicRandomizer::Doors()
-    {
-        Attempts("doors", [&](int) { Vanilla("doors", Option("doors/random") == 1 ? "asked for, not implemented yet" : "off"); });
-    }
+    // (the door stage, CS/DoorRandomizer.cs: doors.cpp)
 
     // (the lock stage, CS/LockRandomizer.cs: locks.cpp)
 
@@ -93,9 +108,26 @@ namespace brn
         namespace rt = biorand::routing;
         rt::RouteFinderOptions o;
         int checks = 0, deadends = 0;
-        o.DebugDeadendCallback = [&](const rt::DeadEndInfo&) {   // (CS/KeyRandomizer.cs: 1000 dead ends, then it gives up)
+        std::string firstDeadEnd;
+        o.DebugDeadendCallback = [&](const rt::DeadEndInfo& info) {   // (CS/KeyRandomizer.cs: 1000 dead ends, then it gives up)
+            if (firstDeadEnd.empty())
+                firstDeadEnd = info.ToString();
+            // a dead end no key is missing at (every stuck edge waits for a room or flag the route cannot reach, and no key
+            // is short): no placement of the keys gets further, so the stage's other attempts would fail the same way -
+            // the stage before it (the locks, then the doors) moves at once (ours: the plan's retry order, §3.5)
+            bool keyless = info.KeyShortages.empty() && !info.StuckEdges.empty();
+            for (const auto& e : info.StuckEdges)
+                keyless &= e.MissingKeys.empty();
+            if (keyless)
+            {
+                _log.Linef("%s: the first dead end: %s", stage, firstDeadEnd.substr(0, 2000).c_str());
+                throw AttemptsExhausted(std::string(stage) + ": no placement of the keys reaches every room (a dead end no key opens)");
+            }
             if (++deadends >= 1000)
+            {
+                _log.Linef("%s: the first dead end: %s", stage, firstDeadEnd.substr(0, 2000).c_str());
                 throw StageFailure("failed to find a route, possibly a lack of slots to place keys (1000 dead ends)");
+            }
         };
         o.SolverStepBudget = _in.SolverSteps;
         o.AcceptOutOfSteps = false;   // (the plan's choice: retry; IntelOrca's accept stays an option of the library)
