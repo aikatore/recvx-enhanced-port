@@ -2120,7 +2120,14 @@ the key route and the items then work on that layout; the room files get the new
     tests under `unshare -rn` 6 / 6 each. Windows x86 / x64 (`--target recvx`, with `recvx_biorand.dll`) build.
   - Generation on the desktop: about 10 s a run (the door stage 4 ms, the keys 16 ms, the room files the rest: about
     140 files, 396 MB; a run without door rando now 360 MB, Begin's always-on edits); the tablet not measured.
-  - **All-scenes sweep**: @@SWEEP
+  - **All-scenes sweep** (crash9370's `sweep.py`, a copy with config "both": cast swaps + imported looks + extra enemies
+    in one; every game the native run of seed 1 with door rando (`RECVX_BRN_RUN`); 3 workers each, scenes 0..270 and
+    271..540 as two jobs per architecture; the final binaries): i686 and x86_64 the same per scene: ok 455, timeout 39,
+    battle-game 23, not-reached 5, 18 stalls (screens the harness does not close: RM_1020, 1090, 2070, 3130, 6080, 7050
+    x2, 7180, 7181, 8010 x3, 9040, 9080, 9160 x3, 9310), **0 crashes** (M7: one, the harness's scene #3, gone with the
+    devcine fix); the last scene of two chains (RM_6020 ev 0:45, RM_9370 ev 0:2) still ran when its job was stopped
+    (no next scene times it out in a split job). Only one run per architecture: three runs per architecture did not fit
+    the load rules (about 3 hours per run and architecture).
 - **Open**:
   - The kept story exits one way out of a piece (6001's events 0 and 23 to 4020, 7080's floor-4 pad check to A0B0) stay
     as M4 keeps them: if Claire can set them off in a door run they lead to a room of another segment or none.
