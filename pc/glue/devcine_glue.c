@@ -17,6 +17,7 @@
 #include "../src/host/cheat.h"
 #include "../src/host/coop.h"
 #include "../src/host/fileio.h"
+#include "../src/host/modpack.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -230,6 +231,27 @@ static int in_room(void) { return sys->tk_flg && (sys->sp_flg & 0x2) && !(sys->c
 
 /* the room script's part that starts scene s, run as its scripts run (bhScenarioCheck), on a copy ending in End: the
    flags it sets, the cinema, the EvtOn (the tests of a block inside it are the game's own) */
+/* the scene as the room file the game plays has it: a mod pack can move a room's scripts (a native BioRand run's door
+   and start blocks, docs/BIORAND_INGAME.md M5/M8), and the list was read from the room files of the title (the disc's) -
+   run_block at the disc's offset ran something else there. Read once per scene start (F6, RECVX_TEST_SCENE) */
+static DevScene reloc_scene, reloc_tmp[256];
+static int reloc_found;
+static void reloc_fn(int room, const unsigned char* d, int n, void* ud)
+{
+    const DevScene* s = ud;
+    int u = 0, c = devcat_room(room, d, n, who, reloc_tmp, 256, &u);
+    for (int k = 0; k < c && !reloc_found; k++)
+        if (reloc_tmp[k].from == s->from && reloc_tmp[k].ev[0] == s->ev[0] && reloc_tmp[k].nev == s->nev) { reloc_scene = reloc_tmp[k]; reloc_found = 1; }
+}
+static const DevScene* relocate(const DevScene* s)
+{
+    reloc_found = 0;
+    room_each_of(1, s->room, reloc_fn, (void*)s, 0);
+    if (reloc_found && reloc_scene.block != s->block) host_log("devcine: RM_%04d ev %d:%d: its block at %u in the pack's room file (the list's %u)\n",
+                                                                s->room, s->ev[0] >> 8, s->ev[0] & 0xFF, reloc_scene.block, s->block);
+    return reloc_found ? &reloc_scene : s;
+}
+
 static void run_block(const DevScene* s)
 {
     unsigned char *keep = bhScePtr, *p = malloc(s->blen + 2);
@@ -325,6 +347,7 @@ static void play_frame(void)
         if (l < 16 && bhEtask[l].status && lvl_ev[l] == (s->ev[k] & 0xFF)) break;
     }
     if (k < s->nev) { say("RM_%04d ev %d:%d: started by the room's own script.", s->room, s->ev[k] >> 8, s->ev[k] & 0xFF); return; }
+    if (s->blen && rom && rom->evtp && pack_dir()) s = relocate(s);
     if (s->blen && rom && rom->evtp) run_block(s);
     else for (k = 0; k < s->nev; k++) Event_exec((unsigned)(s->ev[k] >> 8), (unsigned)(s->ev[k] & 0xFF));
     say("RM_%04d ev %d:%d: started (%s).", s->room, s->ev[0] >> 8, s->ev[0] & 0xFF, s->blen ? "the script's block that starts it" : "its events");

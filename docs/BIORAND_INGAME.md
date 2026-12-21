@@ -2070,7 +2070,7 @@ the key route and the items then work on that layout; the room files get the new
   A100 gives way to the run's item when that slot is randomized; Begin's edits are skipped for a file the disc lacks
   (the golden test's made-up disc); `InsnLen` gives an unknown controller sub-command length 1 (as `rdx.py`).
 - **The generator version** is 0.5.0 (every decision of a door run new; without door rando only the attempts that dead
-  end move); the golden digest `779d6dbf388e7b20`, the same on i686 and x86_64 (@@). **Default**: Randomize Doors on
+  end move); the golden digest `779d6dbf388e7b20`, the same on i686 and x86_64. **Default**: Randomize Doors on
   (`cvx_options.json`), as the plan's default after M8.
 - **Tests**: `biorand_doors` (`test_biorand_keys 100 1 100 doors`) and `biorand_doors_locks` (`... 40 1 40 doors,locks`):
   every seed generates; from run.json alone (a map rebuilt from the door decisions, not the door stage's) the
@@ -2084,8 +2084,54 @@ the key route and the items then work on that layout; the room files get the new
   back byte by byte, the blocks parse, everything else as the disc). `pc/tests/biorand_leaks.py RUN_DIR` (RECVX_ISO):
   every exit of every room file a run wrote leads where run.json says (or is a door never moved, a kept story exit, a
   reload of its own room). `pc/tools/brn_door_walk.py`: the headless door walk.
-- **Proofs**: @@
-- **Open**: @@
+- **Proofs** (the final build):
+  - **10,000 seeds with door rando** (`test_biorand_keys 10000 1 10000 doors`): 0 failed, all 10,000 re-checked by the
+    walk: 0 not reached; 0 stale exits, 0 self-loops, 0 rooms with doors into both visits of a place, every connection
+    named from both sides; 0 sealed script-only doors; at most 65 `[locks]` lines; softlock checks 22,463, at most 119
+    steps (seed 4507), mean 79; door layouts retried 4,185 times in all (the first key attempt held on 9,610 seeds, the
+    worst seed 23 key attempts); i686 and x86_64 the same line for line. **With Randomize Locks** too (2,000 seeds): 0
+    failed, 0 not reached, at most 101 lines, worst seed 401 key attempts (seed 33, 20 lock layouts on a door layout).
+    About 30 ms a seed without the room files.
+  - **Leak check on the disc** (`biorand_leaks.py`, the room files of 20 generated runs, seeds 1..20, defaults): 0
+    leaks in about 500 exits each.
+  - **Door walks** (`brn_door_walk.py`, seeds 1..20, 11 doors each, 4 games at once): 220 doors walked, 210 landed in
+    the room and case run.json says (some of them a door rando lock's open side: "You've unlocked the door." and then
+    through), the other 10 led into 1031 and were in its first-visit cutscene room 1030 at once (classic's
+    AddFirstVisitCutscenes: as designed); 0 into another room, 0 the harness could not use. Found on the way and fixed:
+    10B0's trigger 11 (no override), the native records of doors with script exits (the leak check).
+  - **Story rooms through randomized doors** (a game of 6,000 frames after each door): Steve's 1031 (the first visit in
+    1030; walking on plays Steve's scene and his handover gives the run's slot `g1000` item, "You've taken the
+    Briefcase."), the graveyard 1021 (1020 on the first visit), Alexia's hall A200 (two doors), the end room A1E0, the
+    hangar 5010 (the plane's piece), the crash site 7000 (behind the plane), the vehicle bay 7060 (Claire's capture),
+    the lift corridor 8080: every game ran to its end, no crash.
+  - `identity_check.sh` old (main b97923d, built alongside) vs new **without a pack**, 8 scenarios (intro play door fx
+    water tour spawn movie): i686 and x86_64, each native and `RECVX_NATIVE3D=0`, and new i686 vs new x86_64 (both
+    renderers): every frame, stream and sample identical; **with a read-only copy of the user's legacy pack** (new menu,
+    `--dev`: EXTRA > BIORAND LEGACY > OVERVIEW > START GAME, the pack's seed string in the ini): i686 native and x86_64
+    `RECVX_NATIVE3D=0`, intro play door tour identical, the pack's room files served. The game's side of M8 is only the
+    test aid `RECVX_BRN_RUN`, the room case on the noclip log line and, after these runs, devcine's scene start (below:
+    a `--dev` / `RECVX_TEST_SCENE` path no scenario takes); no decomp change.
+  - **devcine reads a pack's room file** (`devcine_glue.c relocate`, dev tools only): the scene list is read from the
+    title's room files (the disc's), and run_block ran a scene's block at the disc's offset, which a pack moves (M5's
+    start block; now Begin's and the doors' blocks in many rooms): the first sweep's chains crashed in `run_block` ->
+    `bhCk` on x86_64. A scene started while a pack plays is now found again in the pack's room file; the old harness
+    crash of scene #3 (RM_0000 ev 0:16, M5-M7) is gone with it.
+  - ctest on build (with `RECVX_ISO`) and build64: all pass (97 / 98; the CHD tests skip without a CHD), the network
+    tests under `unshare -rn` 6 / 6 each. Windows x86 / x64 (`--target recvx`, with `recvx_biorand.dll`) build.
+  - Generation on the desktop: about 10 s a run (the door stage 4 ms, the keys 16 ms, the room files the rest: about
+    140 files, 396 MB; a run without door rando now 360 MB, Begin's always-on edits); the tablet not measured.
+  - **All-scenes sweep**: @@SWEEP
+- **Open**:
+  - The kept story exits one way out of a piece (6001's events 0 and 23 to 4020, 7080's floor-4 pad check to A0B0) stay
+    as M4 keeps them: if Claire can set them off in a door run they lead to a room of another segment or none.
+  - Begin's always-on edits change the first-visit rooms 1020/1021/1030/1031 and 2021 in every run (door rando or not):
+    the door walks and the Steve scene above work; a playthrough of the prison opening with and without door rando is
+    still worth it before a release. Devcine's scene catalogue reads the disc's script offsets, which these rooms'
+    blocks move (as RM_0000's start block, M5).
+  - common's `GetRemovableKeyCount` (above) is to be reported to IntelOrca; door rando routes the Eagle Plate as
+    reusable meanwhile.
+  - The spoiler (F8, door map) does not show a native run's doors yet: it reads the legacy log; a `spoiler.txt` in its
+    syntax is M9's.
 
 ### The pack as a generic mod pack (2026-12-19, native BioRand milestone M3)
 
