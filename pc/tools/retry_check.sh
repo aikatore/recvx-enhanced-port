@@ -3,7 +3,11 @@
 # extra item box and planter stand there), a retry point there, killed by two zombies, "Yes" on the retry. Passes when
 # the retry sets the room up again from the same file (both loads expand to the same size) and nothing crashed. Before
 # the fix the extras' models loaded their textures while the retry read the room; the texture swizzle scratch lay at
-# the room arena's top, over the packed room file, and the room set up from it crashed (bhSetRoom). About 2 minutes.
+# the room arena's top, over the packed room file, and the room set up from it crashed (bhSetRoom).
+# Then a warp (F2, the scene runner) asked for during a game over: Claire's retry point in 6/0, dead in 0/5, a teleport to
+# 5/1 while the game over runs (102 frames after the death: the door never ran, stuck for good) and as the continue starts
+# (113: 6/0's scene took the motions the warp had put back, SetMtnNormal crashed in 5/1). Passes when the continue's room
+# and then 5/1 are ready. About 5 minutes in all.
 #   pc/tools/retry_check.sh OUT
 # Environment: RECVX_ISO (disc image), RECVX_BIN (binary, default build/pc/recvx).
 out=$1
@@ -25,4 +29,16 @@ check "the player died (health set, zombies hit)" "[ \$(grep -ac 'player hit' $l
 check "the retry set the room up again" "grep -aq 'room: RM_0031 ready .* after the game start' $l"
 check "both loads expanded the same file" "[ \$(grep -a 'room: RM_0031 .* KB expanded' $l | sed 's/,.*//' | sort -u | wc -l) -eq 1 ]"
 check "no crash" "[ ! -e $out/recvx-crash.log ]"
+
+input="100:down,103:-,110:cross,113:-,160:cross,163:-,200:cross,203:-,240:cross,243:-,280:cross,283:-"
+for f in $(seq 1150 20 2590); do input="$input,$f:cross,$((f + 3)):-"; done
+for x in 102 113; do
+    d=$out/warp$x; mkdir -p "$d/save"
+    (cd "$d" && SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy RECVX_SKIP_MOVIES=1 RECVX_UPDATE_CHECK=0 \
+        RECVX_TELEPORT=300:6:0:0:0,100:0:5:0:0,$((300 + x)):5:1:0:0 RECVX_HP=700:-1 RECVX_INPUT="$input" \
+        RECVX_EXIT_FRAME=2700 timeout -s KILL 300 "$bin" "$iso" --skip-intro --legacy-menu --size 320x240 --save-dir save > log.txt 2>&1)
+    check "a warp $x frames after a death: the continue's room, then the warp's" \
+        "[ \"\$(grep -aoE 'RM_[0-9]+ ready' $d/log.txt | tail -2 | tr '\n' ' ')\" = 'RM_6000 ready RM_5010 ready ' ]"
+    check "no crash" "[ ! -e $d/recvx-crash.log ]"
+done
 exit $fail

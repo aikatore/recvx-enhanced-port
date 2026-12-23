@@ -228,7 +228,7 @@ static void say(const char* fmt, ...)
     host_log("devcine: %s\n", t);
 }
 
-static int in_room(void) { return sys->tk_flg && (sys->sp_flg & 0x2) && !(sys->cb_flg & 0x1) && !(sys->gm_flg & 0x9); }
+static int in_room(void) { return sys->tk_flg && (sys->sp_flg & 0x2) && !(sys->cb_flg & 0x1) && !(sys->gm_flg & 0x9) && (sys->ts_flg & 0x4000); }   /* (0x4000 off: a game over runs, cheat_glue.c teleport_refused) */
 
 /* the room script's part that starts scene s, run as its scripts run (bhScenarioCheck), on a copy ending in End: the
    flags it sets, the cinema, the EvtOn (the tests of a block inside it are the game's own) */
