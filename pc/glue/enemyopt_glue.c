@@ -18,6 +18,8 @@
 #include "../src/host/actors.h"
 #include "../src/host/cast.h"
 #include "../src/host/enemies.h"
+#include "../src/host/brn.h"
+#include "../src/host/modpack.h"
 #include "../src/host/variants.h"
 #include "../src/host/placer.h"
 #include "../src/host/hub.h"
@@ -73,10 +75,31 @@ __attribute__((constructor)) static void opts_env(void)
     if ((e = getenv("RECVX_VOICES"))) g_enemy_opts.voices = atoi(e) != 0;   /* "Randomize Voice Lines" */
 }
 
+/* a native BioRand run's (docs/BIORAND_INGAME.md "M9"): the run decides the randomizer, its selection, the extra enemies,
+   the cast, the voices and the enemies' seed; the rest (types per room, "Custom" rates and lists ...) stays the user's */
+static const EnemyOpts* run_opts(void)
+{
+    static EnemyOpts run;
+    EnemyOpts o = g_enemy_opts;
+    int v = brn_opt(RUN_SELECTION, -1);
+    o.rand = brn_opt(RUN_ENEMIES, o.rand);
+    o.extra = brn_opt(RUN_EXTRA, o.extra);
+    o.cast = brn_opt(RUN_CAST, o.cast);
+    o.voices = brn_opt(RUN_VOICES, o.voices);
+    o.seed = (int)(brn_seed(RUN_ENEMIES, (unsigned)o.seed) & 0x7FFFFFFFu);
+    if (v >= 0 && v != o.variety) {
+        o.variety = v;
+        if (v < 2) enemy_rate_preset(o.rate, v);
+    }
+    if (memcmp(&run, &o, sizeof(run))) run = o;   /* (written only when it changes: the teleport list's thread reads it too) */
+    return &run;
+}
+
 const EnemyOpts* enemy_opts(void)
 {
     static const EnemyOpts none;
     if (coop_is_guest()) return have_host_opts ? &host_opts : &none;
+    if (brn_playing()) return run_opts();
     return &g_enemy_opts;
 }
 

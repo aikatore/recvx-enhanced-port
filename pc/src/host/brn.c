@@ -170,6 +170,12 @@ void brn_play(const char* dir)
     brn_game(1);
 }
 
+unsigned brn_seed(int what, unsigned fallback)
+{
+    return brn_playing() && pack_ini()->have_seed >> what & 1 ? pack_ini()->seed_of[what] : fallback;
+}
+int brn_opt(int what, int fallback) { return brn_playing() && pack_ini()->opt[what] >= 0 ? pack_ini()->opt[what] : fallback; }
+
 int brn_play_named(unsigned seed, unsigned id)
 {
     char dir[1100], path[1200];

@@ -26,6 +26,8 @@
 #include "../src/host/actors.h"
 #include "../src/host/cast.h"
 #include "../src/host/enemies.h"
+#include "../src/host/brn.h"
+#include "../src/host/modpack.h"
 #include "../src/host/fileio.h"
 #include "../src/import/import.h"
 #include <stdio.h>
@@ -123,6 +125,10 @@ int cast_dc_steve(int id, int always)
 }
 static int own_look(int c, int id) { return c == 2 ? cast_dc_steve(id, 0) : -1; }
 
+/* the seeds of the cast and of the voice lines: the enemies', or a native BioRand run's own ones (brn.h) */
+static unsigned cast_seed(const EnemyOpts* o) { return brn_seed(RUN_CAST, (unsigned)o->seed); }
+static unsigned voice_seed(const EnemyOpts* o) { return brn_seed(RUN_VOICES, (unsigned)o->seed); }
+
 static int cast_want(const EnemyOpts* o, int room, int k, int id, int ver, int imports, int* c, const char** why)
 {
     unsigned scene = o->cast_assign ? (unsigned)room + 1 : 0;
@@ -133,8 +139,8 @@ static int cast_want(const EnemyOpts* o, int room, int k, int id, int ver, int i
     if (*c >= 2 && *c < CAST_CHARACTERS && !o->cast) return own_look(*c, id);   /* (the cast off: the character's own look) */
     for (j = 0; j < (int)(sizeof(kept) / sizeof(kept[0])); j++)
         if (kept[j].room == room && kept[j].rec == k) { *why = kept[j].why; return -1; }
-    m = *c < 2 ? coop_look_model(*c) : *c == CAST_CROWD ? cast_crowd_model((unsigned)o->seed, scene, id, ver, o->cast_all, enemy_cast_off(), o->cast_enemy, o->cast_enemy_off)
-        : cast_model((unsigned)o->seed, scene, *c, o->cast_all, imports, enemy_cast_off(), o->cast_enemy, o->cast_enemy_off);   /* (Claire's, Chris's: never cast) */
+    m = *c < 2 ? coop_look_model(*c) : *c == CAST_CROWD ? cast_crowd_model(cast_seed(o), scene, id, ver, o->cast_all, enemy_cast_off(), o->cast_enemy, o->cast_enemy_off)
+        : cast_model(cast_seed(o), scene, *c, o->cast_all, imports, enemy_cast_off(), o->cast_enemy, o->cast_enemy_off);   /* (Claire's, Chris's: never cast) */
     return m >= 0 || *c < 2 || *c >= CAST_CHARACTERS ? m : own_look(*c, id);   /* (a character the cast leaves as itself: its own look) */
 }
 
@@ -198,7 +204,7 @@ void cast_room(const EnemyOpts* o)
     snprintf(enemies, sizeof(enemies), "enemy models: %s", o->cast_enemy == CAST_ENEMY_SAME ? "same as cast" : o->cast_enemy == CAST_ENEMY_ALL ? "all enemies" : o->cast_enemy == CAST_ENEMY_OFF ? "off" : "");
     if (o->cast_enemy == CAST_ENEMY_CUSTOM) snprintf(enemies, sizeof(enemies), "enemy models: %d checked", cast_custom_count(2, o->cast_enemy_off, 0, NULL));
     if (!o->cast) { host_log("cast: room %04d: %d records drawn as your look for Claire or Chris (separate looks) or as other monsters (%s, without the cast)\n", room, n, enemies); return; }
-    host_log("cast: room %04d: %d records drawn as other models in cutscenes (seed %d, %s, %s%s, %s)\n", room, n, o->seed,
+    host_log("cast: room %04d: %d records drawn as other models in cutscenes (seed %d, %s, %s%s, %s)\n", room, n, (int)cast_seed(o),
              o->cast_assign ? "random per cutscene" : "fixed", o->cast_all == 2 ? custom : o->cast_all ? "all models" : "cutscene models", imports ? ", imported models" : "", enemies);
 }
 
@@ -806,8 +812,8 @@ int pc_voice_on(int vid, int kind, int rec, const unsigned char* next, int* ptid
         unsigned short gh = cv && cv->next != 0xFFFF && !(cv->flags & VOICE_PART) ? cv->next : 0xFFFF;
         if (gh != 0xFFFF) voice_parts();   /* (group_ms) */
         full = gh != 0xFFFF ? group_ms(disc, vid) : 0;
-        if (monster_line((unsigned)o->seed, m, disc, vid, sp, own, gap, full, &lms, ptid)) { gpart = gh; return lms; }   /* (its own sounds) */
-        if (creature_line((unsigned)o->seed, m, disc, vid, sp, own, full)) { gpart = gh; return -1; }   /* (bhVoiceOn plays nothing) */
+        if (monster_line(voice_seed(o), m, disc, vid, sp, own, gap, full, &lms, ptid)) { gpart = gh; return lms; }   /* (its own sounds) */
+        if (creature_line(voice_seed(o), m, disc, vid, sp, own, full)) { gpart = gh; return -1; }   /* (bhVoiceOn plays nothing) */
     }
     if (own >= 0 && chr >= 0 && voice_base(chr) == own) KEEP("shown as its own character");   /* (an imported Chris too: his own lines) */
     if (own < 0 || chr < 0) KEEP(own < 0 ? "not a story character" : "shown as a model without lines");
@@ -825,7 +831,7 @@ int pc_voice_on(int vid, int kind, int rec, const unsigned char* next, int* ptid
     else {   /* (Claire's, Chris's records, each screen's own look; a line the plan does not know: a mod's, the speaker shown otherwise
         than planned): from the seed and the line alone */
         if (own >= 2 && unplanned++ < 32) host_log("voices: room %04d line %d/%d at %d, shown as %s: not in the plan\n", room_file_now(), disc, vid, ofs, voice_name(chr));
-        ch = voice_choose((unsigned)o->seed, room_file_now(), disc, vid, chr, ms, full, pl, gap, cv && cv->flags & VOICE_GRUNT, line_ms, NULL);
+        ch = voice_choose(voice_seed(o), room_file_now(), disc, vid, chr, ms, full, pl, gap, cv && cv->flags & VOICE_GRUNT, line_ms, NULL);
     }
     if (ch.l && part[ch.l->disc - 1] < 0) { gpart = 0xFFFF; KEEP("the archive did not load"); }
     if (!ch.l) {   /* (not the original's voice) */
@@ -963,7 +969,7 @@ static int plan_make(const EnemyOpts* o)
             else {
                 gpart_ = cv && cv->next != 0xFFFF && !(cv->flags & VOICE_PART) ? cv->next : 0xFFFF;
                 full = gpart_ != 0xFFFF ? group_ms(v->disc, v->vid) : p->ms;
-                p->ch = voice_choose((unsigned)o->seed, p->room, v->disc, v->vid, chr, p->ms, full, p->pl, gap, cv && cv->flags & VOICE_GRUNT, line_ms,
+                p->ch = voice_choose(voice_seed(o), p->room, v->disc, v->vid, chr, p->ms, full, p->pl, gap, cv && cv->flags & VOICE_GRUNT, line_ms,
                                      v->own >= 2 ? plan_age : NULL);
                 p->chose = 1;
                 if (p->ch.l && v->own >= 2) voice_said_add(&plan_said, p->ch.l);
@@ -1005,7 +1011,7 @@ static int plan_find(int room, int ofs, int vid, int chr, const VoiceLine** l)
 static unsigned plan_key(const EnemyOpts* o)
 {
     int imports = import_count(o);
-    unsigned v[10] = { voices_cat_key(), voice_played_hash(), PLAN_FORMAT, (unsigned)o->seed, (unsigned)o->cast, (unsigned)o->cast_all,
+    unsigned v[10] = { voices_cat_key(), voice_played_hash(), PLAN_FORMAT, voice_seed(o) ^ (cast_seed(o) - (unsigned)o->seed), (unsigned)o->cast, (unsigned)o->cast_all,
                        (unsigned)o->cast_assign, (unsigned)o->cast_enemy, (unsigned)imports, imports ? cast_import_id() : 0u }, h = 2166136261u;
     const unsigned char* b;
     size_t i;
@@ -1078,7 +1084,7 @@ static void plan_want(const EnemyOpts* o)
     char path[1100];
     PlanPick* q;
     if (!key || key == picks_key) return;   /* (the catalogue not read yet: the next room load) */
-    if (plan_load(key)) { picks_key = key; host_log("voices: the plan for seed %d from voices.plan, %d lines (%u ms)\n", o->seed, picks_n, (unsigned)(SDL_GetTicks() - t0)); return; }
+    if (plan_load(key)) { picks_key = key; host_log("voices: the plan for seed %d from voices.plan, %d lines (%u ms)\n", (int)voice_seed(o), picks_n, (unsigned)(SDL_GetTicks() - t0)); return; }
     if (plan_make(o) < 0) { host_log("voices: cannot read the room files for the plan\n"); return; }
     for (i = 0; i < plan.n; i++) n += plan.l[i].chose && plan.l[i].v.own >= 2;
     if (!(q = calloc((size_t)n + 1, sizeof *q))) return;
@@ -1088,7 +1094,7 @@ static void plan_want(const EnemyOpts* o)
     free(picks); picks = q; picks_n = n; picks_key = key;
     plan_path(path, sizeof path);
     if (pc_save_file(path, "wb", plan_fill, &key)) host_log("voices: cannot write %s\n", path);
-    host_log("voices: the plan for seed %d made: %d lines, %d chosen (%u ms)\n", o->seed, plan.n, n, (unsigned)(SDL_GetTicks() - t0));
+    host_log("voices: the plan for seed %d made: %d lines, %d chosen (%u ms)\n", (int)voice_seed(o), plan.n, n, (unsigned)(SDL_GetTicks() - t0));
 }
 
 static void plan_script(FILE* f, int s) { if (s < 2) fprintf(f, "\"scd%d\"", s); else fprintf(f, "\"event %d\"", s - 2); }

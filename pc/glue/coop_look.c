@@ -883,9 +883,9 @@ void eopts_send(void)
     Event e = { 0 };
     castoff_sync();
     e.type = EV_EOPTS;
-    e.u.eo = g_enemy_opts;
+    e.u.eo = *enemy_opts();   /* (a native BioRand run's options in one) */
     queue_event(&e);
-    eopts_sent = g_enemy_opts;
+    eopts_sent = e.u.eo;
     eopts_sid = peer_sid;
 }
 

@@ -18,6 +18,7 @@
 #include "../src/host/coop.h"
 #include "../src/host/fileio.h"
 #include "../src/host/modpack.h"
+#include "../src/host/brn.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -82,7 +83,7 @@ static void describe(char* out, int n)
     int len = 0, m;
     out[0] = 0;
     if (cast_describe(sw, sizeof sw) > 0 && o)
-        len += snprintf(out + len, (size_t)(n - len), "cast seed %d %s (scene %d): %s", o->seed, o->cast_assign ? "per cutscene" : "per character",
+        len += snprintf(out + len, (size_t)(n - len), "cast seed %d %s (scene %d): %s", (int)brn_seed(RUN_CAST, (unsigned)o->seed), o->cast_assign ? "per cutscene" : "per character",
                         o->cast_assign ? room_file_now() + 1 : 0, sw);
     if (len < n - 1 && actor_double_acting() && (m = actor_shown_model(ACTOR_DOUBLE)) >= 0)
         len += snprintf(out + len, (size_t)(n - len), "%sdouble -> %s", len ? "; " : "", actor_model(m) ? actor_model(m)->name : "a player file");

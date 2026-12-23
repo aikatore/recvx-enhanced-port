@@ -214,10 +214,15 @@ int pc_appear_pick(unsigned seed, int per, int* chr)
     return chr[0] != 0;
 }
 
+/* a random look: 0 none, 1 one, 2 per character: the user's setting, or a native BioRand run's "Random Look" (then as many
+   as "You Look Like" has); the run's switch off leaves the user's */
+static int look_random(void) { return g_biorand_appear || brn_opt(RUN_APPEARANCE, 0) <= 0 ? g_biorand_appear : 1 + g_appear_per; }
+
 /* the seed of this game's random look; 0: none (a BioRand game whose seed is unknown) */
 static int game_seed(unsigned* seed)
 {
     if (biorand_active() && biorand_seed() < 0) return 0;
+    if (brn_playing()) { *seed = brn_seed(RUN_APPEARANCE, pc_appear_seed(-1)); return 1; }
     *seed = pc_appear_seed(biorand_active() ? biorand_seed() : -1);
     return 1;
 }
@@ -229,14 +234,14 @@ void pc_biorand_appear_new(void)
     if (!sys) return;
     sys->itm[BR_APPEAR] = sys->itm[BR_APPEAR2] = 0;
     guest_dropped = 0;
-    if (!g_biorand_appear || coop_is_guest() || !game_seed(&seed)) return;   /* (a guest: its own, picked as needed) */
-    if (!pc_appear_pick(seed, g_biorand_appear == 2, chr)) { host_log("appear: random look: custom models, none checked: no pick\n"); return; }
+    if (!look_random() || coop_is_guest() || !game_seed(&seed)) return;   /* (a guest: its own, picked as needed) */
+    if (!pc_appear_pick(seed, look_random() == 2, chr)) { host_log("appear: random look: custom models, none checked: no pick\n"); return; }
     sys->itm[BR_APPEAR] = BR_APPEAR_ON | (unsigned int)chr[0];
-    if (g_biorand_appear == 2) {
+    if (look_random() == 2) {
         sys->itm[BR_APPEAR2] = BR_APPEAR_ON | (unsigned int)chr[2] << 12 | (unsigned int)chr[1];
         host_log("appear: random look, per character: %s seed %u -> Claire %s (chr %d), Chris %s (chr %d), Steve %s (chr %d), this game only\n",
-                 biorand_active() ? "BioRand" : "enemy", seed, appear_name(chr[0]), chr[0], appear_name(chr[1]), chr[1], appear_name(chr[2]), chr[2]);
-    } else host_log("appear: random look: %s seed %u -> %s (chr %d, this game only)\n", biorand_active() ? "BioRand" : "enemy", seed, appear_name(chr[0]), chr[0]);
+                 biorand_active() || brn_playing() ? "BioRand" : "enemy", seed, appear_name(chr[0]), chr[0], appear_name(chr[1]), chr[1], appear_name(chr[2]), chr[2]);
+    } else host_log("appear: random look: %s seed %u -> %s (chr %d, this game only)\n", biorand_active() || brn_playing() ? "BioRand" : "enemy", seed, appear_name(chr[0]), chr[0]);
 }
 
 /* a co-op guest's picks (D19): from the host's seed and our slot, kept while those and the options stay the same */
@@ -245,17 +250,17 @@ static int guest_picks(unsigned int* w)
     static unsigned key[4];
     static unsigned int keep[2];
     unsigned seed = 0, ok = game_seed(&seed);
-    unsigned k[4] = { seed, (unsigned)g_biorand_appear, (unsigned)g_biorand_appear_pool, g_import_hidden };
+    unsigned k[4] = { seed, (unsigned)look_random(), (unsigned)g_biorand_appear_pool, g_import_hidden };
     int chr[3];
-    if (!g_biorand_appear || guest_dropped || !ok) return 0;
+    if (!look_random() || guest_dropped || !ok) return 0;
     for (int i = 0; i < CAST_OFF_BYTES; i++) k[3] = k[3] * 31u + cast_appear_off[i];
     if (memcmp(k, key, sizeof k) || !keep[0]) {
         memcpy(key, k, sizeof k);
         keep[0] = keep[1] = 0;
-        if (pc_appear_pick(seed + APPEAR_SLOT, g_biorand_appear == 2, chr)) {
+        if (pc_appear_pick(seed + APPEAR_SLOT, look_random() == 2, chr)) {
             keep[0] = BR_APPEAR_ON | (unsigned int)chr[0];
-            if (g_biorand_appear == 2) keep[1] = BR_APPEAR_ON | (unsigned int)chr[2] << 12 | (unsigned int)chr[1];
-            host_log("appear: co-op guest's random look from the host's seed %u + slot 1: %s%s\n", seed, appear_name(chr[0]), g_biorand_appear == 2 ? " (per character)" : "");
+            if (look_random() == 2) keep[1] = BR_APPEAR_ON | (unsigned int)chr[2] << 12 | (unsigned int)chr[1];
+            host_log("appear: co-op guest's random look from the host's seed %u + slot 1: %s%s\n", seed, appear_name(chr[0]), look_random() == 2 ? " (per character)" : "");
         }
     }
     w[0] = keep[0];

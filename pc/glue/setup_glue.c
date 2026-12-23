@@ -29,6 +29,7 @@
 #include "../src/host/coop.h"
 #include "../src/host/biorand.h"
 #include "../src/host/brn.h"
+#include "../src/host/modpack.h"
 #include "../src/host/biorand_opts.h"
 #include "../src/net/biorand_dl.h"
 #include "../src/net/coop_proto.h"
@@ -91,7 +92,8 @@ static const Setting* row(const char* label) { int k = menu_setting(label); retu
 static void set_of(const char* label, int v) { const Setting* s = row(label); if (s && !settings_locked(s)) settings_set(s, v); }
 /* SV_GAME_*'s imported game (import.h; cast_list.c cast_list_game_*: the same checkbox as the lists' rows and IMPORT's "Show in Model Lists") */
 static int game_of(int arg) { return arg == SV_GAME_UC ? IMPORT_UMBRELLA : arg == SV_GAME_DSC ? IMPORT_DARKSIDE : arg == SV_GAME_OB ? IMPORT_OUTBREAK2 : IMPORT_DREAMCAST; }
-static const EnemyOpts* eo(void) { return guest() ? enemy_opts() : &g_enemy_opts; }   /* (a guest's: the host's, EV_EOPTS) */
+static int in_run(void) { return ctx() == SC_INGAME && brn_playing(); }   /* a native BioRand run: it decides some of them (enemy_opts) */
+static const EnemyOpts* eo(void) { return guest() || in_run() ? enemy_opts() : &g_enemy_opts; }   /* (a guest's: the host's, EV_EOPTS) */
 
 /* ---------------------------------------------------------------- a guest's values: the host's (proposal §4.5; the wire
    format is as it was: Pose.opts / opts2, EV_EOPTS) */
@@ -102,11 +104,12 @@ static int host_val(const Setting* s, int* v)
         { "Skip Cutscenes Together", OPT_SKIP_SYNC }, { "Pause Enemies During Trades", OPT_TRADE_FREEZE },
     };
     const char* l;
-    if (!s || !guest()) return 0;
+    if (!s || (!guest() && !in_run())) return 0;
     if (s->val >= (int*)&g_enemy_opts && s->val < (int*)(&g_enemy_opts + 1)) {   /* (an EnemyOpts row: the host's, at the same offset) */
         *v = *(const int*)((const char*)enemy_opts() + ((const char*)s->val - (const char*)&g_enemy_opts));
         return 1;
     }
+    if (!guest()) return 0;
     l = s->label;
     for (int i = 0; i < (int)(sizeof(rules) / sizeof(rules[0])); i++) if (!strcmp(l, rules[i].label)) { *v = coop_rule(rules[i].opt) != 0; return 1; }
     if (!strcmp(l, "Extra Item Boxes and Herbs")) *v = coop_extra_objects();
@@ -225,9 +228,9 @@ static int mon_id(int cast, int enemy, int alone)   /* what cast_enemy (and the 
 static int mon_pos(int id) { int ids[4], n = mon_ids(eo()->cast, ids); for (int i = 0; i < n; i++) if (ids[i] == id) return i; return 0; }
 static void mon_set(int pos)
 {
-    int ids[4], n = mon_ids(g_enemy_opts.cast, ids), id = ids[pos < 0 ? 0 : pos >= n ? n - 1 : pos];
+    int ids[4], n = mon_ids(eo()->cast, ids), id = ids[pos < 0 ? 0 : pos >= n ? n - 1 : pos];
     static const int enemy[4] = { CAST_ENEMY_OFF, CAST_ENEMY_ALL, CAST_ENEMY_SAME, CAST_ENEMY_CUSTOM };
-    if (g_enemy_opts.cast) set_of("Enemy Models", enemy[id]);
+    if (eo()->cast) set_of("Enemy Models", enemy[id]);
     else {
         enemy_cast_alone_set(&g_enemy_opts, id != MV_ORIG);
         if (id != MV_ORIG) set_of("Enemy Models", enemy[id]);
@@ -317,6 +320,15 @@ int setup_row_next_room(const MenuRow* m)
            && (m->kind == ML_SET || m->kind == ML_VAR || m->kind == ML_ENEMYMDL) && !(m->kind == ML_VAR && m->arg == SV_SHOW_PICKS);
 }
 
+/* a row whose value a native BioRand run's options decide (enemyopt_glue.c run_opts) */
+static int run_decides(const MenuRow* m)
+{
+    static const char* const rows[] = { "Enemy Randomizer", "Enemy Selection", "Extra Enemies", "Enemy Seed", "Randomize Voice Lines" };
+    if (m->kind == ML_VAR) return m->arg == SV_STORY;
+    for (int i = 0; m->ref && i < (int)(sizeof(rows) / sizeof(rows[0])); i++) if (!strcmp(m->ref, rows[i])) return 1;
+    return 0;
+}
+
 const char* setup_row_lock(const MenuRow* m)
 {
     static char why[128];
@@ -324,6 +336,7 @@ const char* setup_row_lock(const MenuRow* m)
     if (guest() && !yours(m) && m->kind != ML_WINDOW && m->kind != ML_IMPORT && !(m->kind == ML_ACTION && m->arg == SA_BIO_COPY)
         && !(m->kind == ML_VAR && m->arg == SV_SHOW_PICKS))
         return "Set by the host.";   /* (P3: the guest's YOU and Extra Mouth Movement stay its own) */
+    if ((in_run() || (c == SC_NEWGAME && gs.type == 2)) && run_decides(m)) return in_run() ? "Set when the game started." : "Set in BIORAND's options.";
     if (c == SC_INGAME && ((m->kind == ML_VAR && (m->arg == SV_GAME_TYPE || m->arg == SV_DIFFICULTY)) || m->kind == ML_BIO
                            || (m->kind == ML_ACTION && (m->arg == SA_BIO_RANDOM || m->arg == SA_BIO_PASTE || m->arg == SA_BIO_CHECK))))
         return "Set when the game started.";
@@ -719,7 +732,7 @@ static void who_is_who(float x, float y, float w)
         t[0] = 0;
         for (int c = 2; c < CAST_CHARACTERS; c++) {
             char* p, u[200];
-            int mdl = cast_model((unsigned)o->seed, 0, c, o->cast_all, imports, enemy_cast_off(), o->cast_enemy, o->cast_enemy_off);
+            int mdl = cast_model(brn_seed(RUN_CAST, (unsigned)o->seed), 0, c, o->cast_all, imports, enemy_cast_off(), o->cast_enemy, o->cast_enemy_off);
             snprintf(b, sizeof(b), "%s", mdl >= 0 ? cast_entry_name(mdl) : "original");
             if ((p = strstr(b, " (Cutscene Model)"))) *p = 0;   /* (short: on the English name, then translated) */
             lang_join(a, sizeof(a), tr(cast_name(c)), ": ", tr(b));

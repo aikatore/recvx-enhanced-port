@@ -600,7 +600,7 @@ static void enemy_sync(void)
     if (!is_host) emodel_guest(0);   /* (the host's import list or ours changed) */
     if (!is_host || !have_peer || echo_delay) { was = 0; return; }
     castoff_sync();
-    if (eopts_sid != peer_sid || memcmp(&eopts_sent, &g_enemy_opts, sizeof(eopts_sent))) eopts_send();
+    if (eopts_sid != peer_sid || memcmp(&eopts_sent, enemy_opts(), sizeof(eopts_sent))) eopts_send();
     emodel_sync();
     brseed_sync();
     if (kept_out.sent_sid != peer_sid && have_rx && (rx.flags & (PF_IN_GAME | PF_VISIBLE)) == (PF_IN_GAME | PF_VISIBLE)) kept_send();

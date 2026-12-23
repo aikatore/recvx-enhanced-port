@@ -28,6 +28,11 @@ void brn_gen_cancel(void);   /* (any thread) */
 void brn_play(const char* dir);
 void brn_game(int on);
 int  brn_playing(void);      /* (any thread) */
+/* what the run decides besides its room files (mod.ini [run]; modpack.h RUN_*), any thread: the seed of what (RUN_CAST ...;
+   a stream of its own each, so no option moves another's picks), an option (RUN_ENEMIES, RUN_EXTRA ...). fallback: no
+   native run plays, or its mod.ini has none (the user's own setting counts) */
+unsigned brn_seed(int what, unsigned fallback);
+int      brn_opt(int what, int fallback);
 
 /* a save (biorand_glue.c) and a co-op host (coop_glue.c) name a run by its seed and the low bits of its id: shown and
    compared as BRN_SHORT(id), 6 hex digits */
