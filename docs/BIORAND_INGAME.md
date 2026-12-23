@@ -2132,12 +2132,14 @@ the key route and the items then work on that layout; the room files get the new
     (no next scene times it out in a split job). Only one run per architecture: three runs per architecture did not fit
     the load rules (about 3 hours per run and architecture).
 - **Open**:
-  - The kept story exits one way out of a piece (6001's events 0 and 23 to 4020, 7080's floor-4 pad check to A0B0) stay
-    as M4 keeps them: if Claire can set them off in a door run they lead to a room of another segment or none.
-  - Begin's always-on edits change the first-visit rooms 1020/1021/1030/1031 and 2021 in every run (door rando or not):
-    the door walks and the Steve scene above work; a playthrough of the prison opening with and without door rando is
-    still worth it before a release. Devcine's scene catalogue reads the disc's script offsets, which these rooms'
-    blocks move (as RM_0000's start block, M5).
+  - The kept story exits are settled: 6001's events to 4020 are the story's flight (6001 -> 4020 -> 3/24 -> 6001),
+    which brings Claire back to 6001 and on through its door to 6010, the same in door runs and without a run;
+    7080's to A0B0 never starts (its room script always sets the flag that blocks it).
+  - The prison opening (Begin's always-on edits in 1020/1021/1030/1031 and 2021) was played from NEW GAME with
+    teleports between the triggers, in runs with and without door rando and without a run: no crash, no dead end.
+    Not tried: 1031's door 2 (its key is item 86) and 2020's item 159. Steve's handover (slot 1031/g1000) gives the
+    game's own stack, not the amount run.json lists (ink ribbons x6 listed, x3 given). Devcine's scene catalogue
+    reads the disc's script offsets, which these rooms' blocks move (as RM_0000's start block, M5).
   - common's `GetRemovableKeyCount` (above) is to be reported to IntelOrca; door rando routes the Eagle Plate as
     reusable meanwhile.
   - The spoiler (F8, door map) does not show a native run's doors yet: it reads the legacy log; a `spoiler.txt` in its
