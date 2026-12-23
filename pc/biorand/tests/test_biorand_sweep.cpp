@@ -190,7 +190,7 @@ int main(int argc, char** argv)
         printf("%-48s %6.1f %6d %6d %6d%s\n", it.id, (double)sum / (double)moved.size(), median, max, amounts, verdict);
     }
 
-    // the lock stage (M7): with the lock randomizer on, its ratio one step each way and "Keep Original Locks" off. No
+    // the lock stage (M7): with the lock randomizer on, its ratio one step each way. No
     // inventory decision, door or seed moves; an item decision moves only through the keys (plan §6 M7): a run whose
     // key slots stayed keeps every other slot too. Reported: locks, key slots and other slots changed per run.
     {
@@ -206,14 +206,11 @@ int main(int argc, char** argv)
         for (int s = 1; s <= seeds; s++)
             lbase.push_back(Split(Decisions((uint32_t)s, buf.data())));
         printf("%-48s %6s %6s %6s  (per run, mean / max)\n", "lock option one step", "locks", "keys", "others");
-        for (int c = 0; c < 3; c++)
+        for (int c = 0; c < 2; c++)
         {
             std::vector<int> v = lv;
-            const char* what = c == 0 ? "locks/ratio +0.05" : c == 1 ? "locks/ratio -0.05" : "locks/preserve off";
-            if (c < 2)
-                set(v, "locks/ratio", c ? -1 : 1);
-            else
-                set(v, "locks/preserve", -1);
+            const char* what = c == 0 ? "locks/ratio +0.05" : "locks/ratio -0.05";
+            set(v, "locks/ratio", c ? -1 : 1);
             brn_cfg_write(&def, v.data(), buf.data(), buf.size());
             long long sl = 0, sk = 0, so = 0;
             int ml = 0, mk = 0, mo = 0;

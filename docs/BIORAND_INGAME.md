@@ -1901,8 +1901,8 @@ which the key route then places.
     generic key when it is a plain exit by its trigger (id below 255, no kind, requirement, condition, door-rando filter
     or `randomize: false`, not a segment end) between two rooms not tagged `exclude` (story rooms); 62 of the 166 pairs.
     No area tags: every generic key may lock every such door (staging's door-rando branch, not RE1's areas).
-  - **Vanilla locks stay.** CVX's locks are room scripts, which the lock stage cannot take away, so "Keep Original
-    Locks" off keeps them too. A pair the game locks itself (an item requirement on a side, or locked/unlock) counts
+  - **Vanilla locks stay.** CVX's locks are room scripts, which the lock stage cannot take away, so staging's "Keep
+    Original Locks" is no option (0.5.1). A pair the game locks itself (an item requirement on a side, or locked/unlock) counts
     towards the ratio, as staging's pairs with a LockId: 44 of the 166 pairs, so the ratio must exceed about 0.27 for
     any new lock. The default ratio is 0.4 (staging's 0.25 would add none); ~22 new locks.
   - **Only with the item randomizer.** Staging locks doors without it too (its keys then where the disc has them, no
@@ -1922,7 +1922,7 @@ which the key route then places.
   locks every lockable door, and no layout leaves a route), the same on i686 and x86_64. With the lock randomizer off
   every decision equals 0.3.0's (seed 5 on the disc: 342 of 342).
 - **Tests**: `biorand_locks` (`test_biorand_keys 30 1 30 locks`: 30 seeds with locks, each re-checked by the walk);
-  `biorand_sweep` sweeps the lock options too: one step of `locks/ratio` each way and "Keep Original Locks" off move no
+  `biorand_sweep` sweeps the lock options too: one step of `locks/ratio` each way moves no
   inventory decision, door or seed, and a run whose key slots stayed keeps every other slot (an item decision moves only
   through the keys); `modpack` (`[locks]` lines: the four kinds, hex rooms, 15 malformed lines, the table's limit);
   `biorand_golden`.
@@ -1938,7 +1938,8 @@ which the key route then places.
   default: at ratio 0.5 (100 seeds) 0 failed, worst 141 attempts; a ratio of 0.75 or more leaves no layout a route
   (100 of 100 failed before the lock retries; generation then fails after 20 layouts with the key stage's reason).
   `biorand_sweep` (lock part, 10 seeds): +0.05 moves 10 lock decisions per run (32 at most, a run whose layout moved),
-  17 key slots and 16 other slots on average (all through the keys); "Keep Original Locks" off moves nothing.
+  17 key slots and 16 other slots on average (all through the keys); staging's "Keep Original Locks" off moved
+  nothing and is no option since 0.5.1.
   **Headless in a native run** (EXTRA > BIORAND > GENERATE, mod.ini `[locks]` lines added by hand): `1060:8 = side 600`
   refuses 0/6's door to 0/7 with "It's locked from the other side." (`doorlock: 1060 trigger 8: locked from the other
   side`); with `1070:0 = unlock 600` the door's other side in 0/7 says "You've unlocked the door.", then opens, and back
@@ -2038,7 +2039,7 @@ the key route and the items then work on that layout; the room files get the new
   door is no edge (opened from the unblock side).
 - **The lock stage with door rando** (`locks.cpp`): door rando's locks are read from the map (staging's LockId) and
   their pairs count as locked (restricted: their lock ids are reserved); a door may take only its segment's generic keys
-  (the map's allowedLocks from DistributeLocks); "Keep Original Locks" keeps door rando's locks out of the randomizer;
+  (the map's allowedLocks from DistributeLocks); door rando's locks have an empty list, so they stay;
   a lock taken away (the box route kept clear) leaves the door's own requirements (its room script's lock: staging
   clears them, in RE1 they are its lock); the sealed doors' `blocked` lines are written with the lock randomizer off too
   (REQUIREMENTS §3: the game enforces door rando's locks whenever door rando is on).
@@ -2072,6 +2073,9 @@ the key route and the items then work on that layout; the room files get the new
 - **The generator version** is 0.5.0 (every decision of a door run new; without door rando only the attempts that dead
   end move); the golden digest `779d6dbf388e7b20`, the same on i686 and x86_64. **Default**: Randomize Doors on
   (`cvx_options.json`), as the plan's default after M8.
+  0.5.1 drops the option "Keep Original Locks" (`locks/preserve`): it could change nothing in CVX (above; door rando's
+  locks carry an empty `allowedLocks`). Only run.json's configuration text differs, so the digest is `de530c9f5f036de6`
+  (both arches); the generation logs of 40 seeds with locks and 40 with doors and locks equal 0.5.0's line for line.
 - **Tests**: `biorand_doors` (`test_biorand_keys 100 1 100 doors`) and `biorand_doors_locks` (`... 40 1 40 doors,locks`):
   every seed generates; from run.json alone (a map rebuilt from the door decisions, not the door stage's) the
   independent walk through doors, door rando's locks, the lock randomizer's locks and keys reaches every kept room, the

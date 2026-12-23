@@ -14,8 +14,7 @@
         {
           "label": "Door Locks",
           "items": [
-            { "id": "locks/random", "label": "Randomize Locks", "description": "Doors may need another key, or a key where none was needed.", "type": "switch", "default": false },
-            { "id": "locks/preserve", "label": "Keep Original Locks", "description": "Doors locked in the original game keep their lock.", "type": "switch", "default": true },
+            { "id": "locks/random", "label": "Randomize Locks", "description": "Some doors that were open in the original game now need a key. The original locks stay.", "type": "switch", "default": false },
             { "id": "locks/ratio", "label": "Amount of Locked Doors", "description": "The share of doors that get a lock.", "type": "percent", "min": 0, "max": 1, "step": 0.05, "default": 0.4 }
           ]
         }
@@ -221,7 +220,6 @@
       "doors/segments": "doors/random",
       "doors/rooms": "doors/random",
       "locks/random": "items/random",
-      "locks/preserve": "locks/random",
       "locks/ratio": "locks/random",
       "items/hidden/keys": "items/random",
       "enemies/selection": "enemies/random",

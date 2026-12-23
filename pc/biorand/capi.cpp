@@ -21,7 +21,7 @@
 
 namespace
 {
-    const char kVersion[] = "0.5.0";   // the generator: bump whenever any decision can change (it is part of the run id)
+    const char kVersion[] = "0.5.1";   // the generator: bump whenever any decision can change (it is part of the run id)
 
     const char kDefinition[] = {
 #include "brn_options.inc"

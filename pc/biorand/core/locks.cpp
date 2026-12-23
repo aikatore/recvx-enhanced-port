@@ -24,7 +24,8 @@
 //    door-rando filter or randomize false, whose rooms are not story rooms (tag exclude) - and no lock elsewhere.
 //    Without area tags every generic key may lock every such door (staging's door-rando branch, not RE1's areas);
 //  - a vanilla lock (a key door, a door locked from one side, a puzzle door) is a room script: the lock randomizer
-//    cannot take it away, so "Keep Original Locks" off keeps them too (the doors stay unlockable: allowedLocks []);
+//    cannot take it away (the doors stay unlockable: allowedLocks []), and door rando's locks bring an empty
+//    allowedLocks: staging's "Keep Original Locks" (locks/preserve) could change nothing here and is no option;
 //  - the pairs are the doors whose targets name each other, as staging's GetDoorPairs; the lock limit rounds half up
 //    (staging: Math.Round, half to even); a pair the game locks itself (a side with an item requirement, or locked /
 //    unlock) counts towards the limit as staging's pairs with a LockId (CVX's have none: their locks are scripts);
@@ -120,7 +121,7 @@ namespace brn
         const std::string L = _lockAttempt ? "locks/a" + std::to_string(_lockAttempt) : "locks";   // (the streams' names)
         // (with the item randomizer only: staging locks doors without it too, its keys then staying where the disc has
         // them, unrouted - a key could end up behind its own lock; the key route is what proves a locked game finishable)
-        const bool random = Switch("locks/random") && Switch("items/random"), preserve = Switch("locks/preserve");
+        const bool random = Switch("locks/random") && Switch("items/random");
 
         // the generic keys (CS: map.Items where Discard), in id order
         std::vector<int> generic;
@@ -177,10 +178,6 @@ namespace brn
                     d.Allowed = v;
                 }
             }
-        if (preserve)   // (CS: a door with a lock keeps it; CVX's vanilla locks are room scripts and stay anyway)
-            for (Door& d : doors)
-                if (d.LockId)
-                    d.Allowed.clear();
 
         // GetDoorPairs: a door and the door its target names, when that one's target names it back (the first found)
         struct Pair
