@@ -2141,8 +2141,86 @@ the key route and the items then work on that layout; the room files get the new
     blocks move (as RM_0000's start block, M5).
   - common's `GetRemovableKeyCount` (above) is to be reported to IntelOrca; door rando routes the Eagle Plate as
     reusable meanwhile.
-  - The spoiler (F8, door map) does not show a native run's doors yet: it reads the legacy log; a `spoiler.txt` in its
-    syntax is M9's.
+  - (Done in M9: the spoiler's F8 list and door map in a native run.)
+
+**M9: the run in the game** (saves, co-op step 1, the run's own seeds and options, spoiler and hint sheet)
+
+- **Generator 0.6.0**: no decision changed (proofs below); a run has two more files and more `mod.ini [run]` lines, so
+  its version, and with it the run id and the run codes, moved on.
+- **`spoiler.txt` and `hints.html`** (`pc/biorand/cvx/spoiler.cpp`, written with every run): the spoiler in the legacy
+  log's syntax with the same room and item names, so F8 (`spoiler_menu.c`), BY AREA and the DOOR MAP (`spoiler.c`)
+  read it as they read `log_pl0.txt` (`biorand_spoiler`: which file, by `brn_playing()`). The hint sheet is one HTML
+  file without scripts: per area the key items there as hints, the places folded. EXTRA > BIORAND's RUN page:
+  **EXPORT HINT SHEET** copies it to `<save folder>/biorand-hints-<seed>.html` and opens it (desktop) or says where it
+  is (Android); a seed and options that were not generated yet: "GENERATE this game first.".
+- **Run codes** (`brn_config.c brn_code_write/read`): `<seed>-<generator version>-<base32>`: the options that are not
+  the default (index, value) and a 16-bit check, in Crockford's base32 (no letters to mistake). The defaults: 4 letters;
+  every option changed: 300. RUN page: **COPY RUN CODE** and **PASTE RUN CODE** (the clipboard, `lobby_io.c`). A code of
+  another generator version is refused with both versions named: its decisions would differ.
+- **Saves** (`biorand_glue.c`): the two BioRand words name the run: `itm[288]` = `'N' << 24` | the low 24 bits of the
+  run id, `itm[289]` = the seed (all 32 bits). A loaded save looks for that run in `<mods>/biorand-runs`: there, the
+  game plays it. Gone: its files decide what its flags and items mean, so it is never loaded without them:
+  "This save belongs to BioRand run 1/84da55. Its files are not here. Generate it again?" with YES / NO; YES runs the
+  generator's dialog on the load screen (`pc_biorand_mend`, once per frame) and loads the save when that same run came
+  out. The code comes from `<save folder>/biorand/runs.ini`, one line per generated run (`<id> = <run code>`, newest
+  last, 64 KB at most). A code of another generator version, or no line: said, only back to the list. The lobby's START
+  GAME from such a save says to load it from LOAD GAME first.
+- **The run's own seeds and options** (`mod.ini [run]`; `brn_seed`, `brn_opt`): appearance, cast, enemies and voices
+  have a seed each (the generator's streams `seeds/*`), and `enemies`, `enemies_selection`, `enemies_extra`, `cast`,
+  `voices`, `appearance` come from the run's options. In a native run `enemy_opts()` returns the user's options with the
+  run's over them; the lists (which models, which looks, Custom rates, types per room) stay the user's. A run's switch
+  that is off is off, except Random Look, which leaves the user's own setting. A co-op guest plays the host's options
+  as ever (`EV_EOPTS`, now `enemy_opts()`), without a protocol change. The pause menu's summary shows the run's values.
+- **Co-op step 1** (COOP.md "BioRand"): no protocol bump: `PoseExt.br` 1, `br_seed` = `COOP_BR_RUN` (bit 31) | the
+  seed, `br_id` = the run id's low 32 bits. The partner takes the run when it is in its `biorand-runs`; else it stays in
+  the lobby and the host's COPY RUN CODE / its PASTE RUN CODE make it. The runtime locks need no code of their own:
+  their flags are ev_flg bits, which `diff_flags` sends already.
+- **Deviations from the plan**, each smaller than what it replaces:
+  - The save's three more words (302..319) are not used: 24 bits of the id and the whole seed fit the two words there
+    are, which every older build keeps. Two runs of one seed with the same low 24 bits would be taken for each other.
+  - The run code is not a zstd of the whole configuration: only what differs from the defaults, so a code stays short
+    enough to type and the game needs no decompressor for text a stranger sent.
+  - `runs.ini` holds the run code instead of seed + configuration + version: the same thing once.
+  - `br_seed`'s high bit marks a native run (the plan told them apart by the ids' chance only). A run seed is 31 bits,
+    so one seed, 2147483647, gives 0xFFFFFFFF, the legacy "unknown": it cannot be played in co-op. A `br` value of its
+    own comes with the next protocol (COOP.md "The next protocol").
+  - Retention stays as it was (the last run is kept, the user's answer U1); a removed run is made again from its code.
+- **Proofs** (the final build; its later rebuild differs in CHANGELOG.md's text only):
+  - `identity_check.sh` old (main 686e1f2, built alongside) vs new **without a pack**, 8 scenarios (intro play door fx
+    water tour spawn movie): i686 and x86_64, each native and `RECVX_NATIVE3D=0`, and new i686 vs new x86_64 (both
+    renderers): every frame, stream and sample identical. **With a copy of the user's legacy pack** (new menu, `--dev`:
+    EXTRA > BIORAND LEGACY > OVERVIEW > START GAME): i686 native and x86_64 `RECVX_NATIVE3D=0`, intro play door tour:
+    no difference.
+  - **Plain and legacy saves** (x86_64, old vs new): the written files differ only in the header's time and its sum; the
+    old build's files loaded by both: the same frame stream (the first 80,000 bytes of hashes, about 1,460 frames).
+  - **Generator**: 300 runs (3 configurations x 100 seeds) 0.5.0 vs 0.6.0: 0 decisions differ; the golden digest matches
+    on i686 and x86_64. `biorand_sweep`, 100 seeds: enemies (random, selection, extra), cast, voices and appearance move
+    0 of 100 runs. `spoiler.txt` of seeds 1..9 read by the legacy log's parser and layout check; F8 in a native run: BY
+    AREA, BY SEGMENT (4 segments, 227 spots, 102 rooms) and DOOR MAP (97 nodes) by screenshot.
+  - **Native saves** (i686 and x86_64, screenshots): the run there: loaded; no files and no code, or generator 0.5.0's
+    code: said, back to the list; files gone, code there: asked, generated, loaded, the run's files the same byte for
+    byte but `generation.log`.
+  - **Seeds** (i686 and x86_64): each part logs its own `[run]` seed; the run with every part off changes nothing.
+  - **Co-op, native run** (direct, under `unshare -rn`): on i686: the run on both sides, the guest without it (PASTE RUN
+    CODE, START GAME waits), joining a running game, a code of another seed refused, Game Type switched back, the RUN
+    page's rows; again with i686 host / x86_64 guest, x86_64 host / i686 guest (a door the guest unlocked: ev_flg 466 in
+    the host's save) and x86_64 on both sides. A code of another generator version and an empty clipboard: only the
+    codec's unit test.
+  - **Co-op, stock checks** (i686 and x86_64): join, items, roomchange pass; enemy_sync (i686), join with the legacy pack
+    16 / 16, `coop_crossplay_check.sh` i686 / x86_64 both ways 6 / 6 each; the look check
+    (imported looks) 14 / 14 each.
+  - ctest on build and build64 (with `RECVX_ISO`; without the fuzzers): all pass but `hub_walk` once on x86_64 (1 of its
+    16 walks, while other games ran), then 3 of 3 alone; the CHD tests skip without a CHD; the network tests 6 / 6 each.
+    Windows x86 / x64 (`--target recvx`, with `recvx_biorand.dll`) build.
+  - **All-scenes sweep**, once per architecture (as M8's: cast swaps + imported looks + extra enemies in one, 3 workers
+    each, scenes 0..270 and 271..540; every game the native run of seed 1 with its enemies, cast and voices options on):
+    i686 and x86_64 the same per scene: ok 456, timeout 39, battle-game 23, not-reached 5, 18 stalls (the same rooms as
+    M8's: screens the harness does not close), **0 crashes**. The first job's last scene (RM_6020 ev 0:45) was stopped by
+    hand, as nothing times out a job's last scene; it counts as ok.
+- **Open**:
+  - The old OPTIONS menu's ENEMIES page keeps showing the user's own values in a native run; the pause menu shows the
+    run's.
+  - Android: the export and the clipboard rows were not tried on the tablet.
 
 ### The pack as a generic mod pack (2026-12-19, native BioRand milestone M3)
 

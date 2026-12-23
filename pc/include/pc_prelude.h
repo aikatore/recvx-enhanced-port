@@ -277,9 +277,10 @@ void  pc_extras_scd1(void);                   /* "Extra Item Boxes and Herbs" (p
 void  pc_detector_scd1(void);                 /* ... event.c bhControlEvent before scd1: the empty security boxes rest */
 void  pc_quick_start(void);                   /* co-op rule "Quick start" (pc/glue/coop_glue.c): system.c bhSysCallMonitor after a new game's AllItemInit */
 int   pc_manual_in_bag(void);                 /* ... fileview.c FileExit01: our playing manual still in our bag (not read, whatever the shared flag says) */
-int   pc_biorand_save_differs(const void* save);   /* BioRand (pc/glue/biorand_glue.c): ps2_LoadScreen.c, a save made with another pack asks */
-void  pc_biorand_save_accept(void* save);          /* ... loaded anyway */
-void  pc_biorand_load_text(void);                  /* ... the question's lines */
+int   pc_biorand_save_differs(const void* save);   /* BioRand (pc/glue/biorand_glue.c): ps2_LoadScreen.c, a save made with another pack asks (2: only says so, no YES) */
+int   pc_biorand_save_accept(void* save);          /* ... loaded anyway; 0: a native run is generated first: */
+int   pc_biorand_mend(void);                       /* ... its dialog once per frame: 0 none, 1 it runs, 2 load now, 3 back to the list */
+int   pc_biorand_load_text(void);                  /* ... the question's lines; 1: with YES / NO */
 int   pc_biorand_box_any(void);                /* ... sub1.c ItemBoxChange: in a BioRand game Claire may box the Security Card/File and Crystal, and take key items out in 9/26 */
 void  pc_itemmdl_fade(void* op);               /* ... objitm.c bhSetAlphaFadeObject: a swapped item spot gets its own model back first (itemmdl_glue.c) */
 int   pc_pickup_rounds(int item);              /* ... sub1.c GetItem: a native BioRand run's Gold Lugers rounds, 0 otherwise (biorand_glue.c) */

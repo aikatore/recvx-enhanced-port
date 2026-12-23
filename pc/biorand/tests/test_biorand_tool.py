@@ -52,7 +52,7 @@ def main():
         if code == 0:
             names = sorted(os.listdir(folder))
             rooms = [n for n in names if n.startswith("RM_") and n.endswith(".RDX")]
-            check(sorted(set(names) - set(rooms)) == ["generation.log", "mod.ini", "run.json"] and "RM_0000.RDX" in rooms and len(rooms) > 50,
+            check(sorted(set(names) - set(rooms)) == ["generation.log", "hints.html", "mod.ini", "run.json", "spoiler.txt"] and "RM_0000.RDX" in rooms and len(rooms) > 50,
                   f"the run's files: {names}")
             ini = open(os.path.join(folder, "mod.ini")).read()
             check("disc = SLUS-20184 " in ini and "seed = 4242" in ini, "mod.ini")

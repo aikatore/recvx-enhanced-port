@@ -61,6 +61,7 @@ int modini_parse(const char* text, size_t n, ModIni* m)
     const char *p = text, *end = text + n;
     int bad = 0;
     memset(m, 0, sizeof(*m));
+    memset(m->opt, -1, sizeof(m->opt));
     if (n >= 3 && !memcmp(p, "\xEF\xBB\xBF", 3)) p += 3;   /* (a BOM) */
     while (p < end) {
         const char *line = p, *nl = memchr(p, '\n', (size_t)(end - p));
@@ -111,6 +112,27 @@ int modini_parse(const char* text, size_t n, ModIni* m)
                 long r = strtol(v, &e, 10);
                 if (!*v || *e || r < 1 || r > 255) bad++;
                 else m->gold_lugers = (int)r;
+            } else if ((x = strstr(l, "_seed")) && !x[5]) {   /* appearance_seed, ... */
+                static const char* const what[RUN_SEEDS] = { "appearance", "cast", "enemies", "voices" };
+                unsigned long long s = strtoull(v, &e, 10);
+                *x = 0;
+                for (int i = 0; i < RUN_SEEDS; i++)
+                    if (!SDL_strcasecmp(l, what[i])) {
+                        if (!*v || *e || *v == '-' || s > 0x7FFFFFFFull) bad++;
+                        else m->seed_of[i] = (uint32_t)s, m->have_seed |= 1u << i;
+                    }
+            } else if (!SDL_strcasecmp(l, "enemies_selection")) {
+                int k = !SDL_strcasecmp(v, "mild") ? 0 : !SDL_strcasecmp(v, "wild") ? 1 : !SDL_strcasecmp(v, "custom") ? 2 : -1;
+                if (k < 0) bad++;
+                else m->opt[RUN_SELECTION] = (signed char)k;
+            } else if (!SDL_strcasecmp(l, "enemies_extra")) {
+                long r = strtol(v, &e, 10);
+                if (!*v || *e || r < 0 || r > 8) bad++;
+                else m->opt[RUN_EXTRA] = (signed char)r;
+            } else if (!SDL_strcasecmp(l, "enemies") || !SDL_strcasecmp(l, "cast") || !SDL_strcasecmp(l, "voices") || !SDL_strcasecmp(l, "appearance")) {
+                int i = l[0] == 'e' || l[0] == 'E' ? RUN_ENEMIES : l[0] == 'c' || l[0] == 'C' ? RUN_CAST : l[0] == 'v' || l[0] == 'V' ? RUN_VOICES : RUN_APPEARANCE;
+                if (strcmp(v, "0") && strcmp(v, "1")) bad++;
+                else m->opt[i] = (signed char)(*v - '0');
             } else if (!SDL_strcasecmp(l, "id")) {
                 unsigned long long s = strtoull(v, &e, 16);
                 if (!*v || *e || *v == '-' || strlen(v) > 16) bad++;
@@ -133,6 +155,7 @@ void pack_select(const char* dir, const char* defaults, int (*playing)(void))
     ModIni m;
     FILE* f;
     memset(&m, 0, sizeof(m));
+    memset(m.opt, -1, sizeof(m.opt));
     if (dir) {
         snprintf(path, sizeof(path), "%s/mod.ini", dir);
         if ((f = pc_fopen(path, "rb"))) {

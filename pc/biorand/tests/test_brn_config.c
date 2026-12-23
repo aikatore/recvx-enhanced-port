@@ -119,6 +119,39 @@ static void config_tests(void)
     free(d);
 }
 
+/* run codes: every option off its default by some steps, written and read back; mistyped, cut and foreign ones refused */
+static void codes(const BrnDef* d)
+{
+    int v[BRN_ITEMS], w[BRN_ITEMS];
+    char c[BRN_CODE_MAX], t[BRN_CODE_MAX + 4], ver[24];
+    unsigned seed = 0;
+    int n;
+    brn_cfg_defaults(d, v);
+    CHECK((n = brn_code_write(d, 1u, v, "0.6.0", c, sizeof(c))) > 0 && n < 16 && !strncmp(c, "1-0.6.0-", 8));
+    CHECK(brn_code_read(d, c, "0.6.0", &seed, w, NULL, 0) == 0 && seed == 1 && !memcmp(v, w, sizeof(int) * (size_t)d->n));
+    for (int k = 1; k < 40; k++) {
+        for (int i = 0; i < d->n; i++) v[i] = i % k ? d->item[i].def : (d->item[i].def + k) % d->item[i].count;
+        n = brn_code_write(d, 0xFFFFFFFFu - (unsigned)k, v, "0.6.0", c, sizeof(c));
+        snprintf(t, sizeof(t), " %s\r\n", c);
+        for (char* p = t; *p; p++) if (*p >= 'A' && *p <= 'Z') *p += 32;   /* (either case, blanks around it) */
+        CHECK(n > 0 && brn_code_read(d, t, "0.6.0", &seed, w, NULL, 0) == 0 && seed == 0xFFFFFFFFu - (unsigned)k && !memcmp(v, w, sizeof(int) * (size_t)d->n));
+    }
+    printf("run code with every option changed: %d letters\n", brn_code_write(d, 5, (memset(v, 0, sizeof(v)), v), "0.6.0", c, sizeof(c)));
+    n = brn_code_write(d, 77u, v, "0.6.0", c, sizeof(c));
+    memset(w, 0x55, sizeof(w));
+    seed = 9;
+    CHECK(brn_code_read(d, c, "0.7.0", &seed, w, ver, sizeof(ver)) == -2 && !strcmp(ver, "0.6.0"));
+    for (int i = 0; i < n; i++) {   /* one letter wrong, or cut there */
+        strcpy(t, c);
+        t[i] = t[i] == '7' ? '8' : '7';
+        CHECK(brn_code_read(d, t, "0.6.0", &seed, w, NULL, 0) != 0);
+        t[i] = 0;
+        CHECK(brn_code_read(d, t, "0.6.0", &seed, w, NULL, 0) != 0);
+    }
+    CHECK(brn_code_read(d, "", "0.6.0", &seed, w, NULL, 0) == -1 && brn_code_read(d, "99999999999-0.6.0-00", "0.6.0", &seed, w, NULL, 0) == -1);
+    CHECK(seed == 9 && w[0] == 0x55555555 && brn_code_write(d, 77u, v, "0.6.0", c, 12) == -1);
+}
+
 /* the shipped definition */
 static void shipped(const char* path)
 {
@@ -146,6 +179,7 @@ static void shipped(const char* path)
     brn_cfg_read(d, c, w);
     bj_free(c);
     CHECK(!memcmp(v, w, sizeof(int) * (size_t)d->n));
+    codes(d);
     printf("%s: %d pages, %d options; defaults %s\n", path, d->npages, d->n, out);
     brn_def_free(d);
     free(d);

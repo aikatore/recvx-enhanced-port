@@ -5,6 +5,7 @@
    with Game Type BioRand start it (glue/brn_menu.c). Game thread, except where said. */
 #ifndef RECVX_BRN_H
 #define RECVX_BRN_H
+#include <stddef.h>
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -27,6 +28,24 @@ void brn_gen_cancel(void);   /* (any thread) */
 void brn_play(const char* dir);
 void brn_game(int on);
 int  brn_playing(void);      /* (any thread) */
+void brn_stop(void);         /* no native run is selected any more: the legacy pack counts again (nothing when none is) */
+/* what the run decides besides its room files (mod.ini [run]; modpack.h RUN_*), any thread: the seed of what (RUN_CAST ...;
+   a stream of its own each, so no option moves another's picks), an option (RUN_ENEMIES, RUN_EXTRA ...). fallback: no
+   native run plays, or its mod.ini has none (the user's own setting counts) */
+unsigned brn_seed(int what, unsigned fallback);
+int      brn_opt(int what, int fallback);
+
+/* a save (biorand_glue.c) and a co-op host (coop_glue.c) name a run by its seed and the low bits of its id: shown and
+   compared as BRN_SHORT(id), 6 hex digits */
+#define BRN_SHORT(id) ((unsigned)(id) & 0xFFFFFFu)
+int  brn_play_named(unsigned seed, unsigned id);   /* 1: that run is in <mods>/biorand-runs and this game plays it; 0: not there (no run plays) */
+/* <save_dir>/biorand/runs.ini: every run this install made or played, "<id> = <run code>" (brn_config.h brn_code_write),
+   newest last, so a save whose run is gone can have it made again. note: the run played now, under its code */
+void brn_runs_note(const char* code);
+int  brn_runs_find(unsigned seed, unsigned id, char* code, size_t n);   /* its code; 0 none */
+/* the RUN page's EXPORT HINT SHEET: the hints.html of the run with this code copied into the save folder; path: the
+   copy, whole. 0: that run is not here */
+int  brn_export_hints(const char* code, char* path, size_t n);
 
 #ifdef __cplusplus
 }

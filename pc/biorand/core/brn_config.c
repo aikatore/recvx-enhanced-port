@@ -179,3 +179,98 @@ const char* brn_cfg_text(const BrnItem* it, int v, char* buf, size_t n)
     else snprintf(buf, n, "%s", bj_fixed_text(it->min + v * it->step, it->scale, num, sizeof(num)));
     return buf;
 }
+
+/* ---------------------------------------------------------------- run codes */
+static const char B32[] = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+static int b32_of(int c)
+{
+    const char* p;
+    if (c >= 'a' && c <= 'z') c -= 32;
+    if (c == 'O') c = '0';
+    if (c == 'I' || c == 'L') c = '1';
+    return c && (p = strchr(B32, c)) ? (int)(p - B32) : -1;
+}
+static unsigned code_check(unsigned seed, const char* version, const unsigned char* p, int n)   /* FNV-1a, folded to 16 bits */
+{
+    unsigned h = 2166136261u;
+    for (int i = 0; i < 4; i++) h = (h ^ (seed >> i * 8 & 0xFF)) * 16777619u;
+    for (; *version; version++) h = (h ^ (unsigned char)*version) * 16777619u;
+    for (int i = 0; i < n; i++) h = (h ^ p[i]) * 16777619u;
+    return (h ^ h >> 16) & 0xFFFF;
+}
+static int put_varint(unsigned char* p, int n, unsigned x)
+{
+    for (; x >= 0x80; x >>= 7) p[n++] = (unsigned char)(x | 0x80);
+    p[n++] = (unsigned char)x;
+    return n;
+}
+
+int brn_code_write(const BrnDef* d, unsigned seed, const int* v, const char* version, char* out, size_t cap)
+{
+    unsigned char p[BRN_ITEMS * 6 + 2];   /* (an index in 1 byte, a value in 5) */
+    unsigned acc = 0, sum;
+    int n = 0, last = 0, bits = 0, len;
+    for (int i = 0; i < d->n; i++) {
+        if (v[i] == d->item[i].def) continue;
+        n = put_varint(p, n, (unsigned)(i - last));
+        n = put_varint(p, n, (unsigned)v[i]);
+        last = i;
+    }
+    sum = code_check(seed, version, p, n);
+    p[n++] = (unsigned char)(sum >> 8);
+    p[n++] = (unsigned char)sum;
+    len = snprintf(out, cap, "%u-%s-", seed, version);
+    if (len < 0 || (size_t)len + ((size_t)n * 8 + 4) / 5 >= cap) return -1;
+    for (int i = 0; i < n; i++)
+        for (acc = acc << 8 | p[i], bits += 8; bits >= 5; bits -= 5) out[len++] = B32[acc >> (bits - 5) & 31];
+    if (bits) out[len++] = B32[acc << (5 - bits) & 31];
+    out[len] = 0;
+    return len;
+}
+
+static int get_varint(const unsigned char* p, int n, int* i, unsigned* x)
+{
+    *x = 0;
+    for (int s = 0; *i < n && s < 28; s += 7) {
+        unsigned char c = p[(*i)++];
+        *x |= (unsigned)(c & 0x7F) << s;
+        if (!(c & 0x80)) return 0;
+    }
+    return -1;
+}
+
+int brn_code_read(const BrnDef* d, const char* code, const char* version, unsigned* seed, int* v, char* ver, size_t vern)
+{
+    unsigned char p[BRN_CODE_MAX];
+    char of[24];
+    int out[BRN_ITEMS], n = 0, bits = 0, k = 0, i, at = 0;
+    unsigned acc = 0;
+    unsigned long long s = 0;
+    while (*code == ' ' || *code == '\t' || *code == '\r' || *code == '\n') code++;
+    for (i = 0; *code >= '0' && *code <= '9' && i < 10; i++) s = s * 10 + (unsigned)(*code++ - '0');
+    if (!i || *code++ != '-' || s > 0xFFFFFFFFu) return -1;
+    for (; *code && *code != '-' && k < (int)sizeof(of) - 1; k++) {
+        if (!((*code >= '0' && *code <= '9') || *code == '.')) return -1;
+        of[k] = *code++;
+    }
+    of[k] = 0;
+    if (!k || *code++ != '-') return -1;
+    if (strcmp(of, version)) { if (ver) snprintf(ver, vern, "%s", of); return -2; }
+    for (; *code && *code != ' ' && *code != '\t' && *code != '\r' && *code != '\n'; code++) {
+        int c = b32_of((unsigned char)*code);
+        if (c < 0 || n >= (int)sizeof(p)) return -1;
+        acc = acc << 5 | (unsigned)c;
+        if ((bits += 5) >= 8) p[n++] = (unsigned char)(acc >> (bits -= 8));
+    }
+    if (n < 2 || bits >= 5 || (acc & ((1u << bits) - 1)) || (n -= 2, code_check((unsigned)s, version, p, n) != (unsigned)(p[n] << 8 | p[n + 1]))) return -1;
+    brn_cfg_defaults(d, out);
+    for (i = 0; i < n;) {
+        unsigned gap, x;
+        if (get_varint(p, n, &i, &gap) || get_varint(p, n, &i, &x)) return -1;
+        if (gap >= (unsigned)(d->n - at) || x >= (unsigned)d->item[at + (int)gap].count) return -1;
+        out[at += (int)gap] = (int)x;
+    }
+    memcpy(v, out, sizeof(out[0]) * (size_t)d->n);
+    *seed = (unsigned)s;
+    return 0;
+}

@@ -353,7 +353,12 @@ const MenuRow menu_rows[] = {
     { MC_RANDO, "GAME", ML_VAR, NULL, SV_DIFFICULTY, "Difficulty", N("Normal", "Easy", "Very Easy"),
       .help = "The difficulty of the game GENERATE starts (GAME SETUP's)." },
     { MC_RANDO, NULL, ML_ACTION, NULL, SA_BRN_GENERATE, "GENERATE",
-      .help = "Build the randomized game from your game disc with this seed and these options, then start it. In preparation: nothing is randomized yet." },
+      .help = "Build the randomized game from your game disc with this seed and these options, then start it." },
+    { MC_RANDO, "RUN CODE AND HINTS", ML_ACTION, NULL, SA_BRN_COPY, "COPY RUN CODE",
+      .help = "Copy this seed and these options as one line. A co-op partner pastes it to make the same game." },
+    { MC_RANDO, NULL, ML_ACTION, NULL, SA_BRN_PASTE, "PASTE RUN CODE", .help = "Take the seed and the options from a copied run code." },
+    { MC_RANDO, NULL, ML_ACTION, NULL, SA_BRN_HINTS, "EXPORT HINT SHEET",
+      .help = "A page with hints for the game generated with this seed and these options, saved in the save folder. What it gives away stays folded until you open it." },
 
     /* ---------------------------------------------------------------- GAME SETUP > CO-OP RULES */
     { MC_COOP_RULES, NULL, ML_SET, "Loot Sharing" },

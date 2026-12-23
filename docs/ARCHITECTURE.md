@@ -1652,7 +1652,9 @@ when a co-op guest starts; older builds keep them and their saves have 0. BioRan
 plain save plays plain, a save of the pack there with BioRand. A BioRand save whose pack is not there goes to
 state 35, the question with the game's YES / NO; YES plays the pack there (or plain without one), writes its
 words into the read save (and its checksum) and loads it, NO goes back to the list. The lobby's START asks the
-same.
+same. A **native run's** save has `'N' << 24 | the low 24 bits of the run id` and the seed there instead: its run is
+taken from `<mods>/biorand-runs`, or made again from its run code in `<save_dir>/biorand/runs.ini` (asked first), and
+the save is never loaded without it ([BIORAND_INGAME.md](BIORAND_INGAME.md) "M9").
 
 **Sounds**: the native screens keep the card screens' own sound calls (cursor, confirm, cancel,
 the typed-in row's keys and bell after a save); the card-only steps they skip (slot choice, card

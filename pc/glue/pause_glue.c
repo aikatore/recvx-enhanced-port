@@ -24,6 +24,7 @@
 #include "../src/host/tps.h"
 #include "../src/host/coop.h"
 #include "../src/host/biorand.h"
+#include "../src/host/brn.h"
 #include "../src/host/enemies.h"
 #include "../src/host/cast.h"
 #include "../src/host/hub.h"
@@ -188,7 +189,7 @@ static int item_shown(int i)
 static const char* item_locked(int i)
 {
     if (i == I_SPOILER && coop_on) return "Not in co-op: your partner's game runs on.";
-    if (i == I_SPOILER && !biorand_active()) return "Only in a BioRand game.";
+    if (i == I_SPOILER && !biorand_active() && !brn_playing()) return "Only in a BioRand game.";
     return NULL;
 }
 static float item_y(int i)
@@ -386,15 +387,21 @@ static void this_game(float y)
     y += 20;
     snprintf(t, sizeof(t), tr("Difficulty: %s"), tr(diff[sys->gm_mode >= 0 && sys->gm_mode < 3 ? sys->gm_mode : 0]));
     text_m(PANEL_X0 + 16, y, t, 0.48f, 0xFFFFFFFF); y += 16;
-    if (biorand_active()) { text_m(PANEL_X0 + 16, y, "BioRand game", 0.48f, 0xFFFFFFFF); y += 16; }
+    if (biorand_active() || brn_playing()) { text_m(PANEL_X0 + 16, y, "BioRand game", 0.48f, 0xFFFFFFFF); y += 16; }
     if (coop_on) { snprintf(t, sizeof(t), tr("Co-op with %s"), g_coop.peer_name[0] ? g_coop.peer_name : tr("your partner")); text_m(PANEL_X0 + 16, y, t, 0.48f, 0xFFFFFFFF); y += 16; }
     for (int i = 0; i < (int)(sizeof(rows) / sizeof(rows[0])) && n < 6; i++) {
-        int k = menu_setting(rows[i]), d;
+        int k = menu_setting(rows[i]), d, cur, run = 0;
         const MenuRow* m = NULL;
-        if (k < 0 || !menu_default(k, &d) || settings_get(&g_settings[k]) == d) continue;
-        if (i == 1 && !g_enemy_opts.rand) continue;   /* (the pool only with the randomizer) */
+        static const char* const onoff[] = { "Off", "On" };
+        const char* const* names;
+        if (k < 0 || !menu_default(k, &d)) continue;
+        cur = settings_get(&g_settings[k]);
+        if (brn_playing()) { static const MenuRow set = { .kind = ML_SET }; run = setup_host_value(&set, k, &cur); }   /* (what the run decides: its own) */
+        if (cur == d) continue;
+        if (i == 1 && !(brn_playing() ? enemy_opts() : &g_enemy_opts)->rand) continue;   /* (the pool only with the randomizer) */
         for (int j = 0; j < menu_rows_n; j++) if (menu_rows[j].kind == ML_SET && !strcmp(menu_rows[j].ref, rows[i])) m = &menu_rows[j];
-        if (m && m->names && !g_settings[k].name) snprintf(v, sizeof(v), "%s", tr(m->names[settings_get(&g_settings[k]) - g_settings[k].lo]));
+        names = m && m->names && !g_settings[k].name ? m->names : !run ? NULL : g_settings[k].names ? g_settings[k].names : onoff;
+        if (names) snprintf(v, sizeof(v), "%s", tr(names[cur - g_settings[k].lo]));
         else settings_value(&g_settings[k], v, sizeof(v));
         lang_join(t, sizeof(t), tr(m && m->label ? m->label : rows[i]), ": ", v);
         text_m(PANEL_X0 + 16, y, t, 0.46f, C_HELP); y += 15; n++;

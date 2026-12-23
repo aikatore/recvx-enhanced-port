@@ -63,14 +63,17 @@ void biorand_frame(void)
 /* ---------------------------------------------------------------- the save
    Two save-region words no game code uses (AllItemInit clears them; the item boxes end at itm[255], co-op's words
    are 256..287 and 320..359): BR_W 'B' << 24 | seed (0xFFFFF unknown) while BioRand is on, else 0; BR_W + 1 the
-   pack's id. Older builds keep them as they are; their saves have 0 (no BioRand). */
+   pack's id. Older builds keep them as they are; their saves have 0 (no BioRand). A native run (docs/BIORAND_INGAME.md
+   "M9"): 'N' << 24 | the low 24 bits of its run id, and its seed (32 bits): both name its folder in <mods>/biorand-runs. */
 #define BR_W 288
 #define BR_ON 0x42000000u
+#define BR_NATIVE 0x4E000000u
 #define BR_OFFSET ((int)((char*)&((SYS_WORK*)0)->itm[BR_W] - (char*)&((SYS_WORK*)0)->version))
 
 static void words(unsigned int* w)
 {
     int on = biorand_active(), seed = biorand_seed();
+    if (brn_playing()) { w[0] = BR_NATIVE | BRN_SHORT(pack_ini()->id); w[1] = pack_ini()->seed; return; }
     w[0] = on ? BR_ON | (seed >= 0 ? (unsigned int)seed : 0xFFFFFu) : 0;
     w[1] = on ? biorand_id() : 0;
 }
@@ -91,12 +94,43 @@ int pc_pickup_rounds(int item) { return item == 33 && brn_playing() ? pack_ini()
    (biorand_game): a plain save plays without BioRand, a save of the pack there with it. A BioRand save whose pack is
    not there (another seed or options, or none): 1, the question's lines; loaded anyway, it plays the pack there, or
    without BioRand when there is none (pc_biorand_save_accept). */
-static char ask[3][64];
+static char ask[3][160];
+static int ask_said;   /* they only say why it cannot be loaded */
+int pc_brn_regen(const char* code, int go, char* ver, int vern);   /* brn_menu.c */
+int pc_brn_flow(void);
+
+/* a native run's save: its run is there (0, this game plays it), or it is not, and with other room files the save's flags
+   and items would not fit: it is never loaded without. 3: its run can be made again (runs.ini has its code, of this
+   generator version), asked; 2: it cannot, said (only back to the list) */
+static struct { char code[512]; unsigned seed, id; int busy; } mend;
+static int native_differs(unsigned seed, unsigned id)
+{
+    char ver[24] = "";
+    int can;
+    biorand_game(0);
+    if (brn_play_named(seed, id)) return 0;
+    can = brn_runs_find(seed, id, mend.code, sizeof(mend.code)) && pc_brn_regen(mend.code, 0, ver, sizeof(ver));
+    if (!can) mend.code[0] = 0;
+    mend.seed = seed, mend.id = id;
+    tr_snprintf(ask[0], sizeof(ask[0]), tr("This save belongs to BioRand run %u/%06x."), seed, id);
+    if (can) tr_snprintf(ask[1], sizeof(ask[1]), "%s", tr("Its files are not here."));
+    else if (ver[0]) tr_snprintf(ask[1], sizeof(ask[1]), tr("Generator %s made it; this version cannot."), ver);
+    else tr_snprintf(ask[1], sizeof(ask[1]), "%s", tr("Its files and its run code are not here."));
+    tr_snprintf(ask[2], sizeof(ask[2]), "%s", can ? tr("Generate it again?") : tr("It cannot be loaded."));
+    ask_said = !can;
+    host_log("biorand: %s %s %s\n", ask[0], ask[1], ask[2]);
+    return can ? 3 : 2;
+}
+
 int pc_biorand_save_differs(const void* save)
 {
     unsigned int w[2];
     int seed, cur = biorand_seed();
     memcpy(w, (const char*)save + BR_OFFSET, sizeof(w));
+    mend.code[0] = 0;
+    mend.busy = ask_said = 0;
+    brn_stop();   /* (another save looked at before) */
+    if ((w[0] & 0xFF000000u) == BR_NATIVE) return native_differs(w[1], w[0] & 0xFFFFFFu);
     if (!biorand_shown() || (w[0] & 0xFF000000u) != BR_ON) { biorand_game(0); return 0; }   /* (BioRand only with --dev) */
     if (biorand_pack() && w[1] == biorand_id()) { biorand_game(1); return 0; }
     seed = (int)(w[0] & 0xFFFFF);
@@ -114,16 +148,35 @@ int pc_biorand_save_differs(const void* save)
 const char* pc_biorand_ask(int i) { return i >= 0 && i < 3 ? ask[i] : ""; }
 
 /* loaded anyway: the save goes on with the pack there, or without BioRand (its next save has it) */
-void pc_biorand_save_accept(void* save)
+int pc_biorand_save_accept(void* save)
 {
     unsigned char* d = save;
     unsigned int w[2], sum = 0;
     int i;
+    if (mend.code[0]) {   /* a native run's save: its run is made again first (pc_biorand_mend, once per frame) */
+        char ver[24];
+        mend.busy = pc_brn_regen(mend.code, 1, ver, sizeof(ver));
+        return 0;
+    }
     biorand_game(biorand_pack());
     words(w);
     memcpy(d + BR_OFFSET, w, sizeof(w));
     for (i = 0; i < SAVE_DATA_BYTES - 4; i++) sum += d[i];   /* its byte sum, as savestore_card_valid checks it */
     memcpy(d + SAVE_DATA_BYTES - 4, &sum, 4);
+    return 1;
+}
+
+/* the generator's dialog on the load screen, once per frame: 0 none, 1 it runs, 2 the save's run is there (load it),
+   3 cancelled or failed (its dialog said so): back to the list */
+int pc_biorand_mend(void)
+{
+    int r;
+    if (!mend.busy) return 0;
+    if (!(r = pc_brn_flow())) return 1;
+    mend.busy = 0;
+    if (r == 2 && pack_ini()->seed == mend.seed && BRN_SHORT(pack_ini()->id) == mend.id) return 2;
+    if (brn_playing()) { host_log("biorand: another run came out (another disc?), the save stays unloaded\n"); brn_stop(); }
+    return 3;
 }
 
 /* ---------------------------------------------------------------- a random look ("Randomize Played as", docs/BIORAND_INGAME.md
@@ -161,10 +214,15 @@ int pc_appear_pick(unsigned seed, int per, int* chr)
     return chr[0] != 0;
 }
 
+/* a random look: 0 none, 1 one, 2 per character: the user's setting, or a native BioRand run's "Random Look" (then as many
+   as "You Look Like" has); the run's switch off leaves the user's */
+static int look_random(void) { return g_biorand_appear || brn_opt(RUN_APPEARANCE, 0) <= 0 ? g_biorand_appear : 1 + g_appear_per; }
+
 /* the seed of this game's random look; 0: none (a BioRand game whose seed is unknown) */
 static int game_seed(unsigned* seed)
 {
     if (biorand_active() && biorand_seed() < 0) return 0;
+    if (brn_playing()) { *seed = brn_seed(RUN_APPEARANCE, pc_appear_seed(-1)); return 1; }
     *seed = pc_appear_seed(biorand_active() ? biorand_seed() : -1);
     return 1;
 }
@@ -176,14 +234,14 @@ void pc_biorand_appear_new(void)
     if (!sys) return;
     sys->itm[BR_APPEAR] = sys->itm[BR_APPEAR2] = 0;
     guest_dropped = 0;
-    if (!g_biorand_appear || coop_is_guest() || !game_seed(&seed)) return;   /* (a guest: its own, picked as needed) */
-    if (!pc_appear_pick(seed, g_biorand_appear == 2, chr)) { host_log("appear: random look: custom models, none checked: no pick\n"); return; }
+    if (!look_random() || coop_is_guest() || !game_seed(&seed)) return;   /* (a guest: its own, picked as needed) */
+    if (!pc_appear_pick(seed, look_random() == 2, chr)) { host_log("appear: random look: custom models, none checked: no pick\n"); return; }
     sys->itm[BR_APPEAR] = BR_APPEAR_ON | (unsigned int)chr[0];
-    if (g_biorand_appear == 2) {
+    if (look_random() == 2) {
         sys->itm[BR_APPEAR2] = BR_APPEAR_ON | (unsigned int)chr[2] << 12 | (unsigned int)chr[1];
         host_log("appear: random look, per character: %s seed %u -> Claire %s (chr %d), Chris %s (chr %d), Steve %s (chr %d), this game only\n",
-                 biorand_active() ? "BioRand" : "enemy", seed, appear_name(chr[0]), chr[0], appear_name(chr[1]), chr[1], appear_name(chr[2]), chr[2]);
-    } else host_log("appear: random look: %s seed %u -> %s (chr %d, this game only)\n", biorand_active() ? "BioRand" : "enemy", seed, appear_name(chr[0]), chr[0]);
+                 biorand_active() || brn_playing() ? "BioRand" : "enemy", seed, appear_name(chr[0]), chr[0], appear_name(chr[1]), chr[1], appear_name(chr[2]), chr[2]);
+    } else host_log("appear: random look: %s seed %u -> %s (chr %d, this game only)\n", biorand_active() || brn_playing() ? "BioRand" : "enemy", seed, appear_name(chr[0]), chr[0]);
 }
 
 /* a co-op guest's picks (D19): from the host's seed and our slot, kept while those and the options stay the same */
@@ -192,17 +250,17 @@ static int guest_picks(unsigned int* w)
     static unsigned key[4];
     static unsigned int keep[2];
     unsigned seed = 0, ok = game_seed(&seed);
-    unsigned k[4] = { seed, (unsigned)g_biorand_appear, (unsigned)g_biorand_appear_pool, g_import_hidden };
+    unsigned k[4] = { seed, (unsigned)look_random(), (unsigned)g_biorand_appear_pool, g_import_hidden };
     int chr[3];
-    if (!g_biorand_appear || guest_dropped || !ok) return 0;
+    if (!look_random() || guest_dropped || !ok) return 0;
     for (int i = 0; i < CAST_OFF_BYTES; i++) k[3] = k[3] * 31u + cast_appear_off[i];
     if (memcmp(k, key, sizeof k) || !keep[0]) {
         memcpy(key, k, sizeof k);
         keep[0] = keep[1] = 0;
-        if (pc_appear_pick(seed + APPEAR_SLOT, g_biorand_appear == 2, chr)) {
+        if (pc_appear_pick(seed + APPEAR_SLOT, look_random() == 2, chr)) {
             keep[0] = BR_APPEAR_ON | (unsigned int)chr[0];
-            if (g_biorand_appear == 2) keep[1] = BR_APPEAR_ON | (unsigned int)chr[2] << 12 | (unsigned int)chr[1];
-            host_log("appear: co-op guest's random look from the host's seed %u + slot 1: %s%s\n", seed, appear_name(chr[0]), g_biorand_appear == 2 ? " (per character)" : "");
+            if (look_random() == 2) keep[1] = BR_APPEAR_ON | (unsigned int)chr[2] << 12 | (unsigned int)chr[1];
+            host_log("appear: co-op guest's random look from the host's seed %u + slot 1: %s%s\n", seed, appear_name(chr[0]), look_random() == 2 ? " (per character)" : "");
         }
     }
     w[0] = keep[0];
@@ -249,10 +307,15 @@ void pc_biorand_appear_drop(void)
 /* the question on the load screen (ps2_LoadScreen.c DispLoadMessageSelect 12), above YES / NO (message 466) */
 void pc_ui_text(float x, float y, const char* s, float sc, unsigned int argb);   /* lobby_glue.c: the game's font */
 float pc_ui_text_w(const char* s, float sc);
-void pc_biorand_load_text(void)
+int pc_biorand_load_text(void)   /* 1: a question (YES / NO under it) */
 {
     int i;
-    for (i = 0; i < 3; i++) pc_ui_text(320 - pc_ui_text_w(ask[i], 0.75f) / 2, 250 + 26 * i, ask[i], 0.75f, 0xFFFFFFFFu);
+    if (mend.busy) return 0;   /* (the generator's dialog) */
+    for (i = 0; i < 3; i++) {   /* (smaller where a language's line would overrun) */
+        float w = pc_ui_text_w(ask[i], 0.75f), sc = w > 600 ? 0.75f * 600 / w : 0.75f;
+        pc_ui_text(320 - pc_ui_text_w(ask[i], sc) / 2, 250 + 26 * i, ask[i], sc, 0xFFFFFFFFu);
+    }
+    return !ask_said;
 }
 
 /* ---------------------------------------------------------------- the start inventory

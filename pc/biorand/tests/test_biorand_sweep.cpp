@@ -15,6 +15,7 @@
 // by default): one step of doors/rooms each way and one segment less move no inventory decision and no seed; the doors,
 // locks, keys and items they move are reported (the door stage grows each segment step by step: its knock-on effects
 // stay inside it and the stages after it, REQUIREMENTS §10's exception).
+// The options the game itself plays (M9: enemies, cast, voices, looks) move no decision at all: they only reach mod.ini.
 // Usage: test_biorand_sweep [SEEDS] (default 40; the proof used 200)
 #include "../capi.h"
 #include "../core/brn_config.h"
@@ -188,6 +189,22 @@ int main(int argc, char** argv)
         if (stack && max)
             verdict = "  FAIL: a stack size moved an item", fails++;
         printf("%-48s %6.1f %6d %6d %6d%s\n", it.id, (double)sum / (double)moved.size(), median, max, amounts, verdict);
+    }
+
+    // the game's own options (M9): every decision stays
+    for (int i = 0; i < def.n; i++)
+    {
+        const BrnItem& it = def.item[i];
+        if (strncmp(it.id, "enemies/", 8) && strncmp(it.id, "cast/", 5) && strncmp(it.id, "voices/", 7) && strncmp(it.id, "appearance/", 11))
+            continue;
+        std::vector<int> v = v0;
+        v[i] = v[i] + 1 < it.count ? v[i] + 1 : v[i] - 1;
+        brn_cfg_write(&def, v.data(), buf.data(), buf.size());
+        int n = 0;
+        for (int s = 1; s <= seeds; s++)
+            n += Split(Decisions((uint32_t)s, buf.data())) != base[(size_t)s - 1] || base[(size_t)s - 1].empty();
+        fails += n;
+        printf("%-48s %6d of %d runs moved%s\n", it.id, n, seeds, n ? "  FAIL" : "");
     }
 
     // the lock stage (M7): with the lock randomizer on, its ratio one step each way. No

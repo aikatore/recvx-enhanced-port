@@ -275,21 +275,22 @@ static void spoiler_free(void) { free(sl.sp); sl.sp = NULL; sl.id = 0; sl.state 
 const Spoiler* biorand_spoiler(int* state)
 {
     static int registered;
+    unsigned int id = brn_playing() ? (unsigned int)pack_ini()->id : biorand_id();
     char path[1200];
     SDL_PathInfo pi;
     char* text = NULL;
     FILE* f;
     long n = -1;
-    if (pack_path()) snprintf(path, sizeof(path), "%s/log_pl0.txt", pack_path());
+    if (pack_path()) snprintf(path, sizeof(path), "%s/%s", pack_path(), brn_playing() ? "spoiler.txt" : "log_pl0.txt");   /* (a native run's: its own log, same syntax) */
     else snprintf(path, sizeof(path), "%s/biorand/log_pl0.txt", mods_dir());   /* (no pack: missing, as before) */
     if (!SDL_GetPathInfo(path, &pi)) pi.size = (Uint64)-1, pi.modify_time = 0;
-    if (sl.state != SPOILER_NONE && sl.id == biorand_id() && sl.size == (long long)pi.size && sl.mtime == (long long)pi.modify_time) {
+    if (sl.state != SPOILER_NONE && sl.id == id && sl.size == (long long)pi.size && sl.mtime == (long long)pi.modify_time) {
         *state = sl.state;
         return sl.sp;
     }
     if (!registered++) atexit(spoiler_free);
     spoiler_free();
-    sl.id = biorand_id(); sl.size = (long long)pi.size; sl.mtime = (long long)pi.modify_time;
+    sl.id = id; sl.size = (long long)pi.size; sl.mtime = (long long)pi.modify_time;
     sl.state = SPOILER_MISSING;
     if ((f = pc_fopen(path, "rb"))) {
         fseek(f, 0, SEEK_END);

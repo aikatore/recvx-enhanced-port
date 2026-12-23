@@ -8,6 +8,7 @@
 #include "cvx/disc.h"
 #include "cvx/mod_writer.h"
 #include "cvx/rooms.h"
+#include "cvx/spoiler.h"
 
 #include <chrono>
 #include <cstring>
@@ -21,7 +22,7 @@
 
 namespace
 {
-    const char kVersion[] = "0.5.1";   // the generator: bump whenever any decision can change (it is part of the run id)
+    const char kVersion[] = BRN_GENERATOR_VERSION;   // (capi.h: bumped whenever any decision or file of a run can change)
 
     const char kDefinition[] = {
 #include "brn_options.inc"
@@ -97,6 +98,36 @@ namespace
         in.Values = v;
         in.Map = map;
         brn::ClassicRandomizer(in, log, mod, hooks).Run();
+    }
+
+    // mod.ini [run]: the run's options of the port's own randomizers (host/modpack.h; brn.c enemy_opts, the cast, the
+    // voices, the look), so the game reads no run.json
+    std::string RunOptions(const Def& def, const int* v)
+    {
+        std::string s;
+        static const char* const keys[][2] = {{"enemies/random", "enemies"}, {"enemies/selection", "enemies_selection"},
+                                              {"enemies/extra", "enemies_extra"}, {"cast/random", "cast"},
+                                              {"voices/random", "voices"}, {"appearance/random", "appearance"}};
+        for (auto& k : keys)
+        {
+            int i = brn_def_find(&def.d, k[0]);
+            if (i < 0)
+                continue;
+            const BrnItem& it = def.d.item[i];
+            std::string t;
+            if (it.type == BRN_SWITCH)
+                t = v[i] ? "1" : "0";
+            else
+            {
+                char b[64];
+                brn_cfg_text(&it, v[i], b, sizeof(b));
+                for (char* c = b; *c; c++)
+                    *c = (char)(*c >= 'A' && *c <= 'Z' ? *c + 32 : *c);
+                t = b;
+            }
+            s += std::string(k[1]) + " = " + t + "\n";
+        }
+        return s;
     }
 
     void Header(brn::GenLog& log, uint32_t seed, uint64_t id, const std::string& canon)
@@ -237,11 +268,14 @@ BRN_EXPORT int brn_generate(uint32_t seed, const char* config, BrnRead rd, void*
         std::string seeds;
         for (const char* k : {"appearance", "cast", "enemies", "voices"})
             seeds += std::string(k) + "_seed = " + mod.Decisions().at(std::string("seeds/") + k) + "\n";
+        seeds += RunOptions(def, v);
         w->Begin();
         uint64_t t1 = NowMs();
         brn::WriteRooms(brn::Disc{rd, ctx}, map.n, mod, log, *w, check);
         log.Timing("rooms", NowMs() - t1);
         w->File("run.json", mod.RunJson(kVersion, seed, id, canon));
+        w->File("spoiler.txt", brn::SpoilerLog(mod, map.n, seed, kVersion));   // (F8 and the door map read it: spoiler.c)
+        w->File("hints.html", brn::HintSheet(mod, map.n, seed, kVersion));
         if (mod.LugersRounds)   // (the Gold Lugers' rounds at their pickup: sub1.c GetItem, biorand_glue.c pc_pickup_rounds)
             seeds += "gold_lugers = " + std::to_string(mod.LugersRounds) + "\n";
         if (!mod.LockLines.empty())   // (the doors the game locks: pc/glue/doorlock_glue.c)

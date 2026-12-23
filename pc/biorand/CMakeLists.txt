@@ -33,7 +33,7 @@ file(CONFIGURE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/gen/rdx_names.inc CONTENT "${r
 set(BRN_CXX CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF POSITION_INDEPENDENT_CODE ON
             C_VISIBILITY_PRESET hidden CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
 add_library(biorand_gen STATIC core/brn_json.c core/brn_config.c core/gen_log.cpp core/mod_builder.cpp
-            core/classic_randomizer.cpp core/doors.cpp core/items.cpp core/keys.cpp core/locks.cpp cvx/disc.cpp cvx/lz.cpp cvx/mod_writer.cpp cvx/rooms.cpp cvx/doors.cpp ../src/host/parse.c)
+            core/classic_randomizer.cpp core/doors.cpp core/items.cpp core/keys.cpp core/locks.cpp cvx/disc.cpp cvx/lz.cpp cvx/mod_writer.cpp cvx/rooms.cpp cvx/doors.cpp cvx/spoiler.cpp ../src/host/parse.c)
 set_target_properties(biorand_gen PROPERTIES ${BRN_CXX})
 target_include_directories(biorand_gen PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/core ${CMAKE_CURRENT_SOURCE_DIR}/../include)
 target_include_directories(biorand_gen PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/gen)
