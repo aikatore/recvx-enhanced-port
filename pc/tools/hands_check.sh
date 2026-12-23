@@ -13,7 +13,7 @@
 #           drawn as imported models (which ones depends on the import's list: with its monsters Steve's is Claire
 #           (Costume 1), with the players alone Manuela Hidalgo). Before, pieces of more than one node were kept
 #           whole: the original's gloved hands around the imported model's (this case failed, the others passed)
-#   pc/tools/hands_check.sh OUT [CASES]   (CASES: default "fixed fp double cast"; about 1 minute, parallel)
+#   pc/tools/hands_check.sh OUT [CASES]   (CASES: default "fixed fp double cast"; about 12 seconds, parallel)
 # Environment: RECVX_ISO (disc image), RECVX_BIN (binary, default build/pc/recvx; the x86_64 build too), DSC_IMPORT (a
 # Darkside Chronicles import folder, mods/import/darkside of EXTRA > IMPORT; copied, default the repo's mods/import/darkside)
 # or DSC_DISC (the Wii disc image: imported into OUT first, the players only). Without either it skips (exit 77).
@@ -30,7 +30,7 @@ if [ ! -f "$out/mods/import/darkside/manifest.txt" ]; then
     cp -a "$imp" "$out/mods/import/darkside"   # (a copy: nothing of the run is written next to the user's import)
   elif [ -n "${DSC_DISC:-}" ]; then
     mkdir -p "$out/import/save"
-    (cd "$out/import" && env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy RECVX_UPDATE_CHECK=0 RECVX_MODS="$out/mods" RECVX_IMPORT=darkside \
+    (cd "$out/import" && env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy RECVX_AUDIO_DUMP=/dev/null RECVX_DISPLAY_HZ=2000 RECVX_UPDATE_CHECK=0 RECVX_MODS="$out/mods" RECVX_IMPORT=darkside \
       RECVX_IMPORT_WHAT=1 RECVX_IMPORT_ISO="$DSC_DISC" timeout -s KILL 900 "$bin" --save-dir save > log.txt 2>&1) || { echo "hands_check: the import failed"; exit 1; }
   else
     echo "hands_check: no Darkside Chronicles import (DSC_IMPORT) or disc (DSC_DISC): skipped"; exit 77
@@ -45,7 +45,7 @@ run() { # CASE LOOK SEED "INI" LAST [VAR=value ...]
   mkdir -p "$d/save"; rm -f "$d/log.txt" "$d/recvx-crash.log"
   printf "show_fps = 0\nskip_intro = 1\nupdate_check = 0\nimport_noask = 255\nappear_per_char = 1\nappear_claire = %d\nappear_chris = %d\nappear_in_cutscenes = 1\nenemy_seed = %d\n%b\n" \
     "$look" "$look" "$seed" "$ini" > "$d/save/recvx.ini"
-  (cd "$d" && env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy RECVX_SKIP_MOVIES=1 RECVX_UPDATE_CHECK=0 RECVX_MODS="$out/mods" \
+  (cd "$d" && env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy RECVX_AUDIO_DUMP=/dev/null RECVX_DISPLAY_HZ=2000 RECVX_SKIP_MOVIES=1 RECVX_UPDATE_CHECK=0 RECVX_MODS="$out/mods" \
       RECVX_INPUT="$ng" RECVX_INF_HEALTH=1 RECVX_HANDS_CHECK=1 RECVX_CAST_TRACE=1 RECVX_EXIT_FRAME=$last "$@" \
       timeout -s KILL 300 "$bin" "$iso" --skip-intro --legacy-menu --dev --size 320x240 --save-dir save > log.txt 2>&1)
 }

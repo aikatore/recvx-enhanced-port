@@ -6,7 +6,7 @@
 # before it: one session plays a scene, another one, the first again, then a third (another order than the single runs), and
 # every play of a scene must say the same as the others and as the plan. One more session plays 0030 with Cutscene Models "All
 # models" (its own plan): Steve drawn as a monster says the voice tool's joined sets with ONE go of its sounds each, the later
-# parts quiet (before 0.8.5 each part made its own). Skipped (77) without RECVX_ISO. About six minutes.
+# parts quiet (before 0.8.5 each part made its own). Skipped (77) without RECVX_ISO. About 45 seconds.
 import json, os, re, subprocess, sys, tempfile
 recvx = sys.argv[1:]   # (a cross build: the emulator first)
 iso = os.environ.get("RECVX_ISO")
@@ -50,7 +50,8 @@ with tempfile.TemporaryDirectory() as tmp:
         os.makedirs(os.path.join(d, "save")); os.makedirs(os.path.join(d, "mods"))
         open(os.path.join(d, "save", "recvx.ini"), "w").write(ini)
         return d
-    base = dict(os.environ, SDL_VIDEO_DRIVER="offscreen", SDL_AUDIO_DRIVER="dummy", RECVX_UPDATE_CHECK="0")
+    base = dict(os.environ, SDL_VIDEO_DRIVER="offscreen", SDL_AUDIO_DRIVER="dummy", RECVX_UPDATE_CHECK="0",
+                RECVX_AUDIO_DUMP="/dev/null", RECVX_DISPLAY_HZ="2000")
     base.pop("RECVX_ISO", None)
     def make_plan(name, seed, ini):
         d = save(name, ini)

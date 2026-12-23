@@ -6,7 +6,7 @@
 # (fliers, bats and Spotters, keep their height), that stands more than a unit above the ground under it (mid-air: over a
 # pool, off a ledge), more than a unit below a surface (in a crate, a step or under a floor), or over no ground away from
 # its floor's height. Records that keep their type at the game's own spot are listed apart (those high or low on purpose:
-# event enemies, scripted or lying ones). Passes when nothing of the first two is flagged. About 25 minutes, all runs in
+# event enemies, scripted or lying ones). Passes when nothing of the first two is flagged. About 4 minutes, all runs in
 # parallel.
 #   pc/tools/enemy_floor_check.sh OUT [SEED...]      (default seeds 1234 77 900001 31337)
 # Environment: RECVX_ISO (disc image), RECVX_BIN (binary, default build/pc/recvx), ROOMS (stg:rom:pos:case list), DELAY
@@ -35,7 +35,7 @@ for seed in $seeds; do
     for run in wild mild custom; do
         case $run in wild) v=1; r="" ;; mild) v=0; r="" ;; custom) v=2; r="$five" ;; esac
         d=$out/$seed-$run; mkdir -p "$d/save"; echo "show_fps = 0" > "$d/save/recvx.ini"
-        SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy RECVX_SKIP_MOVIES=1 RECVX_SKIP_CINE=30 RECVX_UPDATE_CHECK=0 RECVX_MODS="$out/mods" \
+        SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy RECVX_AUDIO_DUMP=/dev/null RECVX_DISPLAY_HZ=2000 RECVX_SKIP_MOVIES=1 RECVX_SKIP_CINE=30 RECVX_UPDATE_CHECK=0 RECVX_MODS="$out/mods" \
         RECVX_INPUT="$newgame" RECVX_TELEPORT="$tp" RECVX_EXIT_FRAME=$((f * 3 / 2 + 300)) RECVX_INF_HEALTH=1 RECVX_ENEMY_FLOORS=${FLOORS:-2} \
         RECVX_ENEMY_RANDOM=1 RECVX_ENEMY_PLACE=1 RECVX_ENEMY_EXTRA=8 RECVX_ENEMY_SEED=$seed RECVX_ENEMY_VARIETY=$v RECVX_ENEMY_RATES="$r" \
         timeout -s KILL 2400 "$bin" "$iso" --skip-intro --legacy-menu --size 320x240 --save-dir "$d/save" --log="$d/log.txt" > "$d/stdout.txt" 2>&1 &

@@ -4,7 +4,7 @@
 # extra enemies on, killing every enemy of each room (RECVX_ENEMY_KILL; ":r" kills only the records, so the extras of the
 # first visit live on). Passes when, for every seed, each room got the same randomizer result and the same extras (type,
 # index, spot) on both visits, and nothing that died on the first visit is there on the second (every extra has a dead
-# flag of its own). About 7 minutes, all runs in parallel.
+# flag of its own). About 30 seconds, all runs in parallel.
 #   pc/tools/enemy_revisit_check.sh OUT [SEED...]      (default seeds 1234 77 900001)
 # Environment: RECVX_ISO (disc image), RECVX_BIN (binary, default build/pc/recvx), ROOMS (stg:rom:pos:case list), EXTRA (extra
 # enemies, default 3); the other RECVX_ENEMY_* (e.g. _VARIETY=2, _RATES, _TYPES) pass through.
@@ -22,7 +22,7 @@ for seed in $seeds; do
     for kill in all r; do
         d=$out/$seed-$kill; mkdir -p "$d/save"; echo "show_fps = 0" > "$d/save/recvx.ini"
         k=40; [ $kill = r ] && k=40:r
-        SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy RECVX_SKIP_MOVIES=1 RECVX_SKIP_CINE=30 RECVX_UPDATE_CHECK=0 RECVX_MODS="$out/mods" \
+        SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy RECVX_AUDIO_DUMP=/dev/null RECVX_DISPLAY_HZ=2000 RECVX_SKIP_MOVIES=1 RECVX_SKIP_CINE=30 RECVX_UPDATE_CHECK=0 RECVX_MODS="$out/mods" \
         RECVX_INPUT="$newgame" RECVX_TELEPORT="$tp" RECVX_EXIT_FRAME=$((f * 3 / 2 + 600)) RECVX_INF_HEALTH=1 \
         RECVX_ENEMY_RANDOM=1 RECVX_ENEMY_PLACE=1 RECVX_ENEMY_EXTRA=${EXTRA:-3} RECVX_ENEMY_SEED=$seed RECVX_ENEMY_KILL=$k \
         timeout -s KILL 1200 "$bin" "$iso" --skip-intro --legacy-menu --size 320x240 --save-dir "$d/save" --log="$d/log.txt" > "$d/stdout.txt" 2>&1 &

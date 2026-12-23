@@ -1221,7 +1221,7 @@ RM_2000's Bandersnatches (`ev_flg` 168 / 173, their climb), RM_1090's Bandersnat
 | `sources` | per (type, model version) the smallest room carrying its model and motions |
 | `selftest` | the script walker on RM_0060 |
 
-`pc/tools/enemy_revisit_check.sh OUT [SEED...]` (headless, about 7 minutes): a new game visits twelve
+`pc/tools/enemy_revisit_check.sh OUT [SEED...]` (headless, about 30 seconds): a new game visits twelve
 rooms twice with the randomizer, placements and three extras on, killing everything (and once only the
 records); every room must get the same records and extras on both visits, and nothing killed may come back (an
 extra keeps its slot, so a dead one may not be in its slot again, nor more of a type than lived on).
@@ -1235,7 +1235,7 @@ and Custom with Types per Room 2 and 8 (no room over its limit, extras included,
 Sweeper two kinds in every variety; in Mild every extra of a kind the room's records have or of its two Mild kinds; with 8 some extras of
 kinds the room's records lack). It prints the kinds per room with and without the extras.
 
-`pc/tools/enemy_floor_check.sh OUT [SEED...]` (headless, about 25 minutes): a new game tours the 114 room files
+`pc/tools/enemy_floor_check.sh OUT [SEED...]` (headless, about 4 minutes): a new game tours the 114 room files
 with records the options touch, per seed in Wild, Mild and Custom (every kind at 5), each with the randomizer,
 placements and eight extras, and logs every enemy two frames into each room (`RECVX_ENEMY_FLOORS`). Every walking
 enemy placed elsewhere or added, or turned into another type at its own spot, must stand within a unit of the
@@ -1246,7 +1246,7 @@ step (13: RM_1060, RM_2011, RM_5690, RM_7180), and RM_6090's Black Widow under t
 every run; with them, none. With the extras anywhere in a room (2026-11-11, 4 seeds): 3 more, now ruled out (RM_8010's
 catwalk line wall, RM_7050's floor lines, a Giant Black Widow by the edge of RM_1000's raised walk).
 
-`pc/tools/enemy_door_check.sh OUT [SEED...]` (headless, about 15 minutes): a new game tours the 94 room files that get
+`pc/tools/enemy_door_check.sh OUT [SEED...]` (headless, about 1 minute): a new game tours the 94 room files that get
 extras with the randomizer (Wild) and eight extras, and in each room also surveys the extras' spots of 50 seeds
 (`RECVX_ENEMY_SPOTS`). Every surveyed spot and every extra that came must be at least 30 units from every door trigger
 and entry position as the game measures them, and from every entry position and type 0 door trigger of the room file
@@ -1262,7 +1262,7 @@ frame) and enemies left her alone, until she died. `PlCtr 128` now clears it (`e
 spawns a zombie that grabs Claire, presses up, and passes when the scene took her out of the hold and the F2 item box
 opens after it.
 
-`pc/tools/enemy_bounds_check.sh OUT [SEEDS]` (headless, about 5 minutes): the same tour without options, and in each
+`pc/tools/enemy_bounds_check.sh OUT [SEEDS]` (headless, about 10 seconds): the same tour without options, and in each
 room every spot of the extras' grid and the spots the extras of seeds 1..SEEDS (default 100) take are checked apart
 from the grid's rules (`RECVX_ENEMY_OOB`): reached by a flood fill of 2-unit cells by the player's own wall check from
 where the player stands and the entry positions in a camera zone (stairs and ramps too), in a camera zone of the floor
