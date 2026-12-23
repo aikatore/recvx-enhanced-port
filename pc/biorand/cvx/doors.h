@@ -21,6 +21,7 @@
 #pragma once
 
 #include "../core/brn_json.h"
+#include "../core/items.h"
 #include "../core/mod_builder.h"
 
 #include <cstdint>
@@ -53,7 +54,7 @@ namespace brn
     };
 
     // every room file's edits: Begin always; with mod.DoorsRandom the rooms' nops, the door writes and the "as" exits
-    std::map<std::string, DoorEdits> PlanDoors(const BjNode* map, const ModBuilder& mod);
+    std::map<std::string, DoorEdits> PlanDoors(const BjNode* map, const Catalogue& cat, const ModBuilder& mod);
     // the edits in place (offsets are the disc file's: before any insertion); Misfit when the file does not fit
     void WriteDoorsInPlace(std::vector<uint8_t>& room, const std::string& rdt, DoorEdits& e);
     // the blocks: scd1's first (behind scd0 in every room), then scd0's; Misfit when they do not go in

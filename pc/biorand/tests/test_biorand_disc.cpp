@@ -276,7 +276,7 @@ int main(int argc, char** argv)
     auto record = [&](const std::vector<uint8_t>& d, int rec) { return (size_t)rd32(d, rd32(d, 0x10) + 16) + (size_t)rec * 0x24; };
 
     // every slot: what run.json says, read back
-    int checked = 0, kept = 0, ops = 0, nops = 0;
+    int checked = 0, kept = 0, ops = 0, nops = 0, amounts = 0;
     std::map<std::string, std::vector<int>> named;   // per room file the records slots name
     for (const BjNode* rm = bj_get(map, "rooms")->kid; rm; rm = rm->next)
         for (const BjNode* it = bj_get(rm, "items") ? bj_get(rm, "items")->kid : nullptr; it; it = it->next)
@@ -330,6 +330,9 @@ int main(int argc, char** argv)
                     // door writer's blocks)
                     const uint8_t* s = &R.d[Moved(R.disc, R.d, (uint32_t)strtoul(bj_str(o), nullptr, 16))];
                     int v = s[0] == 0x08 ? s[2] : s[0] == 0x06 ? s[3] : s[0] == 0x11 ? s[1] : s[0] == 0xC7 ? s[2] : s[0] == 0x7C ? s[4] : -1;
+                    if ((s[0] == 0x08 && s[1] == 8) || s[0] == 0xC7)   // (its amount, in the byte the game skips: 0 = the game's)
+                        CHECK(s[3] == brn::PickupQuantity(cat, item, amount), "%s %s: the script at %s gives %d of item %d, run.json %d", rdt.c_str(), key.c_str(),
+                              bj_str(o), s[3], item, amount), amounts++;
                     CHECK(v == item, "%s %s: the script at %s gives %d, run.json %d", rdt.c_str(), key.c_str(), bj_str(o), v, item);
                 }
                 for (const BjNode* o = bj_get(bj_get(it, "nop"), rdt.c_str()) ? bj_get(bj_get(it, "nop"), rdt.c_str())->kid : nullptr; o;
@@ -338,7 +341,20 @@ int main(int argc, char** argv)
                 checked++;
             }
         }
-    printf("slots: %d room-file bindings checked (%d script operands, %d nops), %d kept\n", checked, ops, nops, kept);
+    printf("slots: %d room-file bindings checked (%d script operands, %d with an amount, %d nops), %d kept\n", checked, ops, amounts, nops, kept);
+
+    // the amount byte of a script-given item is free: 0 in every "sb_id = item" of the disc's rooms
+    int gives = 0;
+    for (const char* name : kNames)
+    {
+        std::vector<uint32_t> insns;
+        const std::vector<uint8_t> d = room(RdtOf(name)).disc;
+        ScriptsParse(d, &insns);
+        for (uint32_t o : insns)
+            if (d[o] == 0x08 && d[o + 1] == 8 && ++gives)
+                CHECK(d[o + 3] == 0, "%s: the disc's script at 0x%X has %d in the amount byte", name, o, d[o + 3]);
+    }
+    CHECK(gives > 40, "%d script-given items on the disc", gives);
 
     // the written files: they expand, parse, and change no record no slot names
     int written = 0;
@@ -397,10 +413,11 @@ int main(int argc, char** argv)
     // hall get their early frame blocks at the head of scd1, 1031 offers Steve's item (the run's for slot g1000), 1010 and
     // 1050 always load 1021 and 1031
     {
-        int steve = 9;   // (the map's vanilla type, classic's Handgun placeholder, when the run keeps the slot)
+        int steve = 9, amount = 0;   // (the map's vanilla type, classic's Handgun placeholder, when the run keeps the slot)
         for (const BjNode* x = dec->kid; x; x = x->next)
             if (!strncmp(x->key, "items/", 6) && !strcmp(strrchr(x->key, '/') + 1, "g1000") && !bj_get(x, "keep"))
-                bj_fixed(bj_get(x, "item"), 1, &steve);
+                bj_fixed(bj_get(x, "item"), 1, &steve), bj_fixed(bj_get(x, "amount"), 1, &amount);
+        amount = brn::PickupQuantity(cat, steve, amount);
         for (const char* rdt : {"1020", "1021", "1030", "1031", "2021"})
         {
             Room& R = room(rdt);
@@ -409,12 +426,12 @@ int main(int argc, char** argv)
         }
         Room& S = room("1031");
         uint32_t h = rd32(S.d, 0x1C), at = h + rd32(S.d, h + 4), n = Inserted(S.disc, S.d, 1);
-        const uint8_t cmp[4] = {0x06, 0x08, 0x00, (uint8_t)steve}, setb[4] = {0x08, 0x08, (uint8_t)steve, 0x00};
+        const uint8_t cmp[4] = {0x06, 0x08, 0x00, (uint8_t)steve}, setb[4] = {0x08, 0x08, (uint8_t)steve, (uint8_t)amount};
         CHECK(std::search(&S.d[at], &S.d[at + n], cmp, cmp + 4) != &S.d[at + n] && std::search(&S.d[at], &S.d[at + n], setb, setb + 4) != &S.d[at + n],
-              "1031: Steve's handover is not item %d", steve);
+              "1031: Steve's handover is not item %d x%d", steve, amount);
         Room& T = room("1010");
         CHECK(T.d[0x3EF2C] == 0xF4 && T.d[0x3EF50] == 0xF4, "1010: the case choice is not removed");
-        printf("door helper: 1020, 1021, 1030, 1031, 2021 have their early blocks, Steve hands over item %d\n", steve);
+        printf("door helper: 1020, 1021, 1030, 1031, 2021 have their early blocks, Steve hands over item %d x%d\n", steve, amount);
     }
 
     // ---------------------------------------------------------------- the door writer, on hand-made door decisions
@@ -466,7 +483,7 @@ int main(int argc, char** argv)
                 rj << (&x == ws ? "" : ",") << "\"doors/" << x.room << ":" << x.id << "\":{\"target\":\"" << x.target << ":" << x.door << "\"}";
             rj << "}}\n";
         }
-        std::map<std::string, brn::DoorEdits> plan = brn::PlanDoors(map, mod);
+        std::map<std::string, brn::DoorEdits> plan = brn::PlanDoors(map, cat, mod);
         int files = 0, checkedBytes = 0, wanted = 0;
         for (auto& f : fs::directory_iterator(out))
             if (f.path().extension() == ".RDX")

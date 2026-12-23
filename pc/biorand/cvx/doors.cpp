@@ -175,7 +175,7 @@ namespace brn
         // the item Steve hands over: the run's for map slot g1000 of 1031 (classic's itemId 255, CvAddedItemId: SetItem
         // writes the slot's item into the added opcodes), the map's vanilla type (classic's Handgun placeholder) when the
         // run did not randomize it
-        uint8_t SteveItem(const BjNode* map, const ModBuilder& mod)
+        Given SteveItem(const BjNode* map, const Catalogue& cat, const ModBuilder& mod)
         {
             const BjNode* items = bj_get(bj_get(bj_get(map, "rooms"), "1031"), "items");
             for (const BjNode* e = items ? items->kid : nullptr; e; e = e->next)
@@ -186,10 +186,10 @@ namespace brn
                     continue;
                 auto g = mod.Slots.find(SlotKey(e));
                 if (g != mod.Slots.end())
-                    return (uint8_t)g->second.Item;
+                    return {g->second.Item, PickupQuantity(cat, g->second.Item, g->second.Amount)};
                 bj_fixed(bj_get(e, "type"), 1, &type);
                 if (type > 0 && type < 256)
-                    return (uint8_t)type;
+                    return {type, 0};
             }
             throw GenFailure("The map data does not fit: 1031 has no item Steve hands over (id 255).");
         }
@@ -197,7 +197,7 @@ namespace brn
         // ReCvDoorHelper.AddFirstVisitCutscenes: the briefcase can only be taken in 1021 and the medal only used in 1031,
         // but the graveyard and Steve cutscenes are only in 1020 and 1030. Every door leads to 1021 and 1031, which pass
         // through to the cutscene room on the first visit; the cutscene room returns to the working room once it ends.
-        void FirstVisitCutscenes(Helper& h, uint8_t steveItem)
+        void FirstVisitCutscenes(Helper& h, const Given& steve)
         {
             const uint8_t ev = 0x01, rm = 0x04, cut = 0x0A, sp = 0x06;
             h.RoomReload("1021", "1020", -1, {Check(ev, 104, 1)});
@@ -239,18 +239,18 @@ namespace brn
             // the player enters the room until it has been taken. The room's own script clears FG_CUT_BG 20 later on in
             // this frame.
             h.EarlyBlock("1031", {Check(ev, SteveItemTakenEventFlag, 1), Check(cut, ItemTakenCutFlag, 0),
-                                  {0x06, 0x08, 0x00, steveItem},   // cmpb VAR_ITEM_ID == the item
+                                  {0x06, 0x08, 0x00, (uint8_t)steve.Item},   // cmpb VAR_ITEM_ID == the item
                                   SetEvent(SteveItemTakenEventFlag, 0)});
             h.EarlyBlock("1031", {Check(ev, 107, 0), Check(ev, SteveItemTakenEventFlag, 1), Check(rm, HandoverOfferedRoomFlag, 1),
                                   Check(cut, DoorTransitionCutFlag, 1), Check(cut, CinematicCutFlag, 1),
                                   {0x05, rm, HandoverOfferedRoomFlag, 0x00, 0x00, 0x00},
                                   {0x05, cut, ItemGetScreenCutFlag, 0x00, 0x00, 0x00},
-                                  {0x08, 0x08, steveItem, 0x00},   // setb VAR_ITEM_ID
+                                  {0x08, 0x08, (uint8_t)steve.Item, (uint8_t)steve.Amount},   // setb VAR_ITEM_ID (and the amount: rooms.cpp Apply)
                                   {0x05, cut, ItemWithoutAskingCutFlag, 0x00, 0x00, 0x00}});
         }
 
         // ReCvDoorHelper.Begin (classic calls it for every generation)
-        void Begin(Helper& h, bool doors, uint8_t steveItem)
+        void Begin(Helper& h, bool doors, const Given& steve)
         {
             // do not lose the lighter when giving Rodrigo the medicine; do not put Rodrigo's gift into the special slot
             h.Nop("1000", "0x18CD7A");
@@ -266,7 +266,7 @@ namespace brn
                 h.Nop("1050", "0x1DF2AA-0x1DF2BE");
                 h.Nop("1050", "0x1DF2C2-0x1DF2CC");
             }
-            FirstVisitCutscenes(h, steveItem);
+            FirstVisitCutscenes(h, steve);
             // once the training facility has been visited (FG_EVENT 189), the door from 2000 loads 2021, whose door to the
             // palace (2070) ignores the ID card lock (FG_EVENT 4); only 2020 has the card reader, so go there until the door
             // has been unlocked
@@ -338,11 +338,11 @@ namespace brn
         }
     }
 
-    std::map<std::string, DoorEdits> PlanDoors(const BjNode* map, const ModBuilder& mod)
+    std::map<std::string, DoorEdits> PlanDoors(const BjNode* map, const Catalogue& cat, const ModBuilder& mod)
     {
         std::map<std::string, DoorEdits> ed;
         Helper h{ed};
-        Begin(h, mod.DoorsRandom, SteveItem(map, mod));
+        Begin(h, mod.DoorsRandom, SteveItem(map, cat, mod));
         if (!mod.DoorsRandom)
             return ed;
         const BjNode* rooms = bj_get(map, "rooms");
