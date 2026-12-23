@@ -1847,8 +1847,11 @@ items, as staging runs KeyRandomizer then ItemRandomizer under `items/random`); 
 - **Found by the sweeps, outside M6**: RM_5010 ev 0:15 (the plane's Tyrant 2 scene) crashes at its room load
   (`SetMtnNormal` <- `bhInitRoomChangePlayer`) after a chain of 59 scenes (one worker's order with 4 workers); the same
   chain crashes the same way with main's binary and its own M5 run, and with the item models off: older than M6, not
-  caused by its data. RM_7050 ev 0:15 stalls the harness (a screen it does not close) with main's binary and M5 data
-  too. Both left open (separate issues).
+  caused by its data. Fixed 2026-12-23, and not BioRand's: the game over's continue began as the runner asked for the
+  scene, and the continue's own room used up the warp's motion reset (`cheat_warp_arrive`), so the scene's room posed
+  the player from a freed set. Only a warp (F2, F6, test scene) could do it, no door of the game; one asked for while
+  the game over ran got stuck. Warps now wait for the game to be back (`pc/tools/retry_check.sh`). RM_7050 ev 0:15
+  stalls the harness (a screen it does not close) with main's binary and M5 data too: left open.
 - **Not in M6**: door rando's amounts (the Eagle Plate 3, the music box plate 2: M8); a key given by a script slot
   keeps that script's own conditions (as M5).
 

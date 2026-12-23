@@ -460,7 +460,8 @@ void cheat_room_warp(int stg, int rom, int pos, int rcase)
 }
 void cheat_warp_arrive(void)
 {
-    if (warp_mnw) { warp_mnw = 0; plp->mnwP = plp->mnwPb; }
+    if (warp_mnw && sys->ddmd) { warp_mnw = 0; plp->mnwP = plp->mnwPb; }   /* (ddmd: by a door. A warp asked for just as a game
+        over's continue starts waits out the continue's own room, whose scene can take the borrowed set again: a crash in 5/1) */
 }
 
 static void teleport(int stg, int rom, int pos, int rcase)
@@ -480,10 +481,11 @@ static void teleport(int stg, int rom, int pos, int rcase)
 
 /* teleports wait out what a door trigger waits out (hitchk.c), and the Battle Game's character select (RM_5500):
    its player gets a character, model and motions only on the way to the first room; one teleported out of it
-   runs without them (bhSetMotion faults, or dies at once) */
+   runs without them (bhSetMotion faults, or dies at once). Nor out of a game over (ts_flg 0x4000 off: gameover.c's task
+   runs, or the continue's game is not there yet): the door never ran, stuck for good */
 static int teleport_refused(void)
 {
-    return (sys->gm_flg & 0x9) || (sys->cb_flg & 0x1) || (sys->stg_no == 5 && sys->rom_no == 50);
+    return (sys->gm_flg & 0x9) || !(sys->ts_flg & 0x4000) || (sys->cb_flg & 0x1) || (sys->stg_no == 5 && sys->rom_no == 50);
 }
 
 /* Testing aid for headless runs, keyed to game frames since start (frames in which the game
