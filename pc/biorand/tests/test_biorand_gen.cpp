@@ -29,7 +29,7 @@ namespace fs = std::filesystem;
 static int fails;
 #define CHECK(c) ((c) ? (void)0 : (void)(fails++, printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c)))
 
-static const uint64_t kGolden = 0x779d6dbf388e7b20ull;   // all cases' run.json, digested in order (printed on a mismatch)
+static const uint64_t kGolden = 0x0f0e9af9905ac475ull;   // all cases' run.json, digested in order (printed on a mismatch)
 
 static std::string Slurp(const fs::path& p)
 {

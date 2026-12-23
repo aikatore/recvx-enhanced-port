@@ -1,5 +1,5 @@
 /* The BioRand spoiler log screen (--dev, F8; docs/BIORAND_INGAME.md "Spoiler log"): the pack's log_pl0.txt
- * (biorand_spoiler, pc/src/host/spoiler.c) as a list in the game's style - each room by area with its item spots,
+ * or a native run's spoiler.txt (biorand_spoiler, pc/src/host/spoiler.c) as a list in the game's style - each room by area with its item spots,
  * the original item's icon and name, then what BioRand put there; or by the door randomizer's segments (their rooms,
  * the keys their locked doors need), or without doors by the parts BioRand placed the key items in. Key items only on
  * a toggle; the room the player is in is marked and shown first. With doors a third view, DOOR MAP: the door graph
@@ -25,6 +25,7 @@
 #include "../../decomp/include/ps2/veronica/prog/item.h"
 #include "../../decomp/include/ps2/veronica/prog/ps2_NaDraw.h"
 #include "../src/host/biorand.h"
+#include "../src/host/brn.h"
 #include "../src/host/spoiler.h"
 #include "../src/host/cheat.h"
 #include "../src/host/lang.h"
@@ -294,7 +295,7 @@ static int open(void)
     sm.state = -1;
     {
         static const Spoiler* last;   /* the map's route target is kept while the pack is */
-        if (biorand_active()) sm.sp = biorand_spoiler(&sm.state);
+        if (biorand_active() || brn_playing()) sm.sp = biorand_spoiler(&sm.state);
         if (sm.sp != last) { last = sm.sp; sm.target = 0; }
     }
     sm.here = (sys->stg_no + 1) << 12 | (sys->rom_no & 0xFF) << 4 | (sys->rcase & 0xF);

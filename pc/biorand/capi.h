@@ -19,6 +19,9 @@ extern "C" {
 #endif
 
 #define BRN_API_VERSION 1   /* the game refuses a module of another version (a stale file next to a new game) */
+/* the generator's version (brn_generator_version): bumped by hand whenever any decision or file of a run can change (it
+   is part of the run id). Here, so the game knows it without loading the module (a run code, brn_menu.c) */
+#define BRN_GENERATOR_VERSION "0.6.0"
 
 /* the stages, in order (BrnProgress.stage) */
 enum { BRN_ST_START, BRN_ST_DISC, BRN_ST_INVENTORY, BRN_ST_DOORS, BRN_ST_LOCKS, BRN_ST_KEYS, BRN_ST_ITEMS, BRN_ST_SEEDS,
@@ -49,7 +52,7 @@ typedef int (*BrnGenerateFn)(uint32_t seed, const char* config, BrnRead rd, void
 typedef int (*BrnPruneFn)(const char* runs_dir, int keep, const char* keep_id);
 
 BRN_EXPORT int brn_api_version(void);
-BRN_EXPORT const char* brn_generator_version(void);   /* "0.1.0": bumped by hand whenever any decision can change */
+BRN_EXPORT const char* brn_generator_version(void);   /* BRN_GENERATOR_VERSION */
 /* a configuration object (JSON, a user's file may have comments) as its canonical text: every option, keys sorted,
    defaults filled in, values clamped and snapped (brn_config.h). Its length, or -1 (not JSON, or cap too small) */
 BRN_EXPORT int brn_config_normalize(const char* json, char* out, int cap);
@@ -57,7 +60,7 @@ BRN_EXPORT int brn_config_normalize(const char* json, char* out, int cap);
 BRN_EXPORT uint64_t brn_run_id(uint32_t seed, const char* canonical);
 /* run.json of seed + config without a disc (the golden test; what brn_generate writes as run.json): its length, or -1 */
 BRN_EXPORT int brn_decisions(uint32_t seed, const char* config, char* out, int cap);
-/* Generates the run into runs_dir/<id>/ (mod.ini, run.json, generation.log, the changed room files) through
+/* Generates the run into runs_dir/<id>/ (mod.ini, run.json, generation.log, spoiler.txt, hints.html, the changed room files) through
    runs_dir/.tmp-<id>/, renamed into place when complete. Blocking: run it on a thread of its own. BRN_EXISTS: the folder
    is there with this run's mod.ini already (nothing done). A failure keeps generation.log in runs_dir/failed-<id>/ (the
    newest failure only); a cancel leaves nothing. p (may be NULL) is filled as it goes; msg: the folder on success. */

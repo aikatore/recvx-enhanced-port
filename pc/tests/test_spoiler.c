@@ -89,7 +89,8 @@ static int layout_bad(const Spoiler* sp)
         for (int d = 0; d < sp->ndoor; d++) doors += sp->door[d].from == sp->room[i].code || sp->door[d].to == sp->room[i].code;
         for (int j = 0; j < l.n; j++) if (l.room[j] == i && nodes++ < 2) gs[nodes - 1] = l.grp[j];
         LCHECK((nodes > 0) == (doors > 0) && nodes <= 2);
-        if (nodes == 2) LCHECK(gs[1] == gs[0] + 1 && sp->seg[gs[0]].to == sp->room[i].code && sp->seg[gs[1]].from == sp->room[i].code);
+        if (nodes == 2 && !strncmp(sp->version, "native ", 7)) LCHECK(gs[1] == gs[0] + 1);   /* (native: a segment's end is a piece of several rooms) */
+        else if (nodes == 2) LCHECK(gs[1] == gs[0] + 1 && sp->seg[gs[0]].to == sp->room[i].code && sp->seg[gs[1]].from == sp->room[i].code);
     }
     for (int d = 0; d < sp->ndoor; d++) {   /* a door joins two nodes of its segment (none: a door back into its room) */
         const SpDoor* e = &sp->door[d];

@@ -51,6 +51,16 @@ int main(int argc, char** argv)
     /* the Gold Lugers' rounds (native BioRand M6): 1..255, else malformed and 0 */
     CHECK(parse("[run]\ngold_lugers = 14\n", &m) == 0 && m.gold_lugers == 14);
     CHECK(parse("[run]\ngold_lugers = 0\ngold_lugers = 256\ngold_lugers = x\n", &m) == 3 && m.gold_lugers == 0);
+    /* M9: the run's seeds and options of the port's randomizers */
+    CHECK(parse("[run]\nseed = 5\n", &m) == 0 && m.have_seed == 0 && m.opt[RUN_ENEMIES] == -1 && m.opt[RUN_EXTRA] == -1);
+    CHECK(parse("[run]\nappearance_seed = 1\ncast_seed = 2\nenemies_seed = 2147483647\nvoices_seed = 4\nenemies = 1\ncast = 0\n"
+                "voices = 1\nappearance = 1\nenemies_selection = custom\nenemies_extra = 8\n", &m) == 0);
+    CHECK(m.have_seed == 15 && m.seed_of[RUN_APPEARANCE] == 1 && m.seed_of[RUN_CAST] == 2 && m.seed_of[RUN_ENEMIES] == 0x7FFFFFFF && m.seed_of[RUN_VOICES] == 4);
+    CHECK(m.opt[RUN_ENEMIES] == 1 && m.opt[RUN_CAST] == 0 && m.opt[RUN_VOICES] == 1 && m.opt[RUN_APPEARANCE] == 1 && m.opt[RUN_SELECTION] == 2 && m.opt[RUN_EXTRA] == 8);
+    CHECK(parse("[run]\nenemies_selection = MILD\n", &m) == 0 && m.opt[RUN_SELECTION] == 0);
+    CHECK(parse("[run]\ncast_seed = 2147483648\nenemies_seed = -1\nvoices_seed =\nenemies = 2\nenemies_selection = odd\nenemies_extra = 9\n", &m) == 6);
+    CHECK(m.have_seed == 0 && m.opt[RUN_ENEMIES] == -1 && m.opt[RUN_SELECTION] == -1 && m.opt[RUN_EXTRA] == -1);
+    CHECK(parse("[run]\nlook_seed = 3\n", &m) == 0 && m.have_seed == 0);   /* (an unknown seed: skipped as newer) */
     /* [locks] (native BioRand M7: pc/glue/doorlock_glue.c): the four kinds, hex rooms, bad lines counted and skipped */
     CHECK(m.nlocks == 0);
     CHECK(parse("[locks]\n1000:3 = side 470\n10E0:12 = key 84 463 717\n7050:0 = unlock 470\nA1F0:254 = blocked\n1040:1 = key 67 464 0\n", &m) == 0);

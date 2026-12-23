@@ -24,6 +24,7 @@
 #include "../src/host/tps.h"
 #include "../src/host/coop.h"
 #include "../src/host/biorand.h"
+#include "../src/host/brn.h"
 #include "../src/host/enemies.h"
 #include "../src/host/cast.h"
 #include "../src/host/hub.h"
@@ -188,7 +189,7 @@ static int item_shown(int i)
 static const char* item_locked(int i)
 {
     if (i == I_SPOILER && coop_on) return "Not in co-op: your partner's game runs on.";
-    if (i == I_SPOILER && !biorand_active()) return "Only in a BioRand game.";
+    if (i == I_SPOILER && !biorand_active() && !brn_playing()) return "Only in a BioRand game.";
     return NULL;
 }
 static float item_y(int i)
@@ -386,7 +387,7 @@ static void this_game(float y)
     y += 20;
     snprintf(t, sizeof(t), tr("Difficulty: %s"), tr(diff[sys->gm_mode >= 0 && sys->gm_mode < 3 ? sys->gm_mode : 0]));
     text_m(PANEL_X0 + 16, y, t, 0.48f, 0xFFFFFFFF); y += 16;
-    if (biorand_active()) { text_m(PANEL_X0 + 16, y, "BioRand game", 0.48f, 0xFFFFFFFF); y += 16; }
+    if (biorand_active() || brn_playing()) { text_m(PANEL_X0 + 16, y, "BioRand game", 0.48f, 0xFFFFFFFF); y += 16; }
     if (coop_on) { snprintf(t, sizeof(t), tr("Co-op with %s"), g_coop.peer_name[0] ? g_coop.peer_name : tr("your partner")); text_m(PANEL_X0 + 16, y, t, 0.48f, 0xFFFFFFFF); y += 16; }
     for (int i = 0; i < (int)(sizeof(rows) / sizeof(rows[0])) && n < 6; i++) {
         int k = menu_setting(rows[i]), d;
