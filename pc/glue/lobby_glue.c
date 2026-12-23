@@ -39,6 +39,7 @@
 #include "../src/host/cast.h"
 #include "../src/host/biorand.h"
 #include "../src/host/brn.h"
+#include "../src/host/modpack.h"
 #include "../src/host/tps.h"
 #include "../src/net/net.h"
 #include "../src/host/hub.h"
@@ -428,6 +429,9 @@ static float ex_word_y(void) { return ex.n >= 4 ? title_row_y(0, ex.n + 1) : 272
 static float ex_row_h(void) { return ex.n >= 4 ? title_row_h(ex.n + 1) : 32.0f; }
 
 void pc_brn_flow_close(void);           /* brn_menu.c */
+int  pc_brn_flow(void);
+int  pc_brn_regen(const char* code, int go, char* ver, int vern);
+static int run_wait(void);
 static int br_screen;                   /* mode 30 is the BioRand screen (biorand_menu.c), not the lobby */
 static int gs_screen;                   /* ... GAME SETUP (setup_glue.c, the new menu): NEW GAME, EXTRA > BIORAND LEGACY */
 static int nb_screen;                   /* ... the native BIORAND screen (brn_menu.c) */
@@ -2468,17 +2472,18 @@ void pc_hub_look_draw(void)
    COOP_REQ_STOP: the session never drops); text fields use the character grid (text_grid.c). Requests, the session and
    the wire are the old lobby's (protocol unchanged); READY is the guest's note (MP_READY). */
 enum { NP_MENU, NP_JOIN, NP_LOBBY };
-enum { NS_NONE, NS_SETTINGS, NS_SETUP, NS_TEXT, NS_FLOW, NS_GEN, NS_ASK, NS_HUB, NS_REQ };   /* what is over the page (NS_HUB: connecting to the hub;
+enum { NS_NONE, NS_SETTINGS, NS_SETUP, NS_TEXT, NS_FLOW, NS_GEN, NS_ASK, NS_HUB, NS_REQ, NS_RUN };   /* what is over the page (NS_HUB: connecting to the hub;
                                                                                           NS_REQ: a join request from the hub, HUB.md 5.8) */
 enum { NR_HUB, NR_HOST, NR_JOINPG, NR_COOPSET, NR_BACK,
        NR_CODE, NR_PW, NR_NAME, NR_CONN, NR_CHAR, NR_ITEMS, NR_FOLLOW, NR_JOIN,
        NR_START, NR_SETUP, NR_FROM, NR_ROOMPW, NR_COPY, NR_SHOWADDR, NR_KICK, NR_CLOSE,
-       NR_READY, NR_GSETUP, NR_GEN, NR_LEAVE, NR_COPYSEED, NR_LISTING, NR_REQ };
+       NR_READY, NR_GSETUP, NR_GEN, NR_LEAVE, NR_COPYSEED, NR_LISTING, NR_REQ, NR_COPYRUN, NR_PASTERUN };
 static struct {
     int page, sub, text;                /* NP_*; NS_*; the row typed on the grid */
     int sel[3];                         /* per page: the row chosen (NR_*) */
     int off;                            /* frames the lobby has been without a session: it ended, back to the page before */
     int ready, asked, show_addr, ask_yes, ask_leave, offered;   /* ask_leave: NS_ASK is a guest's LEAVE */
+    int pasting;                        /* PASTE RUN CODE asked the clipboard (lobby_io.c) */
     int esc, esc_edge;                  /* Esc held (SDL scancode 41), pressed this frame (tracked under the screens over the page too) */
     /* the co-op hub (HUB.md 5.7, 5.8): the join's code came from it (shown "From the hub"; the typed one kept in join_keep, put
        back once the join took it: a handed code is not saved); the lobby ends into the hub (hub_back); the request dialog's
@@ -2520,13 +2525,15 @@ static int nm_rows(int* r)
             if (srv_room()) r[n++] = NR_ROOMPW;
             r[n++] = NR_LISTING;   /* (Public / Private: HUB.md 5.9) */
             r[n++] = NR_CHAR; r[n++] = NR_COPY;
+            if (brn_playing()) r[n++] = NR_COPYRUN;   /* (a native BioRand run: START GAME generated it, or a save's) */
             if (g_coop.hide_ip && !srv_room()) r[n++] = NR_SHOWADDR;
             if (partner_in()) r[n++] = NR_KICK;
             r[n++] = NR_CLOSE;
         } else {
             r[n++] = NR_READY; r[n++] = NR_GSETUP; r[n++] = NR_CHAR; r[n++] = NR_ITEMS;
             if (coop_biorand_offer(NULL)) r[n++] = NR_GEN;
-            if (coop_biorand_need_pc(NULL)) r[n++] = NR_COPYSEED;   /* (protocol 63: we cannot generate it, Android) */
+            if (coop_run_missing(NULL)) r[n++] = NR_PASTERUN;
+            else if (coop_biorand_need_pc(NULL)) r[n++] = NR_COPYSEED;   /* (protocol 63: we cannot generate it, Android) */
             r[n++] = NR_LEAVE;
         }
     }
@@ -2541,7 +2548,7 @@ static const char* nm_label(int r)
     static const char* const l[] = { "HUB", "HOST GAME", "JOIN GAME", "Co-op Settings", "BACK",
                                      "Room Code or Address", "Password", "Player Name", "Connection", "Your Character", "Starting Items", "Follow Host", "JOIN",
                                      "START GAME", "Edit Game Setup", "Start From", "Room Password", "", "Show Addresses", "REMOVE PARTNER", "CLOSE LOBBY",
-                                     "READY", "Game Setup", "GENERATE THE HOST'S BIORAND GAME", "LEAVE", "COPY THE HOST'S SEED", "Listing", "REQUESTS" };
+                                     "READY", "Game Setup", "GENERATE THE HOST'S BIORAND GAME", "LEAVE", "COPY THE HOST'S SEED", "Listing", "REQUESTS", "COPY RUN CODE", "PASTE RUN CODE" };
     if (r == NR_COPY) return srv_room() ? "COPY ROOM CODE" : "COPY JOIN ADDRESS";
     return l[r];
 }
@@ -2612,7 +2619,8 @@ static const char* nm_help(int r)
     case NR_GSETUP: return "The host's game setup, read-only. Your look (YOU) stays yours.";
     case NR_GEN: return "The host plays a BioRand game you do not have: generate it (it replaces your installed BioRand game), then you join.";
     case NR_LEAVE: return "Leave the host's lobby.";
-    case NR_COPYSEED: return coop_biorand_need_pc(NULL) ? coop_biorand_need_pc(NULL) : "";   /* (translated there) */
+    case NR_COPYRUN: return "The seed and options of this BioRand game as one line: your partner pastes it to make the same game.";
+    case NR_PASTERUN: case NR_COPYSEED: return coop_biorand_need_pc(NULL) ? coop_biorand_need_pc(NULL) : "";   /* (translated there) */
     }
     return "";
 }
@@ -2703,11 +2711,23 @@ static void nm_close_lobby(void)
     nm.to_hub = hub_back(NULL);
 }
 
+/* a native BioRand run is this game's now, and the partner's game told that it lacks it: it waits in the lobby with us
+   until it has it (PASTE RUN CODE); START GAME again then starts */
+static int run_wait(void)
+{
+    if (!coop_run_missing(NULL)) return 0;
+    say(coop_biorand_need_pc(NULL));
+    nm.sel[NP_LOBBY] = NR_COPYRUN;
+    CallSystemSe(0, 1);
+    host_log("lobby: START GAME waits: the partner does not have our BioRand run\n");
+    return 1;
+}
+
 /* START GAME: 0 not now, 2 a new game, 3 the chosen save */
 static int nm_start(void)
 {
     int r;
-    const char* pc = coop_biorand_need_pc(NULL);
+    const char* pc = brn_playing() ? NULL : coop_biorand_need_pc(NULL);   /* (a native run: once it is made or found, run_wait) */
     if (pc) {   /* (protocol 63) an Android partner without our BioRand pack: it cannot generate it, it would stall */
         say(pc);
         CallSystemSe(0, 1);
@@ -2721,7 +2741,7 @@ static int nm_start(void)
         return 0;
     }
     nm.asked = 0;
-    if (g_coop.start >= 3) return go_save();
+    if (g_coop.start >= 3) return (r = go_save()) && run_wait() ? 0 : r;
     r = setup_lobby_start(g_coop.start);
     if (r == 1) { nm.sub = NS_FLOW; return 0; }
     CallSystemSe(0, 3);
@@ -2820,6 +2840,15 @@ static int nm_activate(int r)
         CallSystemSe(0, 3);
         return 0;
     }
+    case NR_COPYRUN: {
+        int ok = brn_runs_find(pack_ini()->seed, (unsigned)pack_ini()->id, g_lobby_io.clip, sizeof(g_lobby_io.clip));
+        if (ok) __atomic_store_n(&g_lobby_io.clip_req, 1, __ATOMIC_RELEASE);
+        say(ok ? "Run code copied." : "This run has no run code.");
+        if (ok) host_log("lobby: copied run code %s\n", g_lobby_io.clip);
+        CallSystemSe(0, ok ? 3 : 1);
+        return 0;
+    }
+    case NR_PASTERUN: nm.pasting = 1; __atomic_store_n(&g_lobby_io.paste_req, 1, __ATOMIC_RELEASE); CallSystemSe(0, 3); return 0;   /* (nm_frame) */
     case NR_REQ:   /* a join request from the co-op hub: ACCEPT / DECLINE / MUTE, DECLINE chosen first (HUB.md 5.8) */
         if (!hub_request_waiting(NULL, 0, &nm.req_pid)) return 0;
         nm.sub = NS_REQ;
@@ -3033,7 +3062,8 @@ static void nm_shut(void)
     case NS_SETTINGS: ui_rows_close(); ui_rows_only(-1); break;
     case NS_SETUP: setup_lobby_close(); break;
     case NS_TEXT: tg_close(); break;
-    case NS_FLOW: case NS_GEN: pc_biorand_menu_close(); break;
+    case NS_FLOW: case NS_GEN: pc_biorand_menu_close(); pc_brn_flow_close(); break;
+    case NS_RUN: pc_brn_flow_close(); break;
     }
     nm.sub = NS_NONE;
     setup_lobby_type(0);   /* (NEW GAME's Game Type starts Standard) */
@@ -3100,6 +3130,7 @@ static int nm_frame(void)
     if (hosting()) {   /* the host's Game Type: the installed BioRand game is this setup's, the guest is told (biorand_next) */
         int want = setup_lobby_bio() && setup_lobby_bio_ready();
         if (want != biorand_setting() && !biorand_locked()) biorand_toggle();
+        if (nm.sub != NS_FLOW && g_coop.start < 3 && !setup_lobby_run()) brn_stop();   /* (Game Type changed: a run made for START GAME is not the next game's) */
     }
     if (joining()) {
         setup_track();
@@ -3109,9 +3140,21 @@ static int nm_frame(void)
             say("The host plays a BioRand game you do not have. Generate it to play.");
         } else if (coop_biorand_need_pc(NULL) && !nm.offered) {   /* (protocol 63) we cannot generate it: what to do, its row chosen */
             nm.offered = 1;
-            nm.sel[NP_LOBBY] = NR_COPYSEED;
+            nm.sel[NP_LOBBY] = coop_run_missing(NULL) ? NR_PASTERUN : NR_COPYSEED;
             say(coop_biorand_need_pc(NULL));
         } else if (!coop_biorand_offer(NULL) && !coop_biorand_need_pc(NULL)) nm.offered = 0;
+    }
+    if (nm.pasting && __atomic_load_n(&g_lobby_io.paste_req, __ATOMIC_ACQUIRE) == 2) {   /* a guest: the host's run, made from its code */
+        char ver[24];
+        unsigned seed;
+        nm.pasting = 0;
+        __atomic_store_n(&g_lobby_io.paste_req, 0, __ATOMIC_RELEASE);
+        if (coop_run_missing(&seed) && nm.sub == NS_NONE) {
+            const char* why = !pc_brn_regen(g_lobby_io.paste, 0, ver, sizeof(ver)) ? ver[0] ? "This run code is another version's: both players need the same version." : "The clipboard has no run code." :
+                              strtoul(g_lobby_io.paste + strspn(g_lobby_io.paste, " \t\r\n"), NULL, 10) != seed ? "That run code is of another seed than the host's." : NULL;
+            if (why) { say(why); CallSystemSe(0, 1); }
+            else if (pc_brn_regen(g_lobby_io.paste, 1, ver, sizeof(ver))) nm.sub = NS_RUN;
+        }
     }
     n = nm_rows(list);
     switch (nm.sub) {
@@ -3135,11 +3178,15 @@ static int nm_frame(void)
     }
     case NS_FLOW:   /* START GAME's BioRand dialogs (generate, then start) */
         nm_background();
-        if ((r = setup_flow_frame()) == 1) { nm.sub = NS_NONE; r = 0; }
+        if ((r = setup_flow_frame()) == 1 || (r == 2 && run_wait())) { nm.sub = NS_NONE; r = 0; }
         break;
     case NS_GEN:   /* a guest: the host's BioRand game generated (biorand_menu.c answers the host when it closes) */
         nm_background();
         if (pc_biorand_flow()) nm.sub = NS_NONE;
+        break;
+    case NS_RUN:   /* a guest: the host's native run is made from its code (biorand_from_host compares it) */
+        nm_background();
+        if (pc_brn_flow()) nm.sub = NS_NONE;
         break;
     case NS_HUB: {   /* "Connecting to the hub..." with CANCEL: connected, the hub's game starts (a new game, Normal: hub_new_game) */
         unsigned int press = Pad[AdvWork.PortId].press;

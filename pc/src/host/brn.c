@@ -176,6 +176,8 @@ unsigned brn_seed(int what, unsigned fallback)
 }
 int brn_opt(int what, int fallback) { return brn_playing() && pack_ini()->opt[what] >= 0 ? pack_ini()->opt[what] : fallback; }
 
+void brn_stop(void) { if (brn_playing()) { brn_game(0); biorand_scan(); } }
+
 int brn_play_named(unsigned seed, unsigned id)
 {
     char dir[1100], path[1200];
@@ -190,7 +192,7 @@ int brn_play_named(unsigned seed, unsigned id)
         ok = pack_ini()->run && pack_ini()->seed == seed && BRN_SHORT(pack_ini()->id) == BRN_SHORT(id);
     }
     SDL_free(l);
-    if (!ok && brn_playing()) { brn_game(0); biorand_scan(); }   /* (a folder of that name, not that run) */
+    if (!ok) brn_stop();   /* (a folder of that name, not that run) */
     return ok;
 }
 
@@ -247,6 +249,29 @@ int brn_runs_find(unsigned seed, unsigned id, char* code, size_t n)
         }
         e = eol + strspn(eol, "\r\n");
     }
+    free(t);
+    return ok;
+}
+
+int brn_export_hints(const char* code, char* path, size_t n)
+{
+    char from[1200], name[80], *t = runs_read(from, sizeof(from)), *cwd = SDL_GetCurrentDirectory();
+    int ok = 0;
+    for (char* p = t; p && *p && !ok; p += strcspn(p, "\n"), p += *p == '\n') {
+        size_t k = strlen(code);
+        if (strcspn(p, "\r\n") != 19 + k || strncmp(p + 16, " = ", 3) || strncmp(p + 19, code, k) || strspn(p, "0123456789abcdef") != 16) continue;
+        snprintf(from, sizeof(from), "%s/biorand-runs/%.16s/hints.html", mods_dir(), p);
+        snprintf(name, sizeof(name), "biorand-hints-%u.html", (unsigned)strtoul(code, NULL, 10));
+        voices_cache_path(path, n, name);
+        ok = SDL_CopyFile(from, path);
+        if (!ok) host_log("biorand: %s not copied to %s (%s)\n", from, path, SDL_GetError());
+    }
+    if (ok && cwd && path[0] != '/' && path[0] != '\\' && !(path[0] && path[1] == ':')) {   /* (from the data folder, host.c home_dir) */
+        snprintf(from, sizeof(from), "%s", path);
+        snprintf(path, n, "%s%s", cwd, from);
+    }
+    if (ok) host_log("biorand: the hint sheet: %s\n", path);
+    SDL_free(cwd);
     free(t);
     return ok;
 }

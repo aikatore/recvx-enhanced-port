@@ -10,6 +10,8 @@
  * puppets), coop_fx.c (effects), coop_testaids.c; what they share is in coop_int.h.
  */
 #include "coop_int.h"
+#include "../src/host/brn.h"
+#include "../src/host/modpack.h"
 
 CoopState g_coop = { .port = COOP_DEFAULT_PORT, .join = "127.0.0.1:7140", .follow = 1, .upnp = 1, .nametag = 1, .items = COOP_ITEMS_HOST, .server = COOP_DEFAULT_SERVER, .server_choice = COOP_SRV_US, .trade_freeze = 1, .remember = 1, .peer_rec = -1,
                     .important = 1, .skip_sync = 1, .skip_detector = 1 };
@@ -270,8 +272,9 @@ static int blob_due, need_blob, pop_pending, popping, follow_pending, host_room 
 /* guest: the host's BioRand seed string and CLI digest (EV_BRSEED, protocol 30), and the offer to generate its pack
    (biorand_from_host, the BIORAND screen): BR_NONE; BR_ASK and BR_GEN hold the join (no game state is loaded) while
    the screen asks and the CLI runs; BR_DONE: generated (or not), the next mismatch leaves */
-enum { BR_NONE, BR_ASK, BR_GEN, BR_DONE, BR_NOGEN };   /* BR_NOGEN: we cannot generate it (Android): we stay in the lobby
-                                                         and say how (a pack made on a PC, imported); the host's START waits */
+enum { BR_NONE, BR_ASK, BR_GEN, BR_DONE, BR_NOGEN, BR_RUN };   /* BR_NOGEN: we cannot generate it (Android): we stay in the lobby
+                                                         and say how (a pack made on a PC, imported); the host's START waits. BR_RUN: the host's native run is
+                                                         not here: we stay in the lobby (its run code makes it), as BR_NOGEN */
 static char br_str[COOP_BR_STR + 1], br_dig[COOP_BR_DIG + 1];
 static int br_offer, br_got;
 static unsigned int br_wait;            /* when a mismatch was first seen before EV_BRSEED came (net_ms, 0 none) */
@@ -309,6 +312,7 @@ static uint8_t my_plat(void)
 #endif
     return (uint8_t)((test_android() ? COOP_OS_ANDROID : os) | arch << 4);
 }
+static int br_next(void) { return brn_playing() || biorand_next(); }   /* host: the next game (at the title), else this one, is a BioRand game */
 static int can_generate(void) { return BIORAND_GENERATES && !test_android(); }
 int hubc_input(const NetAddr* from, const uint8_t* b, int n);   /* net/hub_client.h: the co-op hub's datagrams on our socket */
 int coop_hub_plat(void) { return my_plat(); }   /* (hub_glue.c: who we are on the hub, as in co-op) */
@@ -576,7 +580,7 @@ static void brseed_sync(void)
     static unsigned int sid;
     Event e = { 0 };
     const char* s = biorand_seed_string();
-    if (!biorand_next()) return;
+    if (brn_playing() || !biorand_next()) return;   /* (a native run has a run code: brn_menu.c) */
     e.type = EV_BRSEED;
     memcpy(e.u.br.str, s, strlen(s) < COOP_BR_STR ? strlen(s) : COOP_BR_STR);   /* (68 or 0) */
     if (!strncmp(g_biorand_cli_digest, "sha256:", 7) && strlen(g_biorand_cli_digest) >= 7 + COOP_BR_DIG)
@@ -992,7 +996,7 @@ static int rule(int opt)
 {
     if (is_host && opt == OPT_EXTRA_OBJECTS) return pc_cfg_extra_objects();
     if (is_host) return opt == OPT_IMPORTANT ? g_coop.important : opt == OPT_SKIP_SYNC ? g_coop.skip_sync : opt == OPT_GAMEOVER_BOTH ? g_coop.gameover_both :
-                        opt == OPT_SKIP_DETECTOR ? g_coop.skip_detector : opt == OPT_QUICK_START && g_coop.quick_start && !biorand_next();
+                        opt == OPT_SKIP_DETECTOR ? g_coop.skip_detector : opt == OPT_QUICK_START && g_coop.quick_start && !br_next();
     return peer_opts >= 0 && (peer_opts & opt);
 }
 
@@ -4177,6 +4181,8 @@ static int apply_event(const Event* e)
    title, quitting) says goodbye: PKT_BYE (protocol 10 has it) three times, UDP may drop one; a partner
    that never hears it times out (LOST_MS). */
 #define LOST_MS 15000
+static int host_run;                    /* guest: the host plays a native BioRand run (host_br is 0 then) */
+static unsigned run_tried[2];           /* ... the last one looked for in our biorand-runs (br_seed, br_id) */
 static int host_br = -1;                /* guest: the host plays its BioRand pack (1) or not (0), -1 not known yet */
 static NetResolve* join_dns;            /* joiner: the host's name being looked up (join_resolve) */
 static char join_host[128];
@@ -4257,6 +4263,9 @@ static void stop(void)
     if (have_peer && !echo_delay) send_bye(bye_code);
     bye_code = 0;
     host_br = -1;   /* single player: our own BioRand setting again */
+    host_run = 0;
+    run_tried[0] = run_tried[1] = 0;
+    if (sys && !in_session_game()) brn_stop();   /* (a native run selected for the lobby; a game that runs keeps its own) */
     br_str[0] = br_dig[0] = 0;
     br_offer = br_got = 0;
     br_wait = 0;
@@ -4518,11 +4527,35 @@ static int takeover(const NetAddr* from, const unsigned char* buf, int n)
    leave with why. At the title (the lobby or the title menu; --dev, as the BIORAND screen), with the host's seed string
    (EV_BRSEED), the BIORAND screen first offers to generate it (protocol 30, docs/BIORAND_INGAME.md S5b): the join waits
    meanwhile, the poses keep the session. Android cannot generate (biorand.h BIORAND_GENERATES): no offer, we leave with why. */
+static int run_is(unsigned seed, unsigned id) { return brn_playing() && pack_ini()->seed == (seed & ~COOP_BR_RUN) && (uint32_t)pack_ini()->id == id; }
 static void biorand_from_host(void)
 {
     static char why[COOP_MSG_MAX];
-    host_br = rx_ext.br;
+    host_run = rx_ext.br && (rx_ext.br_seed & COOP_BR_RUN) && rx_ext.br_seed != 0xFFFFFFFFu;   /* ponytail: seed 2^31-1 reads as a legacy pack; a br value of its own with the next protocol */
+    host_br = rx_ext.br && !host_run;
+    if (sys && in_session_game()) run_tried[0] = run_tried[1] = 0;   /* (the title drops the run: looked for again there) */
     if (bye_reason) return;
+    /* a native run (docs/COOP.md "BioRand"): ours is taken when it is in biorand-runs; else we stay in the lobby, without
+       the host's game state, until PASTE RUN CODE made it (lobby_glue.c). In game nothing is switched */
+    if (host_run && !run_is(rx_ext.br_seed, rx_ext.br_id)) {
+        if (!sys) return;
+        if (in_session_game()) {
+            tr_snprintf(why, sizeof(why), tr("The host plays another BioRand run (%u/%06x)."), rx_ext.br_seed & ~COOP_BR_RUN, BRN_SHORT(rx_ext.br_id));
+            bye_reason = why;
+            bye_code = COOP_REJ_BIORAND;
+            return;
+        }
+        if (run_tried[0] != rx_ext.br_seed || run_tried[1] != rx_ext.br_id) {
+            run_tried[0] = rx_ext.br_seed, run_tried[1] = rx_ext.br_id;
+            brn_play_named(rx_ext.br_seed & ~COOP_BR_RUN, rx_ext.br_id);   /* (by 24 bits of the id; run_is: all it sent) */
+            host_log("coop: the host plays BioRand run %u/%08x: %s\n", rx_ext.br_seed & ~COOP_BR_RUN, rx_ext.br_id,
+                     run_is(rx_ext.br_seed, rx_ext.br_id) ? "here, ours too" : "not here, waiting for its run code");
+        }
+        if (!run_is(rx_ext.br_seed, rx_ext.br_id)) { brn_stop(); br_offer = BR_RUN; return; }
+    }
+    if (!host_run && !in_session_game()) brn_stop();
+    if (host_run || br_offer == BR_RUN) br_offer = BR_NONE;   /* (the join goes on, or a legacy pack is compared) */
+    if (host_run) return;
     if (!rx_ext.br || (biorand_pack() && rx_ext.br_id == biorand_id())) {
         if (br_offer != BR_GEN) br_offer = BR_NONE;   /* (the screen leaves an offer that is no longer needed) */
         br_wait = 0;
@@ -4555,6 +4588,14 @@ static void biorand_from_host(void)
     bye_code = COOP_REJ_BIORAND;
 }
 int coop_biorand(void) { return coop_on && !is_host ? host_br : -1; }
+int coop_run_host(void) { return coop_on && !is_host && host_run; }
+int coop_run_missing(unsigned* seed)
+{
+    if (!coop_on || g_coop.state != COOP_CONNECTED || !have_rx) return 0;
+    if (is_host ? !brn_playing() || (rx_ext.br && rx_ext.br_seed == (COOP_BR_RUN | pack_ini()->seed) && rx_ext.br_id == (uint32_t)pack_ini()->id) : br_offer != BR_RUN) return 0;
+    if (seed) *seed = is_host ? pack_ini()->seed : rx_ext.br_seed & ~COOP_BR_RUN;
+    return 1;
+}
 
 /* (protocol 63) a partner that cannot generate BioRand packs (Android) and lacks the host's: the host's START GAME refuses with
    this (host), the guest's lobby says what to do (BR_NOGEN, guest); else NULL. *seed: the host's seed string ("" unknown) */
@@ -4563,6 +4604,13 @@ const char* coop_biorand_need_pc(const char** seed)
     static char m[COOP_MSG_MAX];
     if (seed) *seed = "";
     if (!coop_on || g_coop.state != COOP_CONNECTED || !have_rx) return NULL;
+    if (coop_run_missing(NULL)) {   /* (a native run) */
+        if (is_host) tr_snprintf(m, sizeof(m), tr("%s does not have this BioRand run yet. COPY RUN CODE and send it: they paste it in the lobby."),
+                                 g_coop.peer_name[0] ? g_coop.peer_name : tr("Your partner"));
+        else tr_snprintf(m, sizeof(m), tr("The host plays BioRand run %u/%06x. Copy the host's run code, then PASTE RUN CODE."), rx_ext.br_seed & ~COOP_BR_RUN, BRN_SHORT(rx_ext.br_id));
+        return m;
+    }
+    if (is_host && brn_playing()) return NULL;
     if (!is_host) {
         if (br_offer != BR_NOGEN) return NULL;
         if (seed) *seed = br_str;
@@ -4988,7 +5036,7 @@ static void send_frame(void)
         else if (!bye_reason) bye_reason = "Cannot secure the connection. Try restarting the game.";
         return;
     }
-    if (need_blob && br_offer != BR_ASK && br_offer != BR_GEN && br_offer != BR_NOGEN) tx.flags |= PF_WANT_BLOB;
+    if (need_blob && br_offer != BR_ASK && br_offer != BR_GEN && br_offer != BR_NOGEN && br_offer != BR_RUN) tx.flags |= PF_WANT_BLOB;
     tx.ev_ack = in_last;
     tx.snap_ack = srx->ack;
     {   /* the events: each new one now (a grab's state goes whole in its frame: EV_BURST) and once more in the next
@@ -5215,7 +5263,7 @@ void coop_frame(void)
     memcpy(tx_ext.name, g_coop.name, sizeof(tx_ext.name) - 1);
     snprintf(tx_ext.note, sizeof(tx_ext.note), "%.*s", (int)sizeof(tx_ext.note) - 1,   /* (the host's lobby shows it under our model) */
              br_offer == BR_GEN ? "BioRand: generating..." : br_offer == BR_ASK ? "BioRand: asked to generate" :
-             br_offer == BR_NOGEN ? "BioRand: needs a pack from a PC" : g_coop.note);
+             br_offer == BR_NOGEN ? "BioRand: needs a pack from a PC" : br_offer == BR_RUN ? "Needs the run code" : g_coop.note);
     tx_ext.lchr = my_chr() <= COOP_CHR_MAX ? my_chr() : 0;   /* (int8_t; an import: the character played, as in tx.chr; "As played (cutscene)": the cutscene model) */
     tx_ext.lobby = g_coop.lobby;
     if (!is_host) { memcpy(tx_ext.pid, g_coop.pid, 16); memcpy(tx_ext.tag, my_tag, 16); tx_ext.items = (uint8_t)items_wire(); }
@@ -5224,6 +5272,7 @@ void coop_frame(void)
                                                                              its lobby starts); a guest's pack */
     tx_ext.br_seed = biorand_seed() >= 0 ? (uint32_t)biorand_seed() : 0xFFFFFFFFu;
     tx_ext.br_id = biorand_id();
+    if (brn_playing()) tx_ext.br = 1, tx_ext.br_seed = COOP_BR_RUN | pack_ini()->seed, tx_ext.br_id = (uint32_t)pack_ini()->id;   /* (a native run) */
     tx_ext.plat = my_plat();   /* (protocol 63) */
     tx_ext.caps = can_generate() ? COOP_CAP_BIORAND_GEN : 0;
     {   /* (protocol 64) an imported look by its key: the partner shows it when it has it too */
@@ -5234,7 +5283,7 @@ void coop_frame(void)
     tx.opts = is_host ? (g_coop.loot ? OPT_INDIVIDUAL : 0) | (g_coop.trade_freeze ? OPT_TRADE_FREEZE : 0) | (g_coop.important ? OPT_IMPORTANT : 0) |
                         (pc_cfg_no_ink_ribbon() ? OPT_NO_RIBBON : 0) | (g_coop.skip_sync ? OPT_SKIP_SYNC : 0) |
                         (g_coop.gameover_both ? OPT_GAMEOVER_BOTH : 0) | (g_coop.skip_detector ? OPT_SKIP_DETECTOR : 0) |
-                        (g_coop.quick_start && !biorand_next() ? OPT_QUICK_START : 0) : 0;   /* BioRand: its own start inventory */
+                        (g_coop.quick_start && !br_next() ? OPT_QUICK_START : 0) : 0;   /* BioRand: its own start inventory */
     tx.opts2 = is_host ? (pc_cfg_extra_objects() ? OPT2_EXTRA_OBJECTS : 0) | (g_tps.headshots ? OPT2_HEADSHOTS : 0) | (shared_env() ? OPT2_OWNERSHIP : 0) |
                          (shove_local() ? OPT2_SHOVE : 0) : 0;   /* (protocols 33, 41, 46, 59) */
     tx.regroup = regroups;

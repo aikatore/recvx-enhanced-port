@@ -25,6 +25,7 @@
 #include "../biorand/capi.h"
 #include "../src/host/menu_layout.h"
 #include "../src/host/lang.h"
+#include "../src/host/lobby.h"
 #include "../src/host/fileio.h"
 #include "../biorand/core/brn_config.h"
 #include <stdio.h>
@@ -40,6 +41,8 @@ void pc_ui_rect(float x0, float y0, float x1, float y1, unsigned int argb, float
 void pc_title_word_br(float cx, float y, unsigned int col, unsigned int shadow);   /* lobby_glue.c: BIORAND in plate letters */
 void voices_cache_path(char* p, size_t n, const char* name);                       /* teleport.c: <save_dir>/name */
 uint64_t SDL_GetTicks(void);
+static void paste_end(const char* text);
+void rec_open_folder(const char* path);   /* gs/gpu_probe.c: a file or folder in the system's program for it */
 int  pc_newgame_difficulty(int set);   /* host.c: GAME SETUP's difficulty (-1: read) */
 void pc_ui_dialog(float y0, float y1, float z, const char* l1, const char* l2, float sc2, unsigned int col2, int lines,
                   const char* b0, const char* b1, int sel, int glyphs);   /* options_glue.c */
@@ -63,6 +66,7 @@ static struct Brn {
     int seed;
     MenuRow rows[BRN_ITEMS];
     char page[BRN_PAGES][HEAD_MAX], group[BRN_ITEMS][HEAD_MAX];   /* the headings in capitals */
+    int pasting;     /* PASTE RUN CODE asked the clipboard (lobby_io.c) */
     char msg[700];   /* the generator's dialog: why it failed */
     char got[1400];  /* ... what the generator said: the run's folder, or why not */
 } *b;
@@ -186,7 +190,7 @@ static int flow_frame(void)
         brn_play(m);
         brn_runs_note(fl.code);
         if (fl.d < 0) {   /* a save's run (pc_brn_regen): the save loads now */
-            host_log("biorand: the save's run is made again: %s\n", m);
+            host_log("biorand: the run of a run code: %s\n", m);
             return 2;
         }
         sys->gm_mode = fl.d;
@@ -303,6 +307,25 @@ void pc_brn_menu_close(void)
     host_log("biorand: native screen closed\n");
 }
 
+static void paste_end(const char* text)
+{
+    char t[160], ver[24] = "";
+    unsigned seed;
+    int r = brn_code_read(&b->def, text, BRN_GENERATOR_VERSION, &seed, b->v, ver, sizeof(ver));
+    if (r) {
+        if (r == -2) tr_snprintf(t, sizeof(t), tr("This run code is for generator %s; this version has %s."), ver, BRN_GENERATOR_VERSION);
+        else tr_snprintf(t, sizeof(t), "%s", tr("The clipboard has no run code."));
+        ui_rows_say(t);
+        CallSystemSe(0, 1);
+        return;
+    }
+    b->seed = (int)(seed & SEED_MAX);
+    save();
+    tr_snprintf(t, sizeof(t), tr("Seed %d and options pasted."), b->seed);
+    ui_rows_say(t);
+    host_log("biorand: pasted run code, seed %d\n", b->seed);
+}
+
 /* once per frame: 0 stay, 1 back to the title menu, 2 GENERATE's new game (sys->gm_mode set, the run this game's) */
 int pc_brn_menu(void)
 {
@@ -313,6 +336,11 @@ int pc_brn_menu(void)
     AdvDwawOnePictureEx(0, 0xFFFFFFFF);   /* the title picture, darkened, under BIORAND's plate (as GAME SETUP under NEW GAME's) */
     pc_ui_rect(0, 0, 640, 480, 0x90000000, 0.012f);
     pc_title_word_br(320.0f, 6.0f, 0xFFFFFFFF, 192);
+    if (b->pasting && __atomic_load_n(&g_lobby_io.paste_req, __ATOMIC_ACQUIRE) == 2) {
+        b->pasting = 0;
+        __atomic_store_n(&g_lobby_io.paste_req, 0, __ATOMIC_RELEASE);
+        paste_end(g_lobby_io.paste);
+    }
     if (fl.on) {   /* the generator's dialog over the darkened picture (no rows: their text would show through its box) */
         if ((r = flow_frame()) == 1) r = 0;
     } else if (ui_rows_run(AdvWork.PortId, 1) == UR_BACK) r = 1;
@@ -391,8 +419,26 @@ const char* brn_row_lock(const MenuRow* m)
 
 int brn_action(const MenuRow* m)
 {
-    char t[96];
+    char t[1300], code[BRN_CODE_MAX], path[1200];
     if (b && m->arg == SA_BRN_GENERATE) { flow_begin(pc_newgame_difficulty(-1)); return UR_STAY; }   /* (the dialog: pc_brn_menu) */
+    if (b && m->arg == SA_BRN_PASTE) { b->pasting = 1; __atomic_store_n(&g_lobby_io.paste_req, 1, __ATOMIC_RELEASE); CallSystemSe(0, 3); return UR_STAY; }
+    if (b && (m->arg == SA_BRN_COPY || m->arg == SA_BRN_HINTS) && brn_code_write(&b->def, (unsigned)b->seed, b->v, BRN_GENERATOR_VERSION, code, sizeof(code)) > 0) {
+        int ok = 1;
+        if (m->arg == SA_BRN_COPY) {
+            snprintf(g_lobby_io.clip, sizeof(g_lobby_io.clip), "%s", code);
+            __atomic_store_n(&g_lobby_io.clip_req, 1, __ATOMIC_RELEASE);
+            tr_snprintf(t, sizeof(t), "%s", tr("Run code copied."));
+            host_log("biorand: copied run code %s\n", code);
+        } else if ((ok = brn_export_hints(code, path, sizeof(path)))) {
+            tr_snprintf(t, sizeof(t), tr("Hint sheet: %s"), path);
+#ifndef __ANDROID__
+            rec_open_folder(path);
+#endif
+        } else tr_snprintf(t, sizeof(t), "%s", tr("GENERATE this game first."));
+        ui_rows_say(t);
+        CallSystemSe(0, ok ? 3 : 1);
+        return UR_STAY;
+    }
     if (!b || m->arg != SA_BRN_RANDOM) return UR_STAY;
     b->seed = new_seed();
     save();

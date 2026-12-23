@@ -129,7 +129,7 @@ int pc_biorand_save_differs(const void* save)
     memcpy(w, (const char*)save + BR_OFFSET, sizeof(w));
     mend.code[0] = 0;
     mend.busy = ask_said = 0;
-    if (brn_playing()) { brn_game(0); biorand_scan(); }   /* (another save looked at before) */
+    brn_stop();   /* (another save looked at before) */
     if ((w[0] & 0xFF000000u) == BR_NATIVE) return native_differs(w[1], w[0] & 0xFFFFFFu);
     if (!biorand_shown() || (w[0] & 0xFF000000u) != BR_ON) { biorand_game(0); return 0; }   /* (BioRand only with --dev) */
     if (biorand_pack() && w[1] == biorand_id()) { biorand_game(1); return 0; }
@@ -175,7 +175,7 @@ int pc_biorand_mend(void)
     if (!(r = pc_brn_flow())) return 1;
     mend.busy = 0;
     if (r == 2 && pack_ini()->seed == mend.seed && BRN_SHORT(pack_ini()->id) == mend.id) return 2;
-    if (brn_playing()) { host_log("biorand: another run came out (another disc?), the save stays unloaded\n"); brn_game(0); biorand_scan(); }
+    if (brn_playing()) { host_log("biorand: another run came out (another disc?), the save stays unloaded\n"); brn_stop(); }
     return 3;
 }
 

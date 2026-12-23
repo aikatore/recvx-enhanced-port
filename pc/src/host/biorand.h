@@ -127,6 +127,10 @@ unsigned pc_appear_seed(int br_seed);              /* the seed a random look tak
                                                       enemy seed + the offset (any other game) */
 /* co-op (coop_glue.c): -1 not a guest in a session (our own setting counts), else the host's choice (0/1) */
 int coop_biorand(void);
+/* native BioRand runs (docs/COOP.md "BioRand"): 1 a guest whose host plays one (coop_biorand is 0 then); and the run the
+   other side lacks (host: the guest; guest: we do), at the title: 1, *seed its seed; else 0 */
+int coop_run_host(void);
+int coop_run_missing(unsigned* seed);
 /* a guest whose pack is not the host's, at the title (protocol 30, docs/BIORAND_INGAME.md S5b): the host's seed string
    while the BIORAND screen offers or generates it, else NULL (*dig: the host's CLI digest, first hex digits, "" unknown);
    the reply: 1 generating, 2 generated (compared again), 0 not (the guest leaves) */

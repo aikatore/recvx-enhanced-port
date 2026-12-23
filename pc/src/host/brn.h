@@ -28,6 +28,7 @@ void brn_gen_cancel(void);   /* (any thread) */
 void brn_play(const char* dir);
 void brn_game(int on);
 int  brn_playing(void);      /* (any thread) */
+void brn_stop(void);         /* no native run is selected any more: the legacy pack counts again (nothing when none is) */
 /* what the run decides besides its room files (mod.ini [run]; modpack.h RUN_*), any thread: the seed of what (RUN_CAST ...;
    a stream of its own each, so no option moves another's picks), an option (RUN_ENEMIES, RUN_EXTRA ...). fallback: no
    native run plays, or its mod.ini has none (the user's own setting counts) */
@@ -42,6 +43,9 @@ int  brn_play_named(unsigned seed, unsigned id);   /* 1: that run is in <mods>/b
    newest last, so a save whose run is gone can have it made again. note: the run played now, under its code */
 void brn_runs_note(const char* code);
 int  brn_runs_find(unsigned seed, unsigned id, char* code, size_t n);   /* its code; 0 none */
+/* the RUN page's EXPORT HINT SHEET: the hints.html of the run with this code copied into the save folder; path: the
+   copy, whole. 0: that run is not here */
+int  brn_export_hints(const char* code, char* path, size_t n);
 
 #ifdef __cplusplus
 }

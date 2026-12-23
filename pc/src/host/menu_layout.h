@@ -61,7 +61,7 @@ enum { SV_GAME_TYPE, SV_DIFFICULTY, SV_PRESET, SV_LOOK, SV_LOOK_MODE, SV_RANDOM_
                                         game checked in the lists, actors.h g_import_hidden, shown while it has models; before SV_STORY: setup_glue.c
                                         row_own tests arg <= SV_GAME_DC) */
 enum { SA_START, SA_ENEMY_SEED, SA_BIO_RANDOM, SA_BIO_COPY, SA_BIO_PASTE, SA_BIO_CHECK, SA_BIO_IMPORT,   /* (SA_BIO_IMPORT, SI_BIO_PC: Android only, biorand.h) */
-       SA_BRN_RANDOM, SA_BRN_GENERATE };   /* EXTRA > BIORAND's RANDOM SEED and GENERATE (brn_menu.c) */
+       SA_BRN_RANDOM, SA_BRN_GENERATE, SA_BRN_COPY, SA_BRN_PASTE, SA_BRN_HINTS };   /* EXTRA > BIORAND's RUN page (brn_menu.c) */
 enum { SI_MODIFIERS, SI_BIO_ENEMIES, SI_BIO_PC };
 enum {
     MLF_ALWAYS = 1,     /* shown even when the row's shown() says no (LANGUAGE: Language without an imported one) */
@@ -154,6 +154,7 @@ void setup_hub_open(int cat);                        /* the co-op hub's CREATE G
 void setup_hub_close(void);                          /* ... its row screen left */
 void setup_lobby_type(int on);                       /* the host's Game Type in the lobby (1 BioRand) */
 int  setup_lobby_bio(void);
+int  setup_lobby_run(void);                          /* ... Game Type BioRand: the native generator's run (brn.h) */
 int  setup_lobby_bio_ready(void);                    /* the installed BioRand game is this setup's */
 void setup_track(void);                              /* a guest, per frame: notes what the host changes */
 const char* setup_host_changed(void);                /* ... "Extra Enemies: Up to 3" for a few seconds, else NULL */

@@ -15,10 +15,10 @@ typedef struct LobbyIO {
     volatile int list_on;           /* game thread: a list is shown (Page Up / Down, Home, End come as keys) */
     volatile unsigned int head, tail;   /* key ring: the main thread writes at head, the game thread reads at tail */
     volatile int keys[64];
-    char clip[128];                 /* game thread: text for the clipboard ... */
+    char clip[640];                 /* game thread: text for the clipboard (the longest: a run code, BRN_CODE_MAX) ... */
     volatile int clip_req;          /* ... taken by the main thread */
     volatile int paste_req;         /* game thread sets 1; the main thread puts the clipboard's text in paste and sets 2 */
-    char paste[160];
+    char paste[640];
     volatile int file_req;          /* game thread sets 1 (file: the folder or file to start in, or ""); the main thread opens
                                        the system's file dialog (2), then file is the chosen one and 3, or 4 cancelled */
     char file[1024];
