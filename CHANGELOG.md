@@ -13,6 +13,10 @@
   Antarctica in a random order, a door left over stays shut ("The door is locked. I can't open it.") and some are
   locked from one side until opened from the other.
   GAME SETUP's Game Type is now Standard, BioRand Legacy or BioRand.
+  A save remembers its randomized game and can generate it again if its files are gone; COPY RUN CODE and PASTE RUN CODE
+  share a game as one line of text, also with a co-op partner in the lobby; the options for enemies, cutscene cast,
+  voices and a random look follow the seed; the spoiler log and its door map work, and EXPORT HINT SHEET saves a page
+  with hints.
 - **BioRand**: with Show Randomized Item Models, mixed herbs are drawn 4 times bigger, so they are easier to see; a
   swapped item now rests on its floor or shelf instead of floating, and an item where a green herb was now glints like
   any other pickup.

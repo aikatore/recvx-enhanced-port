@@ -676,6 +676,26 @@ screen's START, or a loaded BioRand save) counts as it is. On, both play the hos
   (`coop_item_taken`), the partner's event items shown in a room (`grant_slot`, `grant_model`).
 * Loading a save from the lobby's START made with another BioRand state asks first (START again loads it).
 
+**A native run** (Game Type BioRand, `--dev` for now; [BIORAND_INGAME.md](BIORAND_INGAME.md) "M9"): both need the same
+run folder. The host sends `br` 1, `br_seed` = `COOP_BR_RUN` (bit 31) | its seed and `br_id` = the run id's low 32 bits.
+
+* The partner's game takes the run when its `mods/biorand-runs` has it, in the lobby and for a host already playing.
+* Else it stays in the lobby, asks for no game state and says "The host plays BioRand run 1/84da55. Copy the host's run
+  code, then PASTE RUN CODE."; the host's lobby shows "Needs the run code" under its model. The host's row **COPY RUN
+  CODE** puts one line of text on the clipboard (seed, generator version, options); the partner's row **PASTE RUN CODE**
+  generates the same run from it. A code of another seed or another generator version is refused with the reason.
+* START GAME generates the host's run if needed, then gives the partner's game two seconds to find it; without it the
+  host stays in the lobby, on COPY RUN CODE.
+* A partner already in a game of its own leaves with "The host plays another BioRand run (1/84da55).".
+* A door unlocked by either is unlocked for both: runtime locks are event flags (`EV_FLAGS`), as the game's own.
+* The enemies, cast and voices are the host's (`EV_EOPTS`), as its run has them. The hub's CREATE GAME has no native run
+  yet, and the spoiler log (F8) stays closed in co-op.
+
+**The next protocol** (not worth a bump alone; take it with the next change that needs one): `EV_RUNCFG`, the host's run
+code or configuration sent to the partner, so it is offered to generate it without the clipboard; a cap bit
+`COOP_CAP_BIORAND_NATIVE`; a value of its own in `PoseExt.br` for a native run instead of `br_seed`'s bit 31 (seed
+2147483647 reads as an unknown legacy pack today).
+
 Stack Rifle Ammo is on for both while BioRand is on. Off, the game is the normal one for both, packs or not.
 
 ### Quick start
