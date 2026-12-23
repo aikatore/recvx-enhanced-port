@@ -4182,7 +4182,7 @@ static int apply_event(const Event* e)
    that never hears it times out (LOST_MS). */
 #define LOST_MS 15000
 static int host_run;                    /* guest: the host plays a native BioRand run (host_br is 0 then) */
-static unsigned run_tried[2];           /* ... the last one looked for in our biorand-runs (br_seed, br_id) */
+static unsigned run_tried[2];           /* ... the last one that was not in our biorand-runs (br_seed, br_id) */
 static int host_br = -1;                /* guest: the host plays its BioRand pack (1) or not (0), -1 not known yet */
 static NetResolve* join_dns;            /* joiner: the host's name being looked up (join_resolve) */
 static char join_host[128];
@@ -4546,12 +4546,12 @@ static void biorand_from_host(void)
             return;
         }
         if (run_tried[0] != rx_ext.br_seed || run_tried[1] != rx_ext.br_id) {
-            run_tried[0] = rx_ext.br_seed, run_tried[1] = rx_ext.br_id;
             brn_play_named(rx_ext.br_seed & ~COOP_BR_RUN, rx_ext.br_id);   /* (by 24 bits of the id; run_is: all it sent) */
             host_log("coop: the host plays BioRand run %u/%08x: %s\n", rx_ext.br_seed & ~COOP_BR_RUN, rx_ext.br_id,
                      run_is(rx_ext.br_seed, rx_ext.br_id) ? "here, ours too" : "not here, waiting for its run code");
         }
-        if (!run_is(rx_ext.br_seed, rx_ext.br_id)) { brn_stop(); br_offer = BR_RUN; return; }
+        /* (only a miss is kept: a run that was here and was dropped, by the title's start, is taken again) */
+        if (!run_is(rx_ext.br_seed, rx_ext.br_id)) { run_tried[0] = rx_ext.br_seed, run_tried[1] = rx_ext.br_id; brn_stop(); br_offer = BR_RUN; return; }
     }
     if (!host_run && !in_session_game()) brn_stop();
     if (host_run || br_offer == BR_RUN) br_offer = BR_NONE;   /* (the join goes on, or a legacy pack is compared) */

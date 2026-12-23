@@ -431,7 +431,7 @@ static float ex_row_h(void) { return ex.n >= 4 ? title_row_h(ex.n + 1) : 32.0f; 
 void pc_brn_flow_close(void);           /* brn_menu.c */
 int  pc_brn_flow(void);
 int  pc_brn_regen(const char* code, int go, char* ver, int vern);
-static int run_wait(void);
+static int run_wait(int r);
 static int br_screen;                   /* mode 30 is the BioRand screen (biorand_menu.c), not the lobby */
 static int gs_screen;                   /* ... GAME SETUP (setup_glue.c, the new menu): NEW GAME, EXTRA > BIORAND LEGACY */
 static int nb_screen;                   /* ... the native BIORAND screen (brn_menu.c) */
@@ -2472,7 +2472,7 @@ void pc_hub_look_draw(void)
    COOP_REQ_STOP: the session never drops); text fields use the character grid (text_grid.c). Requests, the session and
    the wire are the old lobby's (protocol unchanged); READY is the guest's note (MP_READY). */
 enum { NP_MENU, NP_JOIN, NP_LOBBY };
-enum { NS_NONE, NS_SETTINGS, NS_SETUP, NS_TEXT, NS_FLOW, NS_GEN, NS_ASK, NS_HUB, NS_REQ, NS_RUN };   /* what is over the page (NS_HUB: connecting to the hub;
+enum { NS_NONE, NS_SETTINGS, NS_SETUP, NS_TEXT, NS_FLOW, NS_GEN, NS_ASK, NS_HUB, NS_REQ, NS_RUN, NS_WAIT };   /* what is over the page (NS_HUB: connecting to the hub;
                                                                                           NS_REQ: a join request from the hub, HUB.md 5.8) */
 enum { NR_HUB, NR_HOST, NR_JOINPG, NR_COOPSET, NR_BACK,
        NR_CODE, NR_PW, NR_NAME, NR_CONN, NR_CHAR, NR_ITEMS, NR_FOLLOW, NR_JOIN,
@@ -2483,6 +2483,7 @@ static struct {
     int sel[3];                         /* per page: the row chosen (NR_*) */
     int off;                            /* frames the lobby has been without a session: it ended, back to the page before */
     int ready, asked, show_addr, ask_yes, ask_leave, offered;   /* ask_leave: NS_ASK is a guest's LEAVE */
+    int wait, wait_r;                   /* NS_WAIT: frames left for the partner's game to name our native run too; START GAME's result */
     int pasting;                        /* PASTE RUN CODE asked the clipboard (lobby_io.c) */
     int esc, esc_edge;                  /* Esc held (SDL scancode 41), pressed this frame (tracked under the screens over the page too) */
     /* the co-op hub (HUB.md 5.7, 5.8): the join's code came from it (shown "From the hub"; the typed one kept in join_keep, put
@@ -2711,16 +2712,19 @@ static void nm_close_lobby(void)
     nm.to_hub = hub_back(NULL);
 }
 
-/* a native BioRand run is this game's now, and the partner's game told that it lacks it: it waits in the lobby with us
-   until it has it (PASTE RUN CODE); START GAME again then starts */
-static int run_wait(void)
+/* START GAME (result r) with a native BioRand run, this game's just now: the partner's game has two seconds to find it too
+   and tell (NS_WAIT), then r. Without it both stay in the lobby until it has it (PASTE RUN CODE) and START GAME again starts */
+static int run_wait(int r)
 {
-    if (!coop_run_missing(NULL)) return 0;
+    if (!coop_run_missing(NULL)) return r;
+    if (nm.sub != NS_WAIT) { nm.sub = NS_WAIT; nm.wait = 120; nm.wait_r = r; }
+    if (nm.wait-- > 0) return 0;
+    nm.sub = NS_NONE;
     say(coop_biorand_need_pc(NULL));
     nm.sel[NP_LOBBY] = NR_COPYRUN;
     CallSystemSe(0, 1);
     host_log("lobby: START GAME waits: the partner does not have our BioRand run\n");
-    return 1;
+    return 0;
 }
 
 /* START GAME: 0 not now, 2 a new game, 3 the chosen save */
@@ -2741,7 +2745,7 @@ static int nm_start(void)
         return 0;
     }
     nm.asked = 0;
-    if (g_coop.start >= 3) return (r = go_save()) && run_wait() ? 0 : r;
+    if (g_coop.start >= 3) return (r = go_save()) ? run_wait(r) : 0;
     r = setup_lobby_start(g_coop.start);
     if (r == 1) { nm.sub = NS_FLOW; return 0; }
     CallSystemSe(0, 3);
@@ -3178,7 +3182,12 @@ static int nm_frame(void)
     }
     case NS_FLOW:   /* START GAME's BioRand dialogs (generate, then start) */
         nm_background();
-        if ((r = setup_flow_frame()) == 1 || (r == 2 && run_wait())) { nm.sub = NS_NONE; r = 0; }
+        if ((r = setup_flow_frame()) == 1) { nm.sub = NS_NONE; r = 0; }
+        else if (r == 2) r = run_wait(r);
+        break;
+    case NS_WAIT:
+        nm_background();
+        r = run_wait(nm.wait_r);
         break;
     case NS_GEN:   /* a guest: the host's BioRand game generated (biorand_menu.c answers the host when it closes) */
         nm_background();
