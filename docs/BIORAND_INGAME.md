@@ -2181,6 +2181,38 @@ the key route and the items then work on that layout; the room files get the new
     so one seed, 2147483647, gives 0xFFFFFFFF, the legacy "unknown": it cannot be played in co-op. A `br` value of its
     own comes with the next protocol (COOP.md "The next protocol").
   - Retention stays as it was (the last run is kept, the user's answer U1); a removed run is made again from its code.
+- **Proofs** (the final build; its later rebuild differs in CHANGELOG.md's text only):
+  - `identity_check.sh` old (main 686e1f2, built alongside) vs new **without a pack**, 8 scenarios (intro play door fx
+    water tour spawn movie): i686 and x86_64, each native and `RECVX_NATIVE3D=0`, and new i686 vs new x86_64 (both
+    renderers): every frame, stream and sample identical. **With a copy of the user's legacy pack** (new menu, `--dev`:
+    EXTRA > BIORAND LEGACY > OVERVIEW > START GAME): i686 native and x86_64 `RECVX_NATIVE3D=0`, intro play door tour:
+    no difference.
+  - **Plain and legacy saves** (x86_64, old vs new): the written files differ only in the header's time and its sum; the
+    old build's files loaded by both: the same frame stream (the first 80,000 bytes of hashes, about 1,460 frames).
+  - **Generator**: 300 runs (3 configurations x 100 seeds) 0.5.0 vs 0.6.0: 0 decisions differ; the golden digest matches
+    on i686 and x86_64. `biorand_sweep`, 100 seeds: enemies (random, selection, extra), cast, voices and appearance move
+    0 of 100 runs. `spoiler.txt` of seeds 1..9 read by the legacy log's parser and layout check; F8 in a native run: BY
+    AREA, BY SEGMENT (4 segments, 227 spots, 102 rooms) and DOOR MAP (97 nodes) by screenshot.
+  - **Native saves** (i686 and x86_64, screenshots): the run there: loaded; no files and no code, or generator 0.5.0's
+    code: said, back to the list; files gone, code there: asked, generated, loaded, the run's files the same byte for
+    byte but `generation.log`.
+  - **Seeds** (i686 and x86_64): each part logs its own `[run]` seed; the run with every part off changes nothing.
+  - **Co-op, native run** (direct, under `unshare -rn`): on i686: the run on both sides, the guest without it (PASTE RUN
+    CODE, START GAME waits), joining a running game, a code of another seed refused, Game Type switched back, the RUN
+    page's rows; again with i686 host / x86_64 guest, x86_64 host / i686 guest (a door the guest unlocked: ev_flg 466 in
+    the host's save) and x86_64 on both sides. A code of another generator version and an empty clipboard: only the
+    codec's unit test.
+  - **Co-op, stock checks** (i686 and x86_64): join, items, roomchange pass; enemy_sync (i686), join with the legacy pack
+    16 / 16, `coop_crossplay_check.sh` i686 / x86_64 both ways 6 / 6 each; the look check
+    (imported looks) 14 / 14 each.
+  - ctest on build and build64 (with `RECVX_ISO`; without the fuzzers): all pass but `hub_walk` once on x86_64 (1 of its
+    16 walks, while other games ran), then 3 of 3 alone; the CHD tests skip without a CHD; the network tests 6 / 6 each.
+    Windows x86 / x64 (`--target recvx`, with `recvx_biorand.dll`) build.
+  - **All-scenes sweep**, once per architecture (as M8's: cast swaps + imported looks + extra enemies in one, 3 workers
+    each, scenes 0..270 and 271..540; every game the native run of seed 1 with its enemies, cast and voices options on):
+    i686 and x86_64 the same per scene: ok 456, timeout 39, battle-game 23, not-reached 5, 18 stalls (the same rooms as
+    M8's: screens the harness does not close), **0 crashes**. The first job's last scene (RM_6020 ev 0:45) was stopped by
+    hand, as nothing times out a job's last scene; it counts as ok.
 - **Open**:
   - The old OPTIONS menu's ENEMIES page keeps showing the user's own values in a native run; the pause menu shows the
     run's.
