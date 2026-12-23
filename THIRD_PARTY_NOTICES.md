@@ -22,11 +22,11 @@ or CRI Middleware.
 | SDL 3 (static; skipped with `-DRECVX_VENDORED_SDL=OFF`, which uses the system SDL3) | release-3.4.22 | https://github.com/libsdl-org/SDL | zlib |
 | HIDAPI, bundled with SDL 3 (`src/hidapi`: controllers over USB and Bluetooth HID) | SDL's | https://github.com/libusb/hidapi | BSD-3-Clause (one of its three licence options; also GPL-3.0 or its original licence) |
 | yuv2rgb, bundled with SDL 3 (`src/video/yuv2rgb`: YUV to RGB conversion) | SDL's | https://github.com/descampsa/yuv2rgb | BSD-3-Clause, Copyright (c) 2016 Adrien Descamps |
-| Dear ImGui | v1.92.9b | https://github.com/ocornut/imgui | MIT |
+| Dear ImGui | v1.93.1 | https://github.com/ocornut/imgui | MIT |
 | miniupnpc | miniupnpc_2_3_5 | https://github.com/miniupnp/miniupnp | BSD-3-Clause |
 | libnatpmp | 134fc89e | https://github.com/miniupnp/libnatpmp | BSD-3-Clause |
 | Monocypher | 4.0.3 | https://github.com/LoupVaillant/Monocypher | BSD-2-Clause or CC0-1.0 (dual) |
-| xxHash (header only: XXH3, the hash PCSX2 names texture replacements by) | v0.8.3 | https://github.com/Cyan4973/xxHash | BSD-2-Clause |
+| xxHash (header only: XXH3, the hash PCSX2 names texture replacements by) | v0.8.4 | https://github.com/Cyan4973/xxHash | BSD-2-Clause |
 | bcdec (header only: BC1-BC7 decoding for HD texture packs) | 80859ed3 | https://github.com/iOrange/bcdec | MIT or Unlicense (dual) |
 | zstd (its decompressor only, `lib/common` and `lib/decompress`: Wii disc images in Dolphin's RVZ format for the Umbrella Chronicles import, the zstd codecs of CHD disc images) | v1.6.0 | https://github.com/facebook/zstd | BSD-3-Clause (dual with GPL-2.0; used under BSD), Copyright (c) Meta Platforms, Inc. and affiliates |
 

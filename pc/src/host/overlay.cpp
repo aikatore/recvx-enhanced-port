@@ -69,6 +69,21 @@ void overlay_init(void* window, void* gl_context)
     ImGui::CreateContext();
     ImGui::GetIO().IniFilename = nullptr;   /* our settings live in recvx.ini */
     ImGui::StyleColorsDark();
+    {   /* our windows' look as it was: ImGui 1.93 made its dark style grey and opaque, the arrows thin */
+        ImGuiStyle& st = ImGui::GetStyle();
+        st.Colors[ImGuiCol_TextDisabled] = ImVec4(0.50f, 0.50f, 0.50f, 1.00f);
+        st.Colors[ImGuiCol_WindowBg] = ImVec4(0.06f, 0.06f, 0.06f, 0.94f);
+        st.Colors[ImGuiCol_ChildBg] = ImVec4(0.00f, 0.00f, 0.00f, 0.00f);
+        st.Colors[ImGuiCol_PopupBg] = ImVec4(0.08f, 0.08f, 0.08f, 0.94f);
+        st.Colors[ImGuiCol_FrameBg] = ImVec4(0.16f, 0.29f, 0.48f, 0.54f);
+        st.Colors[ImGuiCol_FrameBgHovered] = ImVec4(0.26f, 0.59f, 0.98f, 0.40f);
+        st.Colors[ImGuiCol_FrameBgActive] = ImVec4(0.26f, 0.59f, 0.98f, 0.67f);
+        st.Colors[ImGuiCol_TableHeaderBg] = ImVec4(0.19f, 0.19f, 0.20f, 1.00f);
+        st.Colors[ImGuiCol_TableBorderStrong] = ImVec4(0.31f, 0.31f, 0.35f, 1.00f);
+        st.Colors[ImGuiCol_TableBorderLight] = ImVec4(0.23f, 0.23f, 0.25f, 1.00f);
+        st.SymbolArrowSizeFactor = ImVec2(0.60f, 0.70f);
+        st.SymbolArrowThicknessFactor = 0.0f;
+    }
 #ifdef __ANDROID__
     {   /* a phone's 13 px font was under a millimetre and its check boxes about one: the font and every size in dp, and the
            touch targets bigger by TouchExtraPadding (the desktop scales the font with the window height: overlay_frame) */
@@ -1028,8 +1043,8 @@ static void hud_count(ImDrawList* dl, float size, float x, float y, int n, int p
     char b[16];
     if (n == HUD_INF) {
         float r = size * 0.17f;
-        dl->AddCircle(ImVec2(x - r, y + size * 0.5f), r, col, 16, size * 0.08f);
-        dl->AddCircle(ImVec2(x + r, y + size * 0.5f), r, col, 16, size * 0.08f);
+        dl->AddCircle(ImVec2(x - r, y + size * 0.5f), r - 0.5f, col, 16, size * 0.08f, ImDrawFlags_StrokeCenter);
+        dl->AddCircle(ImVec2(x + r, y + size * 0.5f), r - 0.5f, col, 16, size * 0.08f, ImDrawFlags_StrokeCenter);
         return;
     }
     snprintf(b, sizeof b, pct ? "%d%%" : "%d", n);
@@ -1108,12 +1123,12 @@ static void hud_draw(void)
     /* the health: from the bottom (pi/2, y down) up the outer side; the outline o wider all round, the track inside it */
     float a0 = 3.14159265f * 0.5f, a1 = a0 - dir * HUD_SWEEP, e = o / ra;
     dl->PathArcTo(c, ra, a0 + dir * e, a1 - dir * e, 40);
-    dl->PathStroke(outline, 0, th + 2.0f * o);
+    dl->PathStroke(outline, th + 2.0f * o);
     dl->PathArcTo(c, ra, a0, a1, 40);
-    dl->PathStroke(track, 0, th);
+    dl->PathStroke(track, th);
     if (f > 0) {
         dl->PathArcTo(c, ra, a0, a0 + (a1 - a0) * f, 2 + (int)(38 * f));
-        dl->PathStroke(hp_col, 0, th);
+        dl->PathStroke(hp_col, th);
     }
     /* the weapon and its rounds */
     float fs = R * 0.5f, iy = hud.rounds != HUD_NONE ? c.y - R * 0.2f : c.y;
@@ -1619,12 +1634,12 @@ static void overlay_frame(void)
         ImU32 col = IM_COL32(255, 60, 40, 220), shadow = IM_COL32(0, 0, 0, 160);
         for (int pass = 0; pass < 2; pass++) {
             ImU32 k = pass ? col : shadow;
-            float o = pass ? 0.0f : 1.0f;
+            float o = pass ? 0.5f : 1.5f;   /* (the lines half a pixel over, as ImGui drew them before 1.93) */
             dl->AddLine(ImVec2(c.x - g - s + o, c.y + o), ImVec2(c.x - g + o, c.y + o), k, t);
             dl->AddLine(ImVec2(c.x + g + o, c.y + o), ImVec2(c.x + g + s + o, c.y + o), k, t);
             dl->AddLine(ImVec2(c.x + o, c.y - g - s + o), ImVec2(c.x + o, c.y - g + o), k, t);
             dl->AddLine(ImVec2(c.x + o, c.y + g + o), ImVec2(c.x + o, c.y + g + s + o), k, t);
-            dl->AddCircleFilled(ImVec2(c.x + o, c.y + o), t, k);
+            dl->AddCircleFilled(ImVec2(c.x + o - 0.5f, c.y + o - 0.5f), t, k);
         }
     }
     if (tag) name_tag();
