@@ -5,6 +5,7 @@
    with Game Type BioRand start it (glue/brn_menu.c). Game thread, except where said. */
 #ifndef RECVX_BRN_H
 #define RECVX_BRN_H
+#include <stddef.h>
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -27,6 +28,15 @@ void brn_gen_cancel(void);   /* (any thread) */
 void brn_play(const char* dir);
 void brn_game(int on);
 int  brn_playing(void);      /* (any thread) */
+
+/* a save (biorand_glue.c) and a co-op host (coop_glue.c) name a run by its seed and the low bits of its id: shown and
+   compared as BRN_SHORT(id), 6 hex digits */
+#define BRN_SHORT(id) ((unsigned)(id) & 0xFFFFFFu)
+int  brn_play_named(unsigned seed, unsigned id);   /* 1: that run is in <mods>/biorand-runs and this game plays it; 0: not there (no run plays) */
+/* <save_dir>/biorand/runs.ini: every run this install made or played, "<id> = <run code>" (brn_config.h brn_code_write),
+   newest last, so a save whose run is gone can have it made again. note: the run played now, under its code */
+void brn_runs_note(const char* code);
+int  brn_runs_find(unsigned seed, unsigned id, char* code, size_t n);   /* its code; 0 none */
 
 #ifdef __cplusplus
 }

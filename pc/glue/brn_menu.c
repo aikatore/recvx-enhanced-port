@@ -151,6 +151,7 @@ static void state_close(void)
 static struct {
     int on, d, own, cancelling, failed;   /* own: b is the dialog's (GAME SETUP), not the screen's */
     unsigned seed;
+    char code[BRN_CODE_MAX];     /* the run being made (runs.ini) */
     MouseTake mt;
 } fl;
 
@@ -159,6 +160,7 @@ static void flow_begin(int d)
     char cfg[BRN_CFG_MAX];
     fl.on = 1, fl.d = d, fl.cancelling = fl.failed = 0;
     fl.seed = (unsigned)b->seed;
+    if (brn_code_write(&b->def, fl.seed, b->v, BRN_GENERATOR_VERSION, fl.code, sizeof(fl.code)) < 0) fl.code[0] = 0;
     brn_cfg_write(&b->def, b->v, cfg, sizeof(cfg));
     if (!brn_gen_start(fl.seed, cfg)) {
         brn_gen_poll(NULL, b->got, sizeof(b->got));
@@ -182,6 +184,11 @@ static int flow_frame(void)
     if (st == BRN_DONE) {
         fl.on = 0;
         brn_play(m);
+        brn_runs_note(fl.code);
+        if (fl.d < 0) {   /* a save's run (pc_brn_regen): the save loads now */
+            host_log("biorand: the save's run is made again: %s\n", m);
+            return 2;
+        }
         sys->gm_mode = fl.d;
         host_log("biorand: the game starts with run %s, difficulty %d\n", m, fl.d);
         return 2;
@@ -242,6 +249,23 @@ int pc_brn_flow(void)
     int r = fl.on ? flow_frame() : 1;
     if (r && fl.own) { fl.own = 0; state_close(); }
     return r;
+}
+
+/* a save's run that is gone (biorand_glue.c pc_biorand_save_accept): made again from its run code under the same dialog
+   (pc_brn_flow: 2, this game plays it). go 0: only whether this version can. 0: it cannot (ver: the generator version
+   that made it, "" the code does not read) */
+int pc_brn_regen(const char* code, int go, char* ver, int vern)
+{
+    unsigned seed = 0;
+    int r;
+    ver[0] = 0;
+    if (b || !state_open()) return 0;   /* (the title's screens are closed when a save is loaded) */
+    r = brn_code_read(&b->def, code, BRN_GENERATOR_VERSION, &seed, b->v, ver, (size_t)vern);
+    if (r || !go) { state_close(); return !r; }
+    b->seed = (int)seed;   /* (this dialog's only: the user's biorand-native.json stays) */
+    fl.own = 1;
+    flow_begin(-1);
+    return 1;
 }
 
 /* ---------------------------------------------------------------- the screen */

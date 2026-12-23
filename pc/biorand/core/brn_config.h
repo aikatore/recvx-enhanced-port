@@ -58,6 +58,17 @@ int  brn_cfg_write(const BrnDef* d, const int* v, char* out, size_t cap);
 /* an item's value as text for the menu: "On"/"Off", the option, "25%", "0.5", "4" (English: the caller translates) */
 const char* brn_cfg_text(const BrnItem* it, int v, char* buf, size_t n);
 
+
+/* A run code: a whole run in one line to copy (a co-op partner's, the save folder's biorand/runs.ini):
+   "<seed>-<generator version>-<base32>", the base32 (Crockford's letters, either case, O I L read as 0 1 1) of the
+   options that are not at their default (as varints: how many items after the last one, the step index) and 16 bits
+   that check it all. The items are counted in the definition's order: a code reads only in its own version. */
+#define BRN_CODE_MAX 512
+int  brn_code_write(const BrnDef* d, unsigned seed, const int* v, const char* version, char* out, size_t cap);   /* its length, or -1 */
+/* 0: *seed and v[d->n] set; -1: no run code (or a mistyped one); -2: another version's (ver: its name, may be NULL).
+   Blanks around it are skipped; nothing is set unless it is 0 */
+int  brn_code_read(const BrnDef* d, const char* code, const char* version, unsigned* seed, int* v, char* ver, size_t vern);
+
 #ifdef __cplusplus
 }
 #endif

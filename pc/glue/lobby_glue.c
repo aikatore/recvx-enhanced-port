@@ -427,6 +427,7 @@ static float ex_row_y(int i) { return ex.n >= 4 ? title_row_y(i + 1, ex.n + 1) :
 static float ex_word_y(void) { return ex.n >= 4 ? title_row_y(0, ex.n + 1) : 272.0f; }
 static float ex_row_h(void) { return ex.n >= 4 ? title_row_h(ex.n + 1) : 32.0f; }
 
+void pc_brn_flow_close(void);           /* brn_menu.c */
 static int br_screen;                   /* mode 30 is the BioRand screen (biorand_menu.c), not the lobby */
 static int gs_screen;                   /* ... GAME SETUP (setup_glue.c, the new menu): NEW GAME, EXTRA > BIORAND LEGACY */
 static int nb_screen;                   /* ... the native BIORAND screen (brn_menu.c) */
@@ -450,6 +451,7 @@ void pc_title_menu_init(void)
     biorand_scan();   /* BioRand's pack (the BIORAND screen, the lobby) */
     biorand_game(0);   /* NEW GAME and BATTLE GAME are plain games; START (BIORAND), a save or the lobby's rule turn it on */
     brn_game(0);       /* ... nor a native BioRand run (GENERATE, Game Type BioRand's START GAME: brn_menu.c) */
+    pc_brn_flow_close();   /* (a soft reset while the load screen made a save's run again) */
     if (getenv("RECVX_BRN_RUN") && *getenv("RECVX_BRN_RUN"))   /* (test aid: the next game plays that run folder, as GENERATE) */
         brn_play(getenv("RECVX_BRN_RUN"));
     ex.n = 0;
@@ -1521,8 +1523,16 @@ static void rates_open(void);
 static int go_save(void)
 {
     static int asked = -1;   /* the save BioRand's question was shown for: START again loads it */
+    int differs;
     if (!lobby_read_save(g_coop.start - 3, save_buf)) { say("Cannot read that save. Choose another."); CallSystemSe(0, 1); scan_saves(); return 0; }
-    if (pc_biorand_save_differs(save_buf)) {   /* (biorand_glue.c, as the load screen asks) */
+    if ((differs = pc_biorand_save_differs(save_buf)) >= 2) {   /* a native run that is not here (LOAD GAME can make it again) */
+        char m[96];
+        tr_snprintf(m, sizeof(m), "%s %s", pc_biorand_ask(0), tr(differs == 3 ? "Load it from LOAD GAME first." : "It cannot be loaded."));
+        say(m);
+        CallSystemSe(0, 1);
+        return 0;
+    }
+    if (differs) {   /* (biorand_glue.c, as the load screen asks) */
         if (asked != g_coop.start) {
             char m[96];
             asked = g_coop.start;

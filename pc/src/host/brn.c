@@ -2,6 +2,8 @@
 #include "../ps2_platform.h"
 #include "brn.h"
 #include "modpack.h"
+#include "biorand.h"
+#include "fileio.h"
 #include "../import/chd.h"
 #include "../../biorand/capi.h"
 #include "../../biorand/core/brn_config.h"
@@ -10,9 +12,11 @@
 #include <malloc.h>
 #endif
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 void host_log(const char* fmt, ...);
+void voices_cache_path(char* p, size_t n, const char* name);   /* teleport.c: <save_dir>/name */
 
 #if defined(_WIN32)
 #define MODULE "recvx_biorand.dll"
@@ -164,4 +168,79 @@ void brn_play(const char* dir)
 {
     pack_select(dir, NULL, brn_playing);
     brn_game(1);
+}
+
+int brn_play_named(unsigned seed, unsigned id)
+{
+    char dir[1100], path[1200];
+    int n = 0, ok = 0;
+    char** l;
+    snprintf(dir, sizeof(dir), "%s/biorand-runs", mods_dir());
+    l = SDL_GlobDirectory(dir, "????????????????", 0, &n);   /* (the folder's name is the id) */
+    for (int i = 0; l && i < n && !ok; i++) {
+        if (strlen(l[i]) != 16 || BRN_SHORT(strtoull(l[i], NULL, 16)) != BRN_SHORT(id)) continue;
+        snprintf(path, sizeof(path), "%s/%s", dir, l[i]);
+        brn_play(path);
+        ok = pack_ini()->run && pack_ini()->seed == seed && BRN_SHORT(pack_ini()->id) == BRN_SHORT(id);
+    }
+    SDL_free(l);
+    if (!ok && brn_playing()) { brn_game(0); biorand_scan(); }   /* (a folder of that name, not that run) */
+    return ok;
+}
+
+/* ---------------------------------------------------------------- runs.ini */
+#define RUNS_MAX (64 * 1024)   /* (over 1000 runs; past it the oldest lines go) */
+static char* runs_read(char* path, size_t n)   /* its text (""), to free; path: the file's */
+{
+    char* t = calloc(1, RUNS_MAX + 1);
+    FILE* f;
+    voices_cache_path(path, n, "biorand/runs.ini");
+    if (t && (f = pc_fopen(path, "rb"))) {
+        size_t k = fread(t, 1, RUNS_MAX, f);
+        t[k] = 0;
+        fclose(f);
+    }
+    return t;
+}
+static int runs_fill(FILE* f, void* ud) { return fputs((const char*)ud, f) < 0 ? -1 : 0; }
+
+void brn_runs_note(const char* code)
+{
+    char path[1100], dir[1100], line[BRN_CODE_MAX + 32], *t, *out;
+    size_t len = 0, n;
+    if (!brn_playing() || !pack_ini()->run || !code[0] || !(t = runs_read(path, sizeof(path)))) return;
+    n = (size_t)snprintf(line, sizeof(line), "%016llx = %s\n", (unsigned long long)pack_ini()->id, code);
+    if ((out = malloc(RUNS_MAX + sizeof(line) + 1))) {
+        for (char *p = t, *e; *p; p = e) {   /* the other runs' lines, then this one's */
+            if (!(e = strchr(p, '\n'))) break;   /* (cut short) */
+            if (strncmp(p, line, 16)) { memcpy(out + len, p, (size_t)(++e - p)); len += (size_t)(e - p); }
+            else e++;
+        }
+        memcpy(out + len, line, n + 1);
+        char* at = out;
+        while (strlen(at) > RUNS_MAX) at = strchr(at, '\n') + 1;
+        voices_cache_path(dir, sizeof(dir), "biorand");
+        SDL_CreateDirectory(dir);
+        if (pc_save_file(path, "wb", runs_fill, at)) host_log("biorand: cannot write %s\n", path);
+        free(out);
+    }
+    free(t);
+}
+
+int brn_runs_find(unsigned seed, unsigned id, char* code, size_t n)
+{
+    char path[1100], *t = runs_read(path, sizeof(path)), *p, *e;
+    int ok = 0;
+    for (p = t; p && *p && !ok; p = e) {
+        unsigned long long i = strtoull(p, &e, 16);
+        char* eol = p + strcspn(p, "\r\n");
+        if (e == p + 16 && !strncmp(e, " = ", 3) && BRN_SHORT(i) == BRN_SHORT(id) && strtoull(e + 3, NULL, 10) == seed && (size_t)(eol - e - 3) < n) {
+            memcpy(code, e + 3, (size_t)(eol - e - 3));
+            code[eol - e - 3] = 0;
+            ok = 1;
+        }
+        e = eol + strspn(eol, "\r\n");
+    }
+    free(t);
+    return ok;
 }
