@@ -540,11 +540,11 @@ static void build(void)
         r = case_row(c, CK_CHOICE, ID_DIFF, tr("Difficulty"));
         tr_snprintf(r->value, sizeof(r->value), "%s", tr(diff_name[difficulty()]));
         action(ID_GO, tr("GENERATE"));
-        head("OPTIONS", NULL);
+        head(N_("OPTIONS"), NULL);
         r = case_row(c, CK_CHOICE, ID_SHOWN, tr("Options Shown"));
         tr_snprintf(r->value, sizeof(r->value), "%s", tr(b->all ? N_("Everything") : N_("Simple")));
         action(ID_RESET, tr("RESET ALL OPTIONS"));
-        head("PROFILES", NULL);
+        head(N_("PROFILES"), NULL);
         action(ID_SAVE, tr("SAVE OPTIONS AS..."));
         for (int i = 0; i < b->nprof; i++) action(ID_PROF + i, b->names[i]);
 #ifndef __ANDROID__
@@ -879,10 +879,10 @@ static int chosen(void)   /* Confirm on the row; 1: out of the screen's rows (th
     case ID_PASTE: b->pasting = 1; __atomic_store_n(&g_lobby_io.paste_req, 1, __ATOMIC_RELEASE); break;
     case ID_SAVE:   /* a name that is free, to be taken as it is with one button */
         for (n = 1; n < 999; n++) { snprintf(t, sizeof(t), "Profile %d", n); if (!prof_find(b->dir, t, NULL)) break; }
-        tg_open("Profile Name", t, PROF_NAME_NEW - 1, TGK_NAME, 0);
+        tg_open(N_("Profile Name"), t, PROF_NAME_NEW - 1, TGK_NAME, 0);
         b->typing = TY_SAVE;
         break;
-    case ID_RENAME: tg_open("Profile Name", b->prof, PROF_NAME_NEW - 1, TGK_NAME, 0); b->typing = TY_RENAME; break;
+    case ID_RENAME: tg_open(N_("Profile Name"), b->prof, PROF_NAME_NEW - 1, TGK_NAME, 0); b->typing = TY_RENAME; break;
     case ID_FOLDER: SDL_CreateDirectory(b->dir); rec_open_folder(b->dir); break;
     case ID_LOAD:
         open_profile(b->prof);   /* (the file as it is now) */

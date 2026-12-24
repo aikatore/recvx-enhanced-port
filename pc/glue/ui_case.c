@@ -66,6 +66,7 @@ enum { SC_G = 10, SC_ESC = 41, SC_TAB = 43, SC_HOME = 74, SC_PGUP, SC_DEL, SC_EN
 #define COL_W 54.0f
 
 #define Z_BG 0.02f
+#define N_(s) s   /* (translated where it is shown; ctest menu_tr) */
 #define Z_HI 0.3f
 #define C_TEXT 0xFFFFFFFFu
 #define C_ROW 0xFFB4B4AEu
@@ -498,9 +499,9 @@ static void draw_bar(const CaseUi* c, const CasePanel* p)
     float x = 20, w = 0;
     if (p->ok[0]) { h[n].glyph = ui_glyph(UG_OK, g[n], 40); h[n].word = p->ok; h[n++].what = CE_OK; }
     if (p->change[0]) { h[n].glyph = ui_glyph(UG_CHANGE, g[n], 40); h[n].word = p->change; h[n++].what = CE_CHANGE; }
-    h[n].glyph = ui_glyph(UG_BACK, g[n], 40); h[n].word = "Back"; h[n++].what = CE_BACK;
-    if (p->def) { h[n].glyph = ui_glyph(UG_DEFAULT, g[n], 40); h[n].word = ui_pad() ? "Hold: Default" : "Default"; h[n++].what = CE_DEFAULT; }
-    h[n].glyph = ui_glyph(UG_CAT, g[n], 40); h[n].word = "Page"; h[n++].what = CE_TAB;
+    h[n].glyph = ui_glyph(UG_BACK, g[n], 40); h[n].word = N_("Back"); h[n++].what = CE_BACK;
+    if (p->def) { h[n].glyph = ui_glyph(UG_DEFAULT, g[n], 40); h[n].word = ui_pad() ? N_("Hold: Default") : N_("Default"); h[n++].what = CE_DEFAULT; }
+    h[n].glyph = ui_glyph(UG_CAT, g[n], 40); h[n].word = N_("Page"); h[n++].what = CE_TAB;
     if (p->mode[0]) { h[n].glyph = ui_glyph(UG_MODE, g[n], 40); h[n].word = p->mode; h[n++].what = CE_MODE; }
     nhints = 0;
     for (int i = 0; i < n; i++) {

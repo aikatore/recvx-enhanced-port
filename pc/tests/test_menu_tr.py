@@ -2,7 +2,7 @@
 """ctest "menu_tr": every text the new menu (docs/MENUS.md) shows is translated into every language of
 src/host/tr_table.inc. The texts: menu_layout.c's category names, headings, labels, value names and help; the string
 literals the new menu's screens pass to tr(), ui_hint(), the text functions and the dialogs (ui_rows.c, setup_glue.c,
-pause_glue.c, text_grid.c, import_menu.c, lobby_glue.c: the MULTIPLAYER screens and the lobby, give_list.c, chd_menu.c: the CHD question; bench_glue.c: the benchmark and Recommended Settings; menu_glue.c: the Redesigned overlay; spoiler_menu.c: the spoiler log), with
+pause_glue.c, text_grid.c, import_menu.c, lobby_glue.c: the MULTIPLAYER screens and the lobby, give_list.c, chd_menu.c: the CHD question; bench_glue.c: the benchmark and Recommended Settings; menu_glue.c: the Redesigned overlay; spoiler_menu.c: the spoiler log; brn_menu.c, ui_case.c, host/brn_ui.c: BIORAND, whose tables mark their texts N_()), with
 their static string arrays an element of which goes to tr(), the literals their functions return (row_help, cast_list.c's
 game names), settings.c's value lists, and IMPORT's texts from src/import (import.c's sources: help and refusal; the
 rvz_open_id refusals), and native BioRand's option definition (biorand/data/cvx_options.json, shown by glue/brn_menu.c:
@@ -20,15 +20,16 @@ LANGS = ['fr', 'de', 'es', 'ja', 'ru', 'tr', 'pt-BR', 'ar', 'ko', 'it']
 # not words: names, keys, codes the screens draw as they are
 KEEP = {'EU', 'US', 'Claire', 'Chris', 'Steve', 'Wesker', 'BioRand', 'BIORAND', 'FXAA', 'SMAA', 'Esc', 'Del', 'Enter', 'Return', 'Backspace', 'Ctrl F',
         'Ctrl+V', 'Ctrl\\tV', 'button hint', 'XXXX-XXXX', 'OK', 'Resident Evil Code: Veronica X', 'COPY JOIN ADDRESS: both',
-        'Escape', 'PgUp\\tPgDn', 'Up\\tDown',   # (key caps)
+        '%s/%s.json', 'locks/', 'looks/pool',   # (brn_ui.c, brn_menu.c: a file, option ids)
+        'Tab', 'Escape', 'PgUp\\tPgDn', 'Up\\tDown',   # (key caps)
         'Crest Key Gold', 'Crest Key Silver',   # (spoiler_menu.c: the English game's item names, shown only in it)
         " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.!?'",
         '0123456789.:abcdefghijklmnopqrstuvwxyz-#ABCDEFGHJKLMNPQRSTUVWXYZ'}   # (character sets)
 SCREENS = ['glue/ui_rows.c', 'glue/setup_glue.c', 'glue/pause_glue.c', 'glue/text_grid.c', 'glue/import_menu.c', 'glue/lobby_glue.c', 'glue/give_list.c', 'glue/whatsnew_menu.c', 'glue/enemymdl_list.c',
            'glue/menu_glue.c', 'glue/cast_list.c', 'glue/chd_menu.c', 'glue/bench_glue.c', 'glue/hub_menu.c', 'glue/hub_glue.c', 'glue/spoiler_menu.c',
-           'glue/brn_menu.c']
+           'glue/brn_menu.c', 'glue/ui_case.c', 'src/host/brn_ui.c']
 IMPORTS = ['src/import/import.c', 'src/import/dsc.c', 'src/import/uc.c', 'src/import/ob2.c', 'src/import/dc.c', 'src/import/lang.c']
-CALLS = r'\b(?:tr|hm_row|hm_lock|ui_hint|text|text_c|text_m|text_fit|line_at|say|ui_rows_say|pc_ui_text\w*|pc_ui_dialog\w*|nm_text)\('
+CALLS = r'\b(?:N_|tr|hm_row|hm_lock|ui_hint|text|text_c|text_m|text_fit|line_at|say|ui_rows_say|pc_ui_text\w*|pc_ui_dialog\w*|nm_text)\('
 
 
 def joined(src):
@@ -138,7 +139,7 @@ def missing(texts, rows):
     for t in sorted(texts):
         if t in KEEP or not re.search(r'[A-Za-z]{2}', t) or '\\n' in t or t.startswith('menu'):
             continue
-        r = rows.get(t + ' (button hint)') or rows.get(t)
+        r = rows.get(t + ' (button hint)') or rows.get(t + ' (range)') or rows.get(t)
         if r is None:
             bad.append('"%s": no row' % t)
         else:
@@ -181,6 +182,9 @@ def main():
         return 1
     if array_texts('static const char* const zz[] = { "", "Zzz" }; tr(zz[k]);') != {'', 'Zzz'}:
         print('menu_tr self-test: a static array given to tr() was not read')
+        return 1
+    if call_texts('T t = { N_("Zzz") }') != {'Zzz'}:
+        print('menu_tr self-test: a marked literal (N_) was not read')
         return 1
     if returned_texts('const char* f(int k) { return k ? "Zzz" : "Yyy"; }') != {'Zzz', 'Yyy'}:
         print('menu_tr self-test: a returned literal was not read')
