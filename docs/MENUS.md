@@ -183,7 +183,8 @@ opens a tabbed screen of its own ("Case File", the same in both menu styles) und
   profiles, COPY RUN CODE, PASTE RUN CODE, EXPORT HINT SHEET.
 - **Models** (CHARACTERS, ENEMIES): a row says Original, Random or the model's name; Left / Right do nothing, Confirm, a
   click or a tap opens the model page (the look picker's 3D page, `lobby_glue.c`, with the rows of `lobby_pick.h`): Original,
-  Random, then the models by game. It opens on the current choice; L1 / R1 go to the next game, Left / Right turn the page.
+  Random, then the models by game. It opens on the current choice; L1 / R1 go to the next game, Left / Right turn the page, a finger
+  scrolls the list and a tap chooses.
   Models to Draw From opens the same page with check boxes: Select All, Deselect All, Default, and per game a row that
   ticks all of it, with its count. A model not imported here is grey and says "Not Imported"; it can still be chosen. Set Everyone To
   and Set All To write all rows below as Original or Random (Mixed: they differ) and ask before they replace a chosen model.
