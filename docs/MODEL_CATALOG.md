@@ -13,29 +13,40 @@ and saves. **Today nothing in the game selects a model by it.**
 
 ## The ID
 
-`<source>/<name>`: `cvx/hunter`, `umbrella/jill-stars`, `darkside/leon-3`, `dreamcast/steve`, `outbreak2/kevin-1`.
+`<source>/<name>`: `cvx/hunter`, `umbrella/jill-stars`, `darkside/leon-rpd`, `dreamcast/steve`, `outbreak2/kevin`.
 
 - `a-z`, `0-9` and `-`, at most 43 characters in all.
 - The source is where the model comes from: `cvx` (this game, always there) or the import it needs. The same person in two
   games has two IDs and one *character* (`chris`), so "any Chris" is possible without guessing from names.
-- The name says who or what it is, then the costume. Without a known name for the costume it is a number; an unnamed person
-  has the file's name (`outbreak2/npc-n72`).
+- The name says who or what it is, then the costume. Unnamed people are called after their looks (`outbreak2/npc-nurse-blonde`), a
+  double of another model mostly after its file (`outbreak2/npc-n72`). `-hd`: the detailed version of a person.
 - Every row also has a permanent *number* (1, 2, 3, ...), for places too small for a text, such as a word in a save.
 
 **The ID, the number and the disc key of a released row never change, and are never used for another model.** Not even when
-the name turns out wrong: the displayed name (character, costume) and the tags may be corrected, the ID stays.
+the name turns out wrong: the displayed name (character, costume) and the tags may be corrected, the ID stays. The names of
+some Outbreak people (Rita, Bob, Will, Nicholai, Monica, Al Lester) go by their looks; the game's files do not name them.
 
 ## JSON
 
-`catalogVersion`, `sources` (`import`: needs an import), `characters` (`person`: one being; else a kind such as zombies) and
-`models`: `id`, `number`, `name` (to show), `source`, `character`, `costume`, `tags`:
+`catalogVersion`, `sources` (`import`: needs an import), `characters` (`person`: one being; else a kind such as zombies, or the
+group of unnamed people, whose `costume` is the whole name) and `models`: `id`, `number`, `name` (to show), `source`, `character`,
+`costume`, `tags` and, for a double only, `sameAs`:
 
 | Tag | Meaning |
 |---|---|
 | `human`, `zombie`, `monster` | what it is; exactly one of them |
 | `voice` | its character has voice lines of its own |
 | `own-motion` | no human skeleton: plays its own motions and cannot act a person's part |
-| `duplicate` | looks like another entry (a second copy for one event): valid, but not for lists and random draws |
+| `no-random` | never drawn at random, only when chosen (the fish, the ant, everything hidden) |
+| `hidden` | unusable (a test figure, a broken model, only an arm): never offered for a choice either |
+
+`sameAs` is the ID of the model this one looks the same as (in the table: a `D(...)` row with that model's number). Every file an
+importer can bring needs an entry, so doubles have one, but the look counts once.
+
+- **A list to choose from:** no `hidden`, no `sameAs`.
+- **A random draw:** no `no-random`, no `sameAs`.
+
+An ID that is left out there stays valid.
 
 ## Adding models
 

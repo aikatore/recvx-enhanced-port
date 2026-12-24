@@ -27,7 +27,10 @@ check([m["id"] for m in j["models"]] == [r.split()[1] for r in rows], "the JSON'
 check(len({m["name"] + "|" + m["source"] for m in j["models"]}) == len(rows), "two models of a game with one name")
 for m in j["models"]:
     check(m["character"] in chars and m["source"] in sources and m["id"].startswith(m["source"] + "/") and m["tags"], m["id"])
+    check("sameAs" not in m or m["sameAs"] in {x["id"] for x in j["models"] if "sameAs" not in x}, m["id"] + ": sameAs")
 
+RENAMED = {"umbrella/EZ01": "Crimson Head", "darkside/EZ01": "Crimson Head",   # the catalog says more than the importer's table
+           "darkside/EGF1": "William Birkin", "darkside/EGF2": "William Birkin", "darkside/EGF3": "William Birkin"}
 def table(name, start):   # an importer's own table: (id, name)
     t = open(os.path.join(pc, "src", "import", name), encoding="utf-8").read()
     t = t[t.index(start):]
@@ -38,6 +41,7 @@ for src, name, start, least in (("umbrella", "uc.c", "UcChar players[]", 62), ("
     check(len(got) >= least and len(got) == braces - (src == "dreamcast"), "%s: its table is read as %d models" % (name, len(got)))
     for i, who in got:
         i = "STEVE_PLAYER" if i == "DC_PART_ID" else i.strip('"')
+        who = RENAMED.get(src + "/" + i, who)
         m = by_key.get(src + "/" + i)
         check(m and chars[m["character"]]["name"].startswith(who), "%s/%s %s: no row, or another name" % (src, i, who))
 t = open(os.path.join(pc, "src", "import", "ob2.c")).read()
@@ -45,7 +49,7 @@ cast = re.findall(r'"([^"]+)"', re.search(r"cast\[8\] = \{(.*?)\}", t, re.S).gro
 for i, who in enumerate(cast):
     for c in range(3 if i < 5 else 5):
         m = by_key.get("outbreak2/P%02d_%02d" % (i, c))
-        check(m and m["name"] == "%s (Costume %d)" % (who, c + 1), "outbreak2/P%02d_%02d %s" % (i, c, who))
+        check(m and chars[m["character"]]["name"] == who, "outbreak2/P%02d_%02d %s" % (i, c, who))
 
 mods, n = os.environ.get("RECVX_TEST_MODS"), 0
 for src in sorted(sources) if mods else []:

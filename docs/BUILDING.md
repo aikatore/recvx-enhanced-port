@@ -565,7 +565,7 @@ more):
 | `lang` | our translations against their languages' game fonts (no missing letter), as `tr()` reads them from the executable |
 | `changelog` | WHAT'S NEW's lines: a made-up changelog and the real one, nothing the game's font cannot draw; the CMake version's section (`## VER`) has text, as a release needs |
 | `appear` | the "You appear as" model list |
-| `catalog` | the model catalog ([MODEL_CATALOG.md](MODEL_CATALOG.md)): IDs valid and unique, every model of the game's own has one, the tags agree with the game's code, ID to the game's number and back with any imports in any order |
+| `catalog` | the model catalog ([MODEL_CATALOG.md](MODEL_CATALOG.md)): IDs valid and unique, every model of the game's own has one, the tags and doubles agree with the game's code, ID to the game's number and back with any imports in any order |
 | `catalog_list` | its export for the website: the JSON's references; no released ID changed or gone (`pc/tests/model_catalog.txt`); every model of the importers' tables has an ID; `RECVX_TEST_MODS=<mods folder>`: and every imported one |
 | `variants`, `emodel` | enemy variants (the built-in table, `mods/enemies.ini`); "Enemy Models": categories, choices, picks, ini keys |
 | `cast` | the cutscene cast randomizer's picks and the voice lines; which hand pieces of the original character are hidden on a model drawn in its place (`cast_piece_hide`) |
