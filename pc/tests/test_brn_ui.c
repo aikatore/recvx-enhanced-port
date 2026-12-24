@@ -1,7 +1,9 @@
 /* The native BIORAND screen's logic (pc/src/host/brn_ui.c): every option of the definition stands on exactly one tab (also
    options and pages nobody foresaw), what the Simple view hides, the pairs' ends, the item shares against the map, and the
-   profile files (names, broken, huge and odd files).   test_brn_ui cvx_options.json cvx_map.json <temp dir> */
+   profile files (names, broken, huge and odd files); and that no way options come in gives a run the lock randomizer's locks
+   without --dev.   test_brn_ui cvx_options.json cvx_map.json <temp dir> */
 #include "../src/host/brn_ui.h"
+#include "../biorand/capi.h"
 #include <SDL3/SDL.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -483,6 +485,54 @@ static void presets(const char* file)   /* the ready-made profiles: whole, known
     free(out);
 }
 
+static int run_locks(const int* x)   /* the lock randomizer's locks in the run of these options (run.json's locks/<pair>), -1 no run */
+{
+    static char cfg[BRN_CFG_MAX], out[1 << 18];
+    const BjNode* dec;
+    BjNode* r;
+    int n = brn_cfg_write(&d, x, cfg, sizeof(cfg)) < 0 ? -1 : brn_decisions(7, cfg, out, sizeof(out)), k = 0;
+    if (n < 0 || !(r = bj_parse(out, (size_t)n, err, sizeof(err)))) return -1;
+    dec = bj_get(r, "decisions");
+    if (!bj_get(dec, "locks")) k = -1;
+    else for (const BjNode* e = dec->kid; e; e = e->next) k += !strncmp(e->key, "locks/", 6);
+    bj_free(r);
+    return k;
+}
+
+/* the options of a run made without --dev, by every way they come in: never a lock of the lock randomizer's */
+static void no_locks(const char* tmp, const char* file)
+{
+    BjNode on = { .type = BJ_BOOL, .b = 1, .key = "locks/random" }, cfg = { .type = BJ_OBJ, .key = "config", .kid = &on, .n = 1 };
+    const BjNode with = { .type = BJ_OBJ, .kid = &cfg, .n = 1 };
+    char dir[1200], code[BRN_CODE_MAX];
+    int lock = brn_def_find(&d, "locks/random"), dev = bu_dev, left;
+    unsigned seed;
+    size_t n;
+    char* text = slurp(file, &n);
+    BjNode* all = bj_parse(text, n, err, sizeof(err));
+    snprintf(dir, sizeof(dir), "%s/biorand/profiles", tmp);
+    bu_dev = 0;
+    brn_cfg_defaults(&d, w);
+    CHECK(run_locks(w) == 0);                       /* the defaults */
+    for (int i = 0; all && i < all->n; i++) {       /* the ready-made profiles */
+        prof_preset(bj_at(all, i), &d, v);
+        CHECK(run_locks(v) == 0);
+    }
+    prof_preset(&with, &d, v);                      /* ... one with locks in it */
+    CHECK(run_locks(v) == 0);
+    w[lock] = 1;
+    CHECK(run_locks(w) > 0);                        /* (the generator makes them, and this check sees them) */
+    CHECK(!prof_save(dir, "locks", &d, w) && !prof_load(dir, "locks", &d, v, &left, err, sizeof(err)));   /* a profile file */
+    CHECK(run_locks(v) == 0);
+    prof_delete(dir, "locks");
+    CHECK(brn_code_write(&d, 7, w, BRN_GENERATOR_VERSION, code, sizeof(code)) > 0 && !brn_code_read(&d, code, BRN_GENERATOR_VERSION, &seed, v, NULL, 0));
+    CHECK(bu_gate(&d, v));                          /* a run code: refused by this (brn_menu.c code_locks) */
+    CHECK(run_locks(v) == 0);                       /* biorand-native.json, and GENERATE itself (brn_menu.c load, flow_begin) */
+    bu_dev = dev;
+    bj_free(all);
+    free(text);
+}
+
 int main(int argc, char** argv)
 {
     char* text;
@@ -501,6 +551,7 @@ int main(int argc, char** argv)
     profile_names();
     profile_files(argv[3]);
     presets(argv[4]);
+    no_locks(argv[3], argv[4]);
     brn_def_free(&d);
     if (fails) printf("FAILED %d\n", fails); else printf("ok\n");
     return fails != 0;

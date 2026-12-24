@@ -576,8 +576,9 @@ add_test(NAME brn_config COMMAND test_brn_config ${BRN_OPTIONS})
 # its screen's logic (pc/src/host/brn_ui.c): every option on exactly one tab, the Simple view, the pairs, the item shares
 # (the map's items), the profile files (names, broken and huge files)
 add_executable(test_brn_ui tests/test_brn_ui.c src/host/brn_ui.c src/host/fileio.c biorand/core/brn_json.c biorand/core/brn_config.c biorand/core/brn_looks.c)
-target_compile_options(test_brn_ui PRIVATE -std=gnu11 -Wall -Wextra)
-target_link_libraries(test_brn_ui PRIVATE SDL3::SDL3)
+target_compile_options(test_brn_ui PRIVATE $<$<COMPILE_LANGUAGE:C>:-std=gnu11 -Wall -Wextra>)
+set_target_properties(test_brn_ui PROPERTIES CXX_STANDARD 17)
+target_link_libraries(test_brn_ui PRIVATE biorand_capi SDL3::SDL3)   # (the generator: what a run of its options holds)
 add_test(NAME brn_ui COMMAND test_brn_ui ${BRN_OPTIONS} ${CMAKE_CURRENT_SOURCE_DIR}/biorand/data/cvx_map.json ${CMAKE_CURRENT_BINARY_DIR}/brn_ui_test ${BRN_PRESETS})
 # which generated runs a GENERATE deletes (pc/src/host/brn.c keep_list, the module's brn_prune_runs): one a save names stays
 # and plays although another generator version made it, one nothing needs goes, a damaged save deletes nothing
