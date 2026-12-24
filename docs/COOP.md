@@ -51,7 +51,7 @@ it, Direct or no server listens on Host Port) and the lobby shows the **ROOM COD
 | Row | |
 |---|---|
 | **START GAME** | Starts with this setup (Start on a controller does the same). If your partner has not said READY, the first press says so and the second starts. A BioRand setup whose game is not installed generates it first (BioRand's questions and progress over the lobby), then starts. |
-| **Edit Game Setup** | GAME SETUP ([MENUS.md](MENUS.md)) in the lobby: OVERVIEW (Game Type, Difficulty, **Start From**: New Game with the Difficulty, or one of your saves, as the old lobby's START; Preset, Your Character), RULES, ENEMIES, CHARACTERS, BIORAND (with Game Type BioRand), **CO-OP RULES** (Loot Sharing, Duplicate Weapons and Ribbons, Skip Cutscenes Together, Game Over Rule, Metal Detector Check, Quick Start, Pause Enemies During Trades, Shared Enemy Control). The lobby stays open: the session never drops while you edit, and your partner sees each change. Its value: the difficulty and how many rules differ ("Normal, 3 changes"). |
+| **Edit Game Setup** | GAME SETUP ([MENUS.md](MENUS.md)) in the lobby: OVERVIEW (Game Type, Difficulty, **Start From**: New Game with the Difficulty, or one of your saves, as the old lobby's START; Preset, Your Character), RULES, ENEMIES, CHARACTERS, BIORAND LEGACY (with Game Type BioRand Legacy), **CO-OP RULES** (Loot Sharing, Duplicate Weapons and Ribbons, Skip Cutscenes Together, Game Over Rule, Metal Detector Check, Quick Start, Pause Enemies During Trades, Shared Enemy Control). The lobby stays open: the session never drops while you edit, and your partner sees each change. Its value: the difficulty and how many rules differ ("Normal, 3 changes"). |
 | **Room Password** | Through a co-op server: the password your partner types. Changing it opens the room again (a new room code); not while a partner is in the lobby. Not saved. |
 | **Your Character** | GAME SETUP > CHARACTERS (your look; the lobby's 3D picker). |
 | **COPY ROOM CODE** / **COPY JOIN ADDRESS** | To the clipboard (on a controller also Triangle / Y). With Hide IP Addresses, **Show Addresses** reveals the address here. |
@@ -75,7 +75,7 @@ When the host changes a rule it shows for a few seconds as "Host changed: Extra 
 the read-only setup. A guest whose You Look Like is Random sees its look from the host's seed and its slot (D19) on its
 model in the lobby, and the host sees it too.
 
-**BioRand**: a guest without the host's BioRand game gets **GENERATE THE HOST'S BIORAND GAME** in its lobby (chosen for
+**BioRand** (Game Type BioRand Legacy; for BioRand see [below](#biorand)): a guest without the host's BioRand game gets **GENERATE THE HOST'S BIORAND GAME** in its lobby (chosen for
 it) instead of the old BIORAND screen; confirming it is the consent: the CLI is downloaded if needed, the game generated
 with progress and CANCEL, then compared again. Quick Start is greyed with BioRand ("No effect with BioRand.").
 
@@ -632,7 +632,12 @@ player keeps the original game's skip).
 
 ### BioRand
 
-With BioRand ([modding/README.md](modding/README.md#randomizer-biorand)) the host chooses in GAME RULES, row
+There are two ([USER_GUIDE.md](USER_GUIDE.md#biorand)): **BIORAND LEGACY**, a pack of BioRand's own program in `mods/biorand`,
+and **BIORAND**, a run of the built-in generator ([further down](#a-native-run-game-type-biorand)).
+
+#### A legacy pack (Game Type BioRand Legacy)
+
+The host chooses Game Type BioRand Legacy, or in the old lobby's GAME RULES the row
 **BIORAND** (the lobby's own rule, ini `biorand`; shown only when the host has a pack in `mods/biorand`): the game
 the host starts from the lobby is then a BioRand game. A game the host plays already (started with the BIORAND
 screen's START, or a loaded BioRand save) counts as it is. On, both play the host's pack:
@@ -676,8 +681,10 @@ screen's START, or a loaded BioRand save) counts as it is. On, both play the hos
   (`coop_item_taken`), the partner's event items shown in a room (`grant_slot`, `grant_model`).
 * Loading a save from the lobby's START made with another BioRand state asks first (START again loads it).
 
-**A native run** (Game Type BioRand, `--dev` for now; [BIORAND_INGAME.md](BIORAND_INGAME.md) "M9"): both need the same
-run folder. The host sends `br` 1, `br_seed` = `COOP_BR_RUN` (bit 31) | its seed and `br_id` = the run id's low 32 bits.
+#### A native run (Game Type BioRand)
+
+Both need the same run folder ([BIORAND_NATIVE.md](BIORAND_NATIVE.md); proofs: [BIORAND_INGAME.md](BIORAND_INGAME.md) "M9"). Android
+players can host and join it as any other. The host sends `br` 1, `br_seed` = `COOP_BR_RUN` (bit 31) | its seed and `br_id` = the run id's low 32 bits.
 
 * The partner's game takes the run when its `mods/biorand-runs` has it, in the lobby and for a host already playing.
 * Else it stays in the lobby, asks for no game state and says "The host plays BioRand run 1/84da55. Copy the host's run

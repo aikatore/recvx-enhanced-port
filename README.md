@@ -93,8 +93,8 @@ fullscreen. All keys and buttons can be changed.
 **Gameplay options and randomizers**
 - Options such as skipping door animations, fast loading, quick knife, weapon shortcuts, stacking
   rifle ammo, free typewriter saves and extra item boxes and herbs.
-- **BioRand**: randomized items, start inventories and doors, generated in the game from a seed
-  (EXTRA > BIORAND LEGACY), with a spoiler log.
+- **BioRand**: randomized items, key items, start inventories, doors and locks, generated in the game from a seed
+  (EXTRA > BIORAND), with a spoiler log and run codes to share. BioRand's own program works too (BIORAND LEGACY).
 - **Enemies**: an enemy randomizer with your own rates, extra enemies, rearranged placements and
   enemies shown as other models.
 - **Characters**: play as other characters and creatures, give the cutscenes a random cast, with
@@ -166,6 +166,7 @@ say what you did before.
 
 For developers: [docs/BUILDING.md](docs/BUILDING.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md),
 [docs/ACTORS.md](docs/ACTORS.md), [docs/ENEMIES.md](docs/ENEMIES.md), [docs/HD_PACK.md](docs/HD_PACK.md),
+[docs/BIORAND_NATIVE.md](docs/BIORAND_NATIVE.md),
 [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Building from source
