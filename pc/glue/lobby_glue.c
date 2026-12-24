@@ -347,7 +347,7 @@ static const Letter mp_letters[] = {
     { 339, 64, 20 },  /* E of GAME */
     { 67, 320, 23 },  /* R of NORMAL */
 };
-/* BIORAND (--dev, biorand_shown) the same way: B of BATTLE (v 224), I O N of OPTION, R of NORMAL, A of GAME, D of LOAD */
+/* BIORAND (biorand_shown) the same way: B of BATTLE (v 224), I O N of OPTION, R of NORMAL, A of GAME, D of LOAD */
 static const Letter br_letters[] = {
     { 146, 224, 20 }, { 268, 128, 12 }, { 201, 128, 22 }, { 67, 320, 23 }, { 286, 64, 24 }, { 304, 128, 22 }, { 226, 64, 23 },
 };
@@ -358,7 +358,7 @@ static const Letter bl_letters[] = {
 };
 /* EXTRA: E X T R A of EXTREAM (v 384, the PAL/JP battle game's plates, unused in the US menu) */
 static const Letter ex_letters[] = { { 46, 384, 18 }, { 65, 384, 21 }, { 86, 384, 19 }, { 105, 384, 22 }, { 147, 384, 22 } };
-/* IMPORT (--dev): I of OPTION, M of GAME, P O of OPTION, R of NORMAL, T of OPTION */
+/* IMPORT: I of OPTION, M of GAME, P O of OPTION, R of NORMAL, T of OPTION */
 static const Letter im_letters[] = {
     { 268, 128, 12 }, { 312, 64, 25 }, { 224, 128, 21 }, { 201, 128, 22 }, { 67, 320, 23 }, { 246, 128, 21 },
 };
@@ -461,7 +461,7 @@ void pc_title_menu_init(void)
     ex.n = 0;
     if (biorand_shown()) { ex.row[ex.n++] = XR_BIORAND; ex.row[ex.n++] = XR_BIORAND_LEGACY; }
     if (ap->ExtraFlag) ex.row[ex.n++] = XR_BATTLE;
-    if (biorand_shown()) ex.row[ex.n++] = XR_IMPORT;   /* (--dev, as BIORAND: held back) */
+    if (biorand_shown()) ex.row[ex.n++] = XR_IMPORT;
     ap->ModeCommandId[n++] = 0;
     ap->ModeCommandId[n++] = 1;
     ap->ModeCommandId[n++] = 2;
@@ -1530,7 +1530,7 @@ static int go_save(void)
     int differs;
     if (!lobby_read_save(g_coop.start - 3, save_buf)) { say("Cannot read that save. Choose another."); CallSystemSe(0, 1); scan_saves(); return 0; }
     if ((differs = pc_biorand_save_differs(save_buf)) >= 2) {   /* a native run that is not here (LOAD GAME can make it again) */
-        char m[96];
+        char m[COOP_MSG_MAX];
         tr_snprintf(m, sizeof(m), "%s %s", pc_biorand_ask(0), tr(differs == 3 ? "Load it from LOAD GAME first." : "It cannot be loaded."));
         say(m);
         CallSystemSe(0, 1);
@@ -1538,9 +1538,9 @@ static int go_save(void)
     }
     if (differs) {   /* (biorand_glue.c, as the load screen asks) */
         if (asked != g_coop.start) {
-            char m[96];
+            char m[COOP_MSG_MAX];
             asked = g_coop.start;
-            snprintf(m, sizeof(m), tr("%s %s START again to load."), pc_biorand_ask(0), pc_biorand_ask(1));
+            tr_snprintf(m, sizeof(m), tr("%s %s START again to load."), pc_biorand_ask(0), pc_biorand_ask(1));
             say(m);
             CallSystemSe(0, 1);
             return 0;
@@ -3155,7 +3155,7 @@ static int nm_frame(void)
         __atomic_store_n(&g_lobby_io.paste_req, 0, __ATOMIC_RELEASE);
         if (coop_run_missing(&seed) && nm.sub == NS_NONE) {
             const char* why = !pc_brn_regen(g_lobby_io.paste, 0, ver, sizeof(ver)) ? ver[0] ? "This run code is another version's: both players need the same version." : "The clipboard has no run code." :
-                              strtoul(g_lobby_io.paste + strspn(g_lobby_io.paste, " \t\r\n"), NULL, 10) != seed ? "That run code is of another seed than the host's." : NULL;
+                              strtoul(g_lobby_io.paste + strspn(g_lobby_io.paste, " \t\r\n"), NULL, 10) != seed ? "That run code is not the host's game." : NULL;
             if (why) { say(why); CallSystemSe(0, 1); }
             else if (pc_brn_regen(g_lobby_io.paste, 1, ver, sizeof(ver))) nm.sub = NS_RUN;
         }
@@ -3195,7 +3195,12 @@ static int nm_frame(void)
         break;
     case NS_RUN:   /* a guest: the host's native run is made from its code (biorand_from_host compares it) */
         nm_background();
-        if (pc_brn_flow()) nm.sub = NS_NONE;
+        if ((r = pc_brn_flow()) == 2 && coop_run_missing(NULL) && !coop_run_is_host()) {   /* (the host's seed with other options: biorand_from_host drops it) */
+            say("That run code is not the host's game.");
+            CallSystemSe(0, 1);
+        }
+        if (r) nm.sub = NS_NONE;
+        r = 0;
         break;
     case NS_HUB: {   /* "Connecting to the hub..." with CANCEL: connected, the hub's game starts (a new game, Normal: hub_new_game) */
         unsigned int press = Pad[AdvWork.PortId].press;

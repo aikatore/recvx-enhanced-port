@@ -221,7 +221,7 @@ static void build(void)
         r = hm_row(R_SETUP, -1, "GAME SETUP", "The game you host next: difficulty, start, rules, enemies, characters. Listed with your game; your lobby starts with it.");
         r->opens = 1;
         setup_lobby_lines(NULL, 0, 0, r->value, sizeof(r->value));
-        r = hm_row(R_SETUP, MC_BIORAND, "BIORAND", "BioRand's options for your next game (Game Type BioRand in GAME SETUP). The game is generated in your lobby, at START GAME.");
+        r = hm_row(R_SETUP, MC_BIORAND, "BIORAND", "BioRand's options for your next game (Game Type BioRand Legacy in GAME SETUP). The game is generated in your lobby, at START GAME.");
         r->opens = 1;
         tr_snprintf(r->value, sizeof(r->value), "%s", tr(!setup_lobby_bio() ? "Off" : setup_lobby_bio_ready() ? "Ready" : "Generates in your lobby"));
         if (!hub_game(-1))

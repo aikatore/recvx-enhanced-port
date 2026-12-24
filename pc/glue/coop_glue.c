@@ -4589,6 +4589,9 @@ static void biorand_from_host(void)
 }
 int coop_biorand(void) { return coop_on && !is_host ? host_br : -1; }
 int coop_run_host(void) { return coop_on && !is_host && host_run; }
+/* a guest: the run we play is the host's */
+int coop_run_is_host(void) { return have_rx && rx_ext.br && run_is(rx_ext.br_seed, rx_ext.br_id); }
+
 int coop_run_missing(unsigned* seed)
 {
     if (!coop_on || g_coop.state != COOP_CONNECTED || !have_rx) return 0;
