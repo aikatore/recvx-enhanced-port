@@ -173,7 +173,8 @@ opens a tabbed screen of its own ("Case File", the same in both menu styles) und
 - **Tabs** on top: RUN, one per page of the option definition `pc/biorand/data/cvx_options.json` (DOORS, ITEMS, STARTING
   GEAR, ENEMIES, CHARACTERS) and CHANGES (n). L1 / R1 (Q / W), a click or a tap.
 - **The list** on the left, the definition's groups as headings. Every item has its own row, with its share of the
-  pickups beside the rate. Weapons are a table of three boxes (First Weapon, Second Weapon, Can Be Found). A minimum and a
+  pickups beside the rate. Weapons are a table of two boxes (Can Start With, Can Be Found). With
+  Starting Weapons on 0 the first column and Starting Ammo are grey. A minimum and a
   maximum share one row.
 - **The panel** on the right: the row's name, what it does, its default, for a grey row what it needs, and always the seed
   and GENERATE (START, or G).
@@ -189,7 +190,7 @@ Confirm ticks the box. Triangle held for half a second (Delete) sets the default
 and Everything. The bar at the bottom says what the buttons do on the marked row. Mouse and touch: either handle of a
 slider dragged, boxes and hints clicked, the wheel, the scroll bar, a finger scrolls the list.
 
-**Simple** (the default) hides only details: Hidden Key Items and the amounts per pickup (ITEMS), the ammo of the starting
+**Simple** (the default) hides only details: the amounts per pickup (ITEMS), the ammo of the starting
 weapons and the starting items (STARTING GEAR). A hidden option that was changed stays visible. A tab with hidden rows
 says how many, and its last row (SHOW n MORE OPTIONS) shows them.
 

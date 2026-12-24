@@ -783,9 +783,11 @@ in the list.
 - **Randomize Doors** (on): the doors of the game lead to other rooms. **Number of Segments** cuts the game into parts at
   points of the story; a part never needs a key item from an earlier part. **Number of Rooms** is how much of the game
   you see: less is shorter.
-- **Randomize Items** (on): ammo, health items, ink ribbons, weapons and key items change places. **Hidden Key Items** lets key
-  items lie where they are hard to see. The game can always be finished; the generator checks it. Randomize Doors
+- **Randomize Items** (on): ammo, health items, ink ribbons, weapons and key items change places. The game can always be finished; the generator checks it. Randomize Doors
   needs this option on.
+- **Starting Weapons** (Random): how many weapons you start with besides the knife. Random: none, one or two; 0, 1 and 2
+  exactly that many. They are drawn from the weapons ticked under Can Start With. If too few are ticked, you start with
+  fewer, and the screen says so.
 - **ENEMIES** and **CHARACTERS** (off): random enemies and extra enemies, another cutscene cast, matching voices, a random look
   for you. While you play, GAME SETUP shows the enemy, cast and voice settings greyed: this game was made with them.
 

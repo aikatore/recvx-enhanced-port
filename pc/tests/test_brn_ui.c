@@ -34,7 +34,7 @@ static int count(const BrnDef* d, int all, const int* v, const unsigned char* ke
         *hidden += h;
         for (int i = 0; i < r; i++) {
             if (row[i].kind == BU_HEAD || row[i].kind == BU_TABLE_HEAD) { CHECK(i + 1 < r && row[i + 1].kind != BU_HEAD); continue; }
-            for (int c = 0; c < 3; c++) {
+            for (int c = 0; c < BU_COLS; c++) {
                 int it = row[i].item[c];
                 if (it < 0) continue;
                 if (seen[it]++) printf("twice: %s\n", d->item[it].id), fails++;
@@ -106,15 +106,15 @@ static void tabs(void)
     printf("Simple hides %d rows:", h);
     for (int i = 0; i < d.n; i++) {
         const char* id = d.item[i].id;
-        int detail = !strcmp(id, "items/hidden/keys") || !strncmp(id, "items/stack/", 12) || !strncmp(id, "inventory/health/", 17)
-                  || !strncmp(id, "inventory/ink/", 14) || strstr(id, "ary/ammo/");
+        int detail = !strncmp(id, "items/stack/", 12) || !strncmp(id, "inventory/health/", 17)
+                  || !strncmp(id, "inventory/ink/", 14) || strstr(id, "weapons/ammo/");
         if (!seen[i]) printf(" %s", id);
         CHECK(seen[i] == !detail);
     }
     printf("\n");
     CHECK(bu_layout(&d, BT_DOORS, 0, v, NULL, row, &h) >= 5 && h == 0);
     bu_dev = 0;
-    CHECK(count(&d, 0, v, NULL, &r) > 0 && r == 22 && bu_layout(&d, BT_DOORS, 0, v, NULL, row, &h) >= 3 && h == 0);   /* (nor counted as hidden) */
+    CHECK(count(&d, 0, v, NULL, &r) > 0 && r == 20 && bu_layout(&d, BT_DOORS, 0, v, NULL, row, &h) >= 3 && h == 0);   /* (nor counted as hidden) */
     bu_dev = 1;
     k = brn_def_find(&d, "items/stack/max/ammo/handgun");
     CHECK(k >= 0);
@@ -126,6 +126,28 @@ static void tabs(void)
     count(&d, 0, v, NULL, &h);
     CHECK(seen[k]);
     v[k]++;
+}
+
+static void start_weapons(void)   /* what has no effect with 0, and too few ticks */
+{
+    int n = brn_def_find(&d, "inventory/weapons/count"), pool = 0, idle = 0, h, r;
+    CHECK(d.item[n].count == 4 && v[n] == 0 && !bu_few(&d, v));
+    for (int i = 0; i < d.n; i++) {
+        int mine = !strncmp(d.item[i].id, "inventory/weapons/", 18) && i != n;
+        for (v[n] = 0; v[n] < 4; v[n]++) CHECK(bu_idle(&d, v, i) == (mine && v[n] == 1));   /* (0 is its second option) */
+        v[n] = 0;
+        idle += mine;
+    }
+    CHECK(idle == 14);
+    for (int i = 0; i < d.n; i++) if (!strncmp(d.item[i].id, "inventory/weapons/pool/", 23)) { v[i] = pool++ < 1; CHECK(bu_icon(&d, i) > 0); }
+    CHECK(pool == 12);
+    for (v[n] = 0; v[n] < 4; v[n]++) CHECK(bu_few(&d, v) == (v[n] == 3));   /* one ticked: too few for 2 only */
+    for (int i = 0; i < d.n; i++) if (!strncmp(d.item[i].id, "inventory/weapons/pool/", 23)) v[i] = 0;
+    for (v[n] = 0; v[n] < 4; v[n]++) CHECK(bu_few(&d, v) == (v[n] >= 2));
+    brn_cfg_defaults(&d, v);
+    r = bu_layout(&d, BT_GEAR, 0, v, NULL, row, &h);
+    CHECK(r > 4 && row[2].item[0] == n);   /* always shown, below the number of items */
+    for (int i = 0, k = 0; i < r; i++) if (row[i].kind == BU_TABLE) { CHECK(row[i].item[0] >= 0 && row[i].item[1] >= 0); CHECK(++k <= 12); }
 }
 
 static void pairs(void)   /* neither end passes the other */
@@ -272,6 +294,7 @@ static void profile_files(const char* tmp)
     put_file(dir, "huge.json", memset(text, ' ', BRN_PROFILE_IN + 1), BRN_PROFILE_IN + 1);
     free(text);
     PUTS("odd.json", "\xef\xbb\xbf{\"seed\":5,\"config\":{\"nobody/knows\":3,\"doors/segments\":99,\"doors/rooms\":\"many\",\"inventory/min\":7,\"inventory/max\":2,}}");
+    PUTS("old.json", "{\"config\":{\"items/hidden/keys\":false,\"inventory/primary/none\":false,\"inventory/secondary/none\":false,\"inventory/primary/weapon/smg\":false}}");
     PUTS("bare.json", "{\"doors/random\":false}");
 #ifndef _WIN32
     PUTS("con\ntrol.json", "{}");
@@ -290,8 +313,12 @@ static void profile_files(const char* tmp)
     CHECK(v[brn_def_find(&d, "inventory/min")] == v[brn_def_find(&d, "inventory/max")]);   /* never crossed */
     CHECK(v[items] == d.item[items].def);           /* missing */
     CHECK(!prof_load(dir, "bare", &d, v, &left, err, sizeof(err)) && v[brn_def_find(&d, "doors/random")] == 0);
+    r = brn_def_find(&d, "inventory/weapons/count");
+    CHECK(!prof_load(dir, "old", &d, v, &left, err, sizeof(err)) && left == 0 && v[r] == 3);   /* nothing "not known here" */
+    memcpy(w, v, sizeof(w));
+    CHECK(!prof_save(dir, "old", &d, v) && !prof_load(dir, "old", &d, v, &left, err, sizeof(err)) && left == 0 && !memcmp(v, w, sizeof(int) * (size_t)d.n));
     r = prof_list(dir, names, PROF_MAX);
-    CHECK(r == 10);
+    CHECK(r == 11);
     for (int i = 0; i < r; i++) CHECK(!strchr(names[i], '\n') && !strchr(names[i], '\xff'));
     CHECK(prof_list(dir, names, 3) == 3);
 }
@@ -306,6 +333,7 @@ int main(int argc, char** argv)
     free(text);
     brn_cfg_defaults(&d, v);
     tabs();
+    start_weapons();
     pairs();
     shares(argv[2]);
     profile_names();

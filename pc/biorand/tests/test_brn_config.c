@@ -87,6 +87,17 @@ static void config_tests(void)
     CHECK(brn_cfg_write(d, v, out, sizeof(out)) > 0);
     CHECK(!strcmp(out, "{\"a/pick\":\"Two\",\"m/frac\":0.5,\"m/n\":4,\"m/pct\":0.25,\"z/on\":true}"));
     CHECK(brn_cfg_write(d, v, out, 20) == -1);
+    {   /* a run code of a definition with another option in the same place is none here */
+        char* other = strdup(DEF), code[BRN_CODE_MAX];
+        BrnDef* o = calloc(1, sizeof(*o));
+        unsigned seed;
+        strstr(other, "a/pick")[0] = 'b';
+        CHECK(!brn_def_load(o, other, strlen(other), err, sizeof(err)) && brn_code_write(o, 3, v, "0.7.0", code, sizeof(code)) > 0);
+        CHECK(!brn_code_read(o, code, "0.7.0", &seed, v, NULL, 0) && brn_code_read(d, code, "0.7.0", &seed, v, NULL, 0) == -1);
+        brn_def_free(o);
+        free(o);
+        free(other);
+    }
     /* unknown keys dropped, wrong types kept at the default, numbers clamped and snapped (half up) */
     c = parse("{ \"z/on\": false, \"a/pick\": \"Thr\\\"ee\", \"m/pct\": 0.33, \"m/n\": 9, \"m/frac\": \"0.2\", \"other\": 1, }");
     brn_cfg_read(d, c, v);
@@ -361,6 +372,27 @@ static void profiles(const BrnDef* d)
           && !strcmp(name, "A B") && !strcmp(desc, "C") && !w[brn_def_find(d, "doors/random")] && got.ignored == 0 && got.missing == d->n - 1);
     CHECK(!READ("{\"config\": {\"doors/random\": 1, \"enemies/selection\": \"none\", \"a\": 1, \"b\": 2}}") && got.ignored == 4 && got.missing == d->n - 2);
     CHECK(READ("{\"config\": \"text\"}") == -1 && READ("{\"config\": [1]}") == -1);
+    {   /* the options of 0.6 for the starting weapons: read as the new ones, never "not known here"; a new one wins */
+        int n = brn_def_find(d, "inventory/weapons/count"), smg = brn_def_find(d, "inventory/weapons/pool/smg"), gun = brn_def_find(d, "inventory/weapons/pool/handgun"),
+            lo = brn_def_find(d, "inventory/weapons/ammo/min"), hi = brn_def_find(d, "inventory/weapons/ammo/max");
+#define OLD(s, none, m) CHECK(!READ("{\"config\": {" s "}}") && got.ignored == 0 && got.missing == d->n - (m) && !strcmp(d->item[n].opt[w[n]], none))
+        OLD("\"items/hidden/keys\": true", "Random", 0);
+        OLD("\"inventory/primary/none\": false, \"inventory/secondary/none\": false", "2", 1);
+        OLD("\"inventory/primary/none\": true, \"inventory/secondary/none\": false", "Random", 1);
+        OLD("\"inventory/primary/none\": false, \"inventory/secondary/none\": true", "Random", 1);
+        OLD("\"inventory/secondary/none\": false", "Random", 1);   /* (the other one was on by default) */
+        OLD("\"inventory/primary/none\": false, \"inventory/secondary/none\": false, \"inventory/weapons/count\": \"1\"", "1", 1);
+        OLD("\"inventory/primary/weapon/smg\": false, \"inventory/secondary/weapon/smg\": false, \"inventory/primary/weapon/handgun\": false, \"inventory/secondary/weapon/handgun\": true", "Random", 2);
+        CHECK(!w[smg] && w[gun]);
+        OLD("\"inventory/primary/weapon/smg\": false, \"inventory/secondary/weapon/smg\": false, \"inventory/weapons/pool/smg\": true", "Random", 1);
+        CHECK(w[smg]);
+        OLD("\"inventory/primary/ammo/min\": 0.5, \"inventory/primary/ammo/max\": 3, \"inventory/secondary/ammo/min\": 0.1, \"inventory/secondary/ammo/max\": 0.2", "Random", 2);
+        CHECK(w[lo] == 5 && w[hi] == 30);
+        OLD("\"inventory/primary/ammo/max\": 3, \"inventory/weapons/ammo/max\": 4", "Random", 1);
+        CHECK(w[hi] == 40);
+        CHECK(!READ("{\"config\": {\"inventory/primary/nothing\": 1, \"inventory/weapons/pool/knife\": true}}") && got.ignored == 2);
+#undef OLD
+    }
     /* wrong types and garbage: the default; refused as a whole: nothing is set */
     CHECK(!READ("{\"name\": 5, \"config\": {\"looks/player\": 7, \"looks/pool\": [\"a\"], \"looks/chris\": \"zzz\", \"looks/unique\": \"x\"}}") && !memcmp(w, def, sizeof(int) * (size_t)d->n));
     memset(w, 0x55, sizeof(w));

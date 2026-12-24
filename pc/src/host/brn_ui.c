@@ -8,7 +8,7 @@
 
 /* ---------------------------------------------------------------- where the options stand */
 #define N_(s) s   /* (a text of the screen: ctest menu_tr looks for them) */
-const char* const bu_columns[3] = { N_("First Weapon"), N_("Second Weapon"), N_("Can Be Found") };
+const char* const bu_columns[BU_COLS] = { N_("Can Start With"), N_("Can Be Found") };
 
 /* in the order of their rows; an id ending in '/' is every option under it, the first rule that fits counts. detail: the
    Simple view leaves it out. col: a column (1..) of the weapon table */
@@ -16,20 +16,16 @@ static const struct Place { const char* id; int tab; const char* head; const cha
     { "doors/", BT_DOORS, NULL, NULL, NULL, 0, 0 },
     { "locks/", BT_DOORS, N_("DOOR LOCKS (EXPERIMENTAL)"), NULL, N_("Experimental"), 0, 0 },   /* (bu_gated) */
     { "items/random", BT_ITEMS, NULL, NULL, NULL, 0, 0 },
-    { "items/hidden/keys", BT_ITEMS, NULL, NULL, NULL, 1, 0 },
     { "items/distribution/health/", BT_ITEMS, N_("HEALING"), NULL, N_("How Often"), 0, 0 },
     { "items/distribution/ammo/", BT_ITEMS, N_("AMMUNITION"), NULL, N_("How Often"), 0, 0 },
     { "items/distribution/", BT_ITEMS, N_("OTHER ITEMS"), NULL, N_("How Often"), 0, 0 },
     { "items/stack/", BT_ITEMS, N_("AMOUNT PER PICKUP"), NULL, N_("Amount per Pickup"), 1, 0 },
     { "inventory/weapon/knife", BT_GEAR, NULL, NULL, NULL, 0, 0 },
     { "inventory/min", BT_GEAR, NULL, N_("Number of Starting Items"), NULL, 0, 0 },
-    { "inventory/primary/none", BT_GEAR, NULL, N_("First Weapon May Be Missing"), NULL, 0, 0 },
-    { "inventory/secondary/none", BT_GEAR, NULL, N_("Second Weapon May Be Missing"), NULL, 0, 0 },
-    { "inventory/primary/ammo/min", BT_GEAR, NULL, N_("Ammo for the First Weapon"), NULL, 1, 0 },
-    { "inventory/secondary/ammo/min", BT_GEAR, NULL, N_("Ammo for the Second Weapon"), NULL, 1, 0 },
-    { "inventory/primary/weapon/", BT_GEAR, N_("WEAPONS"), NULL, N_("First Weapon"), 0, 1 },
-    { "inventory/secondary/weapon/", BT_GEAR, N_("WEAPONS"), NULL, N_("Second Weapon"), 0, 2 },
-    { "items/weapon/enabled/weapon/", BT_GEAR, N_("WEAPONS"), NULL, N_("Can Be Found"), 0, 3 },
+    { "inventory/weapons/count", BT_GEAR, NULL, NULL, NULL, 0, 0 },
+    { "inventory/weapons/ammo/min", BT_GEAR, NULL, N_("Starting Ammo"), NULL, 1, 0 },
+    { "inventory/weapons/pool/", BT_GEAR, N_("WEAPONS"), NULL, N_("Can Start With"), 0, 1 },
+    { "items/weapon/enabled/weapon/", BT_GEAR, N_("WEAPONS"), NULL, N_("Can Be Found"), 0, 2 },
     { "inventory/health/", BT_GEAR, N_("STARTING ITEMS"), NULL, N_("At the Start"), 1, 0 },
     { "inventory/ink/", BT_GEAR, N_("STARTING ITEMS"), NULL, N_("At the Start"), 1, 0 },
 };
@@ -102,7 +98,6 @@ int bu_describe(const BrnDef* d, int item, BuRow* r)
     r->kind = m >= 0 ? BU_PAIR : BU_OPT;
     r->item[0] = m >= 0 && is_max ? m : item;
     r->item[1] = m < 0 ? -1 : is_max ? item : m;
-    r->item[2] = -1;
     r->text = k >= 0 && places[k].label ? places[k].label : d->item[item].label;
     r->suffix = k >= 0 ? places[k].suffix : NULL;
     if (k < 0 && d->item[item].type == BRN_SWITCH && !strncmp(d->item[item].id, "looks/", 6) && strcmp(d->item[item].id, "looks/unique"))
@@ -116,7 +111,7 @@ typedef struct { BuRow* out; int n; const char* head; } Put;
 static void put(Put* p, int head_kind, const char* head, const BuRow* r)
 {
     if (head && (!p->head || strcmp(head, p->head))) {
-        if (p->n < BU_ROWS) p->out[p->n++] = (BuRow){ head_kind, head, NULL, { -1, -1, -1 } };
+        if (p->n < BU_ROWS) p->out[p->n++] = (BuRow){ head_kind, head, NULL, { -1, -1 } };
         p->head = head;
     }
     if (p->n < BU_ROWS) p->out[p->n++] = *r;
@@ -136,7 +131,7 @@ int bu_layout(const BrnDef* d, int tab, int all, const int* v, const unsigned ch
                 int first = -1;
                 int c0 = place_of(d, i);
                 if (c0 < 0 || !places[c0].col) continue;
-                r = (BuRow){ BU_TABLE, d->item[i].label, NULL, { -1, -1, -1 } };
+                r = (BuRow){ BU_TABLE, d->item[i].label, NULL, { -1, -1 } };
                 for (int j = 0; j < d->n; j++) {
                     int c = place_of(d, j);
                     if (c < 0 || !places[c].col || strcmp(tail(d->item[j].id), tail(d->item[i].id))) continue;
@@ -179,6 +174,24 @@ void bu_order(const BrnDef* d, int* v)
     }
 }
 
+static int start_weapons(const BrnDef* d, const int* v)   /* 0..2, -1 Random */
+{
+    int i = brn_def_find(d, "inventory/weapons/count");
+    const char* s = i < 0 || d->item[i].type != BRN_DROPDOWN ? "" : d->item[i].opt[v[i]];
+    return *s >= '0' && *s <= '9' ? atoi(s) : -1;
+}
+int bu_idle(const BrnDef* d, const int* v, int item)
+{
+    const char* id = d->item[item].id;
+    return start_weapons(d, v) == 0 && (!strncmp(id, "inventory/weapons/pool/", 23) || !strncmp(id, "inventory/weapons/ammo/", 23));
+}
+int bu_few(const BrnDef* d, const int* v)   /* (every weapon is a group of its own: as many as are ticked can be drawn) */
+{
+    int n = 0;
+    for (int i = 0; i < d->n; i++) n += !strncmp(d->item[i].id, "inventory/weapons/pool/", 23) && v[i];
+    return n < start_weapons(d, v);
+}
+
 /* ---------------------------------------------------------------- the pickups' shares */
 /* the items the distribution places and the weapons with their ammunition (pc/biorand/data/cvx_map.json, by id: ties) */
 const BuKind bu_kinds[] = {
@@ -195,8 +208,9 @@ const int bu_kinds_n = sizeof(bu_kinds) / sizeof(bu_kinds[0]);
 
 int bu_icon(const BrnDef* d, int item)
 {
-    const char* id = d->item[item].id;
+    const char *id = d->item[item].id, *pool = strncmp(id, "inventory/weapons/pool/", 23) ? "" : id + 23;
     for (int k = 0; k < bu_kinds_n; k++) {
+        if (!strncmp(bu_kinds[k].kind, "weapon/", 7) && !strcmp(bu_kinds[k].kind + 7, pool)) return bu_kinds[k].id;
         size_t n = strlen(bu_kinds[k].kind);
         const char* p = strstr(id, bu_kinds[k].kind);
         if (p && p > id && p[-1] == '/' && (!p[n] || p[n] == '/')) return bu_kinds[k].id;

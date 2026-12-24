@@ -408,7 +408,7 @@ static int need_of(int i)
 }
 static int differs(const BuRow* r, const int* x, const int* y)   /* y NULL: the defaults */
 {
-    for (int c = 0; c < 3; c++) if (r->item[c] >= 0 && x[r->item[c]] != (y ? y[r->item[c]] : b->def.item[r->item[c]].def)) return 1;
+    for (int c = 0; c < BU_COLS; c++) if (r->item[c] >= 0 && x[r->item[c]] != (y ? y[r->item[c]] : b->def.item[r->item[c]].def)) return 1;
     return 0;
 }
 static void touched(int item)
@@ -448,15 +448,15 @@ static void option_row(const BuRow* r, const int* share)
     if (r->kind == BU_TABLE_HEAD) {
         char t[96];
         c = case_row(&b->ui, CK_COLS, -1, tr(upper(t, sizeof(t), r->text)));
-        for (int k = 0; k < 3; k++) tr_snprintf(c->col[k], sizeof(c->col[k]), "%s", tr(bu_columns[k]));
+        for (int k = 0; k < BU_COLS; k++) tr_snprintf(c->col[k], sizeof(c->col[k]), "%s", tr(bu_columns[k]));
         return;
     }
     if (r->kind == BU_TABLE) {
-        for (i = -1, num = 0; num < 3; num++) if (i < 0) i = r->item[num];
+        for (i = -1, num = 0; num < BU_COLS; num++) if (i < 0) i = r->item[num];
         c = case_row(&b->ui, CK_CHECKS, ID_OPT + i, tr(r->text));
-        for (int k = 0; k < 3; k++) if (r->item[k] >= 0) {
+        for (int k = 0; k < BU_COLS; k++) if (r->item[k] >= 0) {
             c->on[k] = b->v[r->item[k]];
-            if (need_of(r->item[k]) >= 0) c->locked |= 1 << k;
+            if (need_of(r->item[k]) >= 0 || bu_idle(&b->def, b->v, r->item[k])) c->locked |= 1 << k;
         }
         c->icon = icons ? bu_icon(&b->def, i) : 0;
         c->changed = differs(r, b->v, NULL);
@@ -464,7 +464,7 @@ static void option_row(const BuRow* r, const int* share)
     }
     num = b->def.item[i].type == BRN_RANGE || b->def.item[i].type == BRN_PERCENT;
     c = case_row(&b->ui, r->kind == BU_PAIR ? CK_RANGE : num ? CK_SLIDER : CK_CHOICE, ID_OPT + i, tr(r->text));
-    c->locked = need_of(i) >= 0;
+    c->locked = need_of(i) >= 0 || bu_idle(&b->def, b->v, i);
     c->changed = differs(r, b->v, NULL);
     c->icon = icons && tab() == BT_ITEMS ? bu_icon(&b->def, i) : 0;
     c->no_ok = c->kind == CK_SLIDER;
@@ -579,7 +579,7 @@ static const BuRow* option_at(int* item)
     if (c->id < ID_OPT || c->id - ID_OPT >= b->def.n) return NULL;
     if (b->ui.sel < nlay) r = &b->lay[b->ui.sel]; else bu_describe(&b->def, c->id - ID_OPT, &d);
     if (r->kind == BU_TABLE) {
-        for (int k = 0; k < 3 && r->item[b->ui.col] < 0; k++) b->ui.col = (b->ui.col + 1) % 3;
+        for (int k = 0; k < BU_COLS && r->item[b->ui.col] < 0; k++) b->ui.col = (b->ui.col + 1) % BU_COLS;
         *item = r->item[b->ui.col];
     } else *item = r->item[r->kind == BU_PAIR ? b->ui.end : 0];
     return r;
@@ -667,6 +667,9 @@ static void option_panel(CasePanel* p, const BuRow* r, int item)
         if (c->kind == CK_CHECKS) snprintf(p->change, sizeof(p->change), "%s", N_("Column"));
     }
     if (need >= 0) tr_snprintf(p->why, sizeof(p->why), tr("Turn on %s first."), tr(b->def.item[need].label));
+    if (bu_idle(&b->def, b->v, item)) tr_snprintf(p->why, sizeof(p->why), "%s", tr("No effect while Starting Weapons is 0."));
+    else if (bu_few(&b->def, b->v) && (!strcmp(it->id, "inventory/weapons/count") || !strncmp(it->id, "inventory/weapons/pool/", 23)))
+        tr_snprintf(p->why, sizeof(p->why), "%s", tr("Too few weapons are ticked under Can Start With: you start with fewer."));
     bu_shares(&b->def, b->v, share);
     if (share[item] > 0) tr_snprintf(p->line[2], sizeof(p->line[2]), tr("About %d.%d of 100 pickups"), share[item] / 10, share[item] % 10);
     else if (!share[item] && b->v[item]) tr_snprintf(p->why, sizeof(p->why), "%s", tr("Not placed: no weapon that uses it can be found."));
@@ -825,6 +828,7 @@ static void change(const CaseEvent* e)
         CallSystemSe(0, 1);
         return;
     }
+    if (bu_idle(&b->def, b->v, item)) { b->ui.drag = 0; CallSystemSe(0, 1); return; }   /* (the panel says why) */
     if (b->def.item[item].type == BRN_MODEL) {
         b->v[item] = model_step(item, d);
         touched(item);

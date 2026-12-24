@@ -219,15 +219,20 @@ namespace brn
                     break;
                 }
 
-        // a weapon slot: none or an enabled weapon (not of the other slot's group), its rounds a share of a full load,
-        // beyond that extra ammo of one of its kinds
-        auto weapon = [&](const char* slot, const std::string& exclude) {
+        // two weapon slots, each none or a weapon of the pool (never one of the other slot's group), its rounds a share of a
+        // full load, beyond that extra ammo of one of its kinds. "Random": none is one more candidate of either slot; a
+        // number: that many slots draw a weapon, the rest none
+        std::string count = choice("inventory/weapons/count", "Random");
+        int wanted = count == "Random" ? -1 : atoi(count.c_str());
+        _log.Linef("inventory/weapons/count: %s", count.c_str());
+        auto weapon = [&](const char* slot, int nth, const std::string& exclude) {
             std::string prefix = std::string("inventory/") + slot;
             std::vector<std::pair<uint64_t, int>> pool;
-            if (Switch(prefix + "/none"))
+            if (wanted <= nth)
                 pool.push_back({Priority(seed, {"inventory", slot, "none"}), 0});
             for (const auto& [id, d] : cat)
-                if (StartsWith(d.Kind, "weapon/") && Group(d.Kind) != exclude && Switch(prefix + "/" + d.Kind))
+                if ((wanted < 0 || wanted > nth) && StartsWith(d.Kind, "weapon/") && Group(d.Kind) != exclude
+                    && Switch("inventory/weapons/pool/" + d.Kind.substr(7)))
                     pool.push_back({Priority(seed, {"inventory", slot, d.Name}), id});
             const int* pick = Pick(pool);
             if (!pick || !*pick)
@@ -237,7 +242,7 @@ namespace brn
                 return std::string();
             }
             const ItemDef& d = Of(cat, *pick);
-            int pmin = Value((prefix + "/ammo/min").c_str(), 10000, 0), pmax = Value((prefix + "/ammo/max").c_str(), 10000, 0);
+            int pmin = Value("inventory/weapons/ammo/min", 10000, 0), pmax = Value("inventory/weapons/ammo/max", 10000, 0);
             int amin = (pmin * d.Max + 5000) / 10000, amax = std::max(amin, (pmax * d.Max + 5000) / 10000);
             int total = amin + (int)Rng(seed, {"inventory", slot, "ammo"}).Below((uint32_t)(amax - amin + 1));
             int load = std::min(total, d.Max), extra = total - load, extraItem = 0;
@@ -255,8 +260,8 @@ namespace brn
                        extraItem ? "; extra ammo " : "", extraItem ? Of(cat, extraItem).Name.c_str() : "", extraItem ? extra : 0);
             return Group(d.Kind);
         };
-        std::string primary = weapon("primary", "");
-        weapon("secondary", primary);
+        std::string primary = weapon("primary", 0, "");
+        weapon("secondary", 1, primary);
 
         // health items and ink ribbons: per kind an amount in its range, taken a stack at a time from a group in turn
         struct Pool

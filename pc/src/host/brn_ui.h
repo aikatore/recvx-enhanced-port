@@ -13,14 +13,15 @@
 enum { BT_RUN, BT_DOORS, BT_ITEMS, BT_GEAR, BT_ENEMIES, BT_CAST, BT_OTHER, BT_CHANGES, BT_COUNT };
 
 enum { BU_HEAD, BU_OPT, BU_PAIR, BU_TABLE_HEAD, BU_TABLE };
+#define BU_COLS 2
 typedef struct BuRow {
     int kind;
     const char* text;      /* a heading; a row's label (English) */
     const char* suffix;    /* what of the item it is ("How Often"), NULL none */
-    int item[3];           /* BU_OPT: [0]; BU_PAIR: min, max; BU_TABLE: per column, -1 none there */
+    int item[BU_COLS];     /* BU_OPT: [0]; BU_PAIR: min, max; BU_TABLE: per column, -1 none there */
 } BuRow;
 #define BU_ROWS (BRN_ITEMS * 2)
-extern const char* const bu_columns[3];                       /* the weapon table's headings */
+extern const char* const bu_columns[BU_COLS];                       /* the weapon table's headings */
 
 /* The lock randomizer (locks/...) is not ready: only a game run with --dev shows its options and has it on. bu_dev: set at
    the screen's open; bu_gated: item is one of them and not for this game; bu_gate: values from a file with it off then.
@@ -41,6 +42,10 @@ int  bu_layout(const BrnDef* d, int tab, int all, const int* v, const unsigned c
    the min get the min for their max (what the generator makes of them too, so the game stays the same) */
 int  bu_set(const BrnDef* d, int* v, int item, int idx);
 void bu_order(const BrnDef* d, int* v);
+
+/* Starting Weapons is 0: the ticks and the ammo of the starting weapons have no effect. bu_few: fewer weapons ticked than it asks for */
+int  bu_idle(const BrnDef* d, const int* v, int item);
+int  bu_few(const BrnDef* d, const int* v);
 
 /* about how many of 100 pickups each item rate comes to, in tenths; -1: no rate, or the items are not randomized */
 void bu_shares(const BrnDef* d, const int* v, int* tenths);

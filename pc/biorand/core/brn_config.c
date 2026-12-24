@@ -149,21 +149,59 @@ void brn_cfg_defaults(const BrnDef* d, int* v)
     for (int i = 0; i < d->n; i++) v[i] = d->item[i].def;
 }
 
+/* Options of 0.6 that others replaced (0.7.0): a file without the new one says it with its old ones. The two starting
+   weapons had "may be missing" switches, tick boxes and ammo ranges of their own; the hidden key items never did anything */
+static const char* const old_slot[2] = { "inventory/primary/", "inventory/secondary/" };
+static int old_key(const char* id)
+{
+    if (!strcmp(id, "items/hidden/keys")) return 1;
+    for (int s = 0; s < 2; s++) {
+        const char* p = id + strlen(old_slot[s]);
+        if (!strncmp(id, old_slot[s], strlen(old_slot[s])) && (!strcmp(p, "none") || !strncmp(p, "weapon/", 7) || !strcmp(p, "ammo/min") || !strcmp(p, "ammo/max"))) return 1;
+    }
+    return 0;
+}
+static const BjNode* old_value(const BjNode* cfg, const char* id, BjNode* tmp)   /* the new option's value; NULL: nothing old either */
+{
+    const BjNode* n[2];
+    char key[96];
+    int pool = !strncmp(id, "inventory/weapons/pool/", 23), off = 0;
+    if (!strncmp(id, "inventory/weapons/ammo/", 23)) {   /* (the first weapon's) */
+        snprintf(key, sizeof(key), "%s%s", old_slot[0], id + 18);
+        return bj_get(cfg, key);
+    }
+    if (!pool && strcmp(id, "inventory/weapons/count")) return NULL;
+    for (int s = 0; s < 2; s++) {
+        snprintf(key, sizeof(key), "%s%s%s", old_slot[s], pool ? "weapon/" : "none", pool ? id + 23 : "");
+        n[s] = bj_get(cfg, key);
+        off += n[s] && n[s]->type == BJ_BOOL && !n[s]->b;   /* (they were on by default) */
+    }
+    if (!n[0] && !n[1]) return NULL;
+    memset(tmp, 0, sizeof(*tmp));
+    tmp->type = pool ? BJ_BOOL : BJ_STR;
+    tmp->b = off < 2;                        /* in the pool: ticked in either column */
+    tmp->s = off < 2 ? "Random" : "2";       /* neither may be missing */
+    return tmp;
+}
+
 BrnCounts brn_cfg_read(const BrnDef* d, const BjNode* cfg, int* v)
 {
     BrnCounts r = { cfg && cfg->type == BJ_OBJ ? cfg->n : 0, 0 };
     brn_cfg_defaults(d, v);
+    for (const BjNode* k = r.ignored ? cfg->kid : NULL; k; k = k->next) r.ignored -= old_key(k->key);
     for (int i = 0; i < d->n; i++) {
         const BrnItem* it = &d->item[i];
-        const BjNode* n = bj_get(cfg, it->id);
+        BjNode tmp;
+        const BjNode *n = bj_get(cfg, it->id), *was = n ? NULL : old_value(cfg, it->id, &tmp);
         int x, ok = 0;
+        if (was) n = was;
         if (!n) { r.missing++; continue; }
         if (it->type == BRN_SWITCH && n->type == BJ_BOOL) v[i] = n->b, ok = 1;
         else if (it->type == BRN_DROPDOWN && n->type == BJ_STR) {
             for (x = 0; x < it->count; x++) if (!strcmp(it->opt[x], n->s)) v[i] = x, ok = 1;
         } else if (it->type == BRN_MODEL && n->type == BJ_STR) v[i] = brn_cfg_model(it, n->s), ok = 1;
         else if ((it->type == BRN_RANGE || it->type == BRN_PERCENT) && !bj_fixed(n, it->scale, &x)) v[i] = index_of(it, x), ok = 1;
-        r.ignored -= ok;
+        r.ignored -= ok && !was;
     }
     return r;
 }
@@ -337,12 +375,14 @@ static int b32_of(int c)
     if (c == 'I' || c == 'L') c = '1';
     return c && (p = strchr(B32, c)) ? (int)(p - B32) : -1;
 }
-static unsigned code_check(unsigned seed, const char* version, const unsigned char* p, int n)   /* FNV-1a, folded to 16 bits */
+/* FNV-1a, folded to 16 bits. The options are in it: a code counts them, so one of another definition must not read */
+static unsigned code_check(const BrnDef* d, unsigned seed, const char* version, const unsigned char* p, int n)
 {
     unsigned h = 2166136261u;
     for (int i = 0; i < 4; i++) h = (h ^ (seed >> i * 8 & 0xFF)) * 16777619u;
     for (; *version; version++) h = (h ^ (unsigned char)*version) * 16777619u;
     for (int i = 0; i < n; i++) h = (h ^ p[i]) * 16777619u;
+    for (int i = 0; i < d->n; i++) for (const char* s = d->item[i].id; *s; s++) h = (h ^ (unsigned char)*s) * 16777619u;
     return (h ^ h >> 16) & 0xFFFF;
 }
 static int put_varint(unsigned char* p, int n, unsigned x)
@@ -368,7 +408,7 @@ int brn_code_write(const BrnDef* d, unsigned seed, const int* v, const char* ver
         } else n = put_varint(p, n, (unsigned)v[i]);
         last = i;
     }
-    sum = code_check(seed, version, p, n);
+    sum = code_check(d, seed, version, p, n);
     p[n++] = (unsigned char)(sum >> 8);
     p[n++] = (unsigned char)sum;
     len = snprintf(out, cap, "%u-%s-", seed, version);
@@ -414,7 +454,7 @@ int brn_code_read(const BrnDef* d, const char* code, const char* version, unsign
         acc = acc << 5 | (unsigned)c;
         if ((bits += 5) >= 8) p[n++] = (unsigned char)(acc >> (bits -= 8));
     }
-    if (n < 2 || bits >= 5 || (acc & ((1u << bits) - 1)) || (n -= 2, code_check((unsigned)s, version, p, n) != (unsigned)(p[n] << 8 | p[n + 1]))) return -1;
+    if (n < 2 || bits >= 5 || (acc & ((1u << bits) - 1)) || (n -= 2, code_check(d, (unsigned)s, version, p, n) != (unsigned)(p[n] << 8 | p[n + 1]))) return -1;
     brn_cfg_defaults(d, out);
     for (i = 0; i < n;) {
         unsigned gap, x;

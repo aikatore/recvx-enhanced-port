@@ -1653,7 +1653,11 @@ game as the disc has it, so a run is a **vanilla-equivalent mod** (in preparatio
 **M5 (2026-12-19): the start inventory and the items.** The first playable native run: GENERATE writes the rooms whose
 items changed and a start inventory; key items and doors stay as the disc has them (M6, M8).
 
-- **The options** (`pc/biorand/data/cvx_options.json`, staging's ids; 115 options on 5 pages; `tr_table.inc` rows):
+- **The options** (`pc/biorand/data/cvx_options.json`, staging's ids; 115 options on 5 pages; `tr_table.inc` rows).
+  Since 0.7.0 one "Starting Weapons" replaces PRIMARY and SECONDARY WEAPON: `inventory/weapons/count` (Random, 0, 1, 2),
+  `inventory/weapons/pool/<kind>` (one tick per weapon), `inventory/weapons/ammo/min|max` (for each of them); Random is
+  the old draw with "none" possible in both slots, so the default runs stay the same. `items/hidden/keys` is gone (nothing
+  read it). Old profiles are read as the new options (`brn_config.c` `old_value`):
   - INVENTORY: Starting Inventory (Knife Random/Never/Always, Min./Max. Starting Items 0..8), PRIMARY WEAPON and
     SECONDARY WEAPON (None + the 12 CVX weapons, `inventory/<slot>/none`, `inventory/<slot>/weapon/<kind>`), STARTING
     AMMO (`inventory/<slot>/ammo/min|max`, 0..800% of a full load, step 10%, default 100% / 200%), STARTING ITEMS

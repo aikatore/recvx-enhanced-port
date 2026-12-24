@@ -14,17 +14,18 @@ enum {
     CK_CHOICE,   /* Left / Right change, Confirm the next one */
     CK_SLIDER,   /* a number: f[0] where it stands */
     CK_RANGE,    /* two ends, Min and Max: f[0], f[1], end[]; Left / Right change the marked one, Confirm marks the other */
-    CK_CHECKS,   /* up to three check boxes: on[] (-1 none there); Left / Right choose one, Confirm switches it */
+    CK_CHECKS,   /* a table's check boxes: on[] (-1 none there); Left / Right choose one, Confirm switches it */
     CK_ACTION,   /* Confirm runs it */
     CK_DIFF,     /* old -> value */
 };
+#define CASE_COLS 2
 typedef struct CaseRow {
     int kind, id;                  /* id: the owner's, the cursor stays on it when rows come and go */
     char label[112], suffix[56], value[72], old[72], share[16];
-    char col[3][48], end[2][24];
+    char col[CASE_COLS][48], end[2][24];
     int icon;                      /* the game's item id, 0 none */
     float f[2], def[2];            /* 0..1; def: the default's mark on the track */
-    int on[3];
+    int on[CASE_COLS];
     int changed, locked, wide;     /* locked: CK_CHECKS bit k for on[k]; wide: no value (the label has the row) */
     int no_ok;                     /* Confirm does nothing here */
 } CaseRow;

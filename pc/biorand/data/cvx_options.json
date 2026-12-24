@@ -28,52 +28,32 @@
           "items": [
             { "id": "inventory/weapon/knife", "label": "Knife", "description": "Start with the combat knife.", "type": "dropdown", "options": ["Random", "Never", "Always"], "default": "Always" },
             { "id": "inventory/min", "label": "Min. Starting Items", "description": "The fewest items you start with.", "type": "range", "min": 0, "max": 8, "step": 1, "default": 4 },
-            { "id": "inventory/max", "label": "Max. Starting Items", "description": "The most items you start with.", "type": "range", "min": 0, "max": 8, "step": 1, "default": 8 }
+            { "id": "inventory/max", "label": "Max. Starting Items", "description": "The most items you start with.", "type": "range", "min": 0, "max": 8, "step": 1, "default": 8 },
+            { "id": "inventory/weapons/count", "label": "Starting Weapons", "description": "How many weapons you start with besides the knife. Random: none, one or two. 0: none. 1: exactly one. 2: two different ones. They are drawn from the weapons ticked under Can Start With.", "type": "dropdown", "options": ["Random", "0", "1", "2"], "default": "Random" }
           ]
         },
         {
-          "label": "Primary Weapon",
+          "label": "Starting Weapons",
           "items": [
-            { "id": "inventory/primary/none", "label": "None", "description": "You may start without a first weapon.", "type": "switch", "default": true },
-            { "id": "inventory/primary/weapon/handgun", "label": "Handgun", "description": "You may start with this as your first weapon.", "type": "switch", "default": true },
-            { "id": "inventory/primary/weapon/glock17", "label": "Glock 17", "description": "You may start with this as your first weapon.", "type": "switch", "default": true },
-            { "id": "inventory/primary/weapon/shotgun", "label": "Shotgun", "description": "You may start with this as your first weapon.", "type": "switch", "default": true },
-            { "id": "inventory/primary/weapon/bowgun", "label": "Bowgun", "description": "You may start with this as your first weapon.", "type": "switch", "default": true },
-            { "id": "inventory/primary/weapon/grenadelauncher", "label": "Grenade Launcher", "description": "You may start with this as your first weapon.", "type": "switch", "default": true },
-            { "id": "inventory/primary/weapon/magnum", "label": "Magnum", "description": "You may start with this as your first weapon.", "type": "switch", "default": true },
-            { "id": "inventory/primary/weapon/sniperrifle", "label": "Sniper Rifle", "description": "You may start with this as your first weapon.", "type": "switch", "default": true },
-            { "id": "inventory/primary/weapon/assaultrifle", "label": "Assault Rifle", "description": "You may start with this as your first weapon.", "type": "switch", "default": true },
-            { "id": "inventory/primary/weapon/smg", "label": "Sub Machine Gun", "description": "You may start with this as your first weapon.", "type": "switch", "default": true },
-            { "id": "inventory/primary/weapon/m1p", "label": "M-100P", "description": "You may start with this as your first weapon.", "type": "switch", "default": true },
-            { "id": "inventory/primary/weapon/rocketlauncher", "label": "Rocket Launcher", "description": "You may start with this as your first weapon.", "type": "switch", "default": true },
-            { "id": "inventory/primary/weapon/linearlauncher", "label": "Linear Launcher", "description": "You may start with this as your first weapon.", "type": "switch", "default": true }
-          ]
-        },
-        {
-          "label": "Secondary Weapon",
-          "items": [
-            { "id": "inventory/secondary/none", "label": "None", "description": "You may start without a second weapon.", "type": "switch", "default": true },
-            { "id": "inventory/secondary/weapon/handgun", "label": "Handgun", "description": "You may start with this as your second weapon.", "type": "switch", "default": true },
-            { "id": "inventory/secondary/weapon/glock17", "label": "Glock 17", "description": "You may start with this as your second weapon.", "type": "switch", "default": true },
-            { "id": "inventory/secondary/weapon/shotgun", "label": "Shotgun", "description": "You may start with this as your second weapon.", "type": "switch", "default": true },
-            { "id": "inventory/secondary/weapon/bowgun", "label": "Bowgun", "description": "You may start with this as your second weapon.", "type": "switch", "default": true },
-            { "id": "inventory/secondary/weapon/grenadelauncher", "label": "Grenade Launcher", "description": "You may start with this as your second weapon.", "type": "switch", "default": true },
-            { "id": "inventory/secondary/weapon/magnum", "label": "Magnum", "description": "You may start with this as your second weapon.", "type": "switch", "default": true },
-            { "id": "inventory/secondary/weapon/sniperrifle", "label": "Sniper Rifle", "description": "You may start with this as your second weapon.", "type": "switch", "default": true },
-            { "id": "inventory/secondary/weapon/assaultrifle", "label": "Assault Rifle", "description": "You may start with this as your second weapon.", "type": "switch", "default": true },
-            { "id": "inventory/secondary/weapon/smg", "label": "Sub Machine Gun", "description": "You may start with this as your second weapon.", "type": "switch", "default": true },
-            { "id": "inventory/secondary/weapon/m1p", "label": "M-100P", "description": "You may start with this as your second weapon.", "type": "switch", "default": true },
-            { "id": "inventory/secondary/weapon/rocketlauncher", "label": "Rocket Launcher", "description": "You may start with this as your second weapon.", "type": "switch", "default": true },
-            { "id": "inventory/secondary/weapon/linearlauncher", "label": "Linear Launcher", "description": "You may start with this as your second weapon.", "type": "switch", "default": true }
+            { "id": "inventory/weapons/pool/handgun", "label": "Handgun", "description": "You may start with this weapon.", "type": "switch", "default": true },
+            { "id": "inventory/weapons/pool/glock17", "label": "Glock 17", "description": "You may start with this weapon.", "type": "switch", "default": true },
+            { "id": "inventory/weapons/pool/shotgun", "label": "Shotgun", "description": "You may start with this weapon.", "type": "switch", "default": true },
+            { "id": "inventory/weapons/pool/bowgun", "label": "Bowgun", "description": "You may start with this weapon.", "type": "switch", "default": true },
+            { "id": "inventory/weapons/pool/grenadelauncher", "label": "Grenade Launcher", "description": "You may start with this weapon.", "type": "switch", "default": true },
+            { "id": "inventory/weapons/pool/magnum", "label": "Magnum", "description": "You may start with this weapon.", "type": "switch", "default": true },
+            { "id": "inventory/weapons/pool/sniperrifle", "label": "Sniper Rifle", "description": "You may start with this weapon.", "type": "switch", "default": true },
+            { "id": "inventory/weapons/pool/assaultrifle", "label": "Assault Rifle", "description": "You may start with this weapon.", "type": "switch", "default": true },
+            { "id": "inventory/weapons/pool/smg", "label": "Sub Machine Gun", "description": "You may start with this weapon.", "type": "switch", "default": true },
+            { "id": "inventory/weapons/pool/m1p", "label": "M-100P", "description": "You may start with this weapon.", "type": "switch", "default": true },
+            { "id": "inventory/weapons/pool/rocketlauncher", "label": "Rocket Launcher", "description": "You may start with this weapon.", "type": "switch", "default": true },
+            { "id": "inventory/weapons/pool/linearlauncher", "label": "Linear Launcher", "description": "You may start with this weapon.", "type": "switch", "default": true }
           ]
         },
         {
           "label": "Starting Ammo",
           "items": [
-            { "id": "inventory/primary/ammo/min", "label": "Min. Primary Ammo", "description": "The fewest rounds for the weapon, as a share of a full load (more than full: extra ammo).", "type": "percent", "min": 0, "max": 8, "step": 0.1, "default": 1 },
-            { "id": "inventory/primary/ammo/max", "label": "Max. Primary Ammo", "description": "The most rounds for the weapon, as a share of a full load (more than full: extra ammo).", "type": "percent", "min": 0, "max": 8, "step": 0.1, "default": 2 },
-            { "id": "inventory/secondary/ammo/min", "label": "Min. Secondary Ammo", "description": "The fewest rounds for the weapon, as a share of a full load (more than full: extra ammo).", "type": "percent", "min": 0, "max": 8, "step": 0.1, "default": 1 },
-            { "id": "inventory/secondary/ammo/max", "label": "Max. Secondary Ammo", "description": "The most rounds for the weapon, as a share of a full load (more than full: extra ammo).", "type": "percent", "min": 0, "max": 8, "step": 0.1, "default": 2 }
+            { "id": "inventory/weapons/ammo/min", "label": "Min. Starting Ammo", "description": "The fewest rounds for each starting weapon, as a share of a full load (more than full: extra ammo).", "type": "percent", "min": 0, "max": 8, "step": 0.1, "default": 1 },
+            { "id": "inventory/weapons/ammo/max", "label": "Max. Starting Ammo", "description": "The most rounds for each starting weapon, as a share of a full load (more than full: extra ammo).", "type": "percent", "min": 0, "max": 8, "step": 0.1, "default": 2 }
           ]
         },
         {
@@ -116,8 +96,7 @@
         {
           "label": "Item Randomizer",
           "items": [
-            { "id": "items/random", "label": "Randomize Items", "description": "Place the items of the game in other places.", "type": "switch", "default": true },
-            { "id": "items/hidden/keys", "label": "Hidden Key Items", "description": "Key items may also lie where items are hard to see.", "type": "switch", "default": true }
+            { "id": "items/random", "label": "Randomize Items", "description": "Place the items of the game in other places.", "type": "switch", "default": true }
           ]
         },
         {
@@ -247,7 +226,6 @@
       "doors/rooms": "doors/random",
       "locks/random": "items/random",
       "locks/ratio": "locks/random",
-      "items/hidden/keys": "items/random",
       "enemies/selection": "enemies/random",
       "items/weapon/enabled/weapon/handgun": "items/random",
       "items/weapon/enabled/weapon/glock17": "items/random",

@@ -63,7 +63,7 @@ enum { SC_G = 10, SC_ESC = 41, SC_TAB = 43, SC_HOME = 74, SC_PGUP, SC_DEL, SC_EN
 #define CELL 52.0f        /* a range's two numbers */
 #define CELL0 322.0f
 #define COL0 262.0f       /* the check boxes' columns */
-#define COL_W 54.0f
+#define COL_W 81.0f
 
 #define Z_BG 0.02f
 #define N_(s) s   /* (translated where it is shown; ctest menu_tr) */
@@ -149,7 +149,7 @@ CaseRow* case_row(CaseUi* c, int kind, int id, const char* label)
     r->kind = kind;
     r->id = id;
     r->def[0] = r->def[1] = -1;
-    r->on[0] = r->on[1] = r->on[2] = -1;
+    for (int k = 0; k < CASE_COLS; k++) r->on[k] = -1;
     tr_snprintf(r->label, sizeof(r->label), "%s", label ? label : "");
     return r;
 }
@@ -238,7 +238,7 @@ static int press_row(CaseUi* c, const CaseRow* r, float x, float sx, CaseEvent* 
         return 0;
     }
     if (r->kind == CK_CHECKS) {
-        for (int k = 0; k < 3; k++) if (x >= COL0 + k * COL_W && x < COL0 + (k + 1) * COL_W && r->on[k] >= 0) { c->col = k; e->what = CE_OK; return 1; }
+        for (int k = 0; k < CASE_COLS; k++) if (x >= COL0 + k * COL_W && x < COL0 + (k + 1) * COL_W && r->on[k] >= 0) { c->col = k; e->what = CE_OK; return 1; }
         return 0;
     }
     if (r->no_ok) return 0;
@@ -317,7 +317,7 @@ int case_input(CaseUi* c, int port, CaseEvent* e)
 
     hit = row_at(c, x, y);
     if (hit >= 0 && (m->moved || m->left) && hit != c->sel) { c->sel = hit; if (!m->left) CallSystemSe(0, 2); }
-    if (hit >= 0 && m->moved && case_at(c)->kind == CK_CHECKS) for (int k = 0; k < 3; k++) if (x >= COL0 + k * COL_W && x < COL0 + (k + 1) * COL_W) c->col = k;
+    if (hit >= 0 && m->moved && case_at(c)->kind == CK_CHECKS) for (int k = 0; k < CASE_COLS; k++) if (x >= COL0 + k * COL_W && x < COL0 + (k + 1) * COL_W) c->col = k;
     r = case_at(c);
     if (m->wheel && move(c, m->wheel > 0 ? -1 : 1, 1)) CallSystemSe(0, 2);
     if (m->left) {
@@ -362,7 +362,7 @@ int case_input(CaseUi* c, int port, CaseEvent* e)
     if (c->sel != was) { if (press | rept || pgup || pgdn || home || end) CallSystemSe(0, 2); c->reps = 0; return CE_NONE; }
     if (dir && r->kind == CK_CHECKS) {   /* (mirrored: Left is the column on the left) */
         int k = c->col;
-        for (int i = 0; i < 3; i++) if ((k = k + (rtl ? -dir : dir)) < 0 || k > 2) break; else if (r->on[k] >= 0) { c->col = k; CallSystemSe(0, 2); break; }
+        for (int i = 0; i < CASE_COLS; i++) if ((k = k + (rtl ? -dir : dir)) < 0 || k >= CASE_COLS) break; else if (r->on[k] >= 0) { c->col = k; CallSystemSe(0, 2); break; }
         return CE_NONE;
     }
     if (dir) {   /* the first dozen repeats go in single steps, then in the owner's bigger ones */
@@ -420,12 +420,12 @@ static void draw_row(const CaseUi* c, int i)
     int sel = i == c->sel;
     unsigned int col;
     int all = 1;   /* a table row is grey when every box it has is */
-    if (r->kind == CK_CHECKS) { for (int k = 0; k < 3; k++) if (r->on[k] >= 0 && !(r->locked >> k & 1)) all = 0; } else all = r->locked != 0;
+    if (r->kind == CK_CHECKS) { for (int k = 0; k < CASE_COLS; k++) if (r->on[k] >= 0 && !(r->locked >> k & 1)) all = 0; } else all = r->locked != 0;
     col = all ? sel ? 0xFF9A9A94u : C_DIM : sel ? C_TEXT : C_ROW;
     if (r->kind == CK_HEAD || r->kind == CK_COLS) {
         text(X0 + 6, ty + 1, r->label, 0.5f, r->kind == CK_COLS ? COL0 - X0 - 12 : end - X0 - 110, 0, C_GOLD);
         if (r->value[0]) text(end, ty + 2, r->value, 0.42f, 104, 1, C_GOLD);
-        for (int k = 0; k < 3 && r->kind == CK_COLS; k++) {   /* two short lines when it has two words */
+        for (int k = 0; k < CASE_COLS && r->kind == CK_COLS; k++) {   /* two short lines when it has two words */
             char t[48], *s;
             snprintf(t, sizeof(t), "%s", r->col[k]);
             s = pc_ui_text_w(t, 0.4f) > COL_W - 4 ? rtl ? strrchr(t, ' ') : strchr(t, ' ') : NULL;
@@ -463,7 +463,7 @@ static void draw_row(const CaseUi* c, int i)
     }
     float lw = text(x, ty, r->label, 0.5f, (r->kind == CK_ACTION ? r->wide ? end : 300 : r->kind == CK_CHOICE ? 280 : r->kind == CK_CHECKS ? COL0 - 4 : TR0 - 16) - x, 0, col);
     if (r->kind == CK_CHECKS) {
-        for (int k = 0; k < 3; k++)
+        for (int k = 0; k < CASE_COLS; k++)
             if (r->on[k] >= 0) check(mx(COL0 + (k + 0.5f) * COL_W, 0), y, r->on[k], sel && k == c->col, r->locked >> k & 1);
         return;
     }
