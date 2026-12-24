@@ -47,7 +47,7 @@ const char* android_home(void);
 #endif
 
 int recvx_game_main(int argc, char* argv[]);
-void audio_init(void), audio_close(void);
+void audio_init(void), audio_close(void), audio_retry(void);
 void gs_renderer_init(void);
 
 int pc_screen_filter_mode(void) { return g_config.screen_filter; }
@@ -233,6 +233,9 @@ void host_pump_events(void)
         switch (ev.type) {
         case SDL_EVENT_QUIT:
             quit();
+        case SDL_EVENT_WINDOW_FOCUS_GAINED:
+            audio_retry();
+            break;
         case SDL_EVENT_WINDOW_DISPLAY_CHANGED:   /* moved to another monitor: its modes for Fullscreen resolution */
         case SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED:   /* the desktop resized: a borderless window covers it again */
             settings_display_modes();
@@ -546,12 +549,6 @@ int main(int argc, char** argv)
     }
     update_start();   /* the newest version for the title, on a thread of its own (net/update.h) */
 
-#if defined(__linux__) && !defined(__ANDROID__)   /* (Android: AAudio, else OpenSL ES) */
-    /* PipeWire, then ALSA (on PulseAudio systems through ALSA's pulse plugin), and SDL's PulseAudio backend last:
-       through it a build that has the backend opened the device but played nothing on a PipeWire desktop; the
-       release builds have no PulseAudio backend (build.yml). SDL_AUDIO_DRIVER still chooses */
-    SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "pipewire,alsa,pulseaudio");
-#endif
 #if defined(__aarch64__) || defined(__arm__)
     /* SDL's NEON sample conversions truncate where its SSE2 and plain C ones round (float to 16 bits: the sound came
        out 1 off the x86 builds' in a third of the samples): the plain C ones */
@@ -564,7 +561,7 @@ int main(int argc, char** argv)
        variable still wins (SDL_JOYSTICK_WGI=1) */
     SDL_SetHint(SDL_HINT_JOYSTICK_WGI, "0");
 #endif
-    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD))
+    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD))   /* (sound: audio.c open_output) */
         host_fatal("Cannot start the game: %s", SDL_GetError());
     bind_apply_source();   /* Gamepad only: gamepads also in the background */
     touch_init();   /* the on-screen pad (Android, RECVX_TOUCH_SIM) */

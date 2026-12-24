@@ -110,6 +110,29 @@ int main(void)
         lang_missing(LANG_IT, "Italiano \xC3\xA0\xC3\xA8\xC3\xA9\xC3\xAC\xC3\xB2\xC3\xB9\xC3\x88", m, sizeof(m));
         bad += check(m, "", "Italian letters");
     }
+    {   /* European subtitles over a movie, played as bhControlMessage does (a page is set, then counted down each game
+           frame, kept to the movie by lang_frame): every page ends within a frame of its European time, also when game
+           frames are lost (every 9th; two seconds at once in the longest page), and nothing adds up */
+        static const int wait[] = { 120, 48, 603, 17, 2, 2, 5, 1, 13, 2090, 7, 25 };
+        for (int lost = 0; lost < 2; lost++) {
+            int now = 3, eu = 0;
+            for (size_t i = 0; i < sizeof(wait) / sizeof(wait[0]); i++) {
+                int tim, k = 0;
+                double end;
+                eu += wait[i] + 1;
+                tim = lang_eu_wait(3, eu, now);
+                for (;; k++) {   /* game frames until the next page is set */
+                    int over = tim == 0;
+                    if (!over) tim--;
+                    now += lost && k == 500 ? 60 : lost && now % 9 == 0 ? 2 : 1;
+                    if (over) break;
+                    if (tim > 1) tim = lang_eu_wait(3, eu, now);
+                }
+                end = (now - 3) * 1001 / 30000.0 - eu / 25.0;
+                if (end < -0.034 || end > (lost ? 0.1 : 0.034)) { printf("subtitle page %d%s ends %.3f s off\n", (int)i, lost ? " (lost frames)" : "", end); bad++; }
+            }
+        }
+    }
     /* wrapping Japanese: after a kana or kanji, not before a closing mark; never in Latin or Hangul words */
     bad += check(lang_cjk_break(0xE3, "\xE3\x81\x82") ? "1" : "0", "1", "lang_cjk_break(kana, kana)");                 /* あ */
     bad += check(lang_cjk_break(0xE3, "\xE3\x80\x82") ? "1" : "0", "0", "lang_cjk_break(kana, full stop)");           /* 。 */

@@ -189,45 +189,48 @@ static void looks(void)   /* the model rows: what has no effect, the pools' roun
     brn_cfg_defaults(&d, v);
 }
 
-/* the selectors "Character Models" and "Enemy Models": the rows below them and what they do to the values */
+/* the selectors "Other Characters" and "Enemy Models": the rows below them and what they do to the values */
 static int below(int tab, int g, int choice)   /* seen: the options shown; how many rows, headings too */
 {
-    int h, r = bu_shown(&d, v, g, choice, row, bu_layout(&d, tab, 1, v, NULL, row, &h));
+    int h, at = 0, r = bu_shown(&d, v, g, choice, row, bu_layout(&d, tab, 1, v, NULL, row, &h));
     memset(seen, 0, sizeof(seen));
     for (int i = 0; i < r; i++) {
         if (row[i].kind == BU_HEAD) CHECK(i + 1 < r && row[i + 1].kind != BU_HEAD);   /* no heading without rows */
+        else if (row[i].kind == BU_SELECT) CHECK(!at++ && i == (g == 1 ? 4 : 0));   /* one, below Claire and Chris; the enemies' first */
         else CHECK(!seen[row[i].item[0]]++);
     }
+    CHECK(at == 1);
+    if (g == 1) CHECK(row[0].kind == BU_HEAD && seen[brn_def_find(&d, "looks/claire")] && seen[brn_def_find(&d, "looks/chris")] && row[3].kind == BU_HEAD && strcasecmp(row[0].text, row[3].text));
     return r;
 }
 static void selectors(void)
 {
     static BuModels m[2];
     int pool = brn_def_find(&d, "looks/pool"), uni = brn_def_find(&d, "looks/unique"), keeps = brn_def_find(&d, "looks/change"), foes = brn_def_find(&d, "looks/enemy/pool"),
-        mon = brn_def_find(&d, "cast/monsters"), claire = brn_def_find(&d, "looks/claire"), foe = brn_def_find(&d, "looks/enemy/tyrant"), voice = brn_def_find(&d, "voices/random"),
+        mon = brn_def_find(&d, "cast/monsters"), claire = brn_def_find(&d, "looks/claire"), chris = brn_def_find(&d, "looks/chris"), steve = brn_def_find(&d, "looks/steve"), foe = brn_def_find(&d, "looks/enemy/tyrant"), voice = brn_def_find(&d, "voices/random"),
         rate = brn_def_find(&d, "enemies/rate/hunter"), old[BRN_ITEMS];
     brn_cfg_defaults(&d, v);
     CHECK(d.item[voice].def == 1);   /* (the voices follow the models unless switched off) */
     for (int g = 1; g <= 2; g++) {
         BuModels* q = &m[g - 1];
-        int tab = g == 1 ? BT_CAST : BT_ENEMIES, one = g == 1 ? claire : foe, set = g == 1 ? pool : foes, all = 0;
+        int tab = g == 1 ? BT_CAST : BT_ENEMIES, one = g == 1 ? steve : foe, set = g == 1 ? pool : foes, all = 0;
         CHECK(bu_choice(&d, v, q, g) == BU_ORIGINAL);
-        CHECK(below(tab, g, BU_ORIGINAL) > 0 || g == 1);
-        for (int i = 0; i < d.n; i++) CHECK(seen[i] == (g == 2 && !strncmp(d.item[i].id, "enemies/", 8)));   /* no model, no draw, no voice; the randomizer's stay */
+        below(tab, g, BU_ORIGINAL);
+        for (int i = 0; i < d.n; i++) CHECK(seen[i] == (g == 2 ? !strncmp(d.item[i].id, "enemies/", 8) : i == claire || i == chris));   /* no model, no draw, no voice; the randomizer's and who is played stay */
         bu_choose(&d, v, q, g, BU_RANDOM);
         CHECK(bu_kind(&d, v, g) == BU_RANDOM && bu_choice(&d, v, q, g) == BU_RANDOM);
         below(tab, g, BU_RANDOM);
-        CHECK(row[0].kind == BU_HEAD && !strcasecmp(row[0].text, "Random Models") && row[1].item[0] == set);
+        CHECK(row[g == 1 ? 5 : 1].kind == BU_HEAD && !strcasecmp(row[g == 1 ? 5 : 1].text, "Random Models") && row[g == 1 ? 6 : 2].item[0] == set);
         for (int i = 0; i < d.n; i++) if (bu_models_of(&d, i, g)) { CHECK(!seen[i]); all++; }
-        CHECK(all == (g == 1 ? 8 : 6) && seen[set] && (g == 1 ? seen[uni] && seen[keeps] && seen[voice] : seen[rate]));
+        CHECK(all == 6 && seen[set] && (g == 1 ? seen[uni] && seen[keeps] && seen[voice] : seen[rate]));
         bu_choose(&d, v, q, g, BU_ORIGINAL);
         CHECK(bu_kind(&d, v, g) == BU_ORIGINAL);
         /* one by one: from the values there are, and it stays though all of them are the same */
         bu_choose(&d, v, q, g, BU_SINGLY);
         CHECK(bu_kind(&d, v, g) == BU_ORIGINAL && bu_choice(&d, v, q, g) == BU_SINGLY);
         below(tab, g, BU_SINGLY);
-        for (int i = 0; i < d.n; i++) if (bu_tab_of(&d, i) == tab) CHECK(seen[i] == (i != set && (g == 2 || (i != uni && i != keeps))));
-        CHECK(bu_models_of(&d, row[g == 1].item[0], g));   /* the models first */
+        for (int i = 0; i < d.n; i++) if (bu_tab_of(&d, i) == tab) CHECK(seen[i] == (i != set && (g == 2 || (i != uni && i != keeps && i != voice))));
+        CHECK(bu_models_of(&d, row[g == 1 ? 5 : 1].item[0], g));   /* the models right below it */
         v[one] = brn_cfg_model(&d.item[one], "random");
         below(tab, g, BU_SINGLY);
         for (int i = 0; i < d.n; i++) CHECK(seen[i] == (bu_tab_of(&d, i) == tab));   /* somebody draws: every option of the tab */
@@ -246,6 +249,21 @@ static void selectors(void)
         brn_cfg_defaults(&d, v);
         memset(m, 0, sizeof(m));
     }
+    /* who is played: no selector writes or reads them, but the draw and the voices show for them too */
+    v[claire] = brn_cfg_model(&d.item[claire], "random"), v[chris] = brn_cfg_model(&d.item[chris], "cvx/wesker-cutscene");
+    memcpy(old, v, sizeof(old));
+    CHECK(bu_kind(&d, v, 1) == BU_ORIGINAL);
+    for (int to = BU_RANDOM; to >= 0; to--) {
+        bu_choose(&d, v, &m[0], 1, to);
+        CHECK(v[claire] == old[claire] && v[chris] == old[chris] && bu_choice(&d, v, &m[0], 1) == to);
+        below(BT_CAST, 1, to);
+        CHECK(seen[pool] && seen[uni] && seen[keeps] && seen[voice] && !seen[steve]);
+    }
+    v[claire] = d.item[claire].def;
+    below(BT_CAST, 1, BU_ORIGINAL);
+    CHECK(!seen[pool] && seen[voice]);
+    brn_cfg_defaults(&d, v);
+    memset(m, 0, sizeof(m));
     v[mon] = 1;   /* the cutscenes' monsters: a character's row, drawn from the enemies' models */
     CHECK(bu_kind(&d, v, 1) == BU_SINGLY && bu_kind(&d, v, 2) == BU_ORIGINAL);
     below(BT_CAST, 1, BU_SINGLY);
@@ -428,11 +446,48 @@ static void profile_files(const char* tmp)
     CHECK(prof_list(dir, names, 3) == 3);
 }
 
+static void presets(const char* file)   /* the ready-made profiles: whole, known and only with what everybody has */
+{
+    size_t n;
+    char *text = slurp(file, &n), a[BRN_NAME_MAX], s[1200], *out = malloc(BRN_PROFILE_MAX);
+    BjNode* all = bj_parse(text, n, err, sizeof(err));
+    int lock = brn_def_find(&d, "locks/random"), dev = bu_dev;
+    CHECK(all && all->type == BJ_ARR && all->n >= 3);
+    brn_cfg_defaults(&d, w);
+    bu_dev = 1;   /* (a lock option in one must show, not be gated off) */
+    for (int i = 0; all && i < all->n; i++) {
+        const BjNode* p = bj_at(all, i);
+        const char *name = bj_str(bj_get(p, "name")), *desc = bj_str(bj_get(p, "description"));
+        BrnCounts c;
+        CHECK(name && *name && desc && *desc && bj_get(p, "config"));
+        if (!name || !desc) continue;
+        CHECK(!prof_preset(p, &d, v) && memcmp(v, w, sizeof(int) * (size_t)d.n) && !v[lock]);
+        for (int k = 0; k < i; k++) CHECK(strcmp(name, bj_str(bj_get(bj_at(all, k), "name"))));
+        for (const BjNode* k = bj_get(p, "config")->kid; k; k = k->next) {   /* no value twice, turned round or out of its range; nobody's imports */
+            int x = brn_def_find(&d, k->key), o[BRN_ITEMS];
+            const BjNode one = { .type = BJ_OBJ, .kid = &(BjNode){ .type = k->type, .b = k->b, .s = k->s, .key = k->key }, .n = 1 };
+            CHECK(x >= 0 && bj_get(bj_get(p, "config"), k->key) == k);
+            if (x < 0) continue;
+            brn_cfg_read(&d, &one, o);
+            if (o[x] != v[x]) printf("%s: %s is put right\n", name, k->key), fails++;
+            if (d.item[x].type == BRN_MODEL) CHECK(!strcmp(k->s, "original") || !strcmp(k->s, "random"));
+        }
+        /* saved as the player's own it is a profile like any other */
+        CHECK(brn_profile_write(&d, v, name, desc, out, BRN_PROFILE_MAX) > 0);
+        CHECK(!brn_profile_read(&d, out, strlen(out), t, a, sizeof(a), s, sizeof(s), &c, err, sizeof(err)) && !c.ignored && !c.missing &&
+              !strcmp(a, name) && !strcmp(s, desc) && !memcmp(t, v, sizeof(int) * (size_t)d.n));
+    }
+    bu_dev = dev;
+    bj_free(all);
+    free(text);
+    free(out);
+}
+
 int main(int argc, char** argv)
 {
     char* text;
     size_t n;
-    if (argc < 4) return 2;
+    if (argc < 5) return 2;
     text = slurp(argv[1], &n);
     if (brn_def_load(&d, text, n, err, sizeof(err))) { printf("%s\n", err); return 1; }
     free(text);
@@ -445,6 +500,7 @@ int main(int argc, char** argv)
     shares(argv[2]);
     profile_names();
     profile_files(argv[3]);
+    presets(argv[4]);
     brn_def_free(&d);
     if (fails) printf("FAILED %d\n", fails); else printf("ok\n");
     return fails != 0;

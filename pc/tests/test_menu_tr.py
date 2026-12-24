@@ -20,7 +20,7 @@ LANGS = ['fr', 'de', 'es', 'ja', 'ru', 'tr', 'pt-BR', 'ar', 'ko', 'it']
 # not words: names, keys, codes the screens draw as they are
 KEEP = {'EU', 'US', 'Claire', 'Chris', 'Steve', 'Wesker', 'Alfred', 'Alexia', 'Rodrigo', 'BioRand', 'BIORAND', 'FXAA', 'SMAA', 'Esc', 'Del', 'Enter', 'Return', 'Backspace', 'Ctrl F',
         'Ctrl+V', 'Ctrl\\tV', 'button hint', 'XXXX-XXXX', 'OK', 'Resident Evil Code: Veronica X', 'COPY JOIN ADDRESS: both',
-        '%s/%s.json', 'locks/', 'looks/pool', 'looks/enemy/', 'looks/enemy/pool', 'cast/monsters', 'inventory/weapons/pool/', 'inventory/weapons/ammo/',   # (brn_ui.c, brn_menu.c: a file, option ids)
+        '%s/%s.json', 'locks/', 'looks/pool', 'looks/claire', 'looks/chris', 'looks/enemy/', 'looks/enemy/pool', 'cast/monsters', 'inventory/weapons/pool/', 'inventory/weapons/ammo/',   # (brn_ui.c, brn_menu.c: a file, option ids)
         'Tab', 'Escape', 'PgUp\\tPgDn', 'Up\\tDown',   # (key caps)
         'Crest Key Gold', 'Crest Key Silver',   # (spoiler_menu.c: the English game's item names, shown only in it)
         " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.!?'",
@@ -171,6 +171,7 @@ def main():
         texts |= unescape(import_texts(joined(rd(f))))
     texts |= array_texts(joined(rd('src/host/settings.c')), True)
     texts |= definition_texts(json.loads(rd('biorand/data/cvx_options.json')))
+    texts |= {p[k] for p in json.loads(rd('biorand/data/cvx_presets.json')) for k in ('name', 'description')}
     rows = table(rd('src/host/tr_table.inc'))
     bad = missing(texts, rows) + twice(rows)
     # self-test: a text without a row must be caught

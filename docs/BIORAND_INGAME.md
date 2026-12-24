@@ -1570,7 +1570,7 @@ game as the disc has it, so a run is a **vanilla-equivalent mod** (in preparatio
   outside the image. The game side (the dialog, Game Type, `brn.c`, the disc reader) grew `_end` by 8.3 KB
   (`0x3fc09c08` -> `0x3fc0bc68` on i686 Linux, of 4.0 MB headroom; the job's buffers are on the heap); the generator
   adds nothing to the image.
-- **The C API** (`capi.h`, `BRN_API_VERSION` 1; the game refuses another): `brn_generator_version` ("0.1.0", bumped by
+- **The C API** (`capi.h`, `BRN_API_VERSION` 2 (1 until `brn_prune_runs` took a list of runs to keep); the game refuses another): `brn_generator_version` ("0.1.0", bumped by
   hand whenever any decision can change: it is part of the run id; the git description is only in the log),
   `brn_config_normalize`, `brn_run_id` (`HashName(0, {"cvx-native", version, seed, canonical config})`, the disc not
   in it), `brn_decisions` (run.json without a disc: the golden test), `brn_generate` (blocking; `BrnProgress` with the
@@ -1610,8 +1610,8 @@ game as the disc has it, so a run is a **vanilla-equivalent mod** (in preparatio
   NULL, brn_playing)`; `biorand_active()` stays 0, so nothing of the legacy BioRand applies) and a new game starts at
   that difficulty, as the legacy START does. A failure shows why and where its log is. Each title menu ends the run
   (`brn_game(0)`; `biorand_scan` selects the legacy pack again). After a generation succeeds every
-  older run is deleted: only the current run is kept (`BRN_KEEP_RUNS` 1, the user's choice: a run is ~316 MB and
-  regenerates byte-identical from its seed; a failed generation keeps the old run).
+  older run is deleted (`BRN_KEEP_RUNS` 1, the user's choice; a failed generation keeps the old run), except, since
+  generator updates made old saves unloadable, those a save may still need ([BIORAND_NATIVE.md](BIORAND_NATIVE.md)).
 - **GAME SETUP** (the M1 note): Game Type is **Standard / BioRand Legacy / BioRand**; the legacy category is
   **BIORAND LEGACY**. Game Type BioRand's START GAME runs the same dialog with EXTRA > BIORAND's seed and options
   (`<save>/biorand-native.json`) and starts the run. Not in the co-op lobby or the hub yet (their Game Type has two
@@ -1689,9 +1689,10 @@ items changed and a start inventory; key items and doors stay as the disc has th
     their word (up to 999). Hence the health options 0..1, as classic's CVX inventory (one of each at most).
   - **The items** (staging's): weapons first, one of each enabled group the start inventory lacks, to normal-priority
     slots first (`priority: low` last), with the game's own load; then the distribution over the rest: ammo only of a
-    weapon placed (or carried) and enabled, counted as staging does: per item `ceil(w / W * N)`, the items with the
-    fewest first (ties in the catalogue's order), the last ones truncated to the slots left. Ported as it is
-    (IntelOrca: the C# as it is; only doors and keys get the new design); only the random draws are the generator's:
+    weapon placed or carried, dealt out by the rates (since 0.8.0): a rate is a kind's share, and each slot in turn goes
+    to the kind whose rate is highest for what it holds (Sainte-Lague), so a higher rate never gets fewer and the
+    four grenade types share one rate. Before, as staging: per item `ceil(w / W * N)`, the fewest first, the last ones
+    truncated, which took every rounding up from the item with the highest rate or number. Otherwise the C# as it is; only the random draws are the generator's:
     staging's one shuffle of the slots is a key per slot (`items/order`), and which slots an item gets - staging's
     DequeueAny, a random slot each - is a key per (slot, item) pair walked in key order, a pair winning while its slot
     is free and its item has count left: the same counts and the same chance for every slot, but a slot's item
@@ -1730,9 +1731,9 @@ items changed and a start inventory; key items and doors stay as the disc has th
   small room 0/0: RM_0000.RDX is written, its block is where it belongs, every offset behind it moved, the co-op scan
   finds its actions); **`biorand_sweep`** (each inventory and item option one step on 40 seeds, 200 for the proof:
   doors, locks, keys and seeds never move, an item option moves no inventory decision, a stack size step moves only
-  amounts; a distribution step is reported and guarded loosely (at most 20% of the ~256 randomized slots per item
-  of its kind) - measured on 200 seeds: 17 slots in the median run, 31 at most: staging's counting moves the
-  truncation to another item when one count changes, so the plan's example bound 3% / 1% does not hold); **`biorand_disc`** (RECVX_ISO: a run from
+  amounts; a distribution step may move 10% of the randomized slots - since 0.8.0 about 1.4 slots in the
+  mean run, 6 at most - and each rate is raised in steps: the item's share must not fall in any run, rate 0 places none,
+  and every weapon found or carried has its ammo); **`biorand_disc`** (RECVX_ISO: a run from
   the disc read back - every slot's record, shown record, script operands and nops as run.json says, kept slots and
   records no slot names untouched, every written file expands and its model tables parse as the disc's, the start
   block and the co-op scan; the compression on all 205 rooms: an unchanged splice gives the disc's bytes, LzCompress
@@ -2205,7 +2206,8 @@ the key route and the items then work on that layout; the room files get the new
   - `br_seed`'s high bit marks a native run (the plan told them apart by the ids' chance only). A run seed is 31 bits,
     so one seed, 2147483647, would give 0xFFFFFFFF, the legacy "unknown": it alone is sent without the bit (M10,
     `coop_br_run`; no legacy seed is that large, they have 20 bits).
-  - Retention stays as it was (the last run is kept, the user's answer U1); a removed run is made again from its code.
+  - Retention stays as it was (the last run is kept, the user's answer U1); a removed run is made again from its code. Later changed:
+    runs that saves need are kept too.
 - **Proofs** (the final build; its later rebuild differs in CHANGELOG.md's text only):
   - `identity_check.sh` old (main 686e1f2, built alongside) vs new **without a pack**, 8 scenarios (intro play door fx
     water tour spawn movie): i686 and x86_64, each native and `RECVX_NATIVE3D=0`, and new i686 vs new x86_64 (both
@@ -2262,15 +2264,21 @@ the key route and the items then work on that layout; the room files get the new
 - **Played** (6 runs, 3 with door rando, on i686 and x86_64): 1031's door 2 opens with item 86 from the bag and leads
   where run.json says; 2020's item 159 is the listed item and amount. The items scripts give, two runs: as listed.
   The harness did not reach RM_6100 event 32, RM_3100 event 3, RM_2060 trigger 13 and RM_9050 trigger 13.
-- **Item rates, measured, not changed** (1000 seeds, the defaults, ~243 slots a seed; staging's `ItemRandomizer.cs`
-  does the same):
-  - Assault rifle bullets are missing from 61% of the seeds (from all of them without door rando), sniper rifle bullets
-    from 19%: every item's share is rounded up, fewest first, and the last ones get what is left.
-  - Grenade rounds come 34 times a seed, other ammo 8.6: the rate counts for each of the four round types.
-  - Possible fixes, both in `pc/biorand/core/items.cpp`: (A) round down and give the slots left over to the largest
-    remainders; (B) share a kind's rate among its items. With both every ammo comes 9.1-9.8 times and none is ever
-    missing; about 42 slots of every seed change, so it needs a new generator version.
-- **Open**: the item rates (the user decides).
+- **Item rates** (measured here, fixed in generator 0.8.0; staging's `ItemRandomizer.cs` has the same flaws): every item's share was
+  rounded up, fewest first, and the last ones got what was left, so the item with the highest rate or the highest
+  number lost all the roundings; and a rate counted for each of the four grenade types. Default options, 300 seeds,
+  ~171 distributed slots a run, share before -> after (runs without the item):
+
+  | item | before | after |
+  |---|---|---|
+  | Assault Rifle Bullets | 1.15% (189) | 5.56% (0) |
+  | Rifle Bullets | 2.95% (52) | 5.53% (0) |
+  | grenades, all four types | 20.1% (0) | 5.56% (0) |
+  | every other ammo, health item and ink | 5.05% (0) | 5.54-5.58% (0) |
+  | Green Herb at rate 0.6 | 1.43% (173) | 6.42% (0) |
+
+  A carried weapon whose "can be found" switch is off now has its ammo placed too. Doors, locks, keys, the weapons'
+  places, the starting items and the seeds of enemies, looks and voices are the same as in 0.7.0.
 
 ### The pack as a generic mod pack (2026-12-19, native BioRand milestone M3)
 

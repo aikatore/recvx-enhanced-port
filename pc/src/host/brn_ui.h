@@ -8,6 +8,7 @@
 #define RECVX_BRN_UI_H
 #include <stddef.h>
 #include "../../biorand/core/brn_config.h"
+#include "../../biorand/core/brn_json.h"
 
 /* the model rows (BRN_MODEL): "looks/<person>", "looks/enemy/<one>" and their two pools; bu_group: 1 one of the persons'
    rows, 2 the enemies', 0 neither (a pool, cast/monsters, any other option) */
@@ -18,8 +19,8 @@ int  bu_offered(int num);
 int  bu_pool(const BrnDef* d, int item, int v, BrnSet* s);    /* how many */
 int  bu_pool_value(const BrnDef* d, int item, const BrnSet* s);   /* the value for s: the default's when it is that, else the models one by one */
 
-/* "Character Models" (group 1: the persons and cast/monsters) and "Enemy Models" (group 2), the selector over a group's
-   rows. It is no option: bu_kind reads it from the values. BuModels keeps, for a visit of the screen, that Choose
+/* "Other Characters" (group 1: cast/monsters and the persons but Claire and Chris, who are played and only have rows of
+   their own) and "Enemy Models" (group 2), the selector over a group's rows. It is no option: bu_kind reads it from the values. BuModels keeps, for a visit of the screen, that Choose
    Individually was picked (it stays then, whatever the rows are on), and the rows' values while another choice is on */
 enum { BU_ORIGINAL, BU_RANDOM, BU_SINGLY };
 typedef struct BuModels { int singly, have, old[BRN_ITEMS]; } BuModels;   /* (all zero: a new visit, other values loaded) */
@@ -31,7 +32,7 @@ void bu_choose(const BrnDef* d, int* v, BuModels* m, int group, int to);
 /* the tabs; BT_OTHER: pages of the definition this version has no tab for (none today, then the tab is not shown) */
 enum { BT_RUN, BT_DOORS, BT_ITEMS, BT_GEAR, BT_ENEMIES, BT_CAST, BT_OTHER, BT_CHANGES, BT_COUNT };
 
-enum { BU_HEAD, BU_OPT, BU_PAIR, BU_TABLE_HEAD, BU_TABLE };
+enum { BU_HEAD, BU_OPT, BU_PAIR, BU_TABLE_HEAD, BU_TABLE, BU_SELECT /* a group's selector, only from bu_shown */ };
 #define BU_COLS 2
 typedef struct BuRow {
     int kind;
@@ -56,8 +57,9 @@ int  bu_describe(const BrnDef* d, int item, BuRow* r);        /* the row an opti
    (keep may be NULL); *hidden: the rows left out */
 int  bu_layout(const BrnDef* d, int tab, int all, const int* v, const unsigned char* keep, BuRow* out, int* hidden);
 
-/* those rows as a group's selector (its tab: ENEMIES, CHARACTERS) leaves them, its own first; how many are left:
-   BU_ORIGINAL no model, nothing of the draw, no voices' row; BU_RANDOM no model; BU_SINGLY the draw's while somebody is on Random */
+/* those rows as a group's selector (its tab: ENEMIES, CHARACTERS) leaves them, with the selector's; how many there are. The
+   group's models only with BU_SINGLY, the draw's while somebody is on Random (the enemies': not with BU_ORIGINAL), the
+   voices' while anybody is not Original, Claire and Chris always */
 int  bu_shown(const BrnDef* d, const int* v, int group, int choice, BuRow* r, int n);
 
 /* A pair's ends never pass each other, everywhere by the same rule: an end stops at the other one. bu_set: v[item] set to
@@ -88,5 +90,9 @@ int  prof_load(const char* dir, const char* name, const BrnDef* d, int* v, int* 
 int  prof_save(const char* dir, const char* name, const BrnDef* d, const int* v);   /* 0; the folder is made */
 int  prof_rename(const char* dir, const char* from, const char* to);  /* 0, 1 another one has that name, -1 failed */
 int  prof_delete(const char* dir, const char* name);          /* 0, -1 failed */
+/* a ready-made profile, an element of biorand/data/cvx_presets.json (profiles as brn_profile_write writes them; a new one is
+   one more element, its name and description a row each in tr_table.inc): v as prof_load sets it; how many of its
+   values this version does not know (ctest brn_ui: none) */
+int  prof_preset(const BjNode* p, const BrnDef* d, int* v);
 
 #endif

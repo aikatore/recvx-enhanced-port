@@ -157,26 +157,40 @@ int bu_layout(const BrnDef* d, int tab, int all, const int* v, const unsigned ch
 }
 
 static int on_random(const BrnDef* d, const int* v, int group);
+/* who the player is: rows of their own, no selector writes them */
+static int played(const BrnDef* d, int item) { const char* id = d->item[item].id; return !strcmp(id, "looks/claire") || !strcmp(id, "looks/chris"); }
+static int kind_of(const BrnDef* d, const int* v, int i)   /* one row of models: BU_*, BU_SINGLY a model */
+{
+    if (d->item[i].type != BRN_MODEL) return v[i] ? BU_RANDOM : BU_ORIGINAL;
+    switch (brn_cfg_look(&d->item[i], v[i])->kind) {
+        case BRN_LOOK_DEFAULT: case BRN_LOOK_ORIGINAL: return BU_ORIGINAL;
+        case BRN_LOOK_RANDOM: return BU_RANDOM;
+        default: return BU_SINGLY;
+    }
+}
 int bu_shown(const BrnDef* d, const int* v, int group, int choice, BuRow* r, int n)
 {
     BuRow t[BU_ROWS];
-    int out = 0, draw = choice == BU_RANDOM || (choice == BU_SINGLY && on_random(d, v, group));
+    int out = 0, sel = 0, voices = 0, draw = on_random(d, v, group) && (group == 1 || choice != BU_ORIGINAL);
+    for (int i = 0; i < d->n; i++) voices |= (played(d, i) || bu_models_of(d, i, 1)) && kind_of(d, v, i) != BU_ORIGINAL;
     memcpy(t, r, sizeof(*r) * (size_t)n);
     for (int first = 1; first >= 0; first--) {
         const char *head = NULL, *at = NULL;   /* a row's heading, and the one the row before it stands under */
         for (int i = 0; i < n; i++) {
             const char* id;
-            int model, rnd;
+            int model, rnd, pick;
             if (t[i].kind == BU_HEAD) { head = t[i].text; continue; }
             id = d->item[t[i].item[0]].id;
             model = bu_models_of(d, t[i].item[0], group);
             rnd = !strcmp(id, group == 2 ? "looks/enemy/pool" : "looks/pool") || !strcmp(id, "looks/unique") || !strcmp(id, "looks/change");
-            if ((model || rnd) != first || (model && choice != BU_SINGLY) || (rnd && !draw)) continue;
-            if (!strcmp(id, "voices/random") && choice == BU_ORIGINAL) continue;
+            if ((model || rnd || (group == 1 && played(d, t[i].item[0]))) != first) continue;
+            pick = model && !sel++;   /* (the selector stands over the group's first row, also when that one is not shown) */
+            if ((model && !pick && choice != BU_SINGLY) || (rnd && !draw) || (!strcmp(id, "voices/random") && !voices)) continue;
             if (group == 2 && first) head = rnd ? N_("RANDOM MODELS") : NULL;   /* (the selector is the heading of the enemies') */
-            if (head && head != at) r[out++] = (BuRow){ BU_HEAD, head, NULL, { -1, -1 } };
+            if (head && head != at && out < BU_ROWS) r[out++] = (BuRow){ BU_HEAD, head, NULL, { -1, -1 } };
             at = head;
-            r[out++] = t[i];
+            if (pick && out < BU_ROWS) r[out++] = (BuRow){ BU_SELECT, NULL, NULL, { -1, -1 } };
+            if ((!model || choice == BU_SINGLY) && out < BU_ROWS) r[out++] = t[i];
         }
     }
     return out;
@@ -212,20 +226,19 @@ int bu_group(const BrnDef* d, int item)
     if (d->item[item].type != BRN_MODEL || bu_is_pool(d, item)) return 0;
     return strncmp(d->item[item].id, "looks/enemy/", 12) ? 1 : 2;
 }
-int bu_models_of(const BrnDef* d, int item, int group) { return bu_group(d, item) == group || (group == 1 && !strcmp(d->item[item].id, "cast/monsters")); }
+int bu_models_of(const BrnDef* d, int item, int group)
+{
+    if (!strcmp(d->item[item].id, "cast/monsters")) return group == 1;
+    return bu_group(d, item) == group && !played(d, item);
+}
 int bu_kind(const BrnDef* d, const int* v, int group)
 {
     int k = -1;
     for (int i = 0; i < d->n; i++) {
         int one;
         if (!bu_models_of(d, i, group)) continue;
-        if (d->item[i].type != BRN_MODEL) one = v[i] ? BU_RANDOM : BU_ORIGINAL;
-        else switch (brn_cfg_look(&d->item[i], v[i])->kind) {
-            case BRN_LOOK_DEFAULT: case BRN_LOOK_ORIGINAL: one = BU_ORIGINAL; break;
-            case BRN_LOOK_RANDOM: one = BU_RANDOM; break;
-            default: return BU_SINGLY;
-        }
-        if (k >= 0 && k != one) return BU_SINGLY;
+        one = kind_of(d, v, i);
+        if (one == BU_SINGLY || (k >= 0 && k != one)) return BU_SINGLY;
         k = one;
     }
     return k < 0 ? BU_ORIGINAL : k;
@@ -320,17 +333,12 @@ int bu_icon(const BrnDef* d, int item)
     return 0;
 }
 
-/* Items' arithmetic: each kind ceil(weight / total * slots), the fewest first, each what is left of the slots. How many slots
-   there are depends on the game's doors (140..240, measured): the average over them. The weapons that can be found count as
-   placed (the generator places one of each while there are free slots) */
-#define SLOTS_LO 140
-#define SLOTS_HI 240
+/* Items' arithmetic: the slots are dealt out to the kinds as their rates are (rate / all rates; a run is at most a slot or so
+   off). The weapons that can be found count as placed (the generator places one of each while there are free slots) */
 void bu_shares(const BrnDef* d, const int* v, int* tenths)
 {
-    struct { int item, w; } k[40];
-    int n = 0, on = brn_def_find(d, "items/random"), foes = brn_def_find(d, "enemies/random"), all = 0;
+    int on = brn_def_find(d, "items/random"), foes = brn_def_find(d, "enemies/random"), all = 0;
     long long total = 0;
-    double sum[BRN_ITEMS] = { 0 };
     for (int i = 0; i < d->n; i++) tenths[i] = strncmp(d->item[i].id, "items/distribution/", 19) || on < 0 || !v[on] ? -1 : 0;
     #define RATE(i) (!strncmp(d->item[i].id, "enemies/rate/", 13) ? d->item[i].min + v[i] * d->item[i].step : 0)
     if (foes >= 0 && v[foes] && custom_rates(d, v)) {
@@ -343,7 +351,7 @@ void bu_shares(const BrnDef* d, const int* v, int* tenths)
         char id[96];
         int i, w, no_gun = !strncmp(bu_kinds[a].kind, "ammo/", 5);
         snprintf(id, sizeof(id), "items/distribution/%s", bu_kinds[a].kind);
-        if ((i = brn_def_find(d, id)) < 0 || (w = d->item[i].min + v[i] * d->item[i].step) <= 0) continue;
+        if ((i = brn_def_find(d, id)) < 0 || (w = d->item[i].min + v[i] * d->item[i].step) <= 0 || tenths[i]) continue;   /* (the grenades: one kind) */
         for (int g = 0; no_gun && g < bu_kinds_n; g++)   /* a weapon for it can be found? */
             for (int s = 0; s < 4; s++)
                 if (bu_kinds[g].ammo[s] == bu_kinds[a].id) {
@@ -352,23 +360,10 @@ void bu_shares(const BrnDef* d, const int* v, int* tenths)
                     if ((e = brn_def_find(d, id)) >= 0 && v[e]) no_gun = 0;
                 }
         if (no_gun) continue;
-        k[n].item = i, k[n++].w = w;
+        tenths[i] = w;
         total += w;
     }
-    for (int slots = SLOTS_LO; n && slots <= SLOTS_HI; slots++) {
-        int order[40], count[40], left = slots;
-        for (int a = 0; a < n; a++) {
-            int c = (int)((k[a].w * (long long)slots + total - 1) / total), j = a;
-            while (j > 0 && count[order[j - 1]] > c) order[j] = order[j - 1], j--;   /* (stable) */
-            order[j] = a, count[a] = c;
-        }
-        for (int a = 0; a < n; a++) {
-            int c = count[order[a]] < left ? count[order[a]] : left;
-            sum[k[order[a]].item] += (double)c / slots;
-            left -= c;
-        }
-    }
-    for (int i = 0; i < d->n; i++) if (tenths[i] >= 0 && strncmp(d->item[i].id, "enemies/", 8)) tenths[i] = (int)(sum[i] * 1000 / (SLOTS_HI - SLOTS_LO + 1) + 0.5);
+    for (int i = 0; i < d->n; i++) if (tenths[i] > 0 && strncmp(d->item[i].id, "enemies/", 8)) tenths[i] = (int)((tenths[i] * 1000LL + total / 2) / total);
 }
 
 /* ---------------------------------------------------------------- profiles */
@@ -476,6 +471,14 @@ int prof_load(const char* dir, const char* name, const BrnDef* d, int* v, int* l
     *left = c.ignored;
     memcpy(v, got, sizeof(int) * (size_t)d->n);
     return 0;
+}
+
+int prof_preset(const BjNode* p, const BrnDef* d, int* v)
+{
+    BrnCounts c = brn_cfg_read(d, bj_get(p, "config"), v);
+    bu_order(d, v);
+    bu_gate(d, v);
+    return c.ignored;
 }
 
 static int fill(FILE* f, void* ud) { return fputs((const char*)ud, f) < 0 ? -1 : 0; }

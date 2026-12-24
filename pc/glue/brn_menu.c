@@ -62,6 +62,9 @@ void pc_ui_dialog_place(const char* l1, const char* l2, float sc2, int lines, fl
 static const char definition[] = {
 #include "brn_options.inc"
 };
+static const char preset_text[] = {
+#include "brn_presets.inc"
+};
 
 #define SEED_MAX 0x7FFFFFFF
 #define CFG_FILE "biorand-native.json"
@@ -91,6 +94,8 @@ static struct Brn {
     char dir[1100];                  /* the profiles' folder */
     char names[PROF_MAX][PROF_NAME], prof[PROF_NAME], as[PROF_NAME];   /* prof: the one opened; as: the name to save under */
     int nprof, w[BRN_ITEMS], bad, left;   /* w: the opened profile's options; bad, left: prof_load's answer */
+    BjNode* presets;                 /* the ready-made profiles (cvx_presets.json) */
+    int preset;                      /* the opened profile is this one of them (+ 1), 0: one of the player's files */
     uint64_t listed;                 /* when the folder was read */
     BuModels models[2];              /* the characters', the enemies' selector */
     PickList page;                   /* the model page (lobby_pick.h): of option picking */
@@ -162,6 +167,7 @@ static int state_open(void)
         host_log("biorand: the option definition does not load: %s\n", err);
         b->def.n = 0;
     }
+    if (!(b->presets = bj_parse(preset_text, sizeof(preset_text) - 1, err, sizeof(err)))) host_log("biorand: the ready-made profiles do not load: %s\n", err);   /* (ctest brn_ui reads them) */
     bu_dev = g_dev_tools;
     load();
     return 1;
@@ -169,6 +175,7 @@ static int state_open(void)
 static void state_close(void)
 {
     brn_def_free(&b->def);
+    bj_free(b->presets);
     free(b);
     b = NULL;
 }
@@ -323,7 +330,8 @@ enum { VW_TAB, VW_PROF /* one profile */, VW_LOAD /* what loading it changes */ 
 enum { TY_NONE, TY_SEED, TY_SAVE, TY_RENAME };
 enum { ASK_NEED = 1, ASK_RESET, ASK_SAVE /* over a profile of that name */, ASK_DELETE };
 enum { ID_SEED = 1, ID_NEWSEED, ID_DIFF, ID_GO, ID_SHOWN, ID_RESET, ID_SAVE, ID_FOLDER, ID_COPY, ID_PASTE, ID_HINTS,
-       ID_MORE, ID_LOAD, ID_OVER, ID_RENAME, ID_DELETE, ID_USE, ID_ALLCAST, ID_ALLFOES, ID_PROF = 100 /* + the profile */, ID_OPT = 1000 /* + the option */ };
+       ID_MORE, ID_LOAD, ID_OVER, ID_RENAME, ID_DELETE, ID_USE, ID_ALLCAST, ID_ALLFOES, ID_PROF = 100 /* + the profile */,
+       ID_PRESET = 200 /* + the ready-made one */, ID_OPT = 1000 /* + the option */ };
 static const char* const tab_name[BT_COUNT] = { N_("RUN"), N_("DOORS"), N_("ITEMS"), N_("STARTING GEAR"), N_("ENEMIES"), N_("CHARACTERS"), N_("OTHER"), N_("CHANGES") };
 static const char* const diff_name[3] = { N_("Normal"), N_("Easy"), N_("Very Easy") };
 
@@ -411,16 +419,16 @@ static void head(const char* key, const char* value)
     CaseRow* r = case_row(&b->ui, CK_HEAD, -1, tr(upper(t, sizeof(t), key)));
     if (value) tr_snprintf(r->value, sizeof(r->value), "%s", value);
 }
-/* "Character Models", "Enemy Models" (brn_ui.h BuModels): what stands below them */
+/* "Other Characters", "Enemy Models" (brn_ui.h BuModels): what stands below them */
 static const char* const choice_name[] = { N_("Original"), N_("Random"), N_("Choose Individually") };   /* (BU_ORIGINAL ..) */
 static int group_of(int id) { return id == ID_ALLCAST ? 1 : id == ID_ALLFOES ? 2 : 0; }
-static const char* group_name(int group) { return tr(group == 1 ? N_("Character Models") : N_("Enemy Models")); }
+static const char* group_name(int group) { return tr(group == 1 ? N_("Other Characters") : N_("Enemy Models")); }
 static int choice(int group) { return bu_choice(&b->def, b->v, &b->models[group - 1], group); }
 static void choose(int group, int to)
 {
     bu_choose(&b->def, b->v, &b->models[group - 1], group, to);
     b->dirty = 20;
-    host_log("biorand: %s: %s\n", group == 1 ? "character models" : "enemy models", choice_name[to]);
+    host_log("biorand: %s: %s\n", group == 1 ? "other characters" : "enemy models", choice_name[to]);
 }
 static void loaded(void) { memset(b->models, 0, sizeof(b->models)); }   /* other values: the selectors follow them */
 static void choice_row(int group)
@@ -517,6 +525,8 @@ static int diff_rows(const int* x, const int* y, int add)
     return n;
 }
 
+static const char* preset(int i, const char* key) { const char* s = bj_str(bj_get(bj_at(b->presets, i), key)); return s ? tr(s) : ""; }   /* its "name", its "description" (ctest menu_tr reads the file) */
+
 static int hidden;   /* the rows the Simple view leaves out of this tab */
 static int nlay;     /* the option rows (b->lay) */
 static void build(void)
@@ -553,6 +563,8 @@ static void build(void)
         r = case_row(c, CK_CHOICE, ID_SHOWN, tr("Options Shown"));
         tr_snprintf(r->value, sizeof(r->value), "%s", tr(b->all ? N_("Everything") : N_("Simple")));
         action(ID_RESET, tr("RESET ALL OPTIONS"));
+        head(N_("READY-MADE PROFILES"), NULL);
+        for (int i = 0; b->presets && i < b->presets->n; i++) action(ID_PRESET + i, preset(i, "name"));
         head(N_("PROFILES"), NULL);
         action(ID_SAVE, tr("SAVE OPTIONS AS..."));
         for (int i = 0; i < b->nprof; i++) action(ID_PROF + i, b->names[i]);
@@ -570,12 +582,13 @@ static void build(void)
         nlay = bu_layout(&b->def, page, b->all, b->v, b->keep, b->lay, &hidden);
         if (page == BT_CAST || page == BT_ENEMIES) {
             int g = page == BT_CAST ? 1 : 2;
-            choice_row(g);
             nlay = bu_shown(&b->def, b->v, g, choice(g), b->lay, nlay);
         }
         bu_shares(&b->def, b->v, share);
         if (nlay < BU_ROWS) b->lay[nlay].kind = BU_HEAD;   /* (option_row's sums end here) */
-        for (int i = 0; i < nlay; i++) option_row(&b->lay[i], share);
+        for (int i = 0; i < nlay; i++)
+            if (b->lay[i].kind == BU_SELECT) choice_row(page == BT_CAST ? 1 : 2);
+            else option_row(&b->lay[i], share);
         if (hidden) {
             tr_snprintf(t, sizeof(t), tr("SHOW %d MORE OPTIONS"), hidden);
             action(ID_MORE, t);
@@ -623,13 +636,18 @@ static void run_panel(CasePanel* p, int id)
         { ID_RENAME, N_("Give this profile another name.") },
         { ID_DELETE, N_("Delete this profile's file.") },
         { ID_USE, N_("Your options become the profile's. The seed stays.") },
-        { ID_ALLCAST, N_("Original: everyone looks as in the original game. Random: everyone gets a random model. Choose Individually: a row for each character.") },
+        { ID_ALLCAST, N_("Everyone you do not play as, and the monsters of the cutscenes. Original: as in the original game. Random: each gets a random model. Choose Individually: a row for each.") },
         { ID_ALLFOES, N_("Original, random models, or a row for each enemy. Only the look changes; moves, hits and sounds stay. Creatures not shaped like a person (dogs, spiders, bats) cannot be changed.") },
     };
     int n;
     tr_snprintf(p->title, sizeof(p->title), "%s", case_at(&b->ui)->label);
     for (size_t k = 0; k < sizeof(help) / sizeof(help[0]); k++) if (help[k].id == id) tr_snprintf(p->text, sizeof(p->text), "%s", tr(help[k].text));
     if (id >= ID_PROF && id < ID_PROF + PROF_MAX) tr_snprintf(p->text, sizeof(p->text), "%s", tr("A saved profile: load, overwrite, rename or delete it."));
+    if (id >= ID_PRESET && id < ID_OPT) {
+        const char *d = preset(id - ID_PRESET, "description"), *t = tr("Change what you like afterwards and save it under your own name.");
+        int rtl = lang_rtl(d);   /* (Arabic is in display order: what is read first stands last) */
+        tr_snprintf(p->text, sizeof(p->text), "%s %s", rtl ? t : d, rtl ? d : t);
+    }
     if (id == ID_USE) {
         n = diff_rows(b->w, b->v, 0);
         tr_snprintf(p->line[0], sizeof(p->line[0]), tr("Options changed: %d"), n);
@@ -702,7 +720,7 @@ static void option_panel(CasePanel* p, const BuRow* r, int item)
         tr_snprintf(p->why, sizeof(p->why), "%s", tr("Too few weapons are ticked under Can Start With: you start with fewer."));
     bu_shares(&b->def, b->v, share);
     if (share[item] > 0) tr_snprintf(p->line[2], sizeof(p->line[2]), tr(tab() == BT_ENEMIES ? N_("About %d.%d of 100 enemies") : N_("About %d.%d of 100 pickups")), share[item] / 10, share[item] % 10);
-    else if (!share[item] && b->v[item]) tr_snprintf(p->why, sizeof(p->why), "%s", tr("Not placed: no weapon that uses it can be found."));
+    else if (!share[item] && b->v[item]) tr_snprintf(p->why, sizeof(p->why), "%s", tr("Only placed if you start with a weapon that uses it."));
 }
 
 static void panel(CasePanel* p)
@@ -723,14 +741,30 @@ static void panel(CasePanel* p)
 static void say(const char* m) { case_say(&b->ui, m); }
 static void go_view(int view, int id) { b->view = view; build(); if (id) case_goto(&b->ui, id); }
 static void refresh(void) { b->nprof = prof_list(b->dir, b->names, PROF_MAX); b->listed = SDL_GetTicks(); }
-static int prof_id(const char* name) { for (int i = 0; i < b->nprof; i++) if (!strcmp(b->names[i], name)) return ID_PROF + i; return ID_SAVE; }
+static int prof_id(const char* name) { if (b->preset) return ID_PRESET + b->preset - 1; for (int i = 0; i < b->nprof; i++) if (!strcmp(b->names[i], name)) return ID_PROF + i; return ID_SAVE; }
 
 static void open_profile(const char* name)
 {
     char err[96] = "";
     if (name != b->prof) snprintf(b->prof, sizeof(b->prof), "%s", name);
+    b->preset = 0;
     b->bad = prof_load(b->dir, name, &b->def, b->w, &b->left, err, sizeof(err));
     if (b->bad) host_log("biorand: the profile \"%s\" is not read (%d) %s\n", name, b->bad, err);
+}
+static void preview(int id)   /* what loading the opened profile changes; id: its row when that is nothing */
+{
+    if (diff_rows(b->w, b->v, 0)) go_view(VW_LOAD, ID_USE);
+    else { case_goto(&b->ui, id); say(tr("You already have this profile's options.")); }
+}
+/* a ready-made profile is only read: no page with OVERWRITE, RENAME and DELETE, straight to what it changes. Taken over, its
+   options are the player's own as any profile's are (biorand-native.json), to change and to save under a name */
+static void open_preset(int i)
+{
+    b->preset = i + 1;
+    b->bad = 0;
+    b->left = prof_preset(bj_at(b->presets, i), &b->def, b->w);
+    snprintf(b->prof, sizeof(b->prof), "%s", preset(i, "name"));
+    preview(ID_PRESET + i);
 }
 static void save_as(const char* name)
 {
@@ -740,6 +774,7 @@ static void save_as(const char* name)
     if (bad) CallSystemSe(0, 1);
     host_log("biorand: profile \"%s\" %s\n", name, bad ? "not saved" : "saved");
     refresh();
+    b->preset = 0;
     if (b->view) open_profile(name); else case_goto(&b->ui, prof_id(name));
     say(t);
 }
@@ -993,6 +1028,7 @@ static int chosen(void)   /* Confirm on the row; 1: out of the screen's rows (th
     if (id == ID_LOAD && b->bad) { CallSystemSe(0, 1); return 0; }
     CallSystemSe(0, 3);
     if (id >= ID_PROF && id < ID_PROF + b->nprof) { open_profile(b->names[id - ID_PROF]); go_view(VW_PROF, ID_LOAD); return 0; }
+    if (id >= ID_PRESET && id < ID_OPT) { open_preset(id - ID_PRESET); return 0; }
     switch (id) {
     case ID_GO: return 1;
     case ID_SEED: tg_open("Seed", "", 10, TGK_DIGITS, 0); b->typing = TY_SEED; break;
@@ -1015,9 +1051,7 @@ static int chosen(void)   /* Confirm on the row; 1: out of the screen's rows (th
     case ID_FOLDER: SDL_CreateDirectory(b->dir); rec_open_folder(b->dir); break;
     case ID_LOAD:
         open_profile(b->prof);   /* (the file as it is now) */
-        if (b->bad) break;
-        if (diff_rows(b->w, b->v, 0)) go_view(VW_LOAD, ID_USE);
-        else say(tr("You already have this profile's options."));
+        if (!b->bad) preview(ID_LOAD);
         break;
     case ID_USE:
         memcpy(b->v, b->w, sizeof(b->v));
@@ -1041,8 +1075,8 @@ static int chosen(void)   /* Confirm on the row; 1: out of the screen's rows (th
 static int back(void)   /* 1: the screen is left */
 {
     CallSystemSe(0, 0);
-    if (b->view == VW_LOAD) go_view(VW_PROF, ID_LOAD);
-    else if (b->view == VW_PROF) go_view(VW_TAB, prof_id(b->prof));
+    if (b->view == VW_LOAD && !b->preset) go_view(VW_PROF, ID_LOAD);
+    else if (b->view) go_view(VW_TAB, prof_id(b->prof));
     else return 1;
     return 0;
 }

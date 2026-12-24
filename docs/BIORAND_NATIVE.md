@@ -28,7 +28,10 @@ seed + configuration + the disc image  ->  <mods>/biorand-runs/<id>/
   give the same folder name, and byte-identical room files, on every platform.
 - The run is written to `.tmp-<id>` and renamed when complete. A failed one leaves only `failed-<id>/generation.log`
   (the newest failure), a cancelled one nothing. After a success the older runs are deleted (`BRN_KEEP_RUNS` in
-  `pc/src/host/brn.h`: 1); a run takes 360 to 400 MB and can always be made again.
+  `pc/src/host/brn.h`: 1), except those a save may need: a later generator could not make them again. `keep_list` in
+  `brn.c` keeps a run that a save of this save folder names (native files and both memory cards), one that
+  `<save_dir>/biorand/runs.ini` does not list, one with a `keep.txt` (another save folder played it too), and all of them
+  when a save can't be read. A run takes 360 to 400 MB.
 - The game plays the folder as a [mod pack](modding/README.md#mod-packs) (`pc/src/host/modpack.h`), before `mods/`.
   `mod.ini` holds `[behaviours]` (all five on), `[run]` (id, seed, the seeds and options of the game's own
   randomizers, the Gold Lugers' rounds, [who looks like whom](#looks)) and `[locks]`.
@@ -40,7 +43,7 @@ seed + configuration + the disc image  ->  <mods>/biorand-runs/<id>/
 | `pc/biorand/routing/` | the key router and its softlock solver, a port of common's `Routing/*.cs`; knows nothing of this game |
 | `pc/biorand/core/` | the decisions, without a disc: `brn_config.c` (options, configurations, run codes), `rng.h`, `classic_randomizer.cpp` (the pipeline), `doors`, `locks`, `keys`, `items`, `mod_builder` (the decisions kept), `gen_log` |
 | `pc/biorand/cvx/` | this game's files: `disc`, `rooms` and `doors` (the room and door edits), `lz` (compression), `spoiler`, `mod_writer` |
-| `pc/biorand/data/` | `cvx_options.json` (the options) and `cvx_map.json` (the map), embedded at build time |
+| `pc/biorand/data/` | `cvx_options.json` (the options), `cvx_presets.json` (the ready-made profiles) and `cvx_map.json` (the map), embedded at build time |
 | `pc/biorand/capi.h` | the C interface |
 | `pc/biorand/tool/main.cpp` | the command-line tool |
 | `pc/src/host/brn.c` | the game's side: loads the module, generates on a thread, plays, prunes, `runs.ini` |
@@ -146,6 +149,10 @@ The text is untrusted: at most 1 MB, unknown and missing options counted for the
 `recvx-biorand --export-profile` writes one. The game keeps them in `<save>/biorand/profiles/` (`brn_ui.c`;
 [MENUS.md](MENUS.md)).
 
+**Ready-made profiles** are the array in `data/cvx_presets.json`, each a profile in our own form that names only what
+differs from the default. To add one, add an entry there and rows for its name and description to `tr_table.inc` (ctest
+`menu_tr` asks for them; `brn_ui` checks the entry's options, `biorand_presets` that its runs can be finished).
+
 **Where the screen shows an option** follows from its id and its page (`brn_ui.c`): a new one gets a row on its page's tab by
 itself. ctest `brn_ui` fails when an option of the definition is on no tab, or on two.
 
@@ -246,9 +253,11 @@ row COPY RUN CODE (there once START GAME made the run) and the partner's PASTE R
 | `biorand_routing` | the router: common's own tests ported, golden routes |
 | `brn_config` | JSON, options, canonical configurations, run codes, profiles, looks: values, golden draws, round trips |
 | `brn_ui` | the screen's model: every option on exactly one tab, Simple, Min and Max, shares, the lock gate, profile names and files (bad names, broken, huge, foreign, round trip) |
+| `brn_keep` | which older runs a GENERATE deletes: never one a save needs, none when a save can't be read; an older generator's run still plays |
 | `biorand_golden` | the whole pipeline without a disc: one digest, equal on every platform; retries, cancel, folders |
 | `biorand_keys`, `biorand_locks`, `biorand_doors`, `biorand_doors_locks` | many seeds each; a second, independent walk must reach every key and the end |
-| `biorand_sweep` | one option one step: what moves, and that nothing unrelated does |
+| `biorand_presets` | the same walk over runs of the ready-made profiles in turn |
+| `biorand_sweep` | one option one step: what moves, and that nothing unrelated does; a higher item rate never gives fewer; ammo for every weapon |
 | `biorand_lint` | the determinism rules in the source |
 | `cvx_map`, `cvx_map_disc` | the map, alone and against the disc |
 | `biorand_disc` | the written rooms parse and give what `run.json` says |

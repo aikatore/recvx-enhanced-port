@@ -188,13 +188,15 @@ opens a tabbed screen of its own ("Case File", the same in both menu styles) und
   Models to Draw From opens the same page with check boxes: Select All, Deselect All, Default, and per game a row that
   ticks all of it, with its count. A model not imported here is grey and says "Not Imported"; it can still be chosen. For enemies each game lists
   its zombies and monsters first, then its people. Enemy Rates are grey unless Enemy Selection is Custom, and say so.
-- **Character Models** and **Enemy Models**, the first row of the two tabs, decide what stands below (`brn_ui.c` `bu_shown`):
-  Original, no model rows; Random, only the Random Models section (what is drawn from, and for characters Everyone
-  Different and Keep Their Look); Choose Individually, a row for each, and Random Models while somebody who draws from it is on Random.
-  The voices' row is there unless Character Models is Original, the enemy randomizer and its rates always. It is no option of the
-  definition: it is read from the rows (all Original, all Random, else Choose Individually), so profiles and run codes set it.
-  Choose Individually stays while the screen is open, and its choices come back after a look at Original or Random.
-  A group that is all Original or all Random is one line of CHANGES.
+- **PLAYED BY YOU** (CHARACTERS, at the top, always there): Claire and Chris, each Original, Random or a model. No selector writes them.
+- **Other Characters** (CHARACTERS, under IN CUTSCENES: Steve, Wesker, Alfred, Alexia, Rodrigo and Monsters) and **Enemy Models** (the
+  first row of ENEMIES) decide what stands below (`brn_ui.c` `bu_shown`): Original and Random, no rows; Choose Individually, a row
+  for each. The Random Models section (what is drawn from, and for characters Everyone Different and Keep Their Look) is there while
+  somebody who draws from it is on Random, Claire and Chris too; the voices' row while anybody is not Original; the enemy randomizer
+  and its rates always. Everyone Different: nobody who is drawn gets the model or the person chosen for somebody else.
+  The selector is no option of the definition: it is read from its rows (all Original, all Random, else Choose Individually), so
+  profiles and run codes set it. Choose Individually stays while the screen is open, and its choices come back after a look at
+  Original or Random. A group that is all Original or all Random is one line of CHANGES, Claire and Chris have their own.
 - CHANGES lists what differs from the defaults, "old > new"; Confirm resets the row, RESET ALL OPTIONS all of them.
 
 Controls: Up / Down change the row and never a value. Left / Right change the value, held they repeat and then go in
@@ -212,6 +214,10 @@ says how many, and its last row (SHOW n MORE OPTIONS) shows them.
 AS... suggests a free name in the character grid, so READY is enough on a gamepad. A profile's row opens its page: LOAD
 (first lists what changes; nothing is changed before USE THESE OPTIONS), OVERWRITE, RENAME, DELETE (both ask). Files are read as untrusted
 text: at most 1 MB, a broken one says so and changes nothing, unknown options are left out and counted.
+
+**Ready-made profiles** (Relaxed, Survival, Chaos) stand above them and come with the game (`pc/biorand/data/cvx_presets.json`,
+[BIORAND_NATIVE.md](BIORAND_NATIVE.md)). Confirm shows what one changes, USE THESE OPTIONS takes it. They can't be
+changed: what is taken over are the player's own options, to be changed and saved with SAVE OPTIONS AS... like any others.
 
 The seed and the options in use are kept in `<save>/biorand-native.json`, not in `recvx.ini`. The EXTRA
 submenu with four rows (BIORAND, BIORAND LEGACY, BATTLE GAME, IMPORT) is set as the title menu's five-row layout.

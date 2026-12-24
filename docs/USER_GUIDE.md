@@ -733,7 +733,7 @@ inventory. It is based on [BioRand](https://github.com/biorand) by IntelOrca. EX
 |---|---|---|
 | What it is | the randomizer built into the game | BioRand's own program, run by the game |
 | Works on | Windows, Linux and Android; ISO or CHD | Windows and Linux (64-bit), ISO only; Android plays imported packs |
-| Needs | nothing extra, no internet; about 400 MB | a 7 MB download once; about 4 GB free while generating |
+| Needs | nothing extra, no internet; about 400 MB for each game kept | a 7 MB download once; about 4 GB free while generating |
 | Share a game with | a run code | a seed string |
 
 Start with BIORAND. The rest of this section is about it; BIORAND LEGACY is described in modding/README.md,
@@ -751,7 +751,8 @@ Start with BIORAND. The rest of this section is about it; BIORAND LEGACY is desc
 The same seed with the same options gives the same game again. **NEW GAME** with **Game Type: BioRand** in GAME SETUP does
 the same with the settings you left here.
 
-Only the newest generated game stays on your disk. Older ones are deleted, and made again when you load their save.
+The newest generated game stays on your disk, and every older one that a save still needs (about 400 MB each). Games no
+save needs are deleted at the next GENERATE. If a save can't be read, nothing is deleted.
 
 ### Change the options
 
@@ -765,9 +766,9 @@ Only the newest generated game stays on your disk. Older ones are deleted, and m
 
 With the mouse or a finger, drag the handles. Min cannot be higher than Max.
 
-- **ITEMS** has a row for every item. The number at its end is its share of the pickups. The game places the
-  rarest items first and the most frequent ones get the places left, so raising a rate a little can even lower that
-  item's own share: go by the numbers.
+- **ITEMS** has a row for every item. The number at its end is its share of the pickups: a higher rate means more of
+  that item and a little less of the others, 0 means none. The four grenade types share one rate. Ammo is only placed
+  for weapons you can find or start with.
 - **CHANGES** lists everything that is not at its default. Confirm resets one row, **RESET ALL OPTIONS** all of them.
 
 ### Save your options: profiles
@@ -778,6 +779,15 @@ With the mouse or a finger, drag the handles. Min cannot be higher than Max.
 A profile holds the options, not the seed. Its page can also overwrite, rename and delete it. Profiles are files in the save
 folder, `biorand/profiles/`. Put a file you got from somebody else there (**OPEN PROFILE FOLDER** opens it) and it shows
 in the list.
+
+### Ready-made profiles
+
+RUN also has three profiles to start from. Choose one, look at what it changes, then **USE THESE OPTIONS**. After that
+change whatever you like and keep your version with **SAVE OPTIONS AS...**; the ready-made one stays as it is.
+
+- **Relaxed**: more healing and ammo, two weapons to start with, mostly zombies.
+- **Survival**: little ammo and weak healing, only a handgun to start with, tougher enemies.
+- **Chaos**: all rooms, any enemy anywhere and more of them, random looks and voices, a random start.
 
 ### Options worth knowing
 
@@ -792,11 +802,11 @@ in the list.
 - **ENEMIES** (off): random enemies and extra enemies. With **Enemy Selection: Custom** you set how often each enemy
   comes under Enemy Rates. While you play, GAME SETUP shows the enemy, cast and voice settings greyed: this game was made
   with them.
-- **CHARACTERS**: **Character Models** decides for all: **Original**, **Random** (everybody gets a random model) or **Choose
-  Individually**, which shows a row per character: Original, Random or a model. Confirm on a character opens a list with
-  a 3D view; L1 / R1 jump to the next game there. Claire's and Chris's look counts in
-  the whole game, the others' in cutscenes. Original is the game's own look, also if you
-  set another one in GAME SETUP before. A look you choose there during the game replaces it.
+- **CHARACTERS**: **Claire** and **Chris** are who you play as, each Original, Random or a model; their look also shows in
+  cutscenes. **Other Characters** decides for everybody else in the cutscenes: **Original**, **Random** (each gets a random model) or
+  **Choose Individually**, which shows a row per character. So you can pick your own look and still randomize the others.
+  Confirm on a character opens a list with a 3D view; L1 / R1 jump to the next game there. Original is the game's own look, also
+  if you set another one in GAME SETUP before. A look you choose there during the game replaces it.
 - **Enemy Models** (on ENEMIES): the same for Zombies, Hunters, the Tyrant and others. Only the look changes; dogs, spiders and
   bats cannot be changed. **Monsters** on CHARACTERS does it for the monsters only cutscenes show.
 - **Voices Match Used Character** (on): a character shown as somebody else speaks with that one's voice. Off: the original voices.
@@ -844,9 +854,9 @@ play together. A game created at the hub's HUB TERMINAL offers only BioRand Lega
 
 ### Saves
 
-A save remembers its BioRand game; load it like any other. If the generated files are gone, the game offers to make them
-again. That works as long as your version still has the same generator; after an update that changed it, the message
-names the version that made the save. Finish a BioRand game before updating if you want to be safe.
+A save remembers its BioRand game; load it like any other. Its generated files stay on your disk as long as the save
+exists, so it also loads after an update. If you deleted the files yourself, the game offers to make them again. That
+works as long as your version still has the same generator; otherwise the message names the version that made the save.
 
 ### Known limits
 
@@ -982,7 +992,8 @@ opened from RecompLauncher on Android, only leaves out its update notice.
 | "Cannot reserve game memory" | another program (an overlay or antivirus) takes the game's memory: close it or restart the computer. The log's `scratchpad at ...` line only says the game used another place, which is fine |
 | No file selector (Linux) | install the desktop portal or `zenity`, or pass the image on the command line |
 | Linux: "GLIBC_2.xx not found" | glibc 2.34 or newer needed, or build it yourself (BUILDING.md) |
-| Linux: no window or sound, "cannot open shared object" | install the 32-bit OpenGL, X11/Wayland and audio libraries |
+| Linux: no window, "cannot open shared object" | install the 32-bit OpenGL and X11/Wayland libraries, or use the 64-bit build |
+| Linux: no sound | the game tries PipeWire, PulseAudio, then ALSA and takes the first with an output. The 32-bit build needs the 32-bit sound library: `lib32-libpulse` (Arch, CachyOS), `libpulse0:i386` (Ubuntu, Mint); or use the 64-bit build. Start it with `--log`: the `audio:` lines in `recvx.log` name the output used, or why each one failed. An output is named but nothing is heard: look for the game in the desktop's volume mixer (`pavucontrol`, Playback) while it runs; a mute or a volume of 0 there is remembered for the next start. Sound on the wrong output: pick the game's output in the desktop's sound settings. To choose the sound system by hand: `SDL_AUDIO_DRIVER=pulseaudio ./recvx` (or `pipewire`, `alsa`) |
 | Linux: the mouse camera stops at the screen's edge | the log's `mouse: look by` line says how the mouse turns the camera. "No relative mode" on X11 means libXi is missing: install it (32-bit build: the 32-bit one, e.g. `lib32-libxi`, `libxi6:i386`) or use the 64-bit build |
 | Low frame rate | SETTINGS > GRAPHICS > Recommended Settings; or lower Internal Resolution, turn on Dynamic Resolution or Adaptive Smoother Motion, set a Frame Rate Limit or turn off Smoother Motion; F1 -> Performance. Run Benchmark makes a report to attach to an issue ([Benchmark and recommended settings](#benchmark-and-recommended-settings)) |
 | Too dark | Brightness, Gamma or Fog Intensity |

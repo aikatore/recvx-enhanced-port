@@ -10,9 +10,10 @@
 extern "C" {
 #endif
 
-#define BRN_KEEP_RUNS 1   /* generated runs kept in <mods>/biorand-runs: only the current one (the user: no switching between seeds; a run
-                             is ~360-400 MB and regenerates byte-identical from its seed). Deleted after a GENERATE succeeds, so a
-                             failed one keeps the old run. */
+#define BRN_KEEP_RUNS 1   /* generated runs kept in <mods>/biorand-runs: the current one (the user: no switching between seeds; a run is
+                             ~360-400 MB) and every one a save still needs (brn.c keep_list): it regenerates byte-identical from its
+                             seed, but only with the generator version that made it, and the next update may bring another. The
+                             rest is deleted after a GENERATE succeeds, so a failed one keeps the old run. */
 
 enum { BRN_IDLE, BRN_BUSY, BRN_DONE, BRN_FAILED, BRN_STOPPED };
 /* starts generating seed + config (JSON: the screen's canonical configuration): 1 started, 0 not (why: brn_gen_poll's
@@ -48,6 +49,9 @@ int      brn_enemy_looks(int c);
 int      brn_enemy_look(int c, unsigned room, unsigned slot);
 unsigned brn_looks_key(void);     /* changes with the run's looks; 0: it has none */
 
+/* a native run's save: two words of its card bytes (sys->itm[288..289], biorand_glue.c), BRN_SAVE_TAG | BRN_SHORT(id) and the seed */
+#define BRN_SAVE_OFS (0x1F4 + 4 * 288)
+#define BRN_SAVE_TAG 0x4E000000u
 /* a save (biorand_glue.c) and a co-op host (coop_glue.c) name a run by its seed and the low bits of its id: shown and
    compared as BRN_SHORT(id), 6 hex digits */
 #define BRN_SHORT(id) ((unsigned)(id) & 0xFFFFFFu)

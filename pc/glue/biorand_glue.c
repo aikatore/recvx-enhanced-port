@@ -68,8 +68,9 @@ void biorand_frame(void)
    "M9"): 'N' << 24 | the low 24 bits of its run id, and its seed (32 bits): both name its folder in <mods>/biorand-runs. */
 #define BR_W 288
 #define BR_ON 0x42000000u
-#define BR_NATIVE 0x4E000000u
+#define BR_NATIVE BRN_SAVE_TAG
 #define BR_OFFSET ((int)((char*)&((SYS_WORK*)0)->itm[BR_W] - (char*)&((SYS_WORK*)0)->version))
+_Static_assert(__builtin_offsetof(SYS_WORK, itm[BR_W]) - __builtin_offsetof(SYS_WORK, version) == BRN_SAVE_OFS, "brn.h: the words brn.c looks for in a save");
 
 static void words(unsigned int* w)
 {

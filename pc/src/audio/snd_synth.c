@@ -405,7 +405,14 @@ void snd_synth_flush(void)
 
 void snd_synth_post(const uint8_t* c, int len)
 {
-    if (!stream) { snd_synth_command(c, len); return; }
+    if (!stream) {
+        int done;
+        SDL_LockMutex(lock);   /* (the output may open now: snd_synth_attach) */
+        done = !stream;
+        if (done) snd_synth_command(c, len);
+        SDL_UnlockMutex(lock);
+        if (done) return;
+    }
     if (q_w - q_r == QLEN) snd_synth_flush();   /* the mixer is not pulling: run them now */
     q[q_w % QLEN].t = audio_clock_ns();
     q[q_w % QLEN].len = (uint8_t)len;
@@ -452,18 +459,25 @@ static void SDLCALL mix(void* ud, SDL_AudioStream* s, int additional, int total)
     }
 }
 
-void snd_synth_init(SDL_AudioDeviceID dev)
+void snd_synth_attach(SDL_AudioDeviceID dev)
 {
     SDL_AudioSpec spec = { SDL_AUDIO_S16, 2, OUT_RATE };
+    SDL_AudioStream* s;
+    if (!dev || !(s = SDL_CreateAudioStream(&spec, &spec))) return;
+    SDL_SetAudioStreamGetCallback(s, mix, NULL);
+    SDL_LockMutex(lock);   /* not in the middle of the game thread's command or ticks: from here the mixer runs them */
+    stream = s;
+    SDL_UnlockMutex(lock);
+    audio_bind(s);
+}
+
+void snd_synth_init(SDL_AudioDeviceID dev)
+{
     lock = SDL_CreateMutex();
     load_reverb_presets();
     for (int p = 0; p < SE_PORTS; p++)
         for (int c = 0; c < 16; c++) midi[p][c] = (MidiCh){ 0, 127, 64, 0x2000 };
-    if (!dev) return;
-    stream = SDL_CreateAudioStream(&spec, &spec);
-    if (!stream) return;
-    SDL_SetAudioStreamGetCallback(stream, mix, NULL);
-    audio_bind(stream);
+    snd_synth_attach(dev);
 }
 
 /* ---------------------------------------------------------------- TQ layer */
@@ -739,8 +753,10 @@ void snd_synth_update(void)
 {
     uint64_t due = ps2_vblank_count() * 4004 / 1000;
     if (stream) return;   /* the mixer ticks (mix) */
+    SDL_LockMutex(lock);
     if (due - ticks_done > 240) ticks_done = due - 240;
-    for (; ticks_done < due; ticks_done++) driver_tick();
+    for (; !stream && ticks_done < due; ticks_done++) driver_tick();
+    SDL_UnlockMutex(lock);
 }
 
 static void tq_request(int port, int tq, int ch, int vol, int pan, int pitch, int xb)

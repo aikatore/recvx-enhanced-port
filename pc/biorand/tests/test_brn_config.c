@@ -319,6 +319,36 @@ static void draws(void)
     CHECK(!brn_looks_make(&o, role, mine, 1, 5));   /* (a model chosen by itself need not be in the pool) */
     brn_looks_draw(&o, 0, a);
     CHECK(a[BRN_ROLE_WESKER] == brn_look_num("darkside/krauser-re4") && a[BRN_ROLE_ALEXIA] == BRN_DRAW_ORIGINAL && a[BRN_ROLE_RODRIGO] == BRN_DRAW_DEFAULT);
+    /* who the player chose to be is nobody else, neither the model nor another of that person: the whole game, and per room as
+       the game draws it from mod.ini */
+    for (unsigned s = 0; s < 3000; s++) {
+        static const char* const me[] = { "cvx/wesker-cutscene", "cvx/steve-cutscene", "umbrella/jill-stars", "darkside/krauser-re4" };
+        for (int r = 0; r < BRN_PERSONS; r++) role[r] = look("random");
+        role[BRN_ROLE_PLAYER] = look("default");
+        role[BRN_ROLE_CLAIRE] = look(me[s % 4]);
+        role[BRN_ROLE_CHRIS] = look(me[(s + 1 + s / 4 % 3) % 4]);
+        CHECK(!brn_looks_make(&o, role, s & 1 ? pools : mine, 1, s));
+        CHECK(brn_looks_ini(&o, 1, ini, sizeof(ini)) > 0);
+        memset(&q, 0, sizeof(q));
+        for (l = ini; *l; l = e + 1) {
+            char* eq = strstr(l, " = ");
+            if (!(e = strchr(l, '\n')) || !eq) break;
+            *e = *eq = 0;
+            CHECK(brn_looks_line(&q, &each, l, eq + 3) == 1);
+        }
+        brn_looks_draw(&o, 0, a);
+        brn_looks_draw(&q, s % 97, b);
+        for (int k = BRN_ROLE_CLAIRE; k <= BRN_ROLE_CHRIS; k++) for (int r = BRN_ROLE_CHRIS + 1; r < BRN_PERSONS; r++) {
+            char x[128], y[128];
+            CHECK(a[k] == role[k].num && b[k] == a[k] && a[r] > 0 && b[r] > 0);
+            for (int w = 0; w < 2; w++) {
+                brn_look_name(a[k], x, sizeof(x)); brn_look_name(w ? b[r] : a[r], y, sizeof(y));
+                x[strcspn(x, "(")] = y[strcspn(y, "(")] = 0;
+                CHECK(strcmp(x, y));
+            }
+        }
+    }
+    for (int r = 0; r < BRN_PERSONS; r++) role[r] = look("random");
     /* a pool with nothing left: the default, and it says so; too small a pool repeats */
     role[BRN_ROLE_STEVE] = look("darkside/* -#human -#zombie -#monster");
     CHECK(brn_looks_make(&o, role, mine, 1, 5) == 1u << BRN_ROLE_STEVE);

@@ -1,6 +1,6 @@
 #!/bin/bash
-# Pushing with the analog stick pushed all the way (which runs, while the game pushes only from its walk: modern_glue.c
-# push_pad). Eight games at once, some seconds.
+# Pushing with the analog stick pushed all the way (which runs): boxes are pushed from the run (player.c bhCPM2_act_run), the
+# statue is turned from the walk that modern_glue.c push_pad makes of it. Eight games at once, some seconds.
 #   the statue of RM_0150 (the game's only object to turn, objitm.c bhObj007), after its gas trap began: a full stick has
 #     to turn it half round, which plays the scene that ends the trap. modern: the fixed cameras' Modern controls (the
 #     stick follows the turn); tps: third person; fp: first person (its view stays, so only the turn's start is asked for).

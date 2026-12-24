@@ -215,8 +215,8 @@
         {
           "label": "Played by You",
           "items": [
-            { "id": "looks/claire", "label": "Claire", "description": "This character's model in the whole game, also in cutscenes.", "type": "model", "default": "original" },
-            { "id": "looks/chris", "label": "Chris", "description": "This character's model in the whole game, also in cutscenes.", "type": "model", "default": "original" }
+            { "id": "looks/claire", "label": "Claire", "description": "Who you play as in this character's part of the game. The look also shows in cutscenes.", "type": "model", "default": "original" },
+            { "id": "looks/chris", "label": "Chris", "description": "Who you play as in this character's part of the game. The look also shows in cutscenes.", "type": "model", "default": "original" }
           ]
         },
         {

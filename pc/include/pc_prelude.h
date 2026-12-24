@@ -153,6 +153,7 @@ int   pc_skip_door_demo(void);       /* "Skip door animations" Instant: the load
 int   pc_door_skip_pressed(int start);   /* Skippable: a press since the demo began (start: it begins now) */
 int   pc_intro_pressed(int start);       /* boot logos, intro movie, ending and credits: a press since the screen began (start: it begins now) */
 int   pc_movie_vblanks_left(int frames); /* the playing movie of that many pictures: vblanks until it would end by itself */
+int   pc_movie_frame(void);          /* the playing movie's frame on screen (29.97 a second), -1 none (or RECVX_SKIP_MOVIES) */
 int   pc_fast_loading(void);         /* "Fast loading": room sound packs and texture lists at once */
 /* mods folder (pc/src/audio/adx.c, docs/modding/README.md "The mods folder"): size of <mods>/name or -1; ADXF handle or NULL */
 int   pc_mod_file_size(const char* name);
@@ -160,6 +161,7 @@ void* pc_mod_open(const char* name);
 /* languages (pc/glue/lang_glue.c, docs/LANGUAGES.md): the language font's width of a glyph (< 0: the game's own);
    bhSetRoom's message table in the language */
 float pc_font_width(unsigned short code);
+int   pc_mes_tim(int tim);      /* bhControlMessage: a message page's wait, a European subtitle's over a movie in our frames */
 float pc_font_space(void);      /* a space's (0xFF01) advance at scale 1 */
 int   pc_font_glyph(int code, void** texlist, float* dx);   /* bhDispFont: the cell to draw (-1 none); *texlist another font's; *dx its shift */
 const unsigned short* pc_lang_mes(int which, const unsigned short* us);   /* the executable's short texts (lang.h LM_*) */
@@ -458,7 +460,7 @@ void knife_game_exit(void);   /* cheat_game_exit (bhExitGame): the knife's state
 void tps_game_exit(void);     /* cheat_game_exit (bhExitGame): the third-person camera of that game goes (tps_glue.c) */
 /* modern controls for the fixed cameras (pc/glue/modern_glue.c): nothing while they are off */
 unsigned int modern_pad(unsigned int pad);   /* pad.c bhSetPad, before knife_pad */
-unsigned int push_pad(unsigned int pad);     /* ... after modern_pad, any controls: no run against something pushable */
+unsigned int push_pad(unsigned int pad);     /* ... after modern_pad, any controls: no run against the turning statue */
 extern int push_touch;                       /* objitm.c bhObj007: the player stands against the turning statue */
 void  modern_player(void);                    /* player.c bhControlPlayer, after the mode handler */
 /* reload button (pc/glue/reload_glue.c) */
