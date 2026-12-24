@@ -138,13 +138,17 @@ endforeach()
 file(GLOB GLUE_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/glue/*.c)
 
 add_library(recvx_game OBJECT ${GAME_SOURCES} ${GLUE_SOURCES})
-# native BioRand's option definition (pc/biorand/data/cvx_options.json), embedded as bytes for EXTRA > BIORAND
-# (glue/brn_menu.c); written only when it changed, and a change of the file configures again
+# native BioRand's option definition (pc/biorand/data/cvx_options.json) and its ready-made profiles (cvx_presets.json),
+# embedded as bytes for EXTRA > BIORAND (glue/brn_menu.c); written only when they changed, and a change configures again
 set(BRN_OPTIONS ${CMAKE_CURRENT_SOURCE_DIR}/biorand/data/cvx_options.json)
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${BRN_OPTIONS})
-file(READ ${BRN_OPTIONS} brn_hex HEX)
-string(REGEX REPLACE "(..)" "0x\\1," brn_hex "${brn_hex}")
-file(CONFIGURE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/gen/brn_options.inc CONTENT "${brn_hex}0x00\n")
+set(BRN_PRESETS ${CMAKE_CURRENT_SOURCE_DIR}/biorand/data/cvx_presets.json)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${BRN_OPTIONS} ${BRN_PRESETS})
+foreach(f OPTIONS PRESETS)
+    file(READ ${BRN_${f}} brn_hex HEX)
+    string(REGEX REPLACE "(..)" "0x\\1," brn_hex "${brn_hex}")
+    string(TOLOWER ${f} f)
+    file(CONFIGURE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/gen/brn_${f}.inc CONTENT "${brn_hex}0x00\n")
+endforeach()
 target_include_directories(recvx_game PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/gen)
 target_compile_definitions(recvx_game PRIVATE main=recvx_game_main)
 target_include_directories(recvx_game PRIVATE
@@ -574,7 +578,7 @@ add_test(NAME brn_config COMMAND test_brn_config ${BRN_OPTIONS})
 add_executable(test_brn_ui tests/test_brn_ui.c src/host/brn_ui.c src/host/fileio.c biorand/core/brn_json.c biorand/core/brn_config.c biorand/core/brn_looks.c)
 target_compile_options(test_brn_ui PRIVATE -std=gnu11 -Wall -Wextra)
 target_link_libraries(test_brn_ui PRIVATE SDL3::SDL3)
-add_test(NAME brn_ui COMMAND test_brn_ui ${BRN_OPTIONS} ${CMAKE_CURRENT_SOURCE_DIR}/biorand/data/cvx_map.json ${CMAKE_CURRENT_BINARY_DIR}/brn_ui_test)
+add_test(NAME brn_ui COMMAND test_brn_ui ${BRN_OPTIONS} ${CMAKE_CURRENT_SOURCE_DIR}/biorand/data/cvx_map.json ${CMAKE_CURRENT_BINARY_DIR}/brn_ui_test ${BRN_PRESETS})
 # which generated runs a GENERATE deletes (pc/src/host/brn.c keep_list, the module's brn_prune_runs): one a save names stays
 # and plays although another generator version made it, one nothing needs goes, a damaged save deletes nothing
 add_executable(test_brn_keep tests/test_brn_keep.c src/host/modpack.c src/host/savestore.c src/host/fileio.c)

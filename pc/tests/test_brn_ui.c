@@ -446,11 +446,48 @@ static void profile_files(const char* tmp)
     CHECK(prof_list(dir, names, 3) == 3);
 }
 
+static void presets(const char* file)   /* the ready-made profiles: whole, known and only with what everybody has */
+{
+    size_t n;
+    char *text = slurp(file, &n), a[BRN_NAME_MAX], s[1200], *out = malloc(BRN_PROFILE_MAX);
+    BjNode* all = bj_parse(text, n, err, sizeof(err));
+    int lock = brn_def_find(&d, "locks/random"), dev = bu_dev;
+    CHECK(all && all->type == BJ_ARR && all->n >= 3);
+    brn_cfg_defaults(&d, w);
+    bu_dev = 1;   /* (a lock option in one must show, not be gated off) */
+    for (int i = 0; all && i < all->n; i++) {
+        const BjNode* p = bj_at(all, i);
+        const char *name = bj_str(bj_get(p, "name")), *desc = bj_str(bj_get(p, "description"));
+        BrnCounts c;
+        CHECK(name && *name && desc && *desc && bj_get(p, "config"));
+        if (!name || !desc) continue;
+        CHECK(!prof_preset(p, &d, v) && memcmp(v, w, sizeof(int) * (size_t)d.n) && !v[lock]);
+        for (int k = 0; k < i; k++) CHECK(strcmp(name, bj_str(bj_get(bj_at(all, k), "name"))));
+        for (const BjNode* k = bj_get(p, "config")->kid; k; k = k->next) {   /* no value twice, turned round or out of its range; nobody's imports */
+            int x = brn_def_find(&d, k->key), o[BRN_ITEMS];
+            const BjNode one = { .type = BJ_OBJ, .kid = &(BjNode){ .type = k->type, .b = k->b, .s = k->s, .key = k->key }, .n = 1 };
+            CHECK(x >= 0 && bj_get(bj_get(p, "config"), k->key) == k);
+            if (x < 0) continue;
+            brn_cfg_read(&d, &one, o);
+            if (o[x] != v[x]) printf("%s: %s is put right\n", name, k->key), fails++;
+            if (d.item[x].type == BRN_MODEL) CHECK(!strcmp(k->s, "original") || !strcmp(k->s, "random"));
+        }
+        /* saved as the player's own it is a profile like any other */
+        CHECK(brn_profile_write(&d, v, name, desc, out, BRN_PROFILE_MAX) > 0);
+        CHECK(!brn_profile_read(&d, out, strlen(out), t, a, sizeof(a), s, sizeof(s), &c, err, sizeof(err)) && !c.ignored && !c.missing &&
+              !strcmp(a, name) && !strcmp(s, desc) && !memcmp(t, v, sizeof(int) * (size_t)d.n));
+    }
+    bu_dev = dev;
+    bj_free(all);
+    free(text);
+    free(out);
+}
+
 int main(int argc, char** argv)
 {
     char* text;
     size_t n;
-    if (argc < 4) return 2;
+    if (argc < 5) return 2;
     text = slurp(argv[1], &n);
     if (brn_def_load(&d, text, n, err, sizeof(err))) { printf("%s\n", err); return 1; }
     free(text);
@@ -463,6 +500,7 @@ int main(int argc, char** argv)
     shares(argv[2]);
     profile_names();
     profile_files(argv[3]);
+    presets(argv[4]);
     brn_def_free(&d);
     if (fails) printf("FAILED %d\n", fails); else printf("ok\n");
     return fails != 0;

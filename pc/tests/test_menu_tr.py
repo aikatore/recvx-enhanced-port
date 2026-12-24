@@ -171,6 +171,7 @@ def main():
         texts |= unescape(import_texts(joined(rd(f))))
     texts |= array_texts(joined(rd('src/host/settings.c')), True)
     texts |= definition_texts(json.loads(rd('biorand/data/cvx_options.json')))
+    texts |= {p[k] for p in json.loads(rd('biorand/data/cvx_presets.json')) for k in ('name', 'description')}
     rows = table(rd('src/host/tr_table.inc'))
     bad = missing(texts, rows) + twice(rows)
     # self-test: a text without a row must be caught

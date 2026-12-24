@@ -765,9 +765,9 @@ save needs are deleted at the next GENERATE. If a save can't be read, nothing is
 
 With the mouse or a finger, drag the handles. Min cannot be higher than Max.
 
-- **ITEMS** has a row for every item. The number at its end is its share of the pickups. The game places the
-  rarest items first and the most frequent ones get the places left, so raising a rate a little can even lower that
-  item's own share: go by the numbers.
+- **ITEMS** has a row for every item. The number at its end is its share of the pickups: a higher rate means more of
+  that item and a little less of the others, 0 means none. The four grenade types share one rate. Ammo is only placed
+  for weapons you can find or start with.
 - **CHANGES** lists everything that is not at its default. Confirm resets one row, **RESET ALL OPTIONS** all of them.
 
 ### Save your options: profiles
@@ -778,6 +778,15 @@ With the mouse or a finger, drag the handles. Min cannot be higher than Max.
 A profile holds the options, not the seed. Its page can also overwrite, rename and delete it. Profiles are files in the save
 folder, `biorand/profiles/`. Put a file you got from somebody else there (**OPEN PROFILE FOLDER** opens it) and it shows
 in the list.
+
+### Ready-made profiles
+
+RUN also has three profiles to start from. Choose one, look at what it changes, then **USE THESE OPTIONS**. After that
+change whatever you like and keep your version with **SAVE OPTIONS AS...**; the ready-made one stays as it is.
+
+- **Relaxed**: more healing and ammo, two weapons to start with, mostly zombies.
+- **Survival**: little ammo and weak healing, only a handgun to start with, tougher enemies.
+- **Chaos**: all rooms, any enemy anywhere and more of them, random looks and voices, a random start.
 
 ### Options worth knowing
 

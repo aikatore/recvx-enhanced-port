@@ -8,8 +8,8 @@
 add_subdirectory(routing)
 set_target_properties(biorand_routing PROPERTIES POSITION_INDEPENDENT_CODE ON)   # (also in the module)
 
-# the option definition and the CVX map, embedded as bytes (written only when they changed; a change configures again)
-foreach(f brn_options:cvx_options.json cvx_map:cvx_map.json)
+# the option definition, the CVX map and the ready-made profiles (a test), embedded as bytes (written only when they changed; a change configures again)
+foreach(f brn_options:cvx_options.json cvx_map:cvx_map.json brn_presets:cvx_presets.json)
     string(REPLACE ":" ";" f ${f})
     list(GET f 0 inc)
     list(GET f 1 json)
@@ -109,6 +109,8 @@ if(NOT ANDROID)
     set_tests_properties(biorand_doors PROPERTIES TIMEOUT 600)
     add_test(NAME biorand_doors_locks COMMAND test_biorand_keys 40 1 40 doors,locks)
     set_tests_properties(biorand_doors_locks PROPERTIES TIMEOUT 600)
+    add_test(NAME biorand_presets COMMAND test_biorand_keys 60 1 60 doors,presets)   # (the ready-made profiles in turn)
+    set_tests_properties(biorand_presets PROPERTIES TIMEOUT 600)
     # the room pass on the disc (RECVX_ISO; skipped without it): written rooms parse, every slot gives what run.json says
     add_executable(test_biorand_disc tests/test_biorand_disc.cpp ../src/import/chd.c ../src/host/fileio.c
                    $<$<TARGET_EXISTS:glibc_compat>:$<TARGET_OBJECTS:glibc_compat>>)

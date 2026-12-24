@@ -338,14 +338,8 @@ namespace brn
                 s.Keep = "key stage";
 
         // weapons: one of each enabled group the start inventory does not have, to normal-priority slots first
-        struct Weapon
-        {
-            const ItemDef* D;
-            bool Enabled;
-        };
-        auto info = [&](const ItemDef& d) { return Weapon{&d, Switch("items/weapon/enabled/" + d.Kind)}; };
         std::set<std::string> groups;
-        std::vector<Weapon> placed;
+        std::vector<const ItemDef*> placed;
         std::vector<Given> have = _mod.Inventory;   // (and a weapon the key stage placed: the Shotgun a door requires)
         for (const Slot& s : slots)
             if (_mod.KeySlots.count(s.Key) && _mod.Slots.count(s.Key))
@@ -353,7 +347,7 @@ namespace brn
         for (const Given& w : have)
             if (StartsWith(Of(cat, w.Item).Kind, "weapon/"))
             {
-                placed.push_back(info(Of(cat, w.Item)));
+                placed.push_back(&Of(cat, w.Item));
                 groups.insert(Group(Of(cat, w.Item).Kind));
             }
         // the slots in one random order (staging's one shuffle of every slot, a key per slot), split into staging's normal
@@ -377,74 +371,82 @@ namespace brn
         size_t taken = 0, nweapons = 0;
         for (const auto& [k, id] : weapons)
         {
-            Weapon w = info(Of(cat, id));
-            if (!w.Enabled || !groups.insert(Group(w.D->Kind)).second)
+            const ItemDef& w = Of(cat, id);
+            if (!Switch("items/weapon/enabled/" + w.Kind) || !groups.insert(Group(w.Kind)).second)
                 continue;
             if (taken >= queue.size())
                 break;
             int s = queue[taken++];
             give[(size_t)s] = id, amount[(size_t)s] = 0;   // (the game's own load: staging's initial amount is not written)
-            placed.push_back(w);
+            placed.push_back(&w);
             nweapons++;
-            _log.Linef("%s: weapon %s (%s, %s priority)", slots[(size_t)s].Name.c_str(), w.D->Name.c_str(), slots[(size_t)s].Room.c_str(),
+            _log.Linef("%s: weapon %s (%s, %s priority)", slots[(size_t)s].Name.c_str(), w.Name.c_str(), slots[(size_t)s].Room.c_str(),
                        slots[(size_t)s].Low ? "low" : "normal");
         }
 
-        // everything else by the distribution (ammo only for a weapon placed or carried), as staging counts it: per item
-        // ceil(w / total * slots left), the items with the fewest first (ties in the catalogue's order), each taking its
-        // count of the slots still free, the last ones what is left. Which slots: staging draws each one at random from
-        // the slots left (DequeueAny); here every (slot, item) pair has a key of its own stream and, walking the pairs by
-        // key, a pair wins when its slot is free and its item has count left - the same counts and the same chance for
+        // everything else by the distribution (ammo only for a weapon placed or carried; one whose "can be found" switch is
+        // off still wants it when the player starts with it: staging gave it none). A rate is a kind's share: the slots left
+        // are dealt out one by one, each to the kind whose rate is highest for what it holds (Sainte-Lague: rate / (2n + 1);
+        // the first one before any second), so the shares follow the rates, all slots are used and a higher rate never gets
+        // fewer. Staging counts per item ceil(w / total * slots), the items with the fewest first, the last ones what is
+        // left: every rounding up was taken from the last item, the one with the highest rate or number (more Green Herbs
+        // asked for: hardly any; Assault Rifle bullets, the highest number: none in most runs), and the four grenades had a
+        // kind's rate each. Equal claims go by a key per kind. Which slots: staging draws each one at random from
+        // the slots left (DequeueAny); here every (slot, kind) pair has a key of its own stream and, walking the pairs by
+        // key, a pair wins when its slot is free and its kind has count left - the same counts and the same chance for
         // every slot, but a slot's item depends on its own keys, so one step of a ratio moves only the slots near the
         // counts that changed (a shared draw sequence would move nearly all)
-        std::vector<std::pair<int, int>> weights;   // item, permyriad
-        long long total = 0;
+        struct KindRate
+        {
+            std::string Kind;
+            long long Rate, Quota;   // permyriad; slots
+            uint64_t Key;
+            std::vector<int> Items;
+        };
+        std::vector<KindRate> kinds;
         for (const auto& [id, d] : cat)
         {
             int w = Value(("items/distribution/" + d.Kind).c_str(), 10000, 0);
             if (w <= 0)
                 continue;
             if (StartsWith(d.Kind, "ammo/") &&
-                std::none_of(placed.begin(), placed.end(), [&](const Weapon& p) {
-                    return p.Enabled && std::find(p.D->Ammo.begin(), p.D->Ammo.end(), id) != p.D->Ammo.end();
+                std::none_of(placed.begin(), placed.end(), [&, id = id](const ItemDef* p) {
+                    return std::find(p->Ammo.begin(), p->Ammo.end(), id) != p->Ammo.end();
                 }))
                 continue;
-            weights.push_back({id, w});
-            total += w;
+            auto k = std::find_if(kinds.begin(), kinds.end(), [&, &d = d](const KindRate& x) { return x.Kind == d.Kind; });
+            if (k == kinds.end())
+                k = kinds.insert(k, {d.Kind, w, 0, Priority(seed, {"items/distribution", d.Kind}), {}});
+            k->Items.push_back(id);
         }
         std::vector<int> rest;
         for (const auto& [k, i] : order)
             if (give[(size_t)i] < 0)
                 rest.push_back(i);
-        std::vector<std::pair<long long, size_t>> counts;   // ceil count, index into weights
-        for (size_t t = 0; t < weights.size(); t++)
-            counts.push_back({((long long)weights[t].second * (long long)rest.size() + total - 1) / total, t});
-        std::stable_sort(counts.begin(), counts.end(), [](const auto& x, const auto& y) { return x.first < y.first; });
-        std::vector<long long> quota(weights.size());
-        long long left = (long long)rest.size();
-        for (const auto& [n, t] : counts)
-        {
-            quota[t] = std::min(n, left);
-            left -= quota[t];
-        }
+        for (size_t n = 0; n < rest.size() && !kinds.empty(); n++)
+            std::min_element(kinds.begin(), kinds.end(), [](const KindRate& x, const KindRate& y) {   // (min: who comes first)
+                auto held = [](const KindRate& k) { return k.Quota ? 2 * k.Quota + 1 : 0; };
+                long long a = x.Rate * held(y), b = y.Rate * held(x);
+                return a != b ? a > b : x.Rate != y.Rate ? x.Rate > y.Rate : x.Key < y.Key;
+            })->Quota++;
         struct Pair
         {
             uint64_t Key;
             int Slot, Type;
         };
         std::vector<Pair> pairs;
-        pairs.reserve(rest.size() * weights.size());
+        pairs.reserve(rest.size() * kinds.size());
         for (int s : rest)
-            for (size_t t = 0; t < weights.size(); t++)
-                pairs.push_back({Priority(seed, {slots[(size_t)s].Name, "item", weights[t].first}), s, (int)t});
+            for (size_t t = 0; t < kinds.size(); t++)
+                pairs.push_back({Priority(seed, {slots[(size_t)s].Name, "item", kinds[t].Kind}), s, (int)t});
         std::sort(pairs.begin(), pairs.end(), [](const Pair& x, const Pair& y) {
             return x.Key != y.Key ? x.Key < y.Key : x.Slot != y.Slot ? x.Slot < y.Slot : x.Type < y.Type;
         });
         for (const Pair& pr : pairs)
-            if (give[(size_t)pr.Slot] < 0 && quota[(size_t)pr.Type] > 0)
+            if (KindRate& k = kinds[(size_t)pr.Type]; give[(size_t)pr.Slot] < 0 && k.Quota > 0)
             {
-                quota[(size_t)pr.Type]--;
-                const ItemDef& d = Of(cat, weights[(size_t)pr.Type].first);
+                k.Quota--;
+                const ItemDef& d = Of(cat, k.Items[Rng(seed, {slots[(size_t)pr.Slot].Name, "which"}).Below((uint32_t)k.Items.size())]);   // (which grenades)
                 int lo = std::max(1, std::min(d.Max, Value(("items/stack/min/" + d.Kind).c_str(), 1, 1)));
                 int hi = std::max(lo, std::min(d.Max, Value(("items/stack/max/" + d.Kind).c_str(), 1, d.Max)));
                 give[(size_t)pr.Slot] = d.Id;
@@ -475,6 +477,6 @@ namespace brn
             moved++;
         }
         _log.Linef("items: %d slots, %d randomized (%d weapons), %d kept, %d the key stage's; %d item kinds by the distribution", (int)slots.size(),
-                   moved, (int)nweapons, kept, keys, (int)weights.size());
+                   moved, (int)nweapons, kept, keys, (int)kinds.size());
     }
 }

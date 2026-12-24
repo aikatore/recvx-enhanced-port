@@ -215,6 +215,10 @@ AS... suggests a free name in the character grid, so READY is enough on a gamepa
 (first lists what changes; nothing is changed before USE THESE OPTIONS), OVERWRITE, RENAME, DELETE (both ask). Files are read as untrusted
 text: at most 1 MB, a broken one says so and changes nothing, unknown options are left out and counted.
 
+**Ready-made profiles** (Relaxed, Survival, Chaos) stand above them and come with the game (`pc/biorand/data/cvx_presets.json`,
+[BIORAND_NATIVE.md](BIORAND_NATIVE.md)). Confirm shows what one changes, USE THESE OPTIONS takes it. They can't be
+changed: what is taken over are the player's own options, to be changed and saved with SAVE OPTIONS AS... like any others.
+
 The seed and the options in use are kept in `<save>/biorand-native.json`, not in `recvx.ini`. The EXTRA
 submenu with four rows (BIORAND, BIORAND LEGACY, BATTLE GAME, IMPORT) is set as the title menu's five-row layout.
 

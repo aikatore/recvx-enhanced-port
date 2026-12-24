@@ -333,17 +333,12 @@ int bu_icon(const BrnDef* d, int item)
     return 0;
 }
 
-/* Items' arithmetic: each kind ceil(weight / total * slots), the fewest first, each what is left of the slots. How many slots
-   there are depends on the game's doors (140..240, measured): the average over them. The weapons that can be found count as
-   placed (the generator places one of each while there are free slots) */
-#define SLOTS_LO 140
-#define SLOTS_HI 240
+/* Items' arithmetic: the slots are dealt out to the kinds as their rates are (rate / all rates; a run is at most a slot or so
+   off). The weapons that can be found count as placed (the generator places one of each while there are free slots) */
 void bu_shares(const BrnDef* d, const int* v, int* tenths)
 {
-    struct { int item, w; } k[40];
-    int n = 0, on = brn_def_find(d, "items/random"), foes = brn_def_find(d, "enemies/random"), all = 0;
+    int on = brn_def_find(d, "items/random"), foes = brn_def_find(d, "enemies/random"), all = 0;
     long long total = 0;
-    double sum[BRN_ITEMS] = { 0 };
     for (int i = 0; i < d->n; i++) tenths[i] = strncmp(d->item[i].id, "items/distribution/", 19) || on < 0 || !v[on] ? -1 : 0;
     #define RATE(i) (!strncmp(d->item[i].id, "enemies/rate/", 13) ? d->item[i].min + v[i] * d->item[i].step : 0)
     if (foes >= 0 && v[foes] && custom_rates(d, v)) {
@@ -356,7 +351,7 @@ void bu_shares(const BrnDef* d, const int* v, int* tenths)
         char id[96];
         int i, w, no_gun = !strncmp(bu_kinds[a].kind, "ammo/", 5);
         snprintf(id, sizeof(id), "items/distribution/%s", bu_kinds[a].kind);
-        if ((i = brn_def_find(d, id)) < 0 || (w = d->item[i].min + v[i] * d->item[i].step) <= 0) continue;
+        if ((i = brn_def_find(d, id)) < 0 || (w = d->item[i].min + v[i] * d->item[i].step) <= 0 || tenths[i]) continue;   /* (the grenades: one kind) */
         for (int g = 0; no_gun && g < bu_kinds_n; g++)   /* a weapon for it can be found? */
             for (int s = 0; s < 4; s++)
                 if (bu_kinds[g].ammo[s] == bu_kinds[a].id) {
@@ -365,23 +360,10 @@ void bu_shares(const BrnDef* d, const int* v, int* tenths)
                     if ((e = brn_def_find(d, id)) >= 0 && v[e]) no_gun = 0;
                 }
         if (no_gun) continue;
-        k[n].item = i, k[n++].w = w;
+        tenths[i] = w;
         total += w;
     }
-    for (int slots = SLOTS_LO; n && slots <= SLOTS_HI; slots++) {
-        int order[40], count[40], left = slots;
-        for (int a = 0; a < n; a++) {
-            int c = (int)((k[a].w * (long long)slots + total - 1) / total), j = a;
-            while (j > 0 && count[order[j - 1]] > c) order[j] = order[j - 1], j--;   /* (stable) */
-            order[j] = a, count[a] = c;
-        }
-        for (int a = 0; a < n; a++) {
-            int c = count[order[a]] < left ? count[order[a]] : left;
-            sum[k[order[a]].item] += (double)c / slots;
-            left -= c;
-        }
-    }
-    for (int i = 0; i < d->n; i++) if (tenths[i] >= 0 && strncmp(d->item[i].id, "enemies/", 8)) tenths[i] = (int)(sum[i] * 1000 / (SLOTS_HI - SLOTS_LO + 1) + 0.5);
+    for (int i = 0; i < d->n; i++) if (tenths[i] > 0 && strncmp(d->item[i].id, "enemies/", 8)) tenths[i] = (int)((tenths[i] * 1000LL + total / 2) / total);
 }
 
 /* ---------------------------------------------------------------- profiles */
@@ -489,6 +471,14 @@ int prof_load(const char* dir, const char* name, const BrnDef* d, int* v, int* l
     *left = c.ignored;
     memcpy(v, got, sizeof(int) * (size_t)d->n);
     return 0;
+}
+
+int prof_preset(const BjNode* p, const BrnDef* d, int* v)
+{
+    BrnCounts c = brn_cfg_read(d, bj_get(p, "config"), v);
+    bu_order(d, v);
+    bu_gate(d, v);
+    return c.ignored;
 }
 
 static int fill(FILE* f, void* ud) { return fputs((const char*)ud, f) < 0 ? -1 : 0; }

@@ -8,6 +8,7 @@
 #define RECVX_BRN_UI_H
 #include <stddef.h>
 #include "../../biorand/core/brn_config.h"
+#include "../../biorand/core/brn_json.h"
 
 /* the model rows (BRN_MODEL): "looks/<person>", "looks/enemy/<one>" and their two pools; bu_group: 1 one of the persons'
    rows, 2 the enemies', 0 neither (a pool, cast/monsters, any other option) */
@@ -89,5 +90,9 @@ int  prof_load(const char* dir, const char* name, const BrnDef* d, int* v, int* 
 int  prof_save(const char* dir, const char* name, const BrnDef* d, const int* v);   /* 0; the folder is made */
 int  prof_rename(const char* dir, const char* from, const char* to);  /* 0, 1 another one has that name, -1 failed */
 int  prof_delete(const char* dir, const char* name);          /* 0, -1 failed */
+/* a ready-made profile, an element of biorand/data/cvx_presets.json (profiles as brn_profile_write writes them; a new one is
+   one more element, its name and description a row each in tr_table.inc): v as prof_load sets it; how many of its
+   values this version does not know (ctest brn_ui: none) */
+int  prof_preset(const BjNode* p, const BrnDef* d, int* v);
 
 #endif
