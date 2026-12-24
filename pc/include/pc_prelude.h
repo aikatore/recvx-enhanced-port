@@ -284,6 +284,9 @@ int   pc_biorand_load_text(void);                  /* ... the question's lines; 
 int   pc_biorand_box_any(void);                /* ... sub1.c ItemBoxChange: in a BioRand game Claire may box the Security Card/File and Crystal, and take key items out in 9/26 */
 void  pc_itemmdl_fade(void* op);               /* ... objitm.c bhSetAlphaFadeObject: a swapped item spot gets its own model back first (itemmdl_glue.c) */
 int   pc_pickup_rounds(int item);              /* ... sub1.c GetItem: a native BioRand run's Gold Lugers rounds, 0 otherwise (biorand_glue.c) */
+void  pc_script_item_rounds(int n);              /* ... event.c bhSv, sb_id: a native run's script-given item, how many (0: the game's); nothing in any other game */
+int   pc_script_item_amount(void);               /* ... sub1.c GetItem: 1 = an event's item keeps that amount (a native run) */
+unsigned int pc_script_swap_rounds(int item, int n);   /* ... event.c bhPlItemChangeM (3/10's skipped swap): the same for the item it puts in the bag; 0 in any other game */
 int   pc_door_lock(int trig);                  /* ... hitchk.c bhCheckExmAtari: a native run's lock keeps door trigger trig shut (its message shown): 1 (doorlock_glue.c) */
 int   pc_keep_item(int item);                  /* ... event.c bhPlItemLost: 1 = a native run's lock still needs the key: kept in the bag (doorlock_glue.c) */
 int   pc_battle_unlocked(void);               /* host.c: setting "Battle Game unlocked" (event.c bhCk: every Battle Game character) */

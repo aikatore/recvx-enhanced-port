@@ -38,7 +38,7 @@ fi
 WALK="400:up,520:up+right,560:up,640:up+circle,760:left,800:up+circle,900:down,960:-,1000:r1,1020:r1+cross,1024:r1,1040:r1+cross,1044:r1,1060:-,1100:up+left,1200:up,1300:-"
 
 run() { # BIN DIR LAST MODE INPUT [env...]
-  local bin=$1 d=$2 last=$3 mode=$4 in=$5 extra disc skip=RECVX_SKIP_MOVIES=1; shift 5
+  local bin=$1 d=$2 last=$3 mode=$4 in=$5 extra disc skip="RECVX_SKIP_MOVIES=1 RECVX_DISPLAY_HZ=2000"; shift 5
   [ -n "${movies:-}" ] && skip=
   [ "$d" = "${d%-a}" ] && extra=${ENV_B:-} disc=${ISO_B:-$ISO} || extra=${ENV_A:-} disc=$ISO
   mkdir -p "$d/save" "$d/frames" "$d/mods"

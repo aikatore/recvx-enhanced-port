@@ -1,7 +1,7 @@
 #!/bin/bash
 # Scene-while-held checks: Claire in Rockfort's music box room (1/9) with the password solved (ev_flg 164, 61: the music
 # box scene plays at entry), spawned zombies (added enemies), and the d-pad press that drops the Bandersnatch (the
-# room's events 15..19 start its scene on any direction, events 10..12). About 1 minute per case.
+# room's events 15..19 start its scene on any direction, events 10..12). About 15 seconds in all.
 #   1 held: the zombie grabs her, then the press. Passes when the scene took the held player and, once it handed her
 #     back, the item box opens (the same free-player test as the inventory, doors and examining). Before the fix the
 #     hold's flag (plp->flg 0x4) outlived the scene: she walked, but no menu, door or examine worked again and enemies
@@ -32,7 +32,7 @@ fail=0
 run() { # CASE INPUT EXIT [VAR=value ...]
   local d=$out/$1 in=$2 last=$3; shift 3
   mkdir -p "$d/save"; rm -f "$d/log.txt" "$d/recvx-crash.log" "$d/save/recvx.ini"
-  (cd "$d" && env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy RECVX_SKIP_MOVIES=1 RECVX_UPDATE_CHECK=0 \
+  (cd "$d" && env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy RECVX_AUDIO_DUMP=/dev/null RECVX_DISPLAY_HZ=2000 RECVX_SKIP_MOVIES=1 RECVX_UPDATE_CHECK=0 \
       RECVX_FLAGS=1:164,1:61 RECVX_TELEPORT=30:1:9:0 RECVX_SHOVE_TRACE=1 RECVX_INPUT="$in" RECVX_EXIT_FRAME=$last "$@" \
       timeout -s KILL 200 "$bin" "$iso" --skip-intro --legacy-menu --size 320x240 --save-dir save > log.txt 2>&1)
   l=$d/log.txt

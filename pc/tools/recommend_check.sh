@@ -23,7 +23,7 @@ check() { if [ "$1" = 1 ]; then echo "ok:   $2"; else echo "FAIL: $2"; fails=$((
 run() {
     d=$tmp/$1; shift
     mkdir -p "$d/save" "$d/mods"
-    (cd "$d" && env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy RECVX_UPDATE_CHECK=0 RECVX_MODS="$d/mods" RECVX_DETECT=1 \
+    (cd "$d" && env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy RECVX_AUDIO_DUMP=/dev/null RECVX_DISPLAY_HZ=2000 RECVX_UPDATE_CHECK=0 RECVX_MODS="$d/mods" RECVX_DETECT=1 \
         RECVX_EXIT_FRAME=${EXIT_FRAME:-420} "$@" timeout -s KILL 600 "$bin" "$iso" --skip-intro --size 640x480 --save-dir "$d/save" > "$d/log.txt" 2>&1)
 }
 has() { grep -aq "$2" "$1" && echo 1 || echo 0; }

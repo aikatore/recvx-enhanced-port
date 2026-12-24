@@ -5,7 +5,7 @@
 # must reach every spot of the room's grid and every spot the extras of seeds 1..SEEDS take ("reach"), the spot must be in
 # a camera zone of its floor as the game tests it ("cam"), the player's body must fit there ("wall") and it must not be in
 # water. Prints the rooms with flagged spots, the totals, and how many extras the rooms got per seed with Extra Enemies 8
-# (0..8, all equally likely). Passes when nothing is flagged. About 5 minutes.
+# (0..8, all equally likely). Passes when nothing is flagged. About 10 seconds.
 #   pc/tools/enemy_bounds_check.sh OUT [SEEDS]      (default 100)
 # Environment: RECVX_ISO (disc image), RECVX_BIN (binary, default build/pc/recvx), DELAY (frames per room, default 60).
 out=$1; n=${2:-100}
@@ -19,7 +19,7 @@ newgame="100:down,103:-,110:cross,113:-,160:cross,163:-,200:cross,203:-,240:cros
 tp=""; f=1
 for r in $rooms; do d=$delay; [ -z "$tp" ] && d=1; tp="$tp${tp:+,}$d:$r"; f=$((f + delay)); done
 rm -rf "$out"; mkdir -p "$out/save" "$out/mods"; echo "show_fps = 0" > "$out/save/recvx.ini"
-SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy RECVX_SKIP_MOVIES=1 RECVX_SKIP_CINE=30 RECVX_UPDATE_CHECK=0 RECVX_MODS="$out/mods" \
+SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy RECVX_AUDIO_DUMP=/dev/null RECVX_DISPLAY_HZ=2000 RECVX_SKIP_MOVIES=1 RECVX_SKIP_CINE=30 RECVX_UPDATE_CHECK=0 RECVX_MODS="$out/mods" \
 RECVX_INPUT="$newgame" RECVX_TELEPORT="$tp" RECVX_EXIT_FRAME=$((f * 3 / 2 + 300)) RECVX_INF_HEALTH=1 RECVX_ENEMY_OOB="$n" \
 timeout -s KILL 3600 "$bin" "$iso" --skip-intro --legacy-menu --size 320x240 --save-dir "$out/save" --log="$out/log.txt" > "$out/stdout.txt" 2>&1
 python3 - "$out/log.txt" <<'EOF'

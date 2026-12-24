@@ -28,7 +28,7 @@ done
 run() {
     d=$tmp/$1; shift
     mkdir -p "$d/save" "$d/mods"
-    env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy RECVX_SKIP_MOVIES=1 RECVX_UPDATE_CHECK=0 RECVX_MODS="$d/mods" \
+    env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy RECVX_AUDIO_DUMP=/dev/null RECVX_DISPLAY_HZ=2000 RECVX_SKIP_MOVIES=1 RECVX_UPDATE_CHECK=0 RECVX_MODS="$d/mods" \
         RECVX_TRACE_SND=1 RECVX_INPUT="$in" RECVX_EXIT_FRAME=1500 "$@" \
         timeout -s KILL 600 "$bin" "$iso" --skip-intro --size 640x480 --legacy-menu --save-dir "$d/save" > "$d/log.txt" 2>&1
 }

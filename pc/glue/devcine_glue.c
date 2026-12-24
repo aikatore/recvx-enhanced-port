@@ -38,9 +38,11 @@ extern int bhIfelFlg;
 extern unsigned int (*bhScenarioJmpT[256])();
 static void play_frame(void);           /* the scene list's PLAY (below) */
 static int in_room(void);
+static void say(const char* fmt, ...);
 int pc_game_menu(void);                 /* menu_glue.c: the inventory, the map, a message's choices ... */
 
 #define QUIET 15                        /* game frames without a scene that end one */
+#define CHAIN_STUCK 3600                /* RECVX_SCENE_TIMEOUT: game frames in a screen, a game over ... that count as stuck (2 minutes) */
 static int lvl_ev[16] = { -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 };   /* the event each task level runs */
 static unsigned lvl_at[16], tick;       /* when it started (devcine_frame's count) */
 static unsigned scene_last, play_at;    /* RECVX_TEST_SCENE "+frames" entries: the last frame a scene ran, the last entry's start */
@@ -124,6 +126,11 @@ void devcine_frame(void)
     if (chain)   /* a chain of scenes answers their messages (decide) and leaves a screen one opened (an item shown: decide;
                     the inventory: cancel, twice from an item's choices); game buttons (menu_glue.c menu_pad) */
         pc_test_pad = tick % 40 >= 3 ? 0 : now ? 0x800 : !scene_last || (in_room() && !pc_game_menu()) ? 0 : tick / 40 % 3 ? 0x1000 : 0x800;
+    if (chain) {   /* ... and one that no longer gets back to a room says so, for the sweep to go on (tools/scene_sweep.py) */
+        static unsigned free_at;
+        if (in_room() && !pc_game_menu()) free_at = tick;
+        else if (tick - free_at == CHAIN_STUCK) say("test: the chain is stuck (%d frames out of the room)", CHAIN_STUCK);
+    }
     if (open && now && (now != kind || r != room || strcmp(name, movie))) { ended(); open = 0; }   /* the next scene */
     if (open && !now && ++quiet >= QUIET) { ended(); open = 0; }
     if (!open && now) {

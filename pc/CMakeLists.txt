@@ -50,8 +50,8 @@ endif()
 
 # Dear ImGui (MIT) for the F1 overlay, with its SDL3 + OpenGL3 backends.
 include(FetchContent)
-FetchContent_Declare(imgui URL https://github.com/ocornut/imgui/archive/f1cc2ae15e53a861a874c3034aae6798fde194ab.tar.gz   # v1.92.9b
-                     URL_HASH SHA256=f30be7f3e2136615b1848a9afb72f6dfd8a60820ddf1c1a85997bf3b722e7cfc)
+FetchContent_Declare(imgui URL https://github.com/ocornut/imgui/archive/1ddd7ee13d12cf2663ca175141e38398fab39711.tar.gz   # v1.93.1
+                     URL_HASH SHA256=746b8d9c2e5c636cb539b5495db4085b58bf724ec6d3f91d4a2dd2e02780196f)
 FetchContent_MakeAvailable(imgui)
 add_library(imgui STATIC
     ${imgui_SOURCE_DIR}/imgui.cpp ${imgui_SOURCE_DIR}/imgui_draw.cpp
@@ -207,8 +207,8 @@ set_source_files_properties(biorand/core/brn_json.c biorand/core/brn_config.c PR
 add_library(recvx_platform OBJECT ${PLATFORM_SOURCES})
 # xxHash (BSD-2-Clause, header only): XXH3, the hash PCSX2 names its texture replacements by (src/gs/hdpack.c)
 include(FetchContent)
-FetchContent_Declare(xxhash URL https://github.com/Cyan4973/xxHash/archive/e626a72bc2321cd320e953a0ccf1584cad60f363.tar.gz   # v0.8.3
-                      URL_HASH SHA256=34e71c085636fbc1726482996d92719d0a16e6a6097970ecf2990a27b3821162 SOURCE_SUBDIR none)
+FetchContent_Declare(xxhash URL https://github.com/Cyan4973/xxHash/archive/c87183a77d67f7d37e3d2d1b7eaac5e7c695e4f0.tar.gz   # v0.8.4
+                      URL_HASH SHA256=ed9fa05b338a5b308eca0c25e93fe4ba8e3adfaa6f94bedf1f39b0a0d1010751 SOURCE_SUBDIR none)
 # bcdec (MIT / Unlicense, header only): BC1-BC7 decoding for the replacements' content check
 FetchContent_Declare(bcdec URL https://github.com/iOrange/bcdec/archive/80859ed3b7afb1c527a2a99d70c61457bea72d0c.tar.gz   # main of 2026-09-02 (no release tags)
                      URL_HASH SHA256=c54b589fd1db768994c8bb4bbe9dbd658fb9401ce56cb7a1c544cb1ca2c0a033 SOURCE_SUBDIR none)

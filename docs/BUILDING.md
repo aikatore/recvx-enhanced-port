@@ -610,7 +610,8 @@ Not ctests (they need the disc image, a GPU and more): `pc/tools/hands_check.sh 
 `DSC_IMPORT`, or its disc, `DSC_DISC`; `RECVX_BIN` for the x86_64 build) plays the player, the cutscene double and the
 cutscene cast as imported models with hands of their own and fails when an original character's hand piece is drawn
 with them (the test aid `RECVX_HANDS_CHECK`); the other `pc/tools/*_check.sh` are described on the pages of their
-features. `pc/tools/perf_bench.py` (suites `quick`, `full`, `android`; `bench BIN_A BIN_B`, `compare RUN_A RUN_B`) is the
+features. `pc/tools/scene_sweep.py OUT` plays all 541 cutscenes and lists crashes and stalls:
+[DEV_TOOLS.md](DEV_TOOLS.md#all-scenes-sweep-pctoolsscene_sweeppy). `pc/tools/perf_bench.py` (suites `quick`, `full`, `android`; `bench BIN_A BIN_B`, `compare RUN_A RUN_B`) is the
 performance regression benchmark: [DEV_TOOLS.md](DEV_TOOLS.md#performance-benchmark-pctoolsperf_benchpy).
 
 `ctest -E 'rdv_paths|rdv_nat|rdv_handover|hub_load|hub_cli'` leaves out the timing-sensitive server tests (CI runs

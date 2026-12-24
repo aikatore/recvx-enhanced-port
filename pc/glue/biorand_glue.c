@@ -89,6 +89,23 @@ int pc_biorand_box_any(void) { return pack_behaviour(BH_BOX_KEYS); }
 /* native BioRand (docs/BIORAND_INGAME.md "M6"): the rounds a Gold Lugers pickup (item 33) is loaded with, the run's
    mod.ini [run] gold_lugers (retail empties Claire's; they fire as they are). 0 (retail) in any other game, legacy too */
 int pc_pickup_rounds(int item) { return item == 33 && brn_playing() ? pack_ini()->gold_lugers : 0; }
+/* native BioRand: an item a script gives (Steve's handover, 40-odd map slots) has no floor record to hold its amount, so
+   the generator writes it into the byte the game's "sb_id = item" instruction skips (0 on the whole disc: the game's own
+   amount). Any other game, legacy too: retail */
+void pc_script_item_rounds(int n)
+{
+    extern unsigned char override_pickup_quantity;   /* hitchk.c */
+    if (brn_playing()) override_pickup_quantity = (unsigned char)n;
+}
+int pc_script_item_amount(void) { return brn_playing(); }
+/* the item 3/10's skipped scene swaps into the bag without GetItem (retail: always the Gold Lugers, empty): n as above, or
+   what GetItem loads it with */
+unsigned int pc_script_swap_rounds(int item, int n)
+{
+    extern const unsigned int getbulletmax[156][4];   /* item.c */
+    if (!brn_playing() || item >= 156) return 0;
+    return n ? (unsigned int)n : item == 33 ? (unsigned int)pc_pickup_rounds(item) : getbulletmax[item][sys->gm_mode] | (item == 11 ? 0x8000000u : 0);
+}
 
 /* ps2_LoadScreen.c and the lobby: the save just read (card bytes from sys->version) decides this game's BioRand state
    (biorand_game): a plain save plays without BioRand, a save of the pack there with it. A BioRand save whose pack is

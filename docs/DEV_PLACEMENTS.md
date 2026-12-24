@@ -382,7 +382,7 @@ only while a message shows), `log` (the room's extras, the player, poison, the b
 `RECVX_EXTRAS_LINE='type=typewriter stage=0 room=3 case=1 ... text="Prison: Gate"'`: one more placement, a line as
 `extras.c`'s (to try one before adding it).
 
-`pc/tools/retry_check.sh OUT` (the disc image in `RECVX_ISO`; about 5 minutes): Chris killed in the prison's main gate
+`pc/tools/retry_check.sh OUT` (the disc image in `RECVX_ISO`; about 15 seconds): Chris killed in the prison's main gate
 (0/3 case 1, an extra box and planter) and the game over's retry; passes when the room is set up again from the same
 file and nothing crashed (the extras' textures loaded during the retry's room read once damaged it: `ROOM_FORMAT.md`
 "Limits and budgets", the swizzle scratch). Then a teleport to 5/1 asked for during a game over and as its continue starts:

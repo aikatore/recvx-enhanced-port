@@ -4,7 +4,7 @@
 # 1..SPOTS would stand (RECVX_ENEMY_SPOTS: spots only, nothing spawns). Every spot, those surveyed and those of the extras
 # that came, must be at least 30 units from every door trigger and entry position as the game measures them, and at least
 # 30 units from every entry position and type 0 door trigger of the room file as pc/tools/rdx.py reads it (an independent
-# check of the same rule). Prints per room how many of the eight found a spot over the surveyed seeds. About 15 minutes.
+# check of the same rule). Prints per room how many of the eight found a spot over the surveyed seeds. About 1 minute.
 #   pc/tools/enemy_door_check.sh OUT [SEED...]      (default seeds 1234 77)
 # Environment: RECVX_ISO (disc image), RECVX_BIN (binary, default build/pc/recvx), ROOMS (stg:rom:pos:case list), SPOTS
 # (surveyed seeds per room, default 50), DELAY (frames per room, default 60).
@@ -27,7 +27,7 @@ for r in $rooms; do d=$delay; [ -z "$tp" ] && d=1; tp="$tp${tp:+,}$d:$r"; f=$((f
 rm -rf "$out"; mkdir -p "$out/mods"
 for seed in $seeds; do
     d=$out/$seed; mkdir -p "$d/save"; echo "show_fps = 0" > "$d/save/recvx.ini"
-    SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy RECVX_SKIP_MOVIES=1 RECVX_SKIP_CINE=30 RECVX_UPDATE_CHECK=0 RECVX_MODS="$out/mods" \
+    SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy RECVX_AUDIO_DUMP=/dev/null RECVX_DISPLAY_HZ=2000 RECVX_SKIP_MOVIES=1 RECVX_SKIP_CINE=30 RECVX_UPDATE_CHECK=0 RECVX_MODS="$out/mods" \
     RECVX_INPUT="$newgame" RECVX_TELEPORT="$tp" RECVX_EXIT_FRAME=$((f * 3 / 2 + 300)) RECVX_INF_HEALTH=1 RECVX_ENEMY_SPOTS=${SPOTS:-50} \
     RECVX_ENEMY_RANDOM=1 RECVX_ENEMY_EXTRA=8 RECVX_ENEMY_SEED=$seed RECVX_ENEMY_VARIETY=1 \
     timeout -s KILL 3600 "$bin" "$iso" --skip-intro --legacy-menu --size 320x240 --save-dir "$d/save" --log="$d/log.txt" > "$d/stdout.txt" 2>&1 &

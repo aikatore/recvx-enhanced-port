@@ -43,7 +43,7 @@ run() { # BIN DIR INPUT LAST FROM EVERY ARGS [env...]
   mkdir -p "$d/frames" "$d/mods" "$d/save"
   [ -n "${IMPORT:-}" ] && ln -s "$(realpath "$IMPORT")" "$d/mods/import"
   { echo "show_fps = 0"; echo "difficulty_select = 0"; echo "fixed_cam_version = 1"; echo "fixed_cam_controls = 1"; [ -n "${INI:-}" ] && printf "%s\n" "$INI"; } > "$d/save/recvx.ini"
-  env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy RECVX_SKIP_MOVIES=1 RECVX_UPDATE_CHECK=0 RECVX_MODS="$d/mods" \
+  env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy RECVX_AUDIO_DUMP=/dev/null RECVX_DISPLAY_HZ=2000 RECVX_SKIP_MOVIES=1 RECVX_UPDATE_CHECK=0 RECVX_MODS="$d/mods" \
     RECVX_MENU_TRACE=1 RECVX_INTERP_T=0.5 RECVX_INPUT="$in" RECVX_DUMP_FRAMES="$d/frames" RECVX_DUMP_EVERY=$every RECVX_DUMP_FROM=$from \
     RECVX_EXIT_FRAME=$((last + 10)) "$@" \
     timeout -s KILL "$MAX_SECS" "$bin" "$ISO" --skip-intro --size 640x480 --save-dir "$d/save" $MARG $args > "$d/log.txt" 2>&1

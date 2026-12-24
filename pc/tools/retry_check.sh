@@ -7,7 +7,7 @@
 # Then a warp (F2, the scene runner) asked for during a game over: Claire's retry point in 6/0, dead in 0/5, a teleport to
 # 5/1 while the game over runs (102 frames after the death: the door never ran, stuck for good) and as the continue starts
 # (113: 6/0's scene took the motions the warp had put back, SetMtnNormal crashed in 5/1). Passes when the continue's room
-# and then 5/1 are ready. About 5 minutes in all.
+# and then 5/1 are ready. About 15 seconds in all.
 #   pc/tools/retry_check.sh OUT
 # Environment: RECVX_ISO (disc image), RECVX_BIN (binary, default build/pc/recvx).
 out=$1
@@ -19,7 +19,7 @@ input="100:down,103:-,110:cross,113:-,160:cross,163:-,200:cross,203:-,240:cross,
 for f in $(seq 900 40 2500); do input="$input,$f:cross,$((f + 3)):-"; done   # the retry's "Yes" (its default)
 rm -rf "$out"; mkdir -p "$out/save"
 printf 'extra_objects = 1\nshow_fps = 0\n' > "$out/save/recvx.ini"
-(cd "$out" && SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy RECVX_SKIP_MOVIES=1 RECVX_UPDATE_CHECK=0 RECVX_SKIP_CINE=30 \
+(cd "$out" && SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy RECVX_AUDIO_DUMP=/dev/null RECVX_DISPLAY_HZ=2000 RECVX_SKIP_MOVIES=1 RECVX_UPDATE_CHECK=0 RECVX_SKIP_CINE=30 \
     RECVX_TELEPORT=1:0:3:0:1 RECVX_PLAYER=1 RECVX_RETRY=300 RECVX_HP=380:1 RECVX_SPAWN=400:1@3,410:1@3 RECVX_INPUT="$input" \
     RECVX_EXIT_FRAME=2600 timeout -s KILL 300 "$bin" "$iso" --skip-intro --legacy-menu --size 320x240 --save-dir save > log.txt 2>&1)
 l=$out/log.txt; fail=0
@@ -34,7 +34,7 @@ input="100:down,103:-,110:cross,113:-,160:cross,163:-,200:cross,203:-,240:cross,
 for f in $(seq 1150 20 2590); do input="$input,$f:cross,$((f + 3)):-"; done
 for x in 102 113; do
     d=$out/warp$x; mkdir -p "$d/save"
-    (cd "$d" && SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy RECVX_SKIP_MOVIES=1 RECVX_UPDATE_CHECK=0 \
+    (cd "$d" && SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy RECVX_AUDIO_DUMP=/dev/null RECVX_DISPLAY_HZ=2000 RECVX_SKIP_MOVIES=1 RECVX_UPDATE_CHECK=0 \
         RECVX_TELEPORT=300:6:0:0:0,100:0:5:0:0,$((300 + x)):5:1:0:0 RECVX_HP=700:-1 RECVX_INPUT="$input" \
         RECVX_EXIT_FRAME=2700 timeout -s KILL 300 "$bin" "$iso" --skip-intro --legacy-menu --size 320x240 --save-dir save > log.txt 2>&1)
     check "a warp $x frames after a death: the continue's room, then the warp's" \

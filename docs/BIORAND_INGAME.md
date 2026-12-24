@@ -1743,8 +1743,8 @@ items changed and a start inventory; key items and doors stay as the disc has th
   teleported to (`RECVX_TELEPORT` + `RECVX_WARP` at the pickup's trigger, the action button): every room shows each
   changed spot's new item ("Show Randomized Item Models", the shown record of 7060's sniper rifle spot and 4050's
   dragonfly-wing spot included), and the 9 pickups the scripted stand reached gave the item and amount run.json says
-  (the other 7: the warp spot did not reach the trigger); on the final generator 9 slots in 9 rooms again: 9 of 9. A script-given item (2080's flame rounds) gives the game's
-  own amount, as classic. **All-scenes sweep** (crash9370's `sweep.py` with every game a native run of seed 1, its rooms
+  (the other 7: the warp spot did not reach the trigger); on the final generator 9 slots in 9 rooms again: 9 of 9. A script-given item (2080's flame rounds) gave the
+  game's own amount, as classic (until generator 0.6.1, below). **All-scenes sweep** (crash9370's `sweep.py` with every game a native run of seed 1, its rooms
   from the run's folder; cast swaps + imported looks, and extra enemies; i686 and x86_64; 3 workers each): i686 and
   x86_64 the same per config - cast: ok 451, timeout 40, battle-game 23, not-reached 2, 16 stalls (the harness's 16 of
   every earlier sweep), 7 more ok in a chain that went on after the ending's title (no longer the run), 2 crashes;
@@ -2141,8 +2141,7 @@ the key route and the items then work on that layout; the room files get the new
     7080's to A0B0 never starts (its room script always sets the flag that blocks it).
   - The prison opening (Begin's always-on edits in 1020/1021/1030/1031 and 2021) was played from NEW GAME with
     teleports between the triggers, in runs with and without door rando and without a run: no crash, no dead end.
-    Not tried: 1031's door 2 (its key is item 86) and 2020's item 159. Steve's handover (slot 1031/g1000) gives the
-    game's own stack, not the amount run.json lists (ink ribbons x6 listed, x3 given). Devcine's scene catalogue
+    Not tried: 1031's door 2 (its key is item 86) and 2020's item 159. Devcine's scene catalogue
     reads the disc's script offsets, which these rooms' blocks move (as RM_0000's start block, M5).
   - common's `GetRemovableKeyCount` (above) is to be reported to IntelOrca; door rando routes the Eagle Plate as
     reusable meanwhile.
@@ -2152,6 +2151,13 @@ the key route and the items then work on that layout; the room files get the new
 
 - **Generator 0.6.0**: no decision changed (proofs below); a run has two more files and more `mod.ini [run]` lines, so
   its version, and with it the run id and the run codes, moved on.
+- **Generator 0.6.1: a script's item comes in the amount run.json lists** (Steve's handover, 1031/g1000, listed ink
+  ribbons x6 and gave the game's 3; so did every item a script gives: 1030, 10B0, 2080, ...). A script names only the
+  item (`Sv` sb_id, or `PlItemChangeM` for 3/10's skipped swap); its last byte is unused and 0 on the disc (checked over
+  every room by `biorand_disc`). The generator writes the amount there, and the game reads it in a native run only
+  (`pc_script_item_rounds`, `pc_script_swap_rounds`); 0 is the game's own amount. No decision changed: with the version
+  set back to 0.6.0 the golden digest is the old one. In the game: Steve's item in 5 seeds, i686 and x86_64, comes as
+  listed. Runs made by 0.6.0 keep the byte 0 and so the game's amounts.
 - **`spoiler.txt` and `hints.html`** (`pc/biorand/cvx/spoiler.cpp`, written with every run): the spoiler in the legacy
   log's syntax with the same room and item names, so F8 (`spoiler_menu.c`), BY AREA and the DOOR MAP (`spoiler.c`)
   read it as they read `log_pl0.txt` (`biorand_spoiler`: which file, by `brn_playing()`). The hint sheet is one HTML

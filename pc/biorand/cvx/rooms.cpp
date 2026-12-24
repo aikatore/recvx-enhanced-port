@@ -63,7 +63,7 @@ namespace brn
         {
             std::vector<std::pair<int, Given>> Records;   // record, what it gives (Amount: wrk_no)
             std::vector<std::pair<int, int>> Shown;       // a record shown for another: record, item
-            std::vector<std::pair<uint32_t, int>> Ops;    // a script operand: offset, item
+            std::vector<std::pair<uint32_t, Given>> Ops;  // a script operand: offset, what it gives
             std::vector<std::string> Nops;                // "0xA" or "0xA-0xB"
             int Slots = 0;
         };
@@ -90,16 +90,21 @@ namespace brn
                 size_t o = record(r);
                 d[o + 6] = (uint8_t)item, d[o + 7] = (uint8_t)(item >> 8);
             }
-            for (const auto& [o, item] : e.Ops)
+            for (const auto& [o, g] : e.Ops)
             {
+                int item = g.Item;
                 if (o + 6 > d.size())
                     Misfit(rdt, "no script at " + std::to_string(o));
                 uint8_t* p = &d[o];
                 switch (p[0])
                 {
-                case 0x08: p[2] = (uint8_t)item; break;        // Sv var, value
+                case 0x08:                                      // Sv var, value, a byte the game skips: for sb_id the amount
+                    p[2] = (uint8_t)item;                       // (0: the game's; pc_script_item_rounds)
+                    if (p[1] == 8)
+                        p[3] = (uint8_t)g.Amount;
+                    break;
                 case 0x11: p[1] = (uint8_t)item; break;        // PlItemCheck item
-                case 0xC7: p[2] = (uint8_t)item; break;        // PlItemChangeM old, new, count
+                case 0xC7: p[2] = (uint8_t)item, p[3] = (uint8_t)g.Amount; break;   // PlItemChangeM old, new, the same byte
                 case 0x7C: p[4] = (uint8_t)item; break;        // FlrAtariSet2 (room 10B's prm0)
                 case 0x06:                                      // CmpB sb_id == value
                     if (p[1] != 8 || p[2] != 0)
@@ -290,13 +295,14 @@ namespace brn
                     std::string rdt = bj_str(f) ? bj_str(f) : "";
                     Edits& ed = edits[rdt];
                     ed.Slots++;
+                    Given give = {g->second.Item, PickupQuantity(cat, g->second.Item, g->second.Amount)};
                     if (rec >= 0)
-                        ed.Records.push_back({rec, {g->second.Item, PickupQuantity(cat, g->second.Item, g->second.Amount)}});
+                        ed.Records.push_back({rec, give});
                     if (shown >= 0 && shown != rec)
                         ed.Shown.push_back({shown, g->second.Item});
                     const BjNode* offs = bj_get(bj_get(e, "offsets"), rdt.c_str());
                     for (const BjNode* o = offs ? offs->kid : nullptr; o; o = o->next)
-                        ed.Ops.push_back({Hex(bj_str(o) ? bj_str(o) : "0"), g->second.Item});
+                        ed.Ops.push_back({Hex(bj_str(o) ? bj_str(o) : "0"), give});
                     const BjNode* nops = bj_get(bj_get(e, "nop"), rdt.c_str());
                     for (const BjNode* o = nops ? nops->kid : nullptr; o; o = o->next)
                         ed.Nops.push_back(bj_str(o) ? bj_str(o) : "0");
@@ -305,7 +311,7 @@ namespace brn
         }
         if (!mod.Inventory.empty())
             edits["1000"];   // (room 0/0: the start inventory)
-        std::map<std::string, DoorEdits> doors = PlanDoors(map, mod);   // (Begin's patches in every run)
+        std::map<std::string, DoorEdits> doors = PlanDoors(map, cat, mod);   // (Begin's patches in every run)
         for (const auto& d : doors)
             edits[d.first];
 

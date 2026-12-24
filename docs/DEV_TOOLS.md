@@ -123,8 +123,35 @@ a camera pan as a room is entered, a lever, a close-up (many of the 600 cinema e
   (from 0; also the ones whose first event another shares). `+frames:...`: that many frames after the previous scene
   ended, a chain played to the ends (`RECVX_SCENE_TIMEOUT=frames`: the next one anyway that long after the previous
   started, `test: scene timeout`; decide is pressed every 40 frames while a scene runs, for its messages, and
-  decide/cancel while a screen it opened is up).
+  decide/cancel while a screen it opened is up). `test: the chain is stuck (n frames out of the room)`: once, when a chain
+  found no way back to a room for 3600 game frames (a screen its presses do not close, a game over).
 * `RECVX_SCENE_LIST=path`: the list written there once read (with the save menu's room names).
+
+# All-scenes sweep (`pc/tools/scene_sweep.py`)
+
+Plays every cutscene of the disc (541, the Scenes tab's list, read at run time) to its end in headless games and says for
+each whether it ended, ran too long, got stuck, hung or crashed: the proof for a change to enemies, scenes, the player's
+state or models. Linux, Python 3, the disc (`RECVX_ISO`); a new output folder outside the repo (it holds texts of the disc).
+
+```sh
+unshare -rn python3 pc/tools/scene_sweep.py /tmp/sweep-new --bin build64/pc/recvx -w 6 --config extra \
+    --compare /tmp/sweep-old/result.txt        # exit status 1: a crash, a hang, or a scene whose status changed
+```
+
+`--config cast` needs `--ini` (a settings file) and `--mods` (a copy of a mods folder with imports). A worker's settings
+(seed, looks, options) depend on its number, so compare runs with the same number of workers. A crash's scene again:
+`--scenes 230,237,244 --settings-of 6` (the scenes that worker had played before it, and its number).
+
+By default nothing waits for the clock. `RECVX_AUDIO_DUMP=/dev/null` takes the vblank wait out (one vblank per wait, the
+sound driver's clock is the sample count) and `RECVX_DISPLAY_HZ=2000` the render thread's: the 541 scenes take
+7 to 10 minutes with 6 workers instead of 83, with the same result for each scene (16 threads, an RTX 4090).
+`identity_check.sh` (but its movie: the decoder goes by the clock), `layout_check.sh`, `screens_check.sh`, `scene_grab_check.sh`, `hands_check.sh`, `retry_check.sh`,
+`room_ambience_check.sh`, `recommend_check.sh`, `test_voice_plan_game.py` and the `enemy_bounds`, `_door`, `_floor` and
+`_revisit` checks run the same way (`enemy_rates_check.sh` not: its 36 games at once are held up by the machine, not the clock).
+
+What such a run cannot see (`--real-time` can): the sound device's callback thread and its races with the game, underruns,
+alarms and fades that go by the wall clock, and what depends on images presented between two game frames. Movies are
+skipped in both. Co-op checks stay in real time: two games and a network keep each other's clock.
 
 # Performance benchmark (`pc/tools/perf_bench.py`)
 
