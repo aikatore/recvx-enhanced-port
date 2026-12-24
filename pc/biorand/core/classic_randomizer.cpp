@@ -171,7 +171,7 @@ namespace brn
         for (int r = 0; r < BRN_ROLES; r++)
         {
             if (empty >> r & 1)
-                _log.Linef("looks/%s: no model to draw from is chosen: as without the option", brn_role_name[r]);
+                _log.Linef("looks/%s: no model to draw from is chosen: the game's own look", brn_role_name[r]);
             if (!num[r] || num[r] == BRN_DRAW_ORIGINAL)   // (as it always was: no decision)
                 continue;
             bool enemy = r >= BRN_PERSONS, room = (enemy || (each && r > BRN_ROLE_CHRIS)) && o.role[r].num == BRN_DRAW_POOL;

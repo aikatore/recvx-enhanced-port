@@ -420,6 +420,10 @@ static void profiles(const BrnDef* d)
         CHECK(!brn_cfg_looks(d, def, 7, &o, &each) && brn_looks_ini(&o, each, ini, sizeof(ini)) > 0);
         for (char* p = ini; (p = strstr(p, "look_")); p++) k += strstr(p, "= original") == strchr(p, '=');
         CHECK(k == 7 && strstr(ini, "look_claire = original\n") && strstr(ini, "look_steve = original\n") && !strstr(ini, "look_zombie"));
+        k = brn_cfg_model(&d->item[brn_def_find(d, "looks/claire")], "cvx/cerberus cvx/bat");   /* (a list of nobody who can act: Original too) */
+        def[brn_def_find(d, "looks/claire")] = k;
+        CHECK(brn_cfg_looks(d, def, 7, &o, &each) == 1 << BRN_ROLE_CLAIRE && o.role[BRN_ROLE_CLAIRE].num == BRN_DRAW_ORIGINAL);
+        def[brn_def_find(d, "looks/claire")] = 0;
         CHECK(brn_cfg_model(&d->item[brn_def_find(d, "looks/claire")], "default") == 0);   /* (a profile's "default": Original) */
     }
     {   /* the pools' defaults: this game's persons, its zombies and monsters */

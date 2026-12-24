@@ -295,7 +295,9 @@ int brn_cfg_looks(const BrnDef* d, const int* v, unsigned seed, BrnLooks* o, int
     if (v[at[4]] == 1) role[BRN_ROLE_MONSTERS].kind = BRN_LOOK_RANDOM;
     *each = v[at[3]] == 1;
     const BrnLook* const pool[2] = { brn_cfg_look(&d->item[at[0]], v[at[0]]), brn_cfg_look(&d->item[at[1]], v[at[1]]) };
-    return (int)brn_looks_make(o, role, pool, v[at[2]] == 1, seed);
+    unsigned empty = brn_looks_make(o, role, pool, v[at[2]] == 1, seed);
+    for (int r = BRN_ROLE_CLAIRE; r < BRN_PERSONS; r++) if (empty >> r & 1) o->role[r].num = BRN_DRAW_ORIGINAL;   /* (nothing to draw from) */
+    return (int)empty;
 }
 
 /* ---------------------------------------------------------------- profiles */
