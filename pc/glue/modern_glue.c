@@ -156,6 +156,23 @@ unsigned int modern_pad(unsigned int pad)
     return pad;
 }
 
+/* pad.c bhSetPad, after tps_pad and modern_pad: against the turning statue of 0/15 a run is a walk, with any
+   controls. The game turns it only from the walk (objitm.c bhObj007, which sets push_touch), and the modern controls'
+   stick pushed all the way always runs. Boxes need nothing here: the run pushes them too (player.c bhCPM2_act_run).
+   The walk is kept for PUSH_HOLD frames after a contact, or the run could come back every other frame. */
+#define PUSH_HOLD 4
+int push_touch;
+unsigned int push_pad(unsigned int pad)
+{
+    static int left;
+    if (push_touch) left = PUSH_HOLD;
+    else if (left > 0) left--;
+    push_touch = 0;
+    if ((pad & 0x401) == 0x401 && plp && plp->mode0 == 1 && plp->mode1 == 0) return left ? pad & ~0x400 : pad;
+    left = 0;
+    return pad;
+}
+
 /* player.c bhControlPlayer, after the mode handler: turn towards the direction; not in the
    game's own turns (the quick turn, auto-aim) or special moves. Free aim (the "Aim (no auto-aim)"
    row, pad.c; fixed cameras, any controls): the turn to a target that raising the weapon or

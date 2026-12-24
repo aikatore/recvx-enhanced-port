@@ -1193,6 +1193,10 @@ village, collision. The render thread (GS emulation, replays: `r_exec`, `r_inter
   those bits to the game (tank controls), the stick past its dead zone wins over them. recvx.ini
   carries `fixed_cam_version = 1`; in a file without it a Modern `1` (the default then, always
   written) becomes Combined, a Classic `0` stays.
+  Boxes are pushed from the walk and, on PC, from the run (`bhCPM2_act_run`); the turning statue of 0/15 (`bhObj007`)
+  turns only from the walk, while a full stick runs: `push_pad` (`bhSetPad`, after `modern_pad`, any controls) takes the
+  run bit away while `bhObj007` reports the player against the statue (`push_touch`), and 4 frames longer. Check:
+  `pc/tools/push_check.sh` (ctest `push_check`).
   With "Move While Aiming (Fixed Cameras)" (`fixed_aim_walk`) `modern_pad` hands the aim to
   `aim_walk_pad` instead ([THIRDPERSON.md](THIRDPERSON.md#moving-while-aiming) "Fixed cameras").
 - **Mouse In Menus** (`pc/glue/menu_glue.c`, hook at the end of `bhSetPad`;
