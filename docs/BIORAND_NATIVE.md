@@ -28,7 +28,10 @@ seed + configuration + the disc image  ->  <mods>/biorand-runs/<id>/
   give the same folder name, and byte-identical room files, on every platform.
 - The run is written to `.tmp-<id>` and renamed when complete. A failed one leaves only `failed-<id>/generation.log`
   (the newest failure), a cancelled one nothing. After a success the older runs are deleted (`BRN_KEEP_RUNS` in
-  `pc/src/host/brn.h`: 1); a run takes 360 to 400 MB and can always be made again.
+  `pc/src/host/brn.h`: 1), except those a save may need: a later generator could not make them again. `keep_list` in
+  `brn.c` keeps a run that a save of this save folder names (native files and both memory cards), one that
+  `<save_dir>/biorand/runs.ini` does not list, one with a `keep.txt` (another save folder played it too), and all of them
+  when a save can't be read. A run takes 360 to 400 MB.
 - The game plays the folder as a [mod pack](modding/README.md#mod-packs) (`pc/src/host/modpack.h`), before `mods/`.
   `mod.ini` holds `[behaviours]` (all five on), `[run]` (id, seed, the seeds and options of the game's own
   randomizers, the Gold Lugers' rounds, [who looks like whom](#looks)) and `[locks]`.
@@ -246,6 +249,7 @@ row COPY RUN CODE (there once START GAME made the run) and the partner's PASTE R
 | `biorand_routing` | the router: common's own tests ported, golden routes |
 | `brn_config` | JSON, options, canonical configurations, run codes, profiles, looks: values, golden draws, round trips |
 | `brn_ui` | the screen's model: every option on exactly one tab, Simple, Min and Max, shares, the lock gate, profile names and files (bad names, broken, huge, foreign, round trip) |
+| `brn_keep` | which older runs a GENERATE deletes: never one a save needs, none when a save can't be read; an older generator's run still plays |
 | `biorand_golden` | the whole pipeline without a disc: one digest, equal on every platform; retries, cancel, folders |
 | `biorand_keys`, `biorand_locks`, `biorand_doors`, `biorand_doors_locks` | many seeds each; a second, independent walk must reach every key and the end |
 | `biorand_sweep` | one option one step: what moves, and that nothing unrelated does |

@@ -10,6 +10,7 @@
     can be finished.
   - Choose who you play as, and pick any model from a list with a 3D preview.
   - Save your options as **profiles**.
+  - A game stays on your disk as long as one of your saves needs it (about 400 MB each).
   - Share a game with a friend or co-op partner using COPY RUN CODE and PASTE RUN CODE.
   - Stuck? Open the spoiler log with its door map, or save a page of hints with EXPORT HINT SHEET.
 - **BioRand**: with Show Randomized Item Models, mixed herbs are bigger and easier to see, and items no longer float.

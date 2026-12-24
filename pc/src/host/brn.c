@@ -6,6 +6,7 @@
 #include "actors.h"
 #include "catalog.h"
 #include "fileio.h"
+#include "savestore.h"
 #include "../import/chd.h"
 #include "../../biorand/capi.h"
 #include "../../biorand/core/brn_config.h"
@@ -18,6 +19,7 @@
 #include <string.h>
 
 void host_log(const char* fmt, ...);
+int save_native(void);   /* lobby.h */
 void voices_cache_path(char* p, size_t n, const char* name);   /* teleport.c: <save_dir>/name */
 
 #if defined(_WIN32)
@@ -82,6 +84,58 @@ static int64_t SDLCALL disc_read(void* ctx, const char* name, int64_t off, void*
     return pc_disc_file((FILE*)ctx, name, off, buf, n);
 }
 
+/* ---------------------------------------------------------------- which runs stay (the generating thread)
+   The runs a GENERATE must not delete, for brn_prune_runs: the new one (id) and every one a save may need. Whether this
+   version could make a run again is not asked: it can today and cannot after the next update, and by then the run would be
+   gone. So a run goes only when no save in this save folder names it, every save there could be read, this folder's runs.ini
+   lists it (else another save folder or a copied mods folder brought it: its saves are not ours to see) and no other save
+   folder played it too (KEEP_MARK). NULL: delete nothing. */
+#define KEEP_MARK "keep.txt"
+static char* runs_read(char* path, size_t n);
+static int runs_listed(const char* t, const char* id)   /* runs.ini's text has a line of the run id (16 digits) */
+{
+    for (const char* p = t; (p = strstr(p, id)); p++)
+        if ((p == t || p[-1] == '\n') && !strncmp(p + 16, " = ", 3)) return 1;
+    return 0;
+}
+typedef struct Keep { char** l; int n; unsigned char* on; } Keep;   /* the run folders, those a save names */
+static void keep_save(void* ud, const unsigned char* save)
+{
+    Keep* k = ud;
+    uint32_t w;
+    memcpy(&w, save + BRN_SAVE_OFS, 4);
+    if ((w & 0xFF000000u) != BRN_SAVE_TAG) return;
+    for (int i = 0; i < k->n; i++)
+        if (BRN_SHORT(strtoull(k->l[i], NULL, 16)) == BRN_SHORT(w)) k->on[i] = 1;
+}
+static char* keep_list(const char* id)
+{
+    Keep k = { 0 };
+    char path[1200], *t = runs_read(path, sizeof(path)), *out = NULL;
+    int sure, kept = 0;
+    size_t len;
+    k.l = SDL_GlobDirectory(g.runs, "????????????????", 0, &k.n);
+    k.on = k.l ? calloc(1, k.n + 1) : NULL;
+    if (t && k.on && (out = malloc(17 * (k.n + 2)))) {
+        voices_cache_path(path, sizeof(path), save_native() ? "saves" : "card0");   /* (the game makes it at its start: missing now, the saves are elsewhere) */
+        sure = SDL_GetPathInfo(path, NULL);
+        if (!savestore_each(g_config.save_dir, keep_save, &k)) sure = 0;
+        len = (size_t)sprintf(out, "%.16s", id);
+        for (int i = 0; i < k.n; i++) {
+            if (strlen(k.l[i]) != 16 || !strcmp(k.l[i], id)) continue;
+            snprintf(path, sizeof(path), "%s/%s/" KEEP_MARK, g.runs, k.l[i]);
+            if (sure && !k.on[i] && runs_listed(t, k.l[i]) && !SDL_GetPathInfo(path, NULL)) continue;
+            len += (size_t)sprintf(out + len, " %s", k.l[i]);
+            kept++;
+        }
+        if (kept) host_log("biorand: %d older run%s kept: %s\n", kept, kept == 1 ? "" : "s", sure ? "a save here or another save folder may need it" : "not every save could be read");
+    }
+    SDL_free(k.l);
+    free(k.on);
+    free(t);
+    return out;
+}
+
 static int SDLCALL run(void* ud)
 {
     char err[160] = "", id[24];
@@ -94,7 +148,9 @@ static int SDLCALL run(void* ud)
     if ((g.result == BRN_OK || g.result == BRN_EXISTS) && !__atomic_load_n(&g.cancel, __ATOMIC_ACQUIRE)) {   /* (cancelled too late: the run played now stays) */
         const char* s = strrchr(g.p.msg, '/');
         snprintf(id, sizeof(id), "%s", s ? s + 1 : "");
-        int n = g.prune(g.runs, BRN_KEEP_RUNS, id);
+        char* keep = keep_list(id);
+        int n = keep ? g.prune(g.runs, BRN_KEEP_RUNS, keep) : 0;
+        free(keep);
         if (n) host_log("biorand: %d older run%s deleted\n", n, n == 1 ? "" : "s");
     }
     __atomic_store_n(&g.finished, 1, __ATOMIC_RELEASE);
@@ -255,6 +311,16 @@ static int rooms_whole(const char* dir)
     return 0;
 }
 
+/* the run in dir, played here now, is another save folder's: neither one's GENERATE sees all the saves that need it (keep_list) */
+static int runs_fill(FILE* f, void* ud) { return fputs((const char*)ud, f) < 0 ? -1 : 0; }
+static void keep_mark(const char* dir)
+{
+    static char why[] = "Played from more than one save folder: the game never deletes this run. Delete its folder when no save needs it.\n";
+    char path[1300];
+    snprintf(path, sizeof(path), "%s/" KEEP_MARK, dir);
+    if (!SDL_GetPathInfo(path, NULL) && pc_save_file(path, "wb", runs_fill, why)) host_log("biorand: cannot write %s\n", path);
+}
+
 int brn_play_named(unsigned seed, unsigned id)
 {
     char dir[1100], path[1200];
@@ -267,6 +333,11 @@ int brn_play_named(unsigned seed, unsigned id)
         snprintf(path, sizeof(path), "%s/%s", dir, l[i]);
         brn_play(path);
         ok = pack_ini()->run && pack_ini()->seed == seed && BRN_SHORT(pack_ini()->id) == BRN_SHORT(id) && rooms_whole(path);
+        if (ok) {
+            char ini[1100], *t = runs_read(ini, sizeof(ini));
+            if (t && !runs_listed(t, l[i])) keep_mark(path);
+            free(t);
+        }
     }
     SDL_free(l);
     if (!ok) brn_stop();   /* (a folder of that name, not that run) */
@@ -287,7 +358,6 @@ static char* runs_read(char* path, size_t n)   /* its text (""), to free; path: 
     }
     return t;
 }
-static int runs_fill(FILE* f, void* ud) { return fputs((const char*)ud, f) < 0 ? -1 : 0; }
 
 void brn_runs_note(const char* code)
 {
@@ -295,6 +365,12 @@ void brn_runs_note(const char* code)
     size_t len = 0, n;
     if (!brn_playing() || !pack_ini()->run || !code[0] || !(t = runs_read(path, sizeof(path)))) return;
     n = (size_t)snprintf(line, sizeof(line), "%016llx = %s\n", (unsigned long long)pack_ini()->id, code);
+    snprintf(dir, sizeof(dir), "%.16s", line);
+    if (job && g.result == BRN_EXISTS && !runs_listed(t, dir)) {   /* (it was there, and not from here) */
+        char made[1200];
+        snprintf(made, sizeof(made), "%s/%s", g.runs, dir);
+        keep_mark(made);
+    }
     if ((out = malloc(RUNS_MAX + sizeof(line) + 1))) {
         for (char *p = t, *e; *p; p = e) {   /* the other runs' lines, then this one's */
             if (!(e = strchr(p, '\n'))) break;   /* (cut short) */

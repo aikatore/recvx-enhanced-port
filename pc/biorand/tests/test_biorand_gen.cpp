@@ -356,6 +356,10 @@ int main(int argc, char** argv)
     for (auto& e : fs::directory_iterator(dir))
         left += e.path().filename().u8string().size() == 16;
     CHECK(left == 5 && fs::exists(dir / hex));
+    // a list of runs to keep: the current one and an older one a save needs
+    char other[24];
+    snprintf(other, sizeof(other), "%016llx", (unsigned long long)brn_run_id(14, f.c_str()));
+    CHECK(brn_prune_runs(runs.c_str(), 1, (std::string(hex) + " " + other).c_str()) == 3 && fs::exists(dir / hex) && fs::exists(dir / other));
 
     fs::remove_all(dir, ec);
     printf("%s (%d failed)\n", fails ? "FAIL" : "ok", fails);

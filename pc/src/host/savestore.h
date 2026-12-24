@@ -58,6 +58,10 @@ int  savestore_card_valid(const unsigned char* data);
    already there with the same bytes are skipped) with their co-op partners files
    (<save_dir>/coop-partners-<slot>.bin), and card 1's system file as dir/system.dat if dir has none. The card files are kept. Returns the saves copied. */
 int  savestore_import_card(const char* save_dir, const char* dir);
+/* fn gets the card bytes of every save in save_dir, whichever save system is on: the .sav files of <save_dir>/saves (any name)
+   and both memory cards' SAVEDATA-nn (empty slots left out). 0: one could not be read or is damaged, or a folder could not be
+   listed: there may be saves fn did not see */
+int  savestore_each(const char* save_dir, void (*fn)(void* ud, const unsigned char* data), void* ud);
 
 #ifdef __cplusplus
 }

@@ -43,7 +43,7 @@ Related: [../ACTORS.md](../ACTORS.md) (models, skeletons, motions, enemy records
   (`ADV.AFS/2`) is not used (its colours come out broken): the title stays the disc's, or the HD pack's. Its room
   conventions (item `type` and `wrk_no`, the start inventory): [ROOM_FORMAT.md](ROOM_FORMAT.md#enemies-objects-items).
 * `mods/biorand-runs/<id>/` is the game BIORAND generated last, also a mod pack, read only while that game plays. Older
-  runs in there are deleted after each GENERATE: keep nothing of yours in it.
+  runs in there that none of your saves needs are deleted after each GENERATE: keep nothing of yours in it.
 
 | Mods file | Replaces | Notes |
 |---|---|---|

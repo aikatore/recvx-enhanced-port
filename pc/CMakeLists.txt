@@ -575,6 +575,14 @@ add_executable(test_brn_ui tests/test_brn_ui.c src/host/brn_ui.c src/host/fileio
 target_compile_options(test_brn_ui PRIVATE -std=gnu11 -Wall -Wextra)
 target_link_libraries(test_brn_ui PRIVATE SDL3::SDL3)
 add_test(NAME brn_ui COMMAND test_brn_ui ${BRN_OPTIONS} ${CMAKE_CURRENT_SOURCE_DIR}/biorand/data/cvx_map.json ${CMAKE_CURRENT_BINARY_DIR}/brn_ui_test)
+# which generated runs a GENERATE deletes (pc/src/host/brn.c keep_list, the module's brn_prune_runs): one a save names stays
+# and plays although another generator version made it, one nothing needs goes, a damaged save deletes nothing
+add_executable(test_brn_keep tests/test_brn_keep.c src/host/modpack.c src/host/savestore.c src/host/fileio.c)
+target_include_directories(test_brn_keep PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include/sdk ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_compile_options(test_brn_keep PRIVATE $<$<COMPILE_LANGUAGE:C>:-std=gnu11 -Wall -Wno-format-truncation>)
+set_target_properties(test_brn_keep PROPERTIES CXX_STANDARD 17)
+target_link_libraries(test_brn_keep PRIVATE biorand_capi SDL3::SDL3)
+add_test(NAME brn_keep COMMAND test_brn_keep ${CMAKE_CURRENT_BINARY_DIR}/brn_keep_test)
 # BioRand's spoiler log (pc/src/host/spoiler.c): a made-up log's segments, keys, spots and start items; odd input
 add_executable(test_spoiler tests/test_spoiler.c src/host/spoiler.c)
 target_compile_options(test_spoiler PRIVATE -std=gnu11 -Wall)

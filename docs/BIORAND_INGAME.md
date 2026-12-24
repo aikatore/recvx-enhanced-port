@@ -1570,7 +1570,7 @@ game as the disc has it, so a run is a **vanilla-equivalent mod** (in preparatio
   outside the image. The game side (the dialog, Game Type, `brn.c`, the disc reader) grew `_end` by 8.3 KB
   (`0x3fc09c08` -> `0x3fc0bc68` on i686 Linux, of 4.0 MB headroom; the job's buffers are on the heap); the generator
   adds nothing to the image.
-- **The C API** (`capi.h`, `BRN_API_VERSION` 1; the game refuses another): `brn_generator_version` ("0.1.0", bumped by
+- **The C API** (`capi.h`, `BRN_API_VERSION` 2 (1 until `brn_prune_runs` took a list of runs to keep); the game refuses another): `brn_generator_version` ("0.1.0", bumped by
   hand whenever any decision can change: it is part of the run id; the git description is only in the log),
   `brn_config_normalize`, `brn_run_id` (`HashName(0, {"cvx-native", version, seed, canonical config})`, the disc not
   in it), `brn_decisions` (run.json without a disc: the golden test), `brn_generate` (blocking; `BrnProgress` with the
@@ -1610,8 +1610,8 @@ game as the disc has it, so a run is a **vanilla-equivalent mod** (in preparatio
   NULL, brn_playing)`; `biorand_active()` stays 0, so nothing of the legacy BioRand applies) and a new game starts at
   that difficulty, as the legacy START does. A failure shows why and where its log is. Each title menu ends the run
   (`brn_game(0)`; `biorand_scan` selects the legacy pack again). After a generation succeeds every
-  older run is deleted: only the current run is kept (`BRN_KEEP_RUNS` 1, the user's choice: a run is ~316 MB and
-  regenerates byte-identical from its seed; a failed generation keeps the old run).
+  older run is deleted (`BRN_KEEP_RUNS` 1, the user's choice; a failed generation keeps the old run), except, since
+  generator updates made old saves unloadable, those a save may still need ([BIORAND_NATIVE.md](BIORAND_NATIVE.md)).
 - **GAME SETUP** (the M1 note): Game Type is **Standard / BioRand Legacy / BioRand**; the legacy category is
   **BIORAND LEGACY**. Game Type BioRand's START GAME runs the same dialog with EXTRA > BIORAND's seed and options
   (`<save>/biorand-native.json`) and starts the run. Not in the co-op lobby or the hub yet (their Game Type has two
@@ -2205,7 +2205,8 @@ the key route and the items then work on that layout; the room files get the new
   - `br_seed`'s high bit marks a native run (the plan told them apart by the ids' chance only). A run seed is 31 bits,
     so one seed, 2147483647, would give 0xFFFFFFFF, the legacy "unknown": it alone is sent without the bit (M10,
     `coop_br_run`; no legacy seed is that large, they have 20 bits).
-  - Retention stays as it was (the last run is kept, the user's answer U1); a removed run is made again from its code.
+  - Retention stays as it was (the last run is kept, the user's answer U1); a removed run is made again from its code. Later changed:
+    runs that saves need are kept too.
 - **Proofs** (the final build; its later rebuild differs in CHANGELOG.md's text only):
   - `identity_check.sh` old (main 686e1f2, built alongside) vs new **without a pack**, 8 scenarios (intro play door fx
     water tour spawn movie): i686 and x86_64, each native and `RECVX_NATIVE3D=0`, and new i686 vs new x86_64 (both

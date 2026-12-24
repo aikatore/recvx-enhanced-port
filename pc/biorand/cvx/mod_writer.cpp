@@ -118,7 +118,7 @@ namespace brn
         return s;
     }
 
-    int PruneRuns(const std::string& runs_dir, int keep, const std::string& keep_id)
+    int PruneRuns(const std::string& runs_dir, int keep, const std::string& keep_ids)
     {
         std::error_code ec;
         std::vector<std::pair<fs::file_time_type, fs::path>> runs;
@@ -129,11 +129,11 @@ namespace brn
             std::error_code ec2;
             if (n.rfind(".tmp-", 0) == 0)
                 gone.push_back(e.path());
-            else if (IsRunName(n) && n != keep_id && fs::exists(e.path() / "mod.ini", ec2))
+            else if (IsRunName(n) && keep_ids.find(n) == std::string::npos && fs::exists(e.path() / "mod.ini", ec2))
                 runs.push_back({fs::last_write_time(e.path() / "mod.ini", ec2), e.path()});
         }
         std::sort(runs.begin(), runs.end(), [](const auto& a, const auto& b) { return a.first != b.first ? a.first > b.first : a.second < b.second; });
-        keep -= !keep_id.empty();   // (keep_id counts as one of the kept)
+        keep -= !keep_ids.empty();   // (the first of keep_ids counts as one of the kept)
         for (size_t i = (size_t)std::max(keep, 0); i < runs.size(); i++)
             gone.push_back(runs[i].second);
         int n = 0;

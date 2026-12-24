@@ -40,5 +40,5 @@ namespace brn
         bool _open = false;
     };
 
-    int PruneRuns(const std::string& runs_dir, int keep, const std::string& keep_id);
+    int PruneRuns(const std::string& runs_dir, int keep, const std::string& keep_ids);
 }

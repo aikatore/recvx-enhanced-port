@@ -334,11 +334,11 @@ BRN_EXPORT int brn_generate(uint32_t seed, const char* config, BrnRead rd, void*
     }
 }
 
-BRN_EXPORT int brn_prune_runs(const char* runs_dir, int keep, const char* keep_id)
+BRN_EXPORT int brn_prune_runs(const char* runs_dir, int keep, const char* keep_ids)
 {
     try
     {
-        return runs_dir ? brn::PruneRuns(runs_dir, keep, keep_id ? keep_id : "") : 0;
+        return runs_dir ? brn::PruneRuns(runs_dir, keep, keep_ids ? keep_ids : "") : 0;
     }
     catch (...)
     {
