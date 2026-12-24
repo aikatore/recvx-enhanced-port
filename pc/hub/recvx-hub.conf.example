@@ -80,9 +80,10 @@ poses_hz = 15
 # Hub sessions one IPv4 address may hold.
 sessions_per_ip = 4
 
-# Pre-session datagrams (HELLO, AUTH) per address and second (bursts of 2 s; addresses whose
-# hash bucket collides share one). And AUTHs with a valid cookie from all addresses together per
-# second: only those count there, so spoofed HELLOs cannot lock everyone out.
+# Per second, bursts of 2 s: AUTHs with a valid cookie per address, and, in a budget of their own,
+# the datagrams before that (HELLO, ...) per address and port. And AUTHs with a valid cookie from
+# all addresses together per second: only those count there, so HELLOs from forged sources lock
+# nobody out.
 hello_per_sec = 10
 hello_total_per_sec = 2000
 
@@ -98,8 +99,8 @@ total_out_kb_per_sec = 25600
 # LIST_REQ per session and minute.
 list_per_min = 30
 
-# Join requests and invites a player sends per minute; open proposals one player or game can
-# receive at once (more: BUSY).
+# Join requests and invites a player sends per minute (and twice that for all players of one
+# address together); open proposals one player or game can receive at once (more: BUSY).
 proposals_per_min = 6
 pending_per_target = 4
 
@@ -117,6 +118,12 @@ max_games = 4096
 # Seconds without an authenticated datagram before a session ends (leaves its hall, unlists its
 # game, closes its proposals).
 session_timeout = 10
+
+# When every place is taken (all halls full, or max_players), a new player gets the place of the
+# one who has been idle longest: no step and no request for at least this many seconds. A player
+# with a listed game or an open request never gives way, and nobody does while places are free.
+# The idle game connects again by itself and waits for a place (it takes nobody's in turn). 0 = never.
+idle_timeout = 600
 
 # --- operator ----------------------------------------------------------------------------------
 

@@ -28,7 +28,8 @@
 #   P  A's Public lobby (OPEN LOBBY: lobbypub) gets a room password: unlisted at once and never again
 #   N  invites in a row, both ways, with cancels and time-outs: B walking, in the HUB TERMINAL, in the locker
 #      (RECVX_HUB_MENU closes them), A in the terminal; every invite reaches the other's prompt, every one ends for the
-#      inviter (an answer, TIMEOUT or its cancel)
+#      inviter (an answer, TIMEOUT or its cancel). A's fourth invite within two minutes is in B's list but does not open
+#      B's pause by itself (three in a row do, then one every 3 minutes)
 #   X  A invites B three times; B accepts each, A's lobby opens and closes (both back into the hub, new sockets)
 #   Y  both opened a lobby and closed it (their addresses changed by hosting once), then A invites B three times
 #   W  A's Public game: B joins, both play, B's game ends first, A's later (A's session stays: its new socket is a
@@ -80,8 +81,8 @@ if [ -n "${HUB_CASE:-}" ]; then   # --------------------------------------------
        sleep 1; game B 1800 RECVX_HUB_DO=300:ask ;;
     X) game A 4500 RECVX_HUB_DO=300:invite,900:invite,1500:invite RECVX_HUB_LOBBY=close:300 & pa=$!
        sleep 1; game B 4500 RECVX_HUB_ANSWER=accept ;;
-    N) game A 3600 RECVX_HUB_MENU=900 RECVX_HUB_ANSWER=none RECVX_HUB_DO=200:invite,500:cancel,1300:invite,1600:cancel,2000:invite,2200:cancel,2300:terminal & pa=$!
-       sleep 1; game B 3600 RECVX_HUB_MENU=900 RECVX_HUB_ANSWER=none RECVX_INPUT=1:up RECVX_HUB_DO=100:terminal,101:locker,600:invite,900:cancel ;;
+    N) game A 4100 RECVX_HUB_MENU=900 RECVX_HUB_ANSWER=none RECVX_HUB_DO=200:invite,500:cancel,1300:invite,1600:cancel,2000:invite,2200:cancel,2300:terminal,2400:invite,2600:cancel & pa=$!   # (hub frames: none pass while the terminal is open)
+       sleep 1; game B 4100 RECVX_HUB_MENU=900 RECVX_HUB_ANSWER=none RECVX_INPUT=1:up RECVX_HUB_DO=100:terminal,101:locker,600:invite,900:cancel ;;
     Y) game A 3000 RECVX_HUB_ANSWER=none RECVX_HUB_DO=150:lobby,600:invite,900:cancel,1000:invite,1300:cancel,1400:invite,1700:cancel RECVX_HUB_LOBBY=close:150 & pa=$!
        sleep 1; GINI="coop_port = 7142\n" game B 3000 RECVX_HUB_ANSWER=none RECVX_HUB_DO=150:lobby RECVX_HUB_LOBBY=close:200 ;;
     W) game A 4000 RECVX_HUB_DO=150:createpub RECVX_HUB_ANSWER=accept RECVX_HUB_LOBBY=start:60 RECVX_TEST_TITLE=2500 & pa=$!
@@ -219,9 +220,12 @@ invites() { grep -c 'hub: invited a player' "$(lg $1 $2)"; }
 got() { grep -c "hub: an invite from $3#" "$(lg $1 $2)"; }
 ends() { grep -c 'hub: our proposal: answer\|hub: our invite was accepted\|hub: note: Request cancelled' "$(lg $1 $2)"; }
 for c in $(echo "$cases" | tr ' ' '\n' | grep -x '[NXYW]'); do
-    case $c in N) na=3; nb=1 ;; X|Y) na=3; nb=0 ;; W) na=0; nb=1 ;; esac
+    case $c in N) na=4; nb=1 ;; X|Y) na=3; nb=0 ;; W) na=0; nb=1 ;; esac
     check "$c: A sent $na+ invites, B $nb+ ($(invites $c A), $(invites $c B))" "[ $(invites $c A) -ge $na ] && [ $(invites $c B) -ge $nb ]"
-    check "$c: every invite reached the other's prompt" "[ $(got $c B A) = $(invites $c A) ] && [ $(got $c A B) = $(invites $c B) ] && [ $(grep -c 'hub menu: INVITES' $(lg $c B)) -ge $(got $c B A) ] && [ $(grep -c 'hub menu: INVITES' $(lg $c A)) -ge $(got $c A B) ]"
+    quiet=$(grep -c 'its prompt does not open by itself' "$(lg $c B)")   # (past three in a row: the note and INVITES only)
+    check "$c: every invite reached the other's prompt" "[ $(got $c B A) = $(invites $c A) ] && [ $(got $c A B) = $(invites $c B) ] && [ $(grep -c 'hub menu: INVITES' $(lg $c B)) -ge $(($(got $c B A) - quiet)) ] && [ $(grep -c 'hub menu: INVITES' $(lg $c A)) -ge $(got $c A B) ]"
+    [ $c = N ] && check "N: B's pause opened by itself for three invites, not for the fourth ($(got N B A) invites, $quiet without)" "[ $(got N B A) = 4 ] && [ $quiet = 1 ]"
+    [ $c = N ] || check "$c: no invite without its prompt" "[ $quiet = 0 ]"
     check "$c: every invite ended for the inviter" "[ $(ends $c A) -ge $(invites $c A) ] && [ $(ends $c B) -ge $(invites $c B) ]"
 done
 if echo " $cases " | grep -q ' S '; then

@@ -16,10 +16,10 @@ typedef struct SrvConfig {
     uint8_t listen[SRV_LISTEN_MAX][4];
     int max_rooms;          /* open rooms at once (1..65535); a restart applies a change */
     int rooms_per_ip;       /* open rooms one IP address may host */
-    int req_per_sec;        /* requests per IP and second (HELLO, CREATE, JOIN, KEEPALIVE, CLOSE) */
+    int req_per_sec;        /* requests per second: per IP (CREATE, JOIN), per member (KEEPALIVE, CLOSE, KICK), per IP and port (HELLO) */
     int joins_per_min;      /* failed joins (unknown code, wrong password) per IP and minute */
     int creates_per_min;    /* new rooms (CREATE) per IP and minute: churn fills the code grace table */
-    int req_total_per_sec;  /* requests from all addresses together, per second (admission: floods, spoofed sources) */
+    int req_total_per_sec;  /* requests from all addresses together, per second: those with a valid cookie (admission: many real addresses) */
     int joins_total_per_min;/* failed joins from all addresses together, per minute (guessing with many addresses) */
     int relay_kbps;         /* per player: KB/s (1024 bytes) relayed; above it datagrams are dropped and logged */
     int relay_pps;          /* per player: datagrams per second relayed */
@@ -27,6 +27,7 @@ typedef struct SrvConfig {
     int total_kbps;         /* all relayed traffic, KB/s (0 = no limit) */
     int total_pps;          /* all relayed datagrams per second (0 = no limit) */
     int room_timeout_s;     /* a room without the host's keepalive closes */
+    int idle_room_s;        /* with every room in use, one without a partner for this long gives way to a new one (0 = never) */
     int member_timeout_s;   /* a joiner without keepalive or relay traffic leaves (its place is free for a rejoin) */
     int grace_s;            /* a closed room's code is not handed out again for this long */
     int verbose;            /* log level: 0 normal, 1 verbose (per-request and per-room events) */

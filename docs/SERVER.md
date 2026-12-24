@@ -216,9 +216,14 @@ config as `/etc/recvx-server.conf`). Build from the repository root:
 ```sh
 docker build -f pc/server/Dockerfile -t recvx-server .
 docker run -d --name recvx-server --restart unless-stopped -p 7141:7141/udp --read-only --cap-drop ALL \
+    --log-opt max-size=10m --log-opt max-file=3 \
     -v "$PWD/recvx-server.conf:/etc/recvx-server.conf:ro" recvx-server
 docker kill -s HUP recvx-server         # reload
 ```
+
+Docker's default log driver keeps everything: the `--log-opt` lines bound it (the server itself
+writes at most 20 event lines a second, which under a constant attack is still over 100 MB a day).
+The same goes for the hub's container (`pc/hub/Dockerfile`).
 
 
 ### Testing a server without the game
@@ -252,10 +257,10 @@ need a restart. A file with an error on reload is refused and the running settin
 | `max_rooms` | | 1024 | 1-65535 | Open rooms at once (~300 bytes each). Restart to change. |
 | `rooms_per_ip` | | 4 | 1-65535 | Rooms one IP address hosts at once. |
 | `rooms_per_ip_per_min` | | 6 | 1-1000000 | New rooms per IP address and minute (retries do not count); stops churning of the code grace table. |
-| `requests_per_sec` | | 20 | 1-1000000 | Requests (not relay) per IP address and second, bursts of 2 s. A game needs ~1. |
+| `requests_per_sec` | | 20 | 1-1000000 | Requests (not relay) per second, bursts of 2 s, in separate budgets: per IP address (CREATE and JOIN with a valid cookie), per player in a room (KEEPALIVE, CLOSE, KICK, PING with its token), per address and port (HELLO, wrong cookies and tokens). A game needs ~1. |
 | `failed_joins_per_min` | `--joins-per-min` | 5 | 1-1000000 | Failed joins (unknown code, wrong password) per IP address and minute. |
-| `requests_total_per_sec` | | 5000 | 1-100000000 | Requests from all addresses together (floods from many or spoofed addresses). |
-| `failed_joins_total_per_min` | | 600 | 1-100000000 | Failed joins from all addresses together; when used up, joins wait for the next minute. |
+| `requests_total_per_sec` | | 5000 | 1-100000000 | CREATEs and JOINs with a valid cookie from all addresses together. Forged sources have no cookie and players in a room do not count, so neither can use it up. |
+| `failed_joins_total_per_min` | | 600 | 1-100000000 | Failed joins from all addresses together; when used up, an address that failed a join waits for its next minute, one without failures of its own is still checked. |
 | `relay_kb_per_sec` | `--relay-kbps` | 768 | 1-10000000 | Relay bandwidth per player, KB/s (1024 bytes) of UDP payload; a bucket holding 1 s. |
 | `relay_datagrams_per_sec` | `--relay-pps` | 1000 | 1-10000000 | Relayed datagrams per player and second; a bucket holding 1 s. |
 | `relay_address_kb_per_sec` | | 1536 | 1-10000000 | Per IP address, all its players and rooms; leaving and rejoining does not refill it. |
@@ -263,6 +268,7 @@ need a restart. A file with an error on reload is refused and the running settin
 | `relay_total_kb_per_sec` | `--total-kbps` | 25600 | 0-100000000 | All relayed traffic (25 MB/s, ~210 Mbit/s each way, ~150 busy rooms). 0 = no limit. |
 | `relay_total_datagrams_per_sec` | | 50000 | 0-100000000 | All relayed datagrams. 0 = no limit. |
 | `room_timeout` | `--timeout` | 30 | 5-86400 s | Host silent this long: the room closes. |
+| `idle_room_timeout` | | 600 | 0-86400 s | Only when all `max_rooms` are in use: a new room takes the place of the one that has waited longest without a partner, if it did for at least this long. Rooms with a partner never give way. A game still waiting in the closed room opens a new one by itself (new code). 0 = never. |
 | `member_timeout` | | 10 | 6-86400 s | Joiner silent this long: its place is free. |
 | `code_grace` | `--grace` | 120 | 0-86400 s | A closed room's code is not reissued for this long. 0 = none. |
 | `log_level` | | normal | normal, verbose | See [Logging](#logging). |
@@ -390,7 +396,7 @@ restart; nothing is written to disk) and running totals since `started_at`.
 | `sessions` | the finished rooms with `seq` > SEQ (default 0), oldest first, as many as fit one answer (about 150); `more`: the rest follows with SEQ = `last` |
 | `id` | the room's id from status-json `room_list` (a keyed hash, nothing of the code) |
 | `start`, `end`, `duration_s` | the room's opening and closing (unix seconds) |
-| `ended` | `host` (closed by the host: the game left co-op), `timeout` (no keepalive from the host for `room_timeout`: a crash or a lost connection), `replaced` (the host opened a new room) |
+| `ended` | `host` (closed by the host: the game left co-op), `timeout` (no keepalive from the host for `room_timeout`: a crash or a lost connection; or an idle room whose place was needed, `idle_room_timeout`), `replaced` (the host opened a new room) |
 | `players`, `partners`, `partner_s` | 2 when a partner was there at all; how many joined (a rejoin counts again); the time with a partner |
 | `path`, `relay_s`, `relay_bytes` | `relay` when anything was relayed, `direct` with a partner and nothing relayed, `none` without a partner; the time relay traffic flowed (gaps over 5 s left out); the bytes relayed. `relay_s / partner_s` is the relayed share |
 | `ping_host`, `ping_joiner` | round trips between the server and that player in ms: `n` samples, `avg`, `min`, `max`, `jitter` (the mean change from one sample to the next); `null` without samples. `ping_joiner` covers every partner of the room |
@@ -672,9 +678,15 @@ life, or get forwarded. Third addresses, wrong MACs and replays are dropped (`fo
 - No reply to an unverified source is larger than its request (HELLO is padded to 64 bytes).
   Everything after HELLO needs the cookie bound to the source address, so a spoofed source never
   gets a room, a join or relay service, and the server cannot reflect traffic at third parties.
-- **Two address tables.** A direct-mapped pre-cookie table only rate-limits replies
-  (`requests_per_sec`, capped globally by `requests_total_per_sec`). A second table holds verified
-  addresses (valid cookie or token) with failed joins, room creations and the relay budget, under
+- **Checked first, then charged.** The cookie (CREATE, JOIN) or the member token (KEEPALIVE, CLOSE,
+  KICK, PING) decides which budget a request costs: a member's own, its address's (and
+  `requests_total_per_sec` for all of them), or, when nothing vouches for it (HELLO, a wrong cookie
+  or token), only the reply limit of its address and port. So no flood from forged sources uses up
+  what members or joining players need, also not one forged in a player's own address, unless it
+  hits the very port the game uses.
+- **Two address tables.** A direct-mapped pre-cookie table, by address and port, only rate-limits
+  replies (`requests_per_sec`). A second table holds verified
+  addresses (valid cookie or token) with their CREATEs and JOINs, failed joins, room creations and the relay budget, under
   a keyed hash; an entry is replaced only after 2 minutes idle, and a full neighbourhood refuses
   the newcomer (`busy`) instead of evicting. Spoofed traffic cannot reset an address's budgets.
 - Per-player, per-address and server-wide relay budgets (see [Configuration](#configuration)). A
@@ -686,7 +698,8 @@ There is no room lockout. Wrong passwords count per verified address (`failed_jo
 and globally (`failed_joins_total_per_min`). Per room, past 10 wrong passwords in a minute, an
 address that already failed a join this minute must wait 2 s after the room's last wrong password
 (`ERROR rate`, not checked). An address without failures is always checked, so the real joiner
-gets in however hard the room is being guessed.
+gets in however hard the room is being guessed; that also holds once `failed_joins_total_per_min` is
+used up (it then stops only addresses that failed a join within their minute).
 
 ### Remaining limits
 
@@ -710,6 +723,9 @@ added without a protocol change. IPv6 would help players behind CGNAT who have n
 - Port prediction goes only to +1/+2: cone/symmetric and symmetric/symmetric NAT pairs end on the
   relay. Cone/cone pairs and players behind the same router connect directly.
 - Argon2id runs once on the game thread when a password is used: a ~20 ms hitch in the lobby.
+- Limits per IP address (`rooms_per_ip`, `rooms_per_ip_per_min`, `failed_joins_per_min`, the hub's
+  `sessions_per_ip`) are shared by everyone behind one address (a carrier's NAT, a dormitory, a LAN
+  party): with the defaults the fifth host there is refused. Raise them for such a server.
 - A host that quits without leaving (crash, kill) keeps its room open until `room_timeout`; a
   crashed joiner can take its place back at once (rejoin tag), others wait for `member_timeout`.
 
@@ -717,7 +733,7 @@ added without a protocol change. IPv6 would help players behind CGNAT who have n
 
 | test | what |
 |---|---|
-| ctest `rdv` (`pc/tests/test_rdv.c`) | protocol and server core: messages, crypto, room codes, hijacks, passwords, rejoin/KICK, limits, config parser (the shipped example must equal the defaults), metrics, log privacy, amplification invariant, the handover state (round trip; truncated, corrupted and other-format blobs; format 1 from 0.7.8), the session history (handshake and PING round trips, an old game that does not answer, forged answers, relayed time, end reasons, the ring and its paging, kept across a take-over) |
+| ctest `rdv` (`pc/tests/test_rdv.c`) | protocol and server core: messages, crypto, room codes, hijacks, passwords, rejoin/KICK, limits, that no limit can be used against other players (a flood from forged sources, the total of failed joins, parked rooms), config parser (the shipped example must equal the defaults), metrics, log privacy, amplification invariant, the handover state (round trip; truncated, corrupted and other-format blobs; format 1 from 0.7.8), the session history (handshake and PING round trips, an old game that does not answer, forged answers, relayed time, end reasons, the ring and its paging, kept across a take-over) |
 | ctest `rdv_client` (`pc/tests/test_rdv_client.c`) | the client (`rendezvous.c`) against the server core on a fake network and clock: INTRO checks, epochs, downgrades, relay/direct switching both ways (a direct path that dies mid-session), restarts, stalls, DNS, PING answers |
 | ctest `rdv_fuzz` (`pc/tests/fuzz_rdv.c`, Linux) | parser, server and client state machines under AddressSanitizer + UBSan, 300,000 inputs; libFuzzer-ready with `clang -fsanitize=fuzzer -DRDV_LIBFUZZER` |
 | ctest `rdv_paths` (`pc/server/test_paths.sh`, Linux) | a local server and two `recvx-client`s: punched, Via server, relay fallback, passwords, loss, plaintext, sustained relay delivery |

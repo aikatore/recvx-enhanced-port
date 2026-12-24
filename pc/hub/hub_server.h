@@ -26,6 +26,7 @@ typedef struct HubConfig {
     int sessions_per_ip, hello_per_sec, hello_total_per_sec, msgs_per_sec, in_kbps, out_kbps, total_out_kbps;
     int list_per_min, proposals_per_min, pending_per_target, proposal_timeout, handoff_timeout, decline_cooldown;
     int games_per_ip, max_games, session_timeout;
+    int idle_timeout;       /* with every place taken, a session without a sign of its player for this long gives way (0 = never) */
     int verbose, stats_s;
     char oper_secret[HUB_SECRET_MAX];   /* empty: none (OPER from 127.0.0.1 alone, HUB.md 2.6) */
 } HubConfig;
