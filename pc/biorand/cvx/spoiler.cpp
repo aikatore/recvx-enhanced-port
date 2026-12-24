@@ -88,13 +88,18 @@ namespace brn
         std::vector<Placed> Placements(const View& v, const std::vector<Slot>& slots)
         {
             std::vector<Placed> out;
+            // the decisions by the slot alone ("items/<place>/<slot>"): the generator names a slot after its first room in
+            // the game, the whole map here may have one before it that door rando took out
+            std::map<std::string, const std::string*> made;
+            for (auto it = v.mod.Decisions().lower_bound("items/"); it != v.mod.Decisions().end() && StartsWith(it->first, "items/"); ++it)
+                made[it->first.substr(it->first.rfind('/'))] = &it->second;
             for (const Slot& s : slots)
             {
-                const std::string* d = v.Decision(s.Name);
+                auto d = made.find(s.Name.substr(s.Name.rfind('/')));
                 Placed p{&s, s.Item, s.Amount, true, false};
-                if (d)
+                if (d != made.end())
                 {
-                    Json j(*d);
+                    Json j(*d->second);
                     if (j.n && j.n->type == BJ_OBJ)
                     {
                         p.item = Int(j.n, "item", s.Item);
@@ -125,6 +130,16 @@ namespace brn
             std::vector<int> keys;
             std::string Identity() const { return room + ":" + std::to_string(id); }
         };
+        // the run locks this door (a [locks] line of one of its room files: "1000:3 = side 470")
+        bool Locked(const View& v, const BjNode* room, const BjNode* door, int id)
+        {
+            const BjNode* rdts = bj_get(door, "rdts") ? bj_get(door, "rdts") : bj_get(room, "rdts");
+            for (const BjNode* x = rdts ? rdts->kid : nullptr; x; x = x->next)
+                for (const std::string& l : v.mod.LockLines)
+                    if (bj_str(x) && StartsWith(l, (std::string(bj_str(x)) + ":" + std::to_string(id) + " = ").c_str()))
+                        return true;
+            return false;
+        }
         std::map<std::string, Door> Doors(const View& v)
         {
             std::map<std::string, Door> out;
@@ -154,6 +169,8 @@ namespace brn
                             d.target.clear(), d.kind = "sealed";
                         else if (j.n && j.n->type == BJ_OBJ)
                             d.target = Str(j.n, "target"), d.kind = Str(j.n, "kind"), d.lock = Int(j.n, "lock", 0);
+                        if (d.kind == "locked" && !Locked(v, r, e, id))   // (locks.cpp took the lock off again: a box route kept clear)
+                            d.kind.clear();
                     }
                     if (d.target.find(':') == std::string::npos || v.removed.count(d.target.substr(0, d.target.find(':'))))
                         d.target.clear();   // (a room only: a story room's exit; or a room out of the game)
@@ -270,12 +287,12 @@ namespace brn
             o += "        Adding " + Stack(v, g.Item, g.Amount) + "\n";
         o += "    Randomizing Items\n";
         std::vector<Slot> slots = ReadSlots(map, v.cat, v.doors);
-        std::set<std::string> spots;   // (a place written once, whatever its cases)
+        std::set<std::string> spots;   // (an item once at a place, whatever the place's cases)
         for (const Placed& p : Placements(v, slots))
             for (auto& [room, e] : p.slot->Entries)
             {
                 std::string at = Spot(room, e);
-                if (v.removed.count(room) || !spots.insert(at).second)
+                if (v.removed.count(room) || !spots.insert(at + " " + p.slot->Key).second)
                     continue;
                 if (!p.kept)
                     o += "        Replaced " + at + " [" + Stack(v, p.slot->Item, p.slot->Amount) + "] with " + at + " [" + Stack(v, p.item, p.amount) + "]\n";
