@@ -18,6 +18,7 @@
 #include "lobby.h"
 #include "savestore.h"
 #include "biorand.h"
+#include "brn.h"
 #include "modpack.h"
 #include "lang.h"
 #include "menu_layout.h"
@@ -418,8 +419,9 @@ static const char* const cast_pools[] = { "Cutscene Models", "All Models", "Cust
 static const char* const cast_assigns[] = { "Per Character", "Per Cutscene" };
 static const char* const cast_enemies[] = { "Same as Cast", "All Enemies", "Custom", "Off" };   /* cast.h CAST_ENEMY_* */
 static const char* const model_modes[] = { "Same for Both", "Per Character" };
-static int cast_on(void) { return g_enemy_opts.cast != 0; }
-static int voices_on(void) { return g_enemy_opts.voices != 0; }
+static const EnemyOpts* opts_now(void) { return brn_playing() ? enemy_opts() : &g_enemy_opts; }   /* (a native BioRand run decides some) */
+static int cast_on(void) { return opts_now()->cast != 0; }
+static int voices_on(void) { return opts_now()->voices != 0; }
 
 #define V(x) ((int*)&(x))
 const Setting g_settings[] = {

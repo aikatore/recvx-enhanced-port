@@ -704,6 +704,11 @@ static void test_dgrams(void)
         x.rec = 0; x.br = 1; x.br_seed = 123456; x.br_id = 0x1234;   /* protocol 27: BioRand */
         memcpy(b + n - sizeof(x), &x, sizeof(x));
         CHECK(coop_check_all(b, n, 1, &nev, &nene, &ext) == COOP_OK);
+        for (uint32_t s = 0; ; s = s ? s * 2 + 1 : 1) {   /* a native run's seed, 0 to 2^31 - 1: a run, and the seed again; never "unknown" */
+            CHECK(coop_br_is_run(coop_br_run(s)) && (coop_br_run(s) & ~COOP_BR_RUN) == s && coop_br_run(s) != 0xFFFFFFFFu);
+            if (s == 0x7FFFFFFFu) break;
+        }
+        CHECK(!coop_br_is_run(0xFFFFFFFFu) && !coop_br_is_run(0) && !coop_br_is_run(0xFFFFF));   /* a legacy pack's: unknown, or 20 bits */
         x.br = 2;
         memcpy(b + n - sizeof(x), &x, sizeof(x));
         CHECK(coop_check_all(b, n, 1, &nev, &nene, &ext) == COOP_BAD_FIELD);

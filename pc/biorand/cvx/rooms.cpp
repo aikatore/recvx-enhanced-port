@@ -7,9 +7,13 @@
 #include "pc_parse.h"
 
 #include <algorithm>
+#include <condition_variable>
 #include <cstdlib>
 #include <cstring>
+#include <exception>
 #include <map>
+#include <mutex>
+#include <thread>
 
 namespace brn
 {
@@ -277,7 +281,8 @@ namespace brn
         return "";
     }
 
-    int WriteRooms(const Disc& disc, const BjNode* map, const ModBuilder& mod, GenLog& log, ModWriter& w, const std::function<void()>& check)
+    int WriteRooms(const Disc& disc, const BjNode* map, const ModBuilder& mod, GenLog& log, ModWriter& w, const std::function<void()>& check,
+                   int threads)
     {
         const Catalogue cat = ReadCatalogue(map);
         std::map<std::string, Edits> edits;
@@ -329,31 +334,43 @@ namespace brn
 
         int written = 0;
         uint64_t bytes = 0, disc_bytes = 0;
-        // one set of buffers for all rooms (a room's are MBs; fresh ones per room left Android's allocator holding
-        // ~370 MB it had freed, the tablet test)
-        std::vector<uint8_t> packed, old, neu, out, back;
-        for (const auto& [rdt, ed] : edits)
+        uint32_t most = 0;   // the biggest room file (4970 KB on the disc; a broken table's entry fails when it is read)
+        for (int i = 0; i < count; i++)
         {
-            check();
+            uint32_t off, len;
+            if (pc_afs_entry(table.data(), (uint32_t)i, (uint64_t)afs, &off, &len) && len < 8u << 20)
+                most = std::max(most, len);
+        }
+        struct Buffers { std::vector<uint8_t> packed, old, neu, out; };
+        // a room's packed file from the disc; false: nothing to do
+        auto read = [&](const std::string& rdt, const Edits& ed, const DoorEdits& de, Buffers& b) {
             std::string name = RoomFile(rdt);
             int idx = -1;
             for (int i = 0; i < count; i++)
                 if (name == kRoomNames[i])
                     idx = i;
-            auto door = doors.find(rdt);
-            DoorEdits none;
-            DoorEdits& de = door != doors.end() ? door->second : none;
             uint32_t off = 0, len = 0;
             bool entry = idx >= 0 && pc_afs_entry(table.data(), (uint32_t)idx, (uint64_t)afs, &off, &len);
             if ((!entry || !len) && de.BeginOnly() && !ed.Slots && !(rdt == "1000" && !mod.Inventory.empty()))
-                continue;   // (Begin's edits of a room the disc lacks: classic drops them; the made-up disc of biorand_golden)
+                return false;   // (Begin's edits of a room the disc lacks: classic drops them; the made-up disc of biorand_golden)
             if (!entry)
                 Misfit(rdt, "no such room file on the disc");
-            packed.resize(len);
-            old.resize(std::max(old.size(), std::max<size_t>((size_t)len * 4u, 1u << 20)));
-            if (!disc.At("RDX_LNK.AFS", off, packed.data(), len))
+            b.packed.reserve(most);   // (once: later ones do nothing)
+            b.old.reserve((size_t)most * 5 / 2);
+            b.neu.reserve((size_t)most * 2);
+            b.out.reserve(most + most / 8);
+            b.packed.resize(len);
+            if (!disc.At("RDX_LNK.AFS", off, b.packed.data(), len))
                 throw DiscFailure("The disc image cannot be read (" + name + ").");
+            return true;
+        };
+        // its new file in b.out; false: it does not change
+        auto edit = [&](const std::string& rdt, const Edits& ed, DoorEdits& de, Buffers& b) {
+            auto& [packed, old, neu, out] = b;
+            std::string name = RoomFile(rdt);
+            uint32_t len = (uint32_t)packed.size();
             int32_t n;
+            old.resize(std::max<size_t>((size_t)len * 5u / 2u, 1u << 20));   // (a room expands to 2.1 times its file on average)
             while ((n = pc_prs_decode(packed.data(), len, old.data(), (uint32_t)old.size())) == PC_PRS_FULL && old.size() < PC_PRS_MAX)
                 old.resize(old.size() * 2);
             if (n < 0x80)
@@ -370,15 +387,19 @@ namespace brn
                 if (!(kit = InsertStartKit(neu, mod.Inventory)).empty())
                     Misfit(rdt, "the start inventory: " + kit);
             if (neu == old)
-                continue;
+                return false;
             bool spliced = neu.size() == old.size();
-            if (spliced ? !LzSplice(packed.data(), len, old.data(), neu.data(), neu.size(), out) : (out = LzCompress(neu.data(), neu.size()), false))
+            if (spliced ? !LzSplice(packed.data(), len, old.data(), neu.data(), neu.size(), out) : (LzCompress(neu.data(), neu.size(), out), false))
                 throw DiscFailure("The disc's " + name + " does not expand as it should.");
-            back.resize(neu.size() + 1);   // (what the game will read: checked once)
-            if (pc_prs_decode(out.data(), (uint32_t)out.size(), back.data(), (uint32_t)back.size()) != (int32_t)neu.size() ||
-                memcmp(back.data(), neu.data(), neu.size()))
+            old.resize(neu.size() + 1);   // (what the game will read: checked once; old is no longer needed)
+            if (pc_prs_decode(out.data(), (uint32_t)out.size(), old.data(), (uint32_t)old.size()) != (int32_t)neu.size() ||
+                memcmp(old.data(), neu.data(), neu.size()))
                 throw GenFailure("Internal error: " + name + " does not compress back to itself.");
-            w.File(name, std::string(out.begin(), out.end()));
+            return true;
+        };
+        auto put = [&](const std::string& rdt, const Edits& ed, const DoorEdits& de, const Buffers& b) {
+            std::string name = RoomFile(rdt);
+            w.File(name, {(const char*)b.out.data(), b.out.size()});
             log.Linef("%s (%s): %d slot%s, %d record%s, %d shown, %d script operand%s, %d nop%s%s; doors: %d exit%s (%d trigger%s, "
                       "%d EtcAtariSet2, %d script exit%s), %d nop%s, %d patch%s, %u+%u+%u bytes of blocks; %u bytes (the disc's %u)",
                       name.c_str(), rdt.c_str(), ed.Slots, ed.Slots == 1 ? "" : "s", (int)ed.Records.size(), ed.Records.size() == 1 ? "" : "s",
@@ -387,10 +408,81 @@ namespace brn
                       (int)(de.Exits.size() + de.Calls.size()), de.Exits.size() + de.Calls.size() == 1 ? "" : "s", de.Triggers,
                       de.Triggers == 1 ? "" : "s", de.Atari2, de.Ops, de.Ops == 1 ? "" : "s", (int)de.Nops.size(), de.Nops.size() == 1 ? "" : "s",
                       (int)de.Patches.size(), de.Patches.size() == 1 ? "" : "es", (unsigned)de.Init.size(), (unsigned)de.Early.size(),
-                      (unsigned)de.Frame.size(), (unsigned)out.size(), (unsigned)len);
+                      (unsigned)de.Frame.size(), (unsigned)b.out.size(), (unsigned)b.packed.size());
             written++;
-            bytes += out.size(), disc_bytes += len;
+            bytes += b.out.size(), disc_bytes += b.packed.size();
+        };
+
+        // The rooms on a few threads: each takes the next room, reads it, makes its new file and waits for its turn to write
+        // it, so the files, the log and the first error come in the rooms' order whatever the number of threads. The disc,
+        // check, the log and the writer are used under the lock only. A thread keeps one set of buffers, made big enough for
+        // the biggest room at once (allocators keep what growing ones give back: ~370 MB on Android, the tablet test); of
+        // their ~40 MB up to 30 are ever written: 4 threads at most, for the 32-bit builds and phones.
+        std::mutex lock;
+        std::condition_variable turned;
+        std::exception_ptr error;
+        auto next = edits.begin();
+        size_t taken = 0, turn = 0;
+        auto work = [&] {
+            Buffers b;
+            std::unique_lock<std::mutex> hold(lock);
+            while (next != edits.end() && !error)
+            {
+                const std::string& rdt = next->first;
+                const Edits& ed = next->second;
+                next++;
+                const size_t mine = taken++;
+                auto door = doors.find(rdt);
+                DoorEdits none;
+                DoorEdits& de = door != doors.end() ? door->second : none;
+                bool changed = false;
+                std::exception_ptr failed;
+                try
+                {
+                    check();
+                    changed = read(rdt, ed, de, b);
+                    hold.unlock();
+                    changed = changed && edit(rdt, ed, de, b);
+                }
+                catch (...)
+                {
+                    failed = std::current_exception();
+                }
+                if (!hold.owns_lock())
+                    hold.lock();
+                turned.wait(hold, [&] { return turn == mine; });
+                try
+                {
+                    if (failed && !error)
+                        std::rethrow_exception(failed);
+                    if (changed && !error)
+                        put(rdt, ed, de, b);
+                }
+                catch (...)
+                {
+                    error = std::current_exception();
+                }
+                turn++;
+                turned.notify_all();
+            }
+        };
+        if (threads <= 0)
+            threads = std::clamp((int)std::thread::hardware_concurrency(), 1, 4);
+        std::vector<std::thread> pool;
+        try
+        {
+            pool.reserve((size_t)threads);
+            while ((int)pool.size() < threads - 1)
+                pool.emplace_back(work);
         }
+        catch (const std::exception&)
+        {
+        }   // (no more threads: those there are do it)
+        work();
+        for (std::thread& t : pool)
+            t.join();
+        if (error)
+            std::rethrow_exception(error);
         log.Linef("room files: %d changed, %llu KB (the disc's %llu KB)", written, (unsigned long long)(bytes >> 10),
                   (unsigned long long)(disc_bytes >> 10));
         return written;

@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 
 namespace brn
 {
@@ -27,7 +28,7 @@ namespace brn
         std::string Folder() const { return _final; }
 
         void Begin();                                                      // a fresh temporary folder
-        void File(const std::string& name, const std::string& bytes);   // a file into it
+        void File(const std::string& name, std::string_view bytes);   // a file into it
         void Commit();                                                     // renamed into place
         void Abort();                                                      // the temporary folder deleted (if any)
         void Failed(const std::string& log);                               // the log into failed-<id>/

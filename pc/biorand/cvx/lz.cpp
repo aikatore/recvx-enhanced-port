@@ -7,45 +7,44 @@ namespace brn
 {
     namespace
     {
-        // A field's byte goes out (followed by the data bytes of the tokens read while it is current) when its ninth bit
-        // is asked for, as the decoder fetches it: rdx.py compress's put/flush.
+        // A field's byte gets its place when its first bit is written, where the decoder fetches it; the data bytes of the
+        // tokens follow it (rdx.py compress's put/flush).
         struct Writer
         {
             std::vector<uint8_t>& out;
-            std::vector<uint8_t> pend;
+            size_t slot = 0;
             unsigned field = 0;
-            int bits = 0;
+            int bits = 8;
 
             void Bit(int b)
             {
                 if (bits == 8)
-                    Flush();
+                {
+                    if (!out.empty())
+                        out[slot] = (uint8_t)field;
+                    slot = out.size();
+                    out.push_back(0);
+                    field = 0;
+                    bits = 0;
+                }
                 field |= (unsigned)b << bits++;
-            }
-            void Flush()
-            {
-                out.push_back((uint8_t)field);
-                out.insert(out.end(), pend.begin(), pend.end());
-                pend.clear();
-                field = 0;
-                bits = 0;
             }
             void Literal(uint8_t c)
             {
                 Bit(1);
-                pend.push_back(c);
+                out.push_back(c);
             }
             void Short(int len, int off)   // 2..5 bytes, 1..256 back
             {
                 Bit(0), Bit(0), Bit((len - 2) >> 1), Bit((len - 2) & 1);
-                pend.push_back((uint8_t)(0x100 - off));
+                out.push_back((uint8_t)(0x100 - off));
             }
             void Long(int w, int ext)   // w, and a length byte when w & 7 = 0 (ext >= 0)
             {
                 Bit(0), Bit(1);
-                pend.push_back((uint8_t)w), pend.push_back((uint8_t)(w >> 8));
+                out.push_back((uint8_t)w), out.push_back((uint8_t)(w >> 8));
                 if (ext >= 0)
-                    pend.push_back((uint8_t)ext);
+                    out.push_back((uint8_t)ext);
             }
             void Copy(int len, int off)   // the shortest form (len 3..256, off 1..8191; len 2 only off <= 256)
             {
@@ -59,7 +58,7 @@ namespace brn
             void End()
             {
                 Long(0, -1);
-                Flush();
+                out[slot] = (uint8_t)field;
             }
         };
 
@@ -94,11 +93,10 @@ namespace brn
         };
     }
 
-    std::vector<uint8_t> LzCompress(const uint8_t* d, size_t n)
+    void LzCompress(const uint8_t* d, size_t n, std::vector<uint8_t>& out)
     {
         enum { Window = 8191, Tries = 32, Max = 256 };
-        std::vector<uint8_t> out;
-        out.reserve(n + n / 8 + 16);
+        out.clear();
         Writer w{out};
         std::vector<int32_t> head(1 << 16, -1), prev(Window + 1, -1);
         auto hash = [&](size_t i) { return (unsigned)((d[i] << 8 ^ d[i + 1] << 4 ^ d[i + 2]) * 2654435761u) >> 16; };
@@ -111,9 +109,12 @@ namespace brn
                 int lim = (int)std::min<size_t>(Max, n - i), tries = 0;
                 for (int32_t j = head[hash(i)]; j >= 0 && i - (size_t)j <= Window && tries < Tries; j = prev[j & Window], tries++)
                 {
-                    if (memcmp(d + j, d + i, 3))
+                    // (only a longer match counts, so its byte at best must fit too: most candidates end here; best < lim)
+                    if (d[j + best] != d[i + best] || memcmp(d + j, d + i, 3))
                         continue;
                     int m = 3;
+                    while (m + 8 <= lim && !memcmp(d + j + m, d + i + m, 8))
+                        m += 8;
                     while (m < lim && d[j + m] == d[i + m])
                         m++;
                     if (m > best)
@@ -138,7 +139,6 @@ namespace brn
             i += step;
         }
         w.End();
-        return out;
     }
 
     bool LzSplice(const uint8_t* packed, size_t pn, const uint8_t* old, const uint8_t* neu, size_t n, std::vector<uint8_t>& out)
@@ -147,12 +147,9 @@ namespace brn
         for (size_t i = 0; i < n; i++)
             if (old[i] != neu[i])
                 changed.push_back(i);
-        auto clean = [&](size_t a, size_t len) {
-            auto it = std::lower_bound(changed.begin(), changed.end(), a);
-            return it == changed.end() || *it >= a + len;
-        };
+        changed.push_back(SIZE_MAX);
+        size_t next = 0;   // the first changed byte at or after pos (they are few: a copy's source seldom reaches back to one)
         out.clear();
-        out.reserve(pn + changed.size() * 2 + 16);
         Writer w{out};
         Reader r(packed, pn);
         size_t pos = 0;
@@ -188,7 +185,10 @@ namespace brn
             for (size_t k = 0; k < len; k++)   // (the disc's stream is checked as it is read: it must give old)
                 if (old[pos + k] != old[pos + k - off])
                     return false;
-            if (!clean(pos, len) || !clean(pos - off, len))
+            while (changed[next] < pos)
+                next++;
+            if (changed[next] < pos + len ||
+                (next && changed[next - 1] >= pos - off && *std::lower_bound(changed.begin(), changed.end(), pos - off) < pos - off + len))
                 for (size_t k = 0; k < len; k++)
                     w.Literal(neu[pos + k]);
             else if (a >= 0)

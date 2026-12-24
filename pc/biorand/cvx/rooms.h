@@ -43,5 +43,6 @@ namespace brn
     void Nop(std::vector<uint8_t>& room, const std::string& rdt, const std::string& spec);
     [[noreturn]] void Misfit(const std::string& rdt, const std::string& why);   // GenFailure "The map data does not fit this disc"
     // the room files changed by mod into w; check() between rooms (it throws to cancel). The number written.
-    int WriteRooms(const Disc& disc, const BjNode* map, const ModBuilder& mod, GenLog& log, ModWriter& w, const std::function<void()>& check);
+    int WriteRooms(const Disc& disc, const BjNode* map, const ModBuilder& mod, GenLog& log, ModWriter& w, const std::function<void()>& check,
+                   int threads = 0);
 }

@@ -476,6 +476,33 @@ int main(int argc, char** argv)
             CHECK(false, "the door writer: %s", ex.what());
         }
         fs::path out = fs::u8path(w.Folder());
+        {   // the number of threads changes nothing: the same files and log lines on one; a cancel or an error comes out of it
+            brn::GenLog log1;
+            brn::ModWriter w1((dir / "doors").u8string(), 2);
+            w1.Begin();
+            int n1 = brn::WriteRooms(brn::Disc{Read, disc}, map, mod, log1, w1, [] {}, 1), same = 0;
+            w1.Commit();
+            for (auto& f : fs::directory_iterator(out))
+                same += Slurp(f.path()) == Slurp(fs::u8path(w1.Folder()) / f.path().filename());
+            CHECK(n1 == nw && same == nw && log1.Text() == log.Text(), "one thread: %d files, %d the same as with more, of %d", n1, same, nw);
+            fs::remove_all(fs::u8path(w1.Folder()));
+            for (int threads : {1, 4})
+            {
+                int calls = 0;
+                bool stopped = false;
+                w1.Begin();
+                try
+                {
+                    brn::WriteRooms(brn::Disc{Read, disc}, map, mod, log1, w1, [&] { if (++calls == 5) throw std::runtime_error("stop"); }, threads);
+                }
+                catch (const std::runtime_error& ex)
+                {
+                    stopped = !strcmp(ex.what(), "stop");
+                }
+                w1.Abort();
+                CHECK(stopped && calls >= 5 && calls < 5 + threads, "a stop at room 5 on %d threads: %s after %d rooms", threads, stopped ? "stopped" : "not stopped", calls);
+            }
+        }
         {   // its decisions as run.json has them (pc/tests/biorand_leaks.py reads the folder: BRN_DISC_KEEP=1 keeps it)
             std::ofstream rj(out / "run.json", std::ios::binary);
             rj << "{\"decisions\":{";
@@ -670,7 +697,8 @@ int main(int argc, char** argv)
               "%s: the splice of the unchanged room is not the disc's stream", kNames[i]);
         if (i % step)
             continue;
-        std::vector<uint8_t> c = brn::LzCompress(d.data(), d.size());
+        std::vector<uint8_t> c;
+        brn::LzCompress(d.data(), d.size(), c);
         CHECK(Expand(c.data(), c.size()) == d, "%s: LzCompress does not expand back", kNames[i]);
         nlz++, in += len, out += c.size();
     }
