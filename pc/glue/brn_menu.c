@@ -703,7 +703,7 @@ static void option_panel(CasePanel* p, const BuRow* r, int item)
         tr_snprintf(p->why, sizeof(p->why), "%s", tr("Too few weapons are ticked under Can Start With: you start with fewer."));
     bu_shares(&b->def, b->v, share);
     if (share[item] > 0) tr_snprintf(p->line[2], sizeof(p->line[2]), tr(tab() == BT_ENEMIES ? N_("About %d.%d of 100 enemies") : N_("About %d.%d of 100 pickups")), share[item] / 10, share[item] % 10);
-    else if (!share[item] && b->v[item]) tr_snprintf(p->why, sizeof(p->why), "%s", tr("Not placed: no weapon that uses it can be found."));
+    else if (!share[item] && b->v[item]) tr_snprintf(p->why, sizeof(p->why), "%s", tr("Only placed if you start with a weapon that uses it."));
 }
 
 static void panel(CasePanel* p)

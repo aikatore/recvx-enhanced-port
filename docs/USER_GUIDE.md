@@ -764,9 +764,9 @@ Only the newest generated game stays on your disk. Older ones are deleted, and m
 
 With the mouse or a finger, drag the handles. Min cannot be higher than Max.
 
-- **ITEMS** has a row for every item. The number at its end is its share of the pickups. The game places the
-  rarest items first and the most frequent ones get the places left, so raising a rate a little can even lower that
-  item's own share: go by the numbers.
+- **ITEMS** has a row for every item. The number at its end is its share of the pickups: a higher rate means more of
+  that item and a little less of the others, 0 means none. The four grenade types share one rate. Ammo is only placed
+  for weapons you can find or start with.
 - **CHANGES** lists everything that is not at its default. Confirm resets one row, **RESET ALL OPTIONS** all of them.
 
 ### Save your options: profiles

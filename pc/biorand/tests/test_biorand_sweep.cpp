@@ -2,15 +2,14 @@
 // Each option of the inventory and item pages moved one step (up, or down at its top) on SEEDS seeds against the
 // defaults, the decisions compared:
 //  - independence: doors, locks, keys and the seeds never move; an item option moves no inventory decision;
-//  - proportionality, reported: what one step of every option moves. The item stages count as classic staging does
-//    (IntelOrca: port the C# as it is; only the door and key randomizers get the new design): per item ceil(w / total *
-//    slots), the items with the fewest first, the last ones truncated. One step (0.05) of one ratio changes that item's
-//    count by a slot or two and so its place in that order, which moves the truncation to another item: measured on 200
-//    seeds about 17 of ~256 slots in the median run, 31 at most - the plan's example bound (3% / 1%, question I4) does
-//    not hold for staging's counting. Which slots an item gets is stable (a key per slot and item, not a shared draw
-//    sequence, which moved 246 of 256), so the guard here is loose: at most 20% of the randomized slots per item of
-//    the option's kind. A stack size step changes no slot's item, only amounts of that kind; every other option is
-//    reported (a weapon on or off, the start inventory: allowed knock-on effects).
+//  - proportionality, reported: what one step of every option moves. Which slots an item gets is stable (a key per slot
+//    and kind, not a shared draw sequence, which moved 246 of 256): the guard is at most 10% of the randomized slots for
+//    a step of one rate. A stack size step changes no slot's item, only amounts of that kind; every other option is
+//    reported (a weapon on or off, the start inventory: allowed knock-on effects);
+//  - rates: a kind's rate raised in steps never gets it fewer slots, in no run (tolerance: none; until 0.8.0 the counts
+//    were staging's, where the last item paid for the others' rounding up: a Green Herb rate of 0.6 gave 1.4%, 0.5 gave
+//    5.0%), rate 0 none at all; equal rates give equal shares, so every weapon carried or found has its ammo: at least
+//    half a kind's even share in every run, also for a weapon only the start inventory gives.
 // The lock options (M7) are swept at the end, with the lock randomizer on, then the door options (M8: door rando is on
 // by default): one step of doors/rooms each way and one segment less move no inventory decision and no seed; the doors,
 // locks, keys and items they move are reported (the door stage grows each segment step by step: its knock-on effects
@@ -186,17 +185,84 @@ int main(int argc, char** argv)
         int median = moved[moved.size() / 2], max = moved.back();
         bool ratio = !strncmp(it.id, "items/distribution/", 19), stack = !strncmp(it.id, "items/stack/", 12);
         const char* verdict = "";
-        int items = 0;   // the items of the option's kind that can be placed (ammo: one a weapon fires)
-        for (const auto& [id, d] : cat)
-            items += ratio && d.Kind == it.id + 19 &&
-                     (d.Kind.compare(0, 5, "ammo/") || std::any_of(cat.begin(), cat.end(), [&, id = id](const auto& w) {
-                          return std::find(w.second.Ammo.begin(), w.second.Ammo.end(), id) != w.second.Ammo.end();
-                      }));
-        if (ratio && randomized && max * 100 > 20 * randomized * items)
-            verdict = "  FAIL: over 20% of the slots per item of the kind", fails++;
+        if (ratio && randomized && max * 100 > 10 * randomized)
+            verdict = "  FAIL: over 10% of the slots", fails++;
         if (stack && max)
             verdict = "  FAIL: a stack size moved an item", fails++;
         printf("%-48s %6.1f %6d %6d %6d%s\n", it.id, (double)sum / (double)moved.size(), median, max, amounts, verdict);
+    }
+
+    // the rates: slots per kind the distribution filled
+    {
+        const std::string rate = "items/distribution/";
+        const int few = std::max(10, seeds / 4);   // (108 configurations)
+        auto kindOf = [&](const std::string& v) { return ItemOf(v).empty() ? std::string() : cat.at(atoi(ItemOf(v).c_str())).Kind; };
+        auto counts = [&](const std::map<std::string, std::string>& run) {
+            std::map<std::string, int> n;
+            for (const auto& [name, val] : run)
+                if (!name.compare(0, 6, "items/") && val.find("keep") == std::string::npos && brn_def_find(&def, (rate + kindOf(val)).c_str()) >= 0)
+                    n[kindOf(val)]++;
+            return n;
+        };
+        printf("%-48s  slots per run at rate 0, 0.25, 0.5, 0.6, 0.75, 1\n", "one rate, the others 0.5");
+        for (int i = 0; i < def.n; i++)
+        {
+            if (strncmp(def.item[i].id, rate.c_str(), rate.size()))
+                continue;
+            std::vector<int> v = v0, was((size_t)few, 0);
+            printf("%-48s", def.item[i].id);
+            for (int step : {0, 5, 10, 12, 15, 20})
+            {
+                int sum = 0, fewer = 0;
+                v[(size_t)i] = step;
+                brn_cfg_write(&def, v.data(), buf.data(), buf.size());
+                for (int s = 1; s <= few; s++)
+                {
+                    int n = counts(Split(Decisions((uint32_t)s, buf.data())))[def.item[i].id + rate.size()];
+                    fewer += n < was[(size_t)s - 1] || (!step && n) || (step && !n);
+                    sum += was[(size_t)s - 1] = n;
+                }
+                printf(" %5.1f", (double)sum / few);
+                if (fewer)
+                    printf(" FAIL: wrong in %d runs", fewer), fails++;
+            }
+            printf("\n");
+        }
+        for (int own = 0; own < 2; own++)   // the ammo of every weapon there is; then of one that is only carried
+        {
+            std::vector<int> v = v0;
+            for (int i = 0; own && i < def.n; i++)
+                if (!strncmp(def.item[i].id, "items/weapon/enabled/", 21))
+                    v[(size_t)i] = 0;
+                else if (!strncmp(def.item[i].id, "inventory/weapons/pool/", 23))
+                    v[(size_t)i] = !strcmp(def.item[i].id + 23, "assaultrifle");
+                else if (!strcmp(def.item[i].id, "inventory/weapons/count"))
+                    v[(size_t)i] = 2;   // (one)
+            brn_cfg_write(&def, v.data(), buf.data(), buf.size());
+            int bad = 0, checked = 0;
+            for (int s = 1; s <= seeds; s++)
+            {
+                auto run = Split(Decisions((uint32_t)s, buf.data()));
+                auto n = counts(run);
+                std::set<std::string> want;
+                int all = 0;
+                for (const auto& [kind, k] : n)
+                    all += k;
+                for (const auto& [id, d] : cat)
+                {
+                    bool there = own ? d.Kind == "weapon/assaultrifle" : false;
+                    for (const auto& [name, val] : run)
+                        there |= !d.Kind.compare(0, 7, "weapon/") && !name.compare(0, 6, "items/") && val.find("keep") == std::string::npos && ItemOf(val) == std::to_string(id);
+                    for (int a : d.Ammo)
+                        if (there && brn_def_find(&def, (rate + cat.at(a).Kind).c_str()) >= 0)
+                            want.insert(cat.at(a).Kind);
+                }
+                for (const std::string& kind : want)
+                    checked++, bad += n[kind] * 2 * (int)n.size() < all;
+            }
+            printf("%-48s %d of %d too rare%s\n", own ? "ammo of a weapon only carried" : "ammo of the weapons found", bad, checked, bad || checked < seeds ? "  FAIL" : "");
+            fails += bad || checked < seeds;
+        }
     }
 
     // the game's own options (M9): every decision stays, but for the looks' own records

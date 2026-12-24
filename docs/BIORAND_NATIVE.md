@@ -248,7 +248,7 @@ row COPY RUN CODE (there once START GAME made the run) and the partner's PASTE R
 | `brn_ui` | the screen's model: every option on exactly one tab, Simple, Min and Max, shares, the lock gate, profile names and files (bad names, broken, huge, foreign, round trip) |
 | `biorand_golden` | the whole pipeline without a disc: one digest, equal on every platform; retries, cancel, folders |
 | `biorand_keys`, `biorand_locks`, `biorand_doors`, `biorand_doors_locks` | many seeds each; a second, independent walk must reach every key and the end |
-| `biorand_sweep` | one option one step: what moves, and that nothing unrelated does |
+| `biorand_sweep` | one option one step: what moves, and that nothing unrelated does; a higher item rate never gives fewer; ammo for every weapon |
 | `biorand_lint` | the determinism rules in the source |
 | `cvx_map`, `cvx_map_disc` | the map, alone and against the disc |
 | `biorand_disc` | the written rooms parse and give what `run.json` says |
