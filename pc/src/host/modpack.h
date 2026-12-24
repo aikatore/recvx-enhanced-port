@@ -13,6 +13,8 @@
                    port's own randomizers appearance_seed, cast_seed, enemies_seed, voices_seed (decimal) and their options
                    enemies, cast, voices, appearance (0/1), enemies_selection (wild, mild, custom), enemies_extra (0..8)
                    (brn.c brn_seed, brn_opt; docs/BIORAND_INGAME.md "M9");
+                   looks_seed, looks_unique, looks_each, look_<role> = <model ID> | original, pool_<role> = <hex>: who looks like
+                   whom (brn_looks.h brn_looks_line; the game's: brn.c brn_look);
                    gold_lugers (the Gold Lugers' rounds at their pickup, a native run's: biorand_glue.c pc_pickup_rounds)
      [locks]       door locks the game enforces (pc/glue/doorlock_glue.c), one line per door trigger of a room file:
                    "<rdt>:<trigger> = blocked | side F | unlock F | key ITEM F HOLD" (rdt: the map's 4 hex digits, stage + 1,
@@ -23,6 +25,7 @@
 #define RECVX_MODPACK_H
 #include <stddef.h>
 #include <stdint.h>
+#include "../../biorand/core/brn_looks.h"
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -60,6 +63,9 @@ typedef struct ModIni {
     unsigned have_seed;                   /* ... a bit per seed given */
     signed char opt[RUN_OPTS];            /* [run] enemies, cast, voices, appearance (0/1), enemies_selection (EnemyOpts.variety: 0
                                              mild, 1 wild, 2 custom), enemies_extra (0..8); -1 not given (an older run) */
+    BrnLooks looks;                       /* [run] looks_..., look_<role>, pool_<role> */
+    int looks_each;                       /* the story characters' drawn again in every room */
+    short look[BRN_ROLES];                /* ... as drawn for the whole game: model numbers, BRN_DRAW_DEFAULT, _ORIGINAL */
     int nlocks;                           /* [locks] */
     PackLock locks[PACK_LOCKS];
 } ModIni;

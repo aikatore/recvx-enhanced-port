@@ -84,6 +84,7 @@ static struct {
     int show_picks;      /* in game: the preview lists this game's cast picks (D17; off: no spoilers; not saved) */
 } gs;
 
+int look_index(int chr, int own);   /* coop_look.c: look chr as an actor index, -1 the game's own */
 static int ctx(void) { return g_setup_ctx >= SC_LOBBY_HOST ? g_setup_ctx : pc_in_game() ? SC_INGAME : SC_NEWGAME; }
 /* a co-op guest's view: the host's values, read-only (the lobby's, and the pause menu's in a guest's game) */
 static int guest(void) { return ctx() == SC_LOBBY_GUEST || (ctx() == SC_INGAME && coop_is_guest()); }
@@ -295,7 +296,7 @@ int setup_row_shown(const MenuRow* m, int shown)
         case SV_GAME_UC: case SV_GAME_DSC: case SV_GAME_OB: case SV_GAME_DC: return (actor_import_sources() >> game_of(m->arg)) & 1;   /* (while it has models) */
         case SV_DIFFICULTY: return ctx() != SC_LOBBY_GUEST;   /* (the guest: in Start From, the host's words) */
         case SV_START_FROM: return lobby();
-        case SV_SHOW_PICKS: return ctx() == SC_INGAME && story_now();
+        case SV_SHOW_PICKS: return ctx() == SC_INGAME && (story_now() || brn_looks_key());
         }
     if (m->kind != ML_SET) return shown;
     if (!strcmp(r, "Character Model")) return look == 1 && !g_appear_per;
@@ -717,7 +718,7 @@ static void who_is_who(float x, float y, float w)
     int look = look_now(), mon = mon_id(o->cast, o->cast_enemy, enemy_cast_alone(o)), sep = look == 2 ? look_mode() : g_appear_per, row = 0;
     static const char* const st[] = { "original", "swapped", "any model", "custom looks" };
     static const char* const mt[] = { "original", "any monster", "like story characters", "custom" };
-    const int picks = ctx() == SC_INGAME && gs.show_picks && story_now() && !o->cast_assign;   /* (D17: this game's picks, one per character) */
+    const int picks = ctx() == SC_INGAME && gs.show_picks && (story_now() || brn_looks_key()) && !o->cast_assign && !pack_ini()->looks_each;   /* (D17: this game's picks, one per character) */
     pc_ui_text(x, y, tr(picks ? "THIS GAME'S LOOKS" : "IN CUTSCENES THIS GAME"), 0.46f, C_GOLD);
     y += 16;
     if (picks) {   /* the story characters' picks, two a line, in place of Claire's and Chris's lines (they follow YOU) */
@@ -725,7 +726,7 @@ static void who_is_who(float x, float y, float w)
         t[0] = 0;
         for (int c = 2; c < CAST_CHARACTERS; c++) {
             char* p, u[200];
-            int mdl = cast_model(brn_seed(RUN_CAST, (unsigned)o->seed), 0, c, o->cast_all, imports, enemy_cast_off(), o->cast_enemy, o->cast_enemy_off);
+            int run = brn_look(c, -1), mdl = run >= 0 ? look_index(run, -1) : !story_now() ? -1 : cast_model(brn_seed(RUN_CAST, (unsigned)o->seed), 0, c, o->cast_all, imports, enemy_cast_off(), o->cast_enemy, o->cast_enemy_off);
             snprintf(b, sizeof(b), "%s", mdl >= 0 ? cast_entry_name(mdl) : "original");
             if ((p = strstr(b, " (Cutscene Model)"))) *p = 0;   /* (short: on the English name, then translated) */
             lang_join(a, sizeof(a), tr(cast_name(c)), ": ", tr(b));
@@ -745,7 +746,8 @@ static void who_is_who(float x, float y, float w)
             snprintf(t, sizeof(t), tr("Chris: your look (%s)"), look_name(1, b, sizeof(b)));
             line_at(x, y + 11 * row++, w, t, 0.4f, C_HELP);
         }
-        snprintf(t, sizeof(t), tr("Others: %s%s"), tr(st[story_now()]), story_now() ? tr(o->cast_assign ? ", new each scene" : ", whole game") : "");
+        if (brn_looks_key()) snprintf(t, sizeof(t), "%s", tr("Others: as the BioRand run says"));
+        else snprintf(t, sizeof(t), tr("Others: %s%s"), tr(st[story_now()]), story_now() ? tr(o->cast_assign ? ", new each scene" : ", whole game") : "");
         line_at(x, y + 11 * row++, w, t, 0.4f, C_HELP);
     }
     snprintf(t, sizeof(t), tr("Monsters: %s; voices %s"), tr(mt[mon]), tr(o->voices ? "match the used character" : "original"));

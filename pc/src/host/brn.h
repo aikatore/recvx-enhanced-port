@@ -35,6 +35,13 @@ void brn_stop(void);         /* no native run is selected any more: the legacy p
    native run plays, or its mod.ini has none (the user's own setting counts) */
 unsigned brn_seed(int what, unsigned fallback);
 int      brn_opt(int what, int fallback);
+/* who looks like whom in the run (its looks/ options; docs/BIORAND_NATIVE.md "Looks"): the one answer for the player, the
+   cutscenes and co-op. The look of character c (0 Claire, 1 Chris, 2 Steve, 3 Wesker, 4 Alfred, 5 Alexia, 6 Rodrigo) in room
+   file room (it counts only for 2..6 of a run with "New Each Scene", game thread then; -1: none): -1 the run says nothing (as
+   without the options), 0 the game's own look, also in place of a model not imported here, else its chr (actors.h) */
+int      brn_look(int c, int room);
+int      brn_look_own(int c);     /* Claire's (0) or Chris's (1) own setting is given, not only the player's */
+unsigned brn_looks_key(void);     /* changes with the run's looks; 0: it has none */
 
 /* a save (biorand_glue.c) and a co-op host (coop_glue.c) name a run by its seed and the low bits of its id: shown and
    compared as BRN_SHORT(id), 6 hex digits */

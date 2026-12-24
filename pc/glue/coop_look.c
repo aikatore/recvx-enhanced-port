@@ -325,7 +325,7 @@ static void self_keep(void)
 
 /* "You appear as" for character c (0..3: "As played (cutscene)": its cutscene model): "Character Model", or with
    "Per Character" Claire's or Chris's own (actors.c appear_choice); BioRand's "Randomize Played as" pick of this game
-   for that character first (biorand_glue.c: Claire's, Chris's, Steve's) */
+   for that character first (biorand_glue.c: Claire's, Chris's, Steve's; before those a native run's looks/ options) */
 static int look_of(int c)
 {
     int o = pc_biorand_appear(c);
@@ -335,7 +335,7 @@ static int look_of(int c)
 int my_chr(void) { return look_of(sys ? sys->ply_id & 3 : 0); }
 
 /* the model (an actor index) for look chr on the doubles of a character whose own part file is own, -1 the game's */
-static int look_index(int chr, int own)
+int look_index(int chr, int own)
 {
     int f = appear_file(chr);
     return !chr ? -1 : appear_actor(chr) >= 0 ? appear_actor(chr) : f == own ? -1 : ACTOR_PART + f;
@@ -358,7 +358,7 @@ int self_played(void)
 int coop_look_model(int c)
 {
     int kept;
-    if (!pc_appear_separate()) return -1;
+    if (!pc_appear_separate() && !pc_appear_run_own(c)) return -1;
     return actor_double_model(look_index(look_of(c), c), c, &kept);
 }
 

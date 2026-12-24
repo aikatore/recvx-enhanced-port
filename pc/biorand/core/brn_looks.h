@@ -69,8 +69,8 @@ typedef struct BrnLooks {
    BRN_GAME_*: the others' models are not drawn; one chosen by itself stays). A pool with nothing left makes the role DEFAULT;
    the bits returned say which */
 unsigned brn_looks_make(BrnLooks* o, const BrnLook role[BRN_ROLES], const BrnLook* pool, unsigned games, int unique, unsigned seed);
-/* everybody's model number (or BRN_DRAW_DEFAULT / _ORIGINAL) in one scene (0: the whole game). The player's look is the
-   same in every scene */
+/* everybody's model number (or BRN_DRAW_DEFAULT / _ORIGINAL) in one scene (0: the whole game). The looks of
+   those who are played (PLAYER, CLAIRE, CHRIS) are the same in every scene */
 void brn_looks_draw(const BrnLooks* o, unsigned scene, short num[BRN_ROLES]);
 int  brn_looks_any(const BrnLooks* o);                              /* a role is not DEFAULT */
 /* a run's mod.ini [run] lines ("look_wesker = darkside/krauser" as drawn for the whole game; each: what is drawn again in every

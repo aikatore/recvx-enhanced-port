@@ -1,6 +1,7 @@
 /* The model catalog (docs/MODEL_CATALOG.md): one permanent ID for every character model, the game's own and those of every
    importer, the same for every player whatever is imported and in whatever order. The game's own numbers ("You appear as"
-   chr, actors.h) move with the imports; the catalog translates. Nothing in the game selects by it yet. */
+   chr, actors.h) move with the imports; the catalog translates. A native BioRand run
+   selects by it (its looks/ options: biorand/core/brn_looks.h, brn.h brn_look). */
 #ifndef RECVX_CATALOG_H
 #define RECVX_CATALOG_H
 #ifdef __cplusplus

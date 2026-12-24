@@ -763,6 +763,12 @@ Only the newest generated game stays on your disk. Older ones are deleted, and m
 - **ENEMIES** and **CHARACTERS** (off): random enemies and extra enemies, another cutscene cast, matching voices, a random look
   for you. While you play, GAME SETUP shows the enemy, cast and voice settings greyed: this game was made with them.
 
+- **Characters by Model** (on CHARACTERS): choose who you, Steve, Wesker, Alfred, Alexia and Rodrigo look like: Default (as the
+  switches above say), Original, Random or one model. Random draws from **Random Looks From**; tick the games you
+  imported so their models are drawn too. The same run gives everybody the same characters. Whoever has not imported a
+  model sees the original one there. **Keep Their Look** can give the story characters a new look in every room. Choosing
+  another look for yourself while you play still works.
+
 ### Doors and locks while you play
 
 | The door says | It means |
@@ -811,7 +817,8 @@ names the version that made the save. Finish a BioRand game before updating if y
 ### Known limits
 
 - The disc must be the US release (SLUS-20184), as for the game itself.
-- Your list of enemy rates (Enemy Selection Custom) and your chosen models are not part of the run code.
+- Your list of enemy rates (Enemy Selection Custom) and the models checked in GAME SETUP's lists are not part of the run
+  code; the models chosen on the BIORAND screen are.
 - At most one of each health item can be in the start inventory.
 - With the old menus (Menu Style Legacy), the OPTIONS menu's ENEMIES page shows your own settings during a BioRand game,
   not the game's.
