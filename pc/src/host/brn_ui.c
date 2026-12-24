@@ -13,6 +13,8 @@ const char* const bu_columns[3] = { N_("First Weapon"), N_("Second Weapon"), N_(
 /* in the order of their rows; an id ending in '/' is every option under it, the first rule that fits counts. detail: the
    Simple view leaves it out. col: a column (1..) of the weapon table */
 static const struct Place { const char* id; int tab; const char* head; const char* label; const char* suffix; int detail, col; } places[] = {
+    { "doors/", BT_DOORS, NULL, NULL, NULL, 0, 0 },
+    { "locks/", BT_DOORS, N_("DOOR LOCKS (EXPERIMENTAL)"), NULL, N_("Experimental"), 0, 0 },   /* (bu_gated) */
     { "items/random", BT_ITEMS, NULL, NULL, NULL, 0, 0 },
     { "items/hidden/keys", BT_ITEMS, NULL, NULL, NULL, 1, 0 },
     { "items/distribution/health/", BT_ITEMS, N_("HEALING"), NULL, N_("How Often"), 0, 0 },
@@ -32,6 +34,16 @@ static const struct Place { const char* id; int tab; const char* head; const cha
     { "inventory/ink/", BT_GEAR, N_("STARTING ITEMS"), NULL, N_("At the Start"), 1, 0 },
 };
 #define PLACES (int)(sizeof(places) / sizeof(places[0]))
+
+int bu_dev;
+int bu_gated(const BrnDef* d, int item) { return !bu_dev && !strncmp(d->item[item].id, "locks/", 6); }
+int bu_gate(const BrnDef* d, int* v)
+{
+    int i = brn_def_find(d, "locks/random");
+    if (i < 0 || !bu_gated(d, i) || !v[i]) return 0;
+    v[i] = 0;
+    return 1;
+}
 
 static int place_of(const BrnDef* d, int item)
 {
@@ -117,6 +129,7 @@ int bu_layout(const BrnDef* d, int tab, int all, const int* v, const unsigned ch
         const struct Place* p = &places[k];
         if (p->tab != tab || p->col > 1) continue;
         for (int i = 0; i < d->n; i++) {
+            if (bu_gated(d, i)) continue;
             if (p->col) {   /* the weapon table: a row per weapon any of its columns has */
                 int first = -1;
                 int c0 = place_of(d, i);
@@ -142,7 +155,7 @@ int bu_layout(const BrnDef* d, int tab, int all, const int* v, const unsigned ch
     }
     o.head = NULL;
     for (int i = 0; i < d->n; i++)   /* the options no rule names: as the definition groups them */
-        if (rule_of(d, i) < 0 && bu_tab_of(d, i) == tab && !bu_describe(d, i, &r)) put(&o, BU_HEAD, d->item[i].group, &r);
+        if (rule_of(d, i) < 0 && !bu_gated(d, i) && bu_tab_of(d, i) == tab && !bu_describe(d, i, &r)) put(&o, BU_HEAD, d->item[i].group, &r);
     return o.n;
 }
 
@@ -341,6 +354,7 @@ int prof_load(const char* dir, const char* name, const BrnDef* d, int* v, char* 
         brn_cfg_defaults(d, got);
         brn_cfg_read(d, cfg, got);
         bu_order(d, got);
+        bu_gate(d, got);
         memcpy(v, got, sizeof(int) * (size_t)d->n);
     }
     bj_free(root);

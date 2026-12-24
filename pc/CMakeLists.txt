@@ -182,8 +182,8 @@ set_source_files_properties(${GLUE_SOURCES} PROPERTIES COMPILE_OPTIONS "-Wall;-W
 # (docs/ARCHITECTURE.md "The window is 256 MB")
 set_source_files_properties(glue/spoiler_menu.c PROPERTIES COMPILE_OPTIONS "-Wall;-Wno-unused-function;-Os")
 set_source_files_properties(src/host/spoiler.c PROPERTIES COMPILE_OPTIONS "-Os")   # (its door map layout: once per log)
-set_source_files_properties(glue/brn_menu.c PROPERTIES COMPILE_OPTIONS "-Wall;-Wno-unused-function;-Os")   # (EXTRA > BIORAND: a menu)
-set_source_files_properties(src/host/brn.c PROPERTIES COMPILE_OPTIONS "-Os")   # (... and its generator's job)
+set_source_files_properties(glue/brn_menu.c glue/ui_case.c PROPERTIES COMPILE_OPTIONS "-Wall;-Wno-unused-function;-Os")   # (EXTRA > BIORAND: a menu)
+set_source_files_properties(src/host/brn.c src/host/brn_ui.c PROPERTIES COMPILE_OPTIONS "-Os")   # (... its generator's job and its profiles)
 if(WIN32)
     # GCC (not MSVC) bitfield layout, as on Linux and the EE
     target_compile_options(recvx_game PRIVATE -mno-ms-bitfields)

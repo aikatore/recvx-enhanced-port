@@ -71,8 +71,26 @@ static char names[PROF_MAX][PROF_NAME], err[200];
 static void tabs(void)
 {
     int h, k, r;
-    CHECK(count(&d, 1, v, NULL, &h) == d.n && h == 0);
-    for (int i = 0; i < d.n; i++) if (!seen[i]) printf("on no tab: %s\n", d.item[i].id), fails++;
+    for (bu_dev = 1; bu_dev >= 0; bu_dev--) {   /* the lock randomizer's two: with --dev on DOORS, else nowhere */
+        int gated = 0;
+        k = count(&d, 1, v, NULL, &h);
+        CHECK(h == 0);
+        for (int i = 0; i < d.n; i++) {
+            int lock = !strncmp(d.item[i].id, "locks/", 6), want = bu_dev || !lock;
+            gated += !want;
+            if (seen[i] != want) printf("%s: %s\n", want ? "on no tab" : "shown without --dev", d.item[i].id), fails++;
+            CHECK(!lock || bu_tab_of(&d, i) == BT_DOORS);
+        }
+        CHECK(k == d.n - gated && gated == (bu_dev ? 0 : 2));
+    }
+    bu_dev = 0;
+    k = brn_def_find(&d, "locks/random");
+    CHECK(!bu_gate(&d, v));
+    v[k] = 1;
+    CHECK(bu_gate(&d, v) && !v[k] && !bu_gate(&d, v));
+    v[k] = bu_dev = 1;
+    CHECK(!bu_gate(&d, v) && v[k]);
+    v[k] = 0;
     r = brn_def_load(&odd, tomorrow, sizeof(tomorrow) - 1, err, sizeof(err));
     if (r) printf("%s\n", err), fails++;
     else {
@@ -95,6 +113,9 @@ static void tabs(void)
     }
     printf("\n");
     CHECK(bu_layout(&d, BT_DOORS, 0, v, NULL, row, &h) >= 5 && h == 0);
+    bu_dev = 0;
+    CHECK(count(&d, 0, v, NULL, &r) > 0 && r == 22 && bu_layout(&d, BT_DOORS, 0, v, NULL, row, &h) >= 3 && h == 0);   /* (nor counted as hidden) */
+    bu_dev = 1;
     k = brn_def_find(&d, "items/stack/max/ammo/handgun");
     CHECK(k >= 0);
     if (k < 0) return;

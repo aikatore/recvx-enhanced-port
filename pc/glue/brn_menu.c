@@ -1,20 +1,22 @@
-/* EXTRA > BIORAND: the native randomizer's screen (docs/BIORAND_INGAME.md "Native BioRand"). A GAME SETUP-style
- * row screen (ui_rows.c, screen MS_RANDO) in title mode 30 (lobby_glue.c nb_screen), in both menu styles:
- *  - RUN (menu_layout.c): the seed (0..2^31-1, Confirm types it), RANDOM SEED, the difficulty (GAME SETUP's) and GENERATE:
+/* EXTRA > BIORAND: the native randomizer's screen (docs/MENUS.md, docs/BIORAND_INGAME.md "Native BioRand"), title mode 30
+ * (lobby_glue.c nb_screen), the same in both menu styles. The widget is ui_case.c (tabs, a list, a panel); which option
+ * stands where, the shares and the profile files are src/host/brn_ui.c; here is what it shows and does:
+ *  - RUN: the seed (0..2^31-1, typed), RANDOM SEED, the difficulty (GAME SETUP's), GENERATE (also the button of every tab):
  *    the generator module runs on a thread of its own (host/brn.c) under a dialog with its step and CANCEL; the run it
  *    made (or found already made) becomes this game's mod pack and the game starts. A failure says why and where its
- *    log is. GAME SETUP's START GAME with Game Type BioRand runs the same dialog (pc_brn_flow_open, setup_glue.c);
- *  - then one category per page of the option definition (pc/biorand/data/cvx_options.json, common's
- *    RandomizerConfigurationDefinition; embedded at build time), its groups as headings, one ML_RANDO row per item:
- *    switch On/Off, dropdown its options, range and percent left/right by its step. The rows are made at the
- *    screen's open (g_brn_rows) and the page names set into menu_cats; both go at its close.
+ *    log is. GAME SETUP's START GAME with Game Type BioRand runs the same dialog (pc_brn_flow_open, setup_glue.c).
+ *    Then Simple / Everything, the profiles, the run code;
+ *  - DOORS .. CHARACTERS: the options of pc/biorand/data/cvx_options.json (common's RandomizerConfigurationDefinition;
+ *    embedded at build time); CHANGES: what is not at its default.
  * The definition's texts are English keys in tr_table.inc (ctest menu_tr reads the definition): labels, descriptions and
- * options as written; page and group labels are headings, shown in capitals as every heading of the row screen, so
- * their rows are keyed by the English in capitals ("DOOR LOCKS").
+ * options as written; page and group labels are headings, shown in capitals, so their rows are keyed by the English in
+ * capitals ("DOOR LOCKS").
  * The seed and the configuration (the flat slash-path JSON object, canonical: sorted, every option) are kept in
- * <save_dir>/biorand-native.json, {"seed":n,"config":{...}}, written after each change; a file that does not read
- * keeps the defaults. Nothing here touches the legacy BioRand (BIORAND LEGACY, biorand_menu.c, recvx.ini biorand_seed).
- * The definition, values and rows live on the heap while the screen is open (or GAME SETUP's dialog runs). Game thread. */
+ * <save_dir>/biorand-native.json, {"seed":n,"config":{...}}, with "everything":true for the full view, written after each
+ * change; a file that does not read keeps the defaults. Profiles: <save_dir>/biorand/profiles/<name>.json, the options
+ * alone. Nothing here touches the legacy BioRand (BIORAND LEGACY, biorand_menu.c, recvx.ini biorand_seed).
+ * The definition, the values and the widget live on the heap while the screen is open (or GAME SETUP's dialog runs). Game
+ * thread. */
 #include "../../decomp/include/ps2/veronica/prog/types.h"
 #include "../../decomp/include/ps2/veronica/prog/main.h"
 #include "../../decomp/include/ps2/veronica/prog/adv.h"
@@ -27,7 +29,10 @@
 #include "../src/host/lang.h"
 #include "../src/host/lobby.h"
 #include "../src/host/fileio.h"
-#include "../biorand/core/brn_config.h"
+#include "../src/host/bindings.h"
+#include "../src/host/textgrid.h"
+#include "../src/host/brn_ui.h"
+#include "ui_case.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -41,7 +46,9 @@ void pc_ui_rect(float x0, float y0, float x1, float y1, unsigned int argb, float
 void pc_title_word_br(float cx, float y, unsigned int col, unsigned int shadow);   /* lobby_glue.c: BIORAND in plate letters */
 void voices_cache_path(char* p, size_t n, const char* name);                       /* teleport.c: <save_dir>/name */
 uint64_t SDL_GetTicks(void);
-static void paste_end(const char* text);
+_Bool SDL_CreateDirectory(const char* path);
+int  pc_ui_text_wrap(float x, float y, float w, const char* s, float sc, unsigned int argb, int max_lines);
+int  pc_item_icons(int user, int on);      /* trade_glue.c */
 void rec_open_folder(const char* path);   /* gs/gpu_probe.c: a file or folder in the system's program for it */
 int  pc_newgame_difficulty(int set);   /* host.c: GAME SETUP's difficulty (-1: read) */
 void pc_ui_dialog(float y0, float y1, float z, const char* l1, const char* l2, float sc2, unsigned int col2, int lines,
@@ -57,30 +64,30 @@ static const char definition[] = {
 #define CFG_FILE "biorand-native.json"
 #define HEAD_MAX 48
 
-const MenuRow* g_brn_rows;
-int g_brn_rows_n;
+#define ICON_USER 32     /* pc_item_icons (1 trade .. 16 menu_glue.c) */
 
 static struct Brn {
     BrnDef def;
     int v[BRN_ITEMS];
     int seed;
-    MenuRow rows[BRN_ITEMS];
-    char page[BRN_PAGES][HEAD_MAX], group[BRN_ITEMS][HEAD_MAX];   /* the headings in capitals */
+    int all;         /* Everything is shown, not the Simple view */
+    int dirty;       /* frames until the file is written (a slider dragged or held changes every frame) */
     int pasting;     /* PASTE RUN CODE asked the clipboard (lobby_io.c) */
     char msg[700];   /* the generator's dialog: why it failed */
     char got[1400];  /* ... what the generator said: the run's folder, or why not */
+    /* the screen */
+    CaseUi ui;
+    BuRow lay[BU_ROWS];
+    unsigned char keep[BRN_ITEMS];   /* changed on this visit of the tab: its row stays in the Simple view */
+    int tab[BT_COUNT];               /* the tabs shown: BT_* */
+    int view;                        /* VW_* */
+    int typing;                      /* TY_*: the character grid is up */
+    int need;                        /* the option the "needs" question is about */
+    char dir[1100];                  /* the profiles' folder */
+    char names[PROF_MAX][PROF_NAME], prof[PROF_NAME], as[PROF_NAME];   /* prof: the one opened; as: the name to save under */
+    int nprof, w[BRN_ITEMS], bad;    /* w: the opened profile's options; bad: prof_load's answer */
+    uint64_t listed;                 /* when the folder was read */
 } *b;
-
-static const char* upper(char* out, const char* s)   /* ASCII capitals (the keys are English) */
-{
-    int i;
-    for (i = 0; s[i] && i < HEAD_MAX - 1; i++) out[i] = (char)toupper((unsigned char)s[i]);
-    out[i] = 0;
-    return out;
-}
-
-static int item_of(const MenuRow* m) { return b && m->ref ? brn_def_find(&b->def, m->ref) : -1; }
-static int is_seed(const MenuRow* m) { return m->ref && !strcmp(m->ref, BRN_SEED_ID); }
 
 /* ---------------------------------------------------------------- the file */
 static int fill(FILE* f, void* ud) { return fputs((const char*)ud, f) < 0 ? -1 : 0; }
@@ -88,7 +95,8 @@ static void save(void)
 {
     char path[1100], cfg[BRN_CFG_MAX], out[BRN_CFG_MAX + 64];
     if (!b || brn_cfg_write(&b->def, b->v, cfg, sizeof(cfg)) < 0) return;
-    snprintf(out, sizeof(out), "{\"seed\":%d,\"config\":%s}\n", b->seed, cfg);
+    b->dirty = 0;
+    snprintf(out, sizeof(out), "{\"seed\":%d,%s\"config\":%s}\n", b->seed, b->all ? "\"everything\":true," : "", cfg);
     voices_cache_path(path, sizeof(path), CFG_FILE);
     if (pc_save_file(path, "wb", fill, out)) host_log("biorand: cannot write %s\n", path);
 }
@@ -119,7 +127,11 @@ static void load(void)
         if (!root) host_log("biorand: %s not read (%s), the defaults\n", path, n ? err : "unreadable");
     }
     if (root) {
+        const BjNode* all = bj_get(root, "everything");
         brn_cfg_read(&b->def, bj_get(root, "config"), b->v);
+        bu_order(&b->def, b->v);
+        bu_gate(&b->def, b->v);
+        b->all = all && all->type == BJ_BOOL && all->b;
         if (!bj_fixed(bj_get(root, "seed"), 1, &seed) && seed >= 0) b->seed = seed;
         bj_free(root);
     } else save();
@@ -135,6 +147,7 @@ static int state_open(void)
         host_log("biorand: the option definition does not load: %s\n", err);
         b->def.n = 0;
     }
+    bu_dev = g_dev_tools;
     load();
     return 1;
 }
@@ -162,6 +175,7 @@ static struct {
 static void flow_begin(int d)
 {
     char cfg[BRN_CFG_MAX];
+    if (d >= 0) bu_gate(&b->def, b->v);   /* (every new run passes here; a save's, d < 0, is made as it was) */
     fl.on = 1, fl.d = d, fl.cancelling = fl.failed = 0;
     fl.seed = (unsigned)b->seed;
     if (brn_code_write(&b->def, fl.seed, b->v, BRN_GENERATOR_VERSION, fl.code, sizeof(fl.code)) < 0) fl.code[0] = 0;
@@ -272,58 +286,643 @@ int pc_brn_regen(const char* code, int go, char* ver, int vern)
     return 1;
 }
 
+/* a run code with the lock randomizer on, which this game does not offer (bu_dev): not to be pasted, a game without the
+   locks would be another one than its owner's */
+static int code_locks(const char* code)
+{
+    int v[BRN_ITEMS];
+    unsigned seed;
+    return !brn_code_read(&b->def, code, BRN_GENERATOR_VERSION, &seed, v, NULL, 0) && bu_gate(&b->def, v);
+}
+int pc_brn_code_locks(const char* code)   /* (the lobby's guest, lobby_glue.c) */
+{
+    int r;
+    if (b || !state_open()) return 0;
+    r = code_locks(code);
+    state_close();
+    return r;
+}
+
 /* ---------------------------------------------------------------- the screen */
+#define N_(s) s   /* (translated where it is shown; ctest menu_tr reads them) */
+enum { VW_TAB, VW_PROF /* one profile */, VW_LOAD /* what loading it changes */ };
+enum { TY_NONE, TY_SEED, TY_SAVE, TY_RENAME };
+enum { ASK_NEED = 1, ASK_RESET, ASK_SAVE /* over a profile of that name */, ASK_DELETE };
+enum { ID_SEED = 1, ID_NEWSEED, ID_DIFF, ID_GO, ID_SHOWN, ID_RESET, ID_SAVE, ID_FOLDER, ID_COPY, ID_PASTE, ID_HINTS,
+       ID_MORE, ID_LOAD, ID_OVER, ID_RENAME, ID_DELETE, ID_USE, ID_PROF = 100 /* + the profile */, ID_OPT = 1000 /* + the option */ };
+static const char* const tab_name[BT_COUNT] = { N_("RUN"), N_("DOORS"), N_("ITEMS"), N_("STARTING GEAR"), N_("ENEMIES"), N_("CHARACTERS"), N_("OTHER"), N_("CHANGES") };
+static const char* const diff_name[3] = { N_("Normal"), N_("Easy"), N_("Very Easy") };
+
+static int icons;    /* the item icons are loaded */
+static int tab(void) { return b->tab[b->ui.cur]; }
+static int difficulty(void) { int d = pc_newgame_difficulty(-1); return d >= 0 && d < 3 ? d : 0; }
+
+static const char* upper(char* out, size_t n, const char* s)   /* ASCII capitals (the keys are English) */
+{
+    size_t i;
+    for (i = 0; s[i] && i < n - 1; i++) out[i] = (char)toupper((unsigned char)s[i]);
+    out[i] = 0;
+    return out;
+}
+
+/* ---- values */
+static const char* val(int item, int v, char* buf, int n)
+{
+    char t[64];
+    const BrnItem* it = &b->def.item[item];
+    brn_cfg_text(it, v, t, sizeof(t));
+    tr_snprintf(buf, (size_t)n, "%s", it->type == BRN_SWITCH || it->type == BRN_DROPDOWN ? tr(t) : t);
+    return buf;
+}
+static const char* row_val(const BuRow* r, const int* v, char* buf, int n)   /* a pair: "1 - 15" */
+{
+    char x[2][64];
+    if (r->kind != BU_PAIR) return val(r->item[0], v[r->item[0]], buf, n);
+    tr_snprintf(buf, (size_t)n, "%s - %s", val(r->item[0], v[r->item[0]], x[0], 64), val(r->item[1], v[r->item[1]], x[1], 64));
+    return buf;
+}
+/* the switch an option needs and that is off (the first one up its chain: the doors, the items), -1 none */
+static int need_of(int i)
+{
+    for (int n = 0; n < 4 && i >= 0 && b->def.item[i].needs; n++)
+        if ((i = brn_def_find(&b->def, b->def.item[i].needs)) >= 0 && !b->v[i]) return i;
+    return -1;
+}
+static int differs(const BuRow* r, const int* x, const int* y)   /* y NULL: the defaults */
+{
+    for (int c = 0; c < 3; c++) if (r->item[c] >= 0 && x[r->item[c]] != (y ? y[r->item[c]] : b->def.item[r->item[c]].def)) return 1;
+    return 0;
+}
+static void touched(int item)
+{
+    b->keep[item] = 1;
+    b->dirty = 20;
+    if (b->ui.drag != 1) host_log("biorand: %s = %d\n", b->def.item[item].id, b->v[item]);
+}
+static int put(int item, int v)   /* 1 it changed */
+{
+    if (!bu_set(&b->def, b->v, item, v)) return 0;
+    touched(item);
+    return 1;
+}
+
+/* ---- the rows */
+static void head(const char* key, const char* value)
+{
+    char t[96];
+    CaseRow* r = case_row(&b->ui, CK_HEAD, -1, tr(upper(t, sizeof(t), key)));
+    if (value) tr_snprintf(r->value, sizeof(r->value), "%s", value);
+}
+static float frac(int item, int v) { int n = b->def.item[item].count; return n > 1 ? (float)v / (n - 1) : 0; }
+
+static void option_row(const BuRow* r, const int* share)
+{
+    int i = r->item[0], num;
+    CaseRow* c;
+    if (r->kind == BU_HEAD) {   /* the item rates': what they come to together */
+        char t[72] = "";
+        int sum = 0, rates = 0;
+        for (const BuRow* k = r + 1; k < b->lay + BU_ROWS && k->kind == BU_OPT; k++) if (share[k->item[0]] >= 0) { sum += share[k->item[0]]; rates = 1; }
+        if (rates) tr_snprintf(t, sizeof(t), tr("%d of 100 pickups"), (sum + 5) / 10);
+        head(r->text, t);
+        return;
+    }
+    if (r->kind == BU_TABLE_HEAD) {
+        char t[96];
+        c = case_row(&b->ui, CK_COLS, -1, tr(upper(t, sizeof(t), r->text)));
+        for (int k = 0; k < 3; k++) tr_snprintf(c->col[k], sizeof(c->col[k]), "%s", tr(bu_columns[k]));
+        return;
+    }
+    if (r->kind == BU_TABLE) {
+        for (i = -1, num = 0; num < 3; num++) if (i < 0) i = r->item[num];
+        c = case_row(&b->ui, CK_CHECKS, ID_OPT + i, tr(r->text));
+        for (int k = 0; k < 3; k++) if (r->item[k] >= 0) {
+            c->on[k] = b->v[r->item[k]];
+            if (need_of(r->item[k]) >= 0) c->locked |= 1 << k;
+        }
+        c->icon = icons ? bu_icon(&b->def, i) : 0;
+        c->changed = differs(r, b->v, NULL);
+        return;
+    }
+    num = b->def.item[i].type == BRN_RANGE || b->def.item[i].type == BRN_PERCENT;
+    c = case_row(&b->ui, r->kind == BU_PAIR ? CK_RANGE : num ? CK_SLIDER : CK_CHOICE, ID_OPT + i, tr(r->text));
+    c->locked = need_of(i) >= 0;
+    c->changed = differs(r, b->v, NULL);
+    c->icon = icons && tab() == BT_ITEMS ? bu_icon(&b->def, i) : 0;
+    c->no_ok = c->kind == CK_SLIDER;
+    val(i, b->v[i], c->value, sizeof(c->value));
+    for (int k = 0; num && k < 2 && r->item[k] >= 0; k++) {
+        c->f[k] = frac(r->item[k], b->v[r->item[k]]);
+        c->def[k] = frac(r->item[k], b->def.item[r->item[k]].def);
+        val(r->item[k], b->v[r->item[k]], c->end[k], sizeof(c->end[k]));
+    }
+    if (r->kind == BU_OPT && share[i] >= 0) snprintf(c->share, sizeof(c->share), "%d.%d%%", share[i] / 10, share[i] % 10);
+}
+
+static CaseRow* action(int id, const char* label)
+{
+    CaseRow* r = case_row(&b->ui, CK_ACTION, id, label);
+    r->wide = 1;
+    return r;
+}
+
+/* the options x and y (NULL: the defaults) have differently, a row for each: "y -> x"; add 0 only counts them */
+static int diff_rows(const int* x, const int* y, int add)
+{
+    static int def[BRN_ITEMS];
+    int n = 0;
+    if (!y) { brn_cfg_defaults(&b->def, def); y = def; }
+    for (int t = BT_DOORS; t < BT_CHANGES; t++)
+        for (int i = 0, first = 1; i < b->def.n; i++) {
+            BuRow r;
+            CaseRow* c;
+            if (bu_tab_of(&b->def, i) != t || bu_gated(&b->def, i) || bu_describe(&b->def, i, &r) || !differs(&r, x, y)) continue;
+            n++;
+            if (!add) continue;
+            if (first) head(tab_name[t], NULL);
+            first = 0;
+            c = case_row(&b->ui, CK_DIFF, ID_OPT + i, tr(r.text));
+            if (r.suffix) tr_snprintf(c->suffix, sizeof(c->suffix), "%s", tr(r.suffix));
+            row_val(&r, y, c->old, sizeof(c->old));
+            row_val(&r, x, c->value, sizeof(c->value));
+            c->no_ok = b->view == VW_LOAD;
+        }
+    return n;
+}
+
+static int hidden;   /* the rows the Simple view leaves out of this tab */
+static int nlay;     /* the option rows (b->lay): the first of the list */
+static void build(void)
+{
+    CaseUi* c = &b->ui;
+    int page = b->view ? BT_COUNT + b->view - 1 : tab(), share[BRN_ITEMS], n;
+    char t[96];
+    CaseRow* r;
+    if (c->page != page) { case_page(c, page); memset(b->keep, 0, sizeof(b->keep)); }
+    for (int i = 0; i < c->tabs; i++) {
+        tr_snprintf(c->tab[i], sizeof(c->tab[i]), "%s", tr(tab_name[b->tab[i]]));
+        if (b->tab[i] == BT_CHANGES && (n = diff_rows(b->v, NULL, 0))) tr_snprintf(c->tab[i], sizeof(c->tab[i]), "%s (%d)", tr(tab_name[BT_CHANGES]), n);
+    }
+    hidden = nlay = 0;
+    case_rows(c);
+    if (b->view == VW_PROF) {
+        tr_snprintf(case_row(c, CK_HEAD, -1, b->prof)->value, sizeof(r->value), "%s", tr("Profile"));
+        action(ID_LOAD, tr("LOAD"))->locked = b->bad != 0;
+        action(ID_OVER, tr("OVERWRITE"));
+        action(ID_RENAME, tr("RENAME"));
+        action(ID_DELETE, tr("DELETE"));
+    } else if (b->view == VW_LOAD) {
+        action(ID_USE, tr("USE THESE OPTIONS"));
+        diff_rows(b->w, b->v, 1);
+    } else if (page == BT_RUN) {
+        head("SEED", NULL);
+        r = case_row(c, CK_ACTION, ID_SEED, tr("Seed"));
+        snprintf(r->value, sizeof(r->value), "%d", b->seed);
+        action(ID_NEWSEED, tr("RANDOM SEED"));
+        r = case_row(c, CK_CHOICE, ID_DIFF, tr("Difficulty"));
+        tr_snprintf(r->value, sizeof(r->value), "%s", tr(diff_name[difficulty()]));
+        action(ID_GO, tr("GENERATE"));
+        head("OPTIONS", NULL);
+        r = case_row(c, CK_CHOICE, ID_SHOWN, tr("Options Shown"));
+        tr_snprintf(r->value, sizeof(r->value), "%s", tr(b->all ? N_("Everything") : N_("Simple")));
+        action(ID_RESET, tr("RESET ALL OPTIONS"));
+        head("PROFILES", NULL);
+        action(ID_SAVE, tr("SAVE OPTIONS AS..."));
+        for (int i = 0; i < b->nprof; i++) action(ID_PROF + i, b->names[i]);
+#ifndef __ANDROID__
+        action(ID_FOLDER, tr("OPEN PROFILE FOLDER"));
+#endif
+        head("RUN CODE AND HINTS", NULL);
+        action(ID_COPY, tr("COPY RUN CODE"));
+        action(ID_PASTE, tr("PASTE RUN CODE"));
+        action(ID_HINTS, tr("EXPORT HINT SHEET"));
+    } else if (page == BT_CHANGES) {
+        if (diff_rows(b->v, NULL, 0)) action(ID_RESET, tr("RESET ALL OPTIONS"));
+        diff_rows(b->v, NULL, 1);
+    } else {
+        nlay = bu_layout(&b->def, page, b->all, b->v, b->keep, b->lay, &hidden);
+        bu_shares(&b->def, b->v, share);
+        if (nlay < BU_ROWS) b->lay[nlay].kind = BU_HEAD;   /* (option_row's sums end here) */
+        for (int i = 0; i < nlay; i++) option_row(&b->lay[i], share);
+        if (hidden) {
+            tr_snprintf(t, sizeof(t), tr("SHOW %d MORE OPTIONS"), hidden);
+            action(ID_MORE, t);
+        }
+    }
+    case_done(c);
+}
+
+/* the option under the cursor: its row, and the one of its items the marked end or column is; NULL no option */
+static const BuRow* option_at(int* item)
+{
+    static BuRow d;
+    const CaseRow* c = case_at(&b->ui);
+    const BuRow* r = &d;
+    if (c->id < ID_OPT || c->id - ID_OPT >= b->def.n) return NULL;
+    if (b->ui.sel < nlay) r = &b->lay[b->ui.sel]; else bu_describe(&b->def, c->id - ID_OPT, &d);
+    if (r->kind == BU_TABLE) {
+        for (int k = 0; k < 3 && r->item[b->ui.col] < 0; k++) b->ui.col = (b->ui.col + 1) % 3;
+        *item = r->item[b->ui.col];
+    } else *item = r->item[r->kind == BU_PAIR ? b->ui.end : 0];
+    return r;
+}
+
+/* ---- the panel */
+static void run_panel(CasePanel* p, int id)
+{
+    static const struct { int id; const char* text; } help[] = {
+        { ID_SEED, N_("The same seed with the same options makes the same game. Confirm: type a number.") },
+        { ID_NEWSEED, N_("Pick a new seed.") },
+        { ID_DIFF, N_("The difficulty of the game GENERATE starts (GAME SETUP's).") },
+        { ID_GO, N_("Build the randomized game from your game disc with this seed and these options, then start it.") },
+        { ID_SHOWN, N_("Simple leaves out the options you rarely need. One you have changed is always shown.") },
+        { ID_RESET, N_("Set every option back to its default. The seed stays.") },
+        { ID_SAVE, N_("Keep the options you have now under a name, to load them again later. The seed is not part of a profile.") },
+        { ID_FOLDER, N_("Open the folder with your profiles. A profile somebody gave you goes in there.") },
+        { ID_COPY, N_("Copy this seed and these options as one line. A co-op partner pastes it to make the same game.") },
+        { ID_PASTE, N_("Take the seed and the options from a copied run code.") },
+        { ID_HINTS, N_("A page with hints for the game generated with this seed and these options, saved in the save folder. What it gives away stays folded until you open it.") },
+        { ID_MORE, N_("Show the options that Simple leaves out.") },
+        { ID_LOAD, N_("Use this profile's options. You see first what they change.") },
+        { ID_OVER, N_("Replace this profile's options with the ones you have now.") },
+        { ID_RENAME, N_("Give this profile another name.") },
+        { ID_DELETE, N_("Delete this profile's file.") },
+        { ID_USE, N_("Your options become the profile's. The seed stays.") },
+    };
+    int n;
+    tr_snprintf(p->title, sizeof(p->title), "%s", case_at(&b->ui)->label);
+    for (size_t k = 0; k < sizeof(help) / sizeof(help[0]); k++) if (help[k].id == id) tr_snprintf(p->text, sizeof(p->text), "%s", tr(help[k].text));
+    if (id >= ID_PROF && id < ID_PROF + PROF_MAX) tr_snprintf(p->text, sizeof(p->text), "%s", tr("A saved profile: load, overwrite, rename or delete it."));
+    if (id == ID_USE) {
+        n = diff_rows(b->w, b->v, 0);
+        tr_snprintf(p->line[0], sizeof(p->line[0]), tr("Options changed: %d"), n);
+    }
+    if (id == ID_LOAD && b->bad) tr_snprintf(p->why, sizeof(p->why), "%s", tr(b->bad == -1 ? N_("This file cannot be read.") : b->bad == -2 ? N_("This file is too large for a profile.") :
+                                                                             N_("This file is damaged or no profile.")));
+    if (id == -1 && tab() == BT_CHANGES) {   /* no row at all */
+        tr_snprintf(p->title, sizeof(p->title), "%s", tr("CHANGES"));
+        tr_snprintf(p->text, sizeof(p->text), "%s", tr("Every option is at its default. What you change is listed here."));
+    }
+    if (case_at(&b->ui)->kind == CK_ACTION && !(id == ID_LOAD && b->bad)) snprintf(p->ok, sizeof(p->ok), "%s", N_("Select"));
+}
+
+static void option_panel(CasePanel* p, const BuRow* r, int item)
+{
+    static const char* const word[2] = { N_("Min"), N_("Max") };
+    const BrnItem* it = &b->def.item[item];
+    const CaseRow* c = case_at(&b->ui);
+    char x[72], y[72];
+    int share[BRN_ITEMS], need = need_of(item), diff = c->kind == CK_DIFF;
+    const char* sub = r->kind == BU_TABLE ? bu_columns[b->ui.col] : r->suffix;
+    tr_snprintf(p->title, sizeof(p->title), "%s", tr(r->text));
+    if (sub) tr_snprintf(p->sub, sizeof(p->sub), "%s", tr(sub));
+    tr_snprintf(p->text, sizeof(p->text), "%s", tr(it->desc));
+    p->icon = icons ? bu_icon(&b->def, item) : 0;
+    if (diff) {
+        if (b->view == VW_LOAD) {
+            tr_snprintf(p->line[0], sizeof(p->line[0]), tr("Now: %s"), row_val(r, b->v, x, sizeof(x)));
+            tr_snprintf(p->line[1], sizeof(p->line[1]), tr("Profile: %s"), row_val(r, b->w, x, sizeof(x)));
+        } else {
+            int def[BRN_ITEMS];
+            brn_cfg_defaults(&b->def, def);
+            tr_snprintf(p->line[0], sizeof(p->line[0]), tr("Now: %s"), row_val(r, b->v, x, sizeof(x)));
+            tr_snprintf(p->line[1], sizeof(p->line[1]), tr("Default %s"), row_val(r, def, x, sizeof(x)));
+            snprintf(p->ok, sizeof(p->ok), "%s", N_("Reset"));
+        }
+        return;
+    }
+    p->def = 1;
+    if (r->kind == BU_PAIR) {
+        p->mark = b->ui.end;
+        for (int k = 0; k < 2; k++) {
+            tr_snprintf(x, sizeof(x), tr("Default %s"), val(r->item[k], b->def.item[r->item[k]].def, y, sizeof(y)));
+            tr_snprintf(p->line[k], sizeof(p->line[k]), "%s %s (%s)", tr_ctx(word[k], "range"), c->end[k], x);
+        }
+        snprintf(p->ok, sizeof(p->ok), "%s", b->ui.end ? N_("Switch to Min") : N_("Switch to Max"));
+        snprintf(p->change, sizeof(p->change), "%s", b->ui.end ? N_("Change Max") : N_("Change Min"));
+    } else {
+        tr_snprintf(p->line[0], sizeof(p->line[0]), tr("Default %s"), val(item, it->def, y, sizeof(y)));
+        if (c->kind == CK_SLIDER) snprintf(p->change, sizeof(p->change), "%s", N_("Change"));
+        else snprintf(p->ok, sizeof(p->ok), "%s", N_("Change"));
+        if (c->kind == CK_CHECKS) snprintf(p->change, sizeof(p->change), "%s", N_("Column"));
+    }
+    if (need >= 0) tr_snprintf(p->why, sizeof(p->why), tr("Turn on %s first."), tr(b->def.item[need].label));
+    bu_shares(&b->def, b->v, share);
+    if (share[item] > 0) tr_snprintf(p->line[2], sizeof(p->line[2]), tr("About %d.%d of 100 pickups"), share[item] / 10, share[item] % 10);
+    else if (!share[item] && b->v[item]) tr_snprintf(p->why, sizeof(p->why), "%s", tr("Not placed: no weapon that uses it can be found."));
+}
+
+static void panel(CasePanel* p)
+{
+    const BuRow* r;
+    int item;
+    memset(p, 0, sizeof(*p));
+    p->mark = -1;
+    if ((r = option_at(&item))) option_panel(p, r, item); else run_panel(p, case_at(&b->ui)->id);
+    if (case_at(&b->ui)->kind == CK_CHOICE) snprintf(p->ok, sizeof(p->ok), "%s", N_("Change"));
+    if (hidden) tr_snprintf(p->note, sizeof(p->note), tr("%d more options are hidden on this page. The last row shows them."), hidden);
+    if (!b->view) snprintf(p->mode, sizeof(p->mode), "%s", b->all ? N_("Show Simple") : N_("Show Everything"));
+    tr_snprintf(p->seed, sizeof(p->seed), "%s %d - %s", tr("Seed"), b->seed, tr(diff_name[difficulty()]));
+    tr_snprintf(p->go, sizeof(p->go), "%s", tr("GENERATE"));
+}
+
+/* ---- what the player did */
+static void say(const char* m) { case_say(&b->ui, m); }
+static void go_view(int view, int id) { b->view = view; build(); if (id) case_goto(&b->ui, id); }
+static void refresh(void) { b->nprof = prof_list(b->dir, b->names, PROF_MAX); b->listed = SDL_GetTicks(); }
+static int prof_id(const char* name) { for (int i = 0; i < b->nprof; i++) if (!strcmp(b->names[i], name)) return ID_PROF + i; return ID_SAVE; }
+
+static void open_profile(const char* name)
+{
+    char err[96] = "";
+    snprintf(b->prof, sizeof(b->prof), "%s", name);
+    b->bad = prof_load(b->dir, name, &b->def, b->w, err, sizeof(err));
+    if (b->bad) host_log("biorand: the profile \"%s\" is not read (%d) %s\n", name, b->bad, err);
+}
+static void save_as(const char* name)
+{
+    char t[200];
+    int bad = prof_save(b->dir, name, &b->def, b->v);
+    tr_snprintf(t, sizeof(t), tr(bad ? N_("The profile \"%s\" could not be saved.") : N_("Saved as \"%s\".")), name);
+    if (bad) CallSystemSe(0, 1);
+    host_log("biorand: profile \"%s\" %s\n", name, bad ? "not saved" : "saved");
+    refresh();
+    if (b->view) open_profile(name); else case_goto(&b->ui, prof_id(name));
+    say(t);
+}
+static void typed(int kind, const char* text)
+{
+    char name[PROF_NAME], t[200];
+    int r;
+    if (kind == TY_SEED) {
+        int64_t v = strtoll(text, NULL, 10);   /* (empty keeps the old one; ten digits: past the highest clamped, not wrapped) */
+        if (text[0]) { b->seed = v > SEED_MAX ? SEED_MAX : (int)v; save(); host_log("biorand: seed = %d\n", b->seed); }
+        return;
+    }
+    prof_clean(name, sizeof(name), text);
+    if (kind == TY_SAVE) {
+        if (!prof_find(b->dir, name, b->as)) { save_as(name); return; }
+        tr_snprintf(t, sizeof(t), tr("There is already a profile \"%s\"."), b->as);
+        case_ask(&b->ui, ASK_SAVE, t, tr("Overwrite it with the options you have now?"), tr("YES"), tr("NO"), 0);
+        return;
+    }
+    r = prof_rename(b->dir, b->prof, name);
+    if (!r) { refresh(); open_profile(name); tr_snprintf(t, sizeof(t), tr("Renamed to \"%s\"."), name); }
+    else if (r == 1) tr_snprintf(t, sizeof(t), tr("There is already a profile \"%s\"."), name);
+    else tr_snprintf(t, sizeof(t), "%s", tr("The profile could not be renamed."));
+    if (r) CallSystemSe(0, 1);
+    say(t);
+}
+
+static void reset_all(void)
+{
+    brn_cfg_defaults(&b->def, b->v);
+    save();
+    say(tr("Every option is at its default."));
+    host_log("biorand: all options reset\n");
+}
+
+static void answer(int ask, int yes)
+{
+    char t[200];
+    if (!yes) return;
+    if (ask == ASK_NEED) {
+        for (int i; (i = need_of(b->need)) >= 0;) { b->v[i] = 1; touched(i); }
+    } else if (ask == ASK_RESET) reset_all();
+    else if (ask == ASK_SAVE) save_as(b->as);
+    else if (ask == ASK_DELETE) {
+        int bad = prof_delete(b->dir, b->prof);
+        tr_snprintf(t, sizeof(t), tr(bad ? N_("The profile \"%s\" could not be deleted.") : N_("\"%s\" deleted.")), b->prof);
+        host_log("biorand: profile \"%s\" %s\n", b->prof, bad ? "not deleted" : "deleted");
+        refresh();
+        if (!bad) go_view(VW_TAB, ID_SAVE);
+        say(t);
+    }
+}
+
+static void set_all(int on) { b->all = on; save(); }
+
+static void run_code(int id)   /* COPY RUN CODE, EXPORT HINT SHEET */
+{
+    char t[1300], code[BRN_CODE_MAX], path[1200];
+    int ok = brn_code_write(&b->def, (unsigned)b->seed, b->v, BRN_GENERATOR_VERSION, code, sizeof(code)) > 0;
+    if (ok && id == ID_COPY) {
+        snprintf(g_lobby_io.clip, sizeof(g_lobby_io.clip), "%s", code);
+        __atomic_store_n(&g_lobby_io.clip_req, 1, __ATOMIC_RELEASE);
+        tr_snprintf(t, sizeof(t), "%s", tr("Run code copied."));
+        host_log("biorand: copied run code %s\n", code);
+    } else if (ok && (ok = brn_export_hints(code, path, sizeof(path)))) {
+        tr_snprintf(t, sizeof(t), tr("Hint sheet: %s"), path);
+#ifndef __ANDROID__
+        rec_open_folder(path);
+#endif
+    } else tr_snprintf(t, sizeof(t), "%s", tr("GENERATE this game first."));
+    say(t);
+    CallSystemSe(0, ok ? 3 : 1);
+}
+static void paste_end(const char* text)
+{
+    char t[200], ver[24] = "";
+    unsigned seed;
+    int r = code_locks(text) ? 1 : brn_code_read(&b->def, text, BRN_GENERATOR_VERSION, &seed, b->v, ver, sizeof(ver));
+    if (r) {
+        if (r == -2) tr_snprintf(t, sizeof(t), tr("This run code is for generator %s; this version has %s."), ver, BRN_GENERATOR_VERSION);
+        else tr_snprintf(t, sizeof(t), "%s", tr(r == 1 ? N_("This run code uses locked doors, which this version does not offer yet.") : N_("The clipboard has no run code.")));
+        say(t);
+        CallSystemSe(0, 1);
+        host_log("biorand: run code not taken (%d)\n", r);
+        return;
+    }
+    bu_order(&b->def, b->v);
+    b->seed = (int)(seed & SEED_MAX);
+    save();
+    tr_snprintf(t, sizeof(t), tr("Seed %d and options pasted."), b->seed);
+    say(t);
+    host_log("biorand: pasted run code, seed %d\n", b->seed);
+}
+
+static void change(const CaseEvent* e)
+{
+    int item, d = e->dir < 0 ? -1 : 1, i;
+    const CaseRow* c = case_at(&b->ui);
+    const BuRow* r = option_at(&item);
+    char t[200];
+    if (!r) {
+        if (c->id == ID_DIFF) pc_newgame_difficulty((difficulty() + d + 3) % 3);
+        else if (c->id == ID_SHOWN) set_all(!b->all);
+        else return;
+        CallSystemSe(0, 2);
+        return;
+    }
+    if (c->kind == CK_DIFF) return;
+    if (need_of(item) >= 0) {   /* locked: what it needs, offered */
+        b->ui.drag = 0;
+        b->need = item;
+        i = need_of(item);
+        tr_snprintf(t, sizeof(t), tr("Turn on %s first."), tr(b->def.item[i].label));
+        case_ask(&b->ui, ASK_NEED, tr(r->text), t, tr("TURN IT ON"), tr("CANCEL"), 1);
+        CallSystemSe(0, 1);
+        return;
+    }
+    if (c->kind == CK_CHECKS || c->kind == CK_CHOICE) {
+        int n = b->def.item[item].count;
+        if (put(item, (b->v[item] + d + n) % n)) CallSystemSe(0, 2);
+        return;
+    }
+    if (e->what == CE_SET) { put(item, (int)(e->frac * (b->def.item[item].count - 1) + 0.5f)); return; }
+    i = b->v[item] + e->dir * (abs(e->dir) < 2 ? 1 : 0) + d * (abs(e->dir) < 2 ? 0 : 1 + b->def.item[item].count / 40);   /* held long: bigger steps */
+    if (put(item, i)) CallSystemSe(0, 2);
+    else if (r->kind == BU_PAIR && b->v[r->item[0]] == b->v[r->item[1]] && d == (b->ui.end ? -1 : 1)) say(tr("Min cannot be higher than Max."));
+}
+
+static void to_default(void)
+{
+    int item;
+    const BuRow* r = option_at(&item);
+    if (!r || b->view) return;
+    if (r->kind == BU_PAIR) for (int k = 0; k < 2; k++) { b->v[r->item[k]] = b->def.item[r->item[k]].def; touched(r->item[k]); }
+    else { b->v[item] = b->def.item[item].def; touched(item); }   /* (a table: the marked box) */
+    CallSystemSe(0, 3);
+}
+
+static int chosen(void)   /* Confirm on the row; 1: out of the screen's rows (the generator) */
+{
+    const CaseRow* c = case_at(&b->ui);
+    char t[200];
+    int id = c->id, n;
+    CaseEvent e = { CE_CHANGE, 1, 0, 0, 0, 0 };
+    if (id >= ID_OPT && c->kind == CK_DIFF) { to_default(); return 0; }
+    if (id >= ID_OPT || id == ID_DIFF || id == ID_SHOWN) { change(&e); return 0; }
+    if (id == ID_COPY || id == ID_HINTS) { run_code(id); return 0; }
+    if (id == ID_LOAD && b->bad) { CallSystemSe(0, 1); return 0; }
+    CallSystemSe(0, 3);
+    if (id >= ID_PROF && id < ID_PROF + b->nprof) { open_profile(b->names[id - ID_PROF]); go_view(VW_PROF, ID_LOAD); return 0; }
+    switch (id) {
+    case ID_GO: return 1;
+    case ID_SEED: tg_open("Seed", "", 10, TGK_DIGITS, 0); b->typing = TY_SEED; break;
+    case ID_NEWSEED:
+        b->seed = new_seed();
+        save();
+        tr_snprintf(t, sizeof(t), tr("New seed: %d"), b->seed);
+        say(t);
+        host_log("biorand: new seed %d\n", b->seed);
+        break;
+    case ID_RESET: case_ask(&b->ui, ASK_RESET, tr("RESET ALL OPTIONS"), tr("Set every option back to its default?"), tr("YES"), tr("NO"), 0); break;
+    case ID_MORE: set_all(1); break;
+    case ID_PASTE: b->pasting = 1; __atomic_store_n(&g_lobby_io.paste_req, 1, __ATOMIC_RELEASE); break;
+    case ID_SAVE:   /* a name that is free, to be taken as it is with one button */
+        for (n = 1; n < 999; n++) { snprintf(t, sizeof(t), "Profile %d", n); if (!prof_find(b->dir, t, NULL)) break; }
+        tg_open("Profile Name", t, PROF_NAME_NEW - 1, TGK_NAME, 0);
+        b->typing = TY_SAVE;
+        break;
+    case ID_RENAME: tg_open("Profile Name", b->prof, PROF_NAME_NEW - 1, TGK_NAME, 0); b->typing = TY_RENAME; break;
+    case ID_FOLDER: SDL_CreateDirectory(b->dir); rec_open_folder(b->dir); break;
+    case ID_LOAD:
+        open_profile(b->prof);   /* (the file as it is now) */
+        if (b->bad) break;
+        if (diff_rows(b->w, b->v, 0)) go_view(VW_LOAD, ID_USE);
+        else say(tr("You already have this profile's options."));
+        break;
+    case ID_USE:
+        memcpy(b->v, b->w, sizeof(b->v));
+        save();
+        go_view(VW_TAB, prof_id(b->prof));
+        tr_snprintf(t, sizeof(t), tr("Options of \"%s\" loaded."), b->prof);
+        say(t);
+        host_log("biorand: profile \"%s\" loaded\n", b->prof);
+        break;
+    case ID_OVER: snprintf(b->as, sizeof(b->as), "%s", b->prof); /* fall through */
+    case ID_DELETE:
+        case_ask(&b->ui, id == ID_OVER ? ASK_SAVE : ASK_DELETE, b->prof,
+                 tr(id == ID_OVER ? N_("Overwrite it with the options you have now?") : N_("Delete this profile? It cannot be brought back.")), tr("YES"), tr("NO"), 0);
+        break;
+    default: break;
+    }
+    return 0;
+}
+
+static int back(void)   /* 1: the screen is left */
+{
+    CallSystemSe(0, 0);
+    if (b->view == VW_LOAD) go_view(VW_PROF, ID_LOAD);
+    else if (b->view == VW_PROF) go_view(VW_TAB, prof_id(b->prof));
+    else return 1;
+    return 0;
+}
+
+/* once per frame: 1 back, 2 GENERATE */
+static int frame(void)
+{
+    CaseUi* c = &b->ui;
+    CaseEvent e;
+    CasePanel p;
+    int r = 0, ask;
+    if (b->typing) {
+        int k;
+        case_draw(c, NULL);
+#ifdef __ANDROID__
+        pc_ui_text_wrap(20, 440, 600, tr("Type with the keyboard; a direction button: the grid. Enter: OK; Back: leave it as it was."), 0.45f, 0xFFC8C8C2u, 2);
+#else
+        pc_ui_text_wrap(20, 440, 600, tr("Choose characters on the grid, or type them. Start or Enter: OK; Cancel or Esc: leave it as it was."), 0.45f, 0xFFC8C8C2u, 2);
+#endif
+        if ((k = tg_run(AdvWork.PortId))) {
+            int kind = b->typing;
+            b->typing = TY_NONE;
+            build();
+            if (k > 0) { char t[PROF_NAME]; snprintf(t, sizeof(t), "%s", tg_text()); typed(kind, t); }
+            tg_close();
+        }
+        return 0;
+    }
+    if (!b->view && tab() == BT_RUN && SDL_GetTicks() - b->listed > 2000) refresh();   /* (a file put there meanwhile) */
+    build();
+    ask = c->ask;
+    switch (case_input(c, AdvWork.PortId, &e)) {
+    case CE_ANSWER: c->ask = 0; answer(ask, e.yes); break;
+    case CE_CHANGE: case CE_SET: change(&e); break;
+    case CE_OK: r = chosen() ? 2 : 0; break;
+    case CE_DEFAULT: to_default(); break;
+    case CE_TAB: c->cur = e.tab; b->view = VW_TAB; CallSystemSe(0, 2); if (tab() == BT_RUN) refresh(); break;
+    case CE_GO: r = 2; break;
+    case CE_MODE: if (!b->view) { set_all(!b->all); CallSystemSe(0, 3); } break;
+    case CE_BACK: r = back(); break;
+    default: break;
+    }
+    if (b->dirty && c->drag != 1 && !--b->dirty) save();
+    if (r) return r;
+    build();
+    panel(&p);
+    case_draw(c, &p);
+    return 0;
+}
+
 void pc_brn_menu_close(void);
 void pc_brn_menu_open(void)
 {
-    int i;
+    char cfg[BRN_CFG_MAX];
+    int used[BT_COUNT] = { [BT_RUN] = 1, [BT_CHANGES] = 1 };
     pc_brn_menu_close();
     if (!state_open()) return;
-    for (i = 0; i < b->def.npages; i++) menu_cats[MC_RANDO_P1 + i].name = upper(b->page[i], b->def.page[i]);
-    for (i = 0; i < b->def.n; i++) {
-        const BrnItem* it = &b->def.item[i];
-        b->rows[i] = (MenuRow){ MC_RANDO_P1 + it->page, it->first ? upper(b->group[i], it->group) : NULL, ML_RANDO, it->id, 0, it->label, NULL, it->desc, 0 };
-    }
-    g_brn_rows = b->rows;
-    g_brn_rows_n = b->def.n;
-    ui_rows_open(MS_RANDO, "EXTRA>BIORAND");
-    {
-        char cfg[BRN_CFG_MAX];
-        brn_cfg_write(&b->def, b->v, cfg, sizeof(cfg));
-        host_log("biorand: native screen open: %d pages, %d options; seed %d, config %s\n", b->def.npages, b->def.n, b->seed, cfg);
-    }
+    voices_cache_path(b->dir, sizeof(b->dir), "biorand/profiles");
+    refresh();
+    case_open(&b->ui);
+    for (int i = 0; i < b->def.n; i++) used[bu_tab_of(&b->def, i)] = 1;
+    for (int t = 0; t < BT_COUNT; t++) if (used[t]) b->tab[b->ui.tabs++] = t;
+    icons = pc_item_icons(ICON_USER, 1);
+    brn_cfg_write(&b->def, b->v, cfg, sizeof(cfg));
+    host_log("biorand: native screen open: %d pages, %d options; seed %d, config %s\n", b->def.npages, b->def.n, b->seed, cfg);
 }
 
 void pc_brn_menu_close(void)
 {
     if (!b) return;
-    ui_rows_close();
-    g_brn_rows = NULL;
-    g_brn_rows_n = 0;
-    for (int i = 0; i < BRN_PAGES; i++) menu_cats[MC_RANDO_P1 + i].name = "";
+    if (b->dirty) save();
+    if (b->typing) tg_close();
+    pc_item_icons(ICON_USER, 0);
     if (fl.on) brn_gen_cancel();   /* (the title ends: a soft reset) */
     fl.on = 0;
     state_close();
     host_log("biorand: native screen closed\n");
-}
-
-static void paste_end(const char* text)
-{
-    char t[160], ver[24] = "";
-    unsigned seed;
-    int r = brn_code_read(&b->def, text, BRN_GENERATOR_VERSION, &seed, b->v, ver, sizeof(ver));
-    if (r) {
-        if (r == -2) tr_snprintf(t, sizeof(t), tr("This run code is for generator %s; this version has %s."), ver, BRN_GENERATOR_VERSION);
-        else tr_snprintf(t, sizeof(t), "%s", tr("The clipboard has no run code."));
-        ui_rows_say(t);
-        CallSystemSe(0, 1);
-        return;
-    }
-    b->seed = (int)(seed & SEED_MAX);
-    save();
-    tr_snprintf(t, sizeof(t), tr("Seed %d and options pasted."), b->seed);
-    ui_rows_say(t);
-    host_log("biorand: pasted run code, seed %d\n", b->seed);
 }
 
 /* once per frame: 0 stay, 1 back to the title menu, 2 GENERATE's new game (sys->gm_mode set, the run this game's) */
@@ -343,108 +942,11 @@ int pc_brn_menu(void)
     }
     if (fl.on) {   /* the generator's dialog over the darkened picture (no rows: their text would show through its box) */
         if ((r = flow_frame()) == 1) r = 0;
-    } else if (ui_rows_run(AdvWork.PortId, 1) == UR_BACK) r = 1;
+    } else if ((r = frame()) == 2) {
+        r = 0;
+        if (b->dirty) save();
+        flow_begin(difficulty());   /* (its dialog: from the next frame) */
+    }
     if (r) pc_brn_menu_close();
     return r;
-}
-
-/* ---------------------------------------------------------------- the rows (setup_glue.c asks for an ML_RANDO row) */
-int brn_row_get(const MenuRow* m)
-{
-    int i = item_of(m);
-    if (is_seed(m)) return b ? b->seed : 0;
-    return i >= 0 ? b->v[i] : 0;
-}
-
-void brn_row_set(const MenuRow* m, int v)
-{
-    int i = item_of(m), lo, hi;
-    if (!b) return;
-    brn_row_range(m, &lo, &hi);
-    v = v < lo ? lo : v > hi ? hi : v;
-    if (is_seed(m)) b->seed = v;
-    else if (i >= 0) b->v[i] = v;
-    else return;
-    save();
-    host_log("biorand: %s = %d\n", m->ref, v);
-}
-
-int brn_row_choice(const MenuRow* m, int* n)
-{
-    int i = item_of(m);
-    *n = 0;
-    if (i < 0 || b->def.item[i].type == BRN_RANGE || b->def.item[i].type == BRN_PERCENT) return 0;
-    *n = b->def.item[i].count;
-    return 1;
-}
-
-void brn_row_range(const MenuRow* m, int* lo, int* hi)
-{
-    int i = item_of(m);
-    *lo = 0;
-    *hi = is_seed(m) ? SEED_MAX : i >= 0 ? b->def.item[i].count - 1 : 0;
-}
-
-const char* brn_row_name(const MenuRow* m, int v, char* buf, int n)
-{
-    int i = item_of(m);
-    char t[64];
-    if (i < 0) { snprintf(buf, n, "%d", v); return buf; }   /* (the seed) */
-    brn_cfg_text(&b->def.item[i], v, t, sizeof(t));
-    tr_snprintf(buf, n, "%s", b->def.item[i].type == BRN_SWITCH || b->def.item[i].type == BRN_DROPDOWN ? tr(t) : t);
-    return buf;
-}
-
-int brn_row_default(const MenuRow* m, int* d)
-{
-    int i = item_of(m);
-    if (i < 0) return 0;   /* (the seed has none) */
-    *d = b->def.item[i].def;
-    return 1;
-}
-
-/* why a row cannot change now (English: ui_rows.c translates), else NULL */
-const char* brn_row_lock(const MenuRow* m)
-{
-    static char why[160];
-    int i;
-    if ((i = item_of(m)) < 0) return NULL;
-    for (int n = 0; n < 4 && i >= 0 && b->def.item[i].needs; n++) {   /* (up the chain: the door settings, the doors, the items) */
-        if ((i = brn_def_find(&b->def, b->def.item[i].needs)) < 0 || b->v[i]) continue;
-        tr_snprintf(why, sizeof(why), tr("Turn on %s first."), tr(b->def.item[i].label));
-        return why;
-    }
-    return NULL;
-}
-
-int brn_action(const MenuRow* m)
-{
-    char t[1300], code[BRN_CODE_MAX], path[1200];
-    if (b && m->arg == SA_BRN_GENERATE) { flow_begin(pc_newgame_difficulty(-1)); return UR_STAY; }   /* (the dialog: pc_brn_menu) */
-    if (b && m->arg == SA_BRN_PASTE) { b->pasting = 1; __atomic_store_n(&g_lobby_io.paste_req, 1, __ATOMIC_RELEASE); CallSystemSe(0, 3); return UR_STAY; }
-    if (b && (m->arg == SA_BRN_COPY || m->arg == SA_BRN_HINTS) && brn_code_write(&b->def, (unsigned)b->seed, b->v, BRN_GENERATOR_VERSION, code, sizeof(code)) > 0) {
-        int ok = 1;
-        if (m->arg == SA_BRN_COPY) {
-            snprintf(g_lobby_io.clip, sizeof(g_lobby_io.clip), "%s", code);
-            __atomic_store_n(&g_lobby_io.clip_req, 1, __ATOMIC_RELEASE);
-            tr_snprintf(t, sizeof(t), "%s", tr("Run code copied."));
-            host_log("biorand: copied run code %s\n", code);
-        } else if ((ok = brn_export_hints(code, path, sizeof(path)))) {
-            tr_snprintf(t, sizeof(t), tr("Hint sheet: %s"), path);
-#ifndef __ANDROID__
-            rec_open_folder(path);
-#endif
-        } else tr_snprintf(t, sizeof(t), "%s", tr("GENERATE this game first."));
-        ui_rows_say(t);
-        CallSystemSe(0, ok ? 3 : 1);
-        return UR_STAY;
-    }
-    if (!b || m->arg != SA_BRN_RANDOM) return UR_STAY;
-    b->seed = new_seed();
-    save();
-    tr_snprintf(t, sizeof(t), tr("New seed: %d"), b->seed);
-    ui_rows_say(t);
-    host_log("biorand: new seed %d\n", b->seed);
-    CallSystemSe(0, 3);
-    return UR_STAY;
 }

@@ -431,6 +431,7 @@ static float ex_row_h(void) { return ex.n >= 4 ? title_row_h(ex.n + 1) : 32.0f; 
 void pc_brn_flow_close(void);           /* brn_menu.c */
 int  pc_brn_flow(void);
 int  pc_brn_regen(const char* code, int go, char* ver, int vern);
+int  pc_brn_code_locks(const char* code);
 static int run_wait(int r);
 static int br_screen;                   /* mode 30 is the BioRand screen (biorand_menu.c), not the lobby */
 static int gs_screen;                   /* ... GAME SETUP (setup_glue.c, the new menu): NEW GAME, EXTRA > BIORAND LEGACY */
@@ -3155,7 +3156,8 @@ static int nm_frame(void)
         __atomic_store_n(&g_lobby_io.paste_req, 0, __ATOMIC_RELEASE);
         if (coop_run_missing(&seed) && nm.sub == NS_NONE) {
             const char* why = !pc_brn_regen(g_lobby_io.paste, 0, ver, sizeof(ver)) ? ver[0] ? "This run code is another version's: both players need the same version." : "The clipboard has no run code." :
-                              strtoul(g_lobby_io.paste + strspn(g_lobby_io.paste, " \t\r\n"), NULL, 10) != seed ? "That run code is not the host's game." : NULL;
+                              strtoul(g_lobby_io.paste + strspn(g_lobby_io.paste, " \t\r\n"), NULL, 10) != seed ? "That run code is not the host's game." :
+                              pc_brn_code_locks(g_lobby_io.paste) ? "This run code uses locked doors, which this version does not offer yet." : NULL;
             if (why) { say(why); CallSystemSe(0, 1); }
             else if (pc_brn_regen(g_lobby_io.paste, 1, ver, sizeof(ver))) nm.sub = NS_RUN;
         }

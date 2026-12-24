@@ -22,6 +22,13 @@ typedef struct BuRow {
 #define BU_ROWS (BRN_ITEMS * 2)
 extern const char* const bu_columns[3];                       /* the weapon table's headings */
 
+/* The lock randomizer (locks/...) is not ready: only a game run with --dev shows its options and has it on. bu_dev: set at
+   the screen's open; bu_gated: item is one of them and not for this game; bu_gate: values from a file with it off then.
+   (The definition and the files keep the options, a save's run is made again with what it had) */
+extern int bu_dev;
+int  bu_gated(const BrnDef* d, int item);
+int  bu_gate(const BrnDef* d, int* v);                        /* 1: it was on */
+
 int  bu_tab_of(const BrnDef* d, int item);
 int  bu_partner(const BrnDef* d, int item);                   /* a min's max and a max's min, -1: no pair */
 int  bu_describe(const BrnDef* d, int item, BuRow* r);        /* the row an option stands on (a table's cell: a row of its own); 1: it is the max */
