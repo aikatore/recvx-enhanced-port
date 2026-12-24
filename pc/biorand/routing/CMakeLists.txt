@@ -1,5 +1,5 @@
 # BioRand key routing (biorand_routing): a standalone C++17 library, the port of BioRand common's Routing module
-# (graph.h). Depends on nothing in the port (no port headers, no SDL); nothing in the game links it yet.
+# (graph.h). Depends on nothing in the port (no port headers, no SDL); biorand_gen (../CMakeLists.txt) links it.
 # Its test: ctest -R biorand_routing (the golden digests in tests/test_determinism.cpp prove equal output on every
 # platform).
 add_library(biorand_routing STATIC graph.cpp route_finder.cpp route_solver.cpp)

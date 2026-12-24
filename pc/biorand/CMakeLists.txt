@@ -116,7 +116,7 @@ if(NOT ANDROID)
     target_compile_options(test_biorand_disc PRIVATE -Wall -fsigned-char $<$<COMPILE_LANGUAGE:C>:-std=gnu11>)
     add_test(NAME biorand_disc COMMAND test_biorand_disc ${CMAKE_CURRENT_BINARY_DIR}/disc_test)
     set_tests_properties(biorand_disc PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 900)
-    # the tool: exit codes, the failure's log (a missing disc image); with RECVX_ISO a vanilla-equivalent run from the disc
+    # the tool: exit codes, the failure's log (a missing disc image); with RECVX_ISO a run from the disc
     find_package(Python3 COMPONENTS Interpreter)
     if(Python3_FOUND)
         add_test(NAME biorand_tool COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_biorand_tool.py

@@ -57,7 +57,7 @@ void biorand_frame(void)
         host_log("biorand: Nosferatu is dead: Claire's poison cured (ev_flg 307 cleared)\n");
     }
     shot_frame();
-    spoiler_tick();   /* the --dev spoiler log screen (spoiler_menu.c) */
+    spoiler_tick();   /* the spoiler log screen (spoiler_menu.c) */
 }
 
 /* ---------------------------------------------------------------- the save
@@ -148,7 +148,7 @@ int pc_biorand_save_differs(const void* save)
     mend.busy = ask_said = 0;
     brn_stop();   /* (another save looked at before) */
     if ((w[0] & 0xFF000000u) == BR_NATIVE) return native_differs(w[1], w[0] & 0xFFFFFFu);
-    if (!biorand_shown() || (w[0] & 0xFF000000u) != BR_ON) { biorand_game(0); return 0; }   /* (BioRand only with --dev) */
+    if (!biorand_shown() || (w[0] & 0xFF000000u) != BR_ON) { biorand_game(0); return 0; }
     if (biorand_pack() && w[1] == biorand_id()) { biorand_game(1); return 0; }
     seed = (int)(w[0] & 0xFFFFF);
     if (seed == 0xFFFFF) snprintf(ask[0], sizeof(ask[0]), tr("Save: different BioRand game."));

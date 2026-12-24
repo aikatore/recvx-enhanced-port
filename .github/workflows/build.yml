@@ -64,7 +64,7 @@ jobs:
         run: cmake --build build && ccache -s
       - name: Check the glibc floor (2.34)
         run: |
-          max=$(objdump -T build/pc/recvx | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -n 1)
+          max=$(objdump -T build/pc/recvx build/pc/librecvx_biorand.so | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -n 1)
           echo "newest glibc symbol: $max"
           [ "$(printf '%s\n' "$max" GLIBC_2.34 | sort -V | tail -n 1)" = GLIBC_2.34 ]
       - name: Test
@@ -153,7 +153,7 @@ jobs:
         run: cmake --build build && ccache -s
       - name: Check the glibc floor (2.34)
         run: |
-          max=$(objdump -T build/pc/recvx | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -n 1)
+          max=$(objdump -T build/pc/recvx build/pc/librecvx_biorand.so | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -n 1)
           echo "newest glibc symbol: $max"
           [ "$(printf '%s\n' "$max" GLIBC_2.34 | sort -V | tail -n 1)" = GLIBC_2.34 ]
       - name: Test
@@ -202,7 +202,7 @@ jobs:
         run: cmake --build build && ccache -s
       - name: Check the glibc floor (2.34)
         run: |
-          max=$(objdump -T build/pc/recvx | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -n 1)
+          max=$(objdump -T build/pc/recvx build/pc/librecvx_biorand.so | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -n 1)
           echo "newest glibc symbol: $max"
           [ "$(printf '%s\n' "$max" GLIBC_2.34 | sort -V | tail -n 1)" = GLIBC_2.34 ]
       - name: Test

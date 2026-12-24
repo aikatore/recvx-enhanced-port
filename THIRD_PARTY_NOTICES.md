@@ -58,6 +58,7 @@ them as assets and shows them in F1 > Licences. The build copies them from the f
 | `monocypher.txt` | Monocypher | the game, the server |
 | `zstd.txt`, `xxhash.txt`, `bcdec.txt` | zstd, xxHash, bcdec | the game |
 | `SMAA.txt`, `BioRand.txt`, `Arm-optimized-routines.txt` | the texts below (`pc/licenses/`) | the game |
+| `BioRand-common.txt` | BioRand common's key routing (`pc/biorand/routing/LICENSE`) | the game |
 | `winpthreads.txt`, `mingw-w64-runtime.txt` | mingw-w64 (`pc/licenses/`, from mingw-w64 v11.0.1, Ubuntu 24.04's) | Windows |
 | `glibc-COPYING.LIB.txt`, `glibc-LICENSES.txt` | the GNU C Library (`pc/licenses/`, glibc 2.39, Ubuntu 24.04's) | the server |
 
