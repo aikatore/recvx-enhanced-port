@@ -3,7 +3,7 @@
  *
  * Input: Up/Down always leave the row; Left/Right change what is marked (a number repeats while held, first in single
  * steps, then faster); Confirm switches, runs, or marks a range's other end; L1/R1 (Q/W) another tab; Triangle held
- * (Delete) the default; L2 (Tab) the owner's mode; Start on a gamepad (G) the big button; Cancel, Esc, a right click back.
+ * (Delete) the default; Select on a gamepad (Tab) the owner's mode (L2 has no button by default: the left trigger aims); Start on a gamepad (G) the big button; Cancel, Esc, a right click back.
  * The mouse drags the knob nearest to it; a finger the same with bigger rows, and it moves the list up and down.
  * Right to left (Arabic) the places are mirrored, but a track keeps its small end on the left: Left is always less. */
 #include "../../decomp/include/ps2/veronica/prog/types.h"
@@ -43,7 +43,7 @@ void pc_ui_arrow(float x, float y, int dir, unsigned int argb);
 void ui_dot(float x, float y);   /* ui_rows.c */
 uint64_t SDL_GetTicks(void);
 
-enum { P_UP = 0x1000, P_RIGHT = 0x2000, P_DOWN = 0x4000, P_LEFT = 0x8000, P_START = 0x800, P_SELECT = 0x100, P_L2 = 0x1, P_L1 = 0x4, P_R1 = 0x8, P_TRI = 0x10 };
+enum { P_UP = 0x1000, P_RIGHT = 0x2000, P_DOWN = 0x4000, P_LEFT = 0x8000, P_START = 0x800, P_SELECT = 0x100, P_L1 = 0x4, P_R1 = 0x8, P_TRI = 0x10 };
 enum { SC_G = 10, SC_ESC = 41, SC_TAB = 43, SC_HOME = 74, SC_PGUP, SC_DEL, SC_END, SC_PGDN };
 
 #define X0 18.0f          /* the list */
@@ -249,7 +249,7 @@ static int in_go(float x, float y) { return x >= PX0 && x <= PX1 && y >= GO_Y0 -
 int case_input(CaseUi* c, int port, CaseEvent* e)
 {
     unsigned int press = Pad[port].press, rept = Pad[port].Rept, on = Pad[port].on;
-    unsigned int ok = (sys->keytype & 3) < 3 ? AdvGetOkButton() : 0xC0, cancel = ((sys->keytype & 3) < 3 ? AdvGetCancelButton() : 0x20) | P_SELECT;
+    unsigned int ok = (sys->keytype & 3) < 3 ? AdvGetOkButton() : 0xC0, cancel = ((sys->keytype & 3) < 3 ? AdvGetCancelButton() : 0x20);
     int esc = key_edge(c, SC_ESC), del = key_edge(c, SC_DEL), tab = key_edge(c, SC_TAB), g = key_edge(c, SC_G), hit, go, dir, step;
     int pgup = key_edge(c, SC_PGUP), pgdn = key_edge(c, SC_PGDN), home = key_edge(c, SC_HOME), end = key_edge(c, SC_END), was = c->sel, held = g_menu_mouse.held & 1;
     int touch = touch_available();
@@ -262,6 +262,7 @@ int case_input(CaseUi* c, int port, CaseEvent* e)
     x = mx(m->x, 0);
     y = m->y;
     ui_device(press, m->moved || m->left || m->right || m->wheel || esc || del || tab || g || pgup || pgdn || home || end);
+    if (!pad_last_pad()) cancel |= P_SELECT;   /* (Backspace) */
     go = g || ((press & P_START) && pad_last_pad());
     if (!go || c->ask) ok |= P_START;
     if (c->ask) {
@@ -347,7 +348,7 @@ int case_input(CaseUi* c, int port, CaseEvent* e)
     }
     if (m->right || esc || (press & cancel)) return e->what = CE_BACK;
     if (go) return e->what = CE_GO;
-    if (tab || (press & P_L2 && pad_last_pad())) return e->what = CE_MODE;
+    if (tab || (press & P_SELECT && pad_last_pad())) return e->what = CE_MODE;
     if (press & (P_L1 | P_R1)) { e->tab = (c->cur + (press & P_R1 ? 1 : c->tabs - 1)) % c->tabs; return e->what = CE_TAB; }
 
     dir = rept & P_LEFT ? -1 : rept & P_RIGHT ? 1 : 0;
@@ -444,14 +445,20 @@ static void draw_row(const CaseUi* c, int i)
         x += 38;
     }
     if (r->kind == CK_DIFF) {
-        float w = text(x, ty, r->label, 0.5f, 190, 0, col), t;
-        if (r->suffix[0]) text(x + w + 5, ty + 1.5f, r->suffix, 0.42f, 250 - x - w > 24 ? 250 - x - w : 24, 0, C_DIM);
-        t = text(end, ty, r->value, 0.5f, 78, 1, col);
+        /* the values take what the label leaves (a model's name is long), at least 160 of the 370 */
+        float w = text(x, ty, r->label, 0.5f, end - x - 18 - 160, 0, col), room, t = pc_ui_text_w(r->value, 0.5f), o = pc_ui_text_w(r->old, 0.5f);
+        room = end - x - w - 18 - 8;
+        if (r->suffix[0]) {
+            float s = pc_ui_text_w(r->suffix, 0.42f), left = room - 5 - (t + o < 150 ? t + o : 150);
+            if (left > 24) room -= text(x + w + 5, ty + 1.5f, r->suffix, 0.42f, s < left ? s : left, 0, C_DIM) + 5;
+        }
+        if (t + o > room) { float k = room / (t + o); t *= k; o *= k; }
+        text(end, ty, r->value, 0.5f, t, 1, col);
         tri(mx(end - t - 9, 0), y, 4, rtl ? -1 : 1, C_GOLD);
-        text(end - t - 18, ty, r->old, 0.5f, 72, 1, C_DIM);
+        text(end - t - 18, ty, r->old, 0.5f, o, 1, C_HELP);
         return;
     }
-    text(x, ty, r->label, 0.5f, (r->kind == CK_ACTION ? r->wide ? end : 300 : r->kind == CK_CHOICE ? 300 : r->kind == CK_CHECKS ? COL0 - 4 : TR0 - 16) - x, 0, col);
+    float lw = text(x, ty, r->label, 0.5f, (r->kind == CK_ACTION ? r->wide ? end : 300 : r->kind == CK_CHOICE ? 280 : r->kind == CK_CHECKS ? COL0 - 4 : TR0 - 16) - x, 0, col);
     if (r->kind == CK_CHECKS) {
         for (int k = 0; k < 3; k++)
             if (r->on[k] >= 0) check(mx(COL0 + (k + 0.5f) * COL_W, 0), y, r->on[k], sel && k == c->col, r->locked >> k & 1);
@@ -478,7 +485,7 @@ static void draw_row(const CaseUi* c, int i)
         return;
     }
     if (r->value[0]) {
-        float a = r->kind == CK_CHOICE && sel && !r->locked ? 12 : 0, w = text(end - a, ty, r->value, 0.5f, 104, 1, col);
+        float a = r->kind == CK_CHOICE && sel && !r->locked ? 12 : 0, w = text(end - a, ty, r->value, 0.5f, end - 36 - x - lw, 1, col);
         if (a) { pc_ui_arrow(mx(rtl ? end - 2 : end - a - w - 12, 0) , y, -1, C_GOLD); pc_ui_arrow(mx(rtl ? end - a - w - 12 : end - 2, 0), y, 1, C_GOLD); }
     }
 }
@@ -493,12 +500,12 @@ static void draw_bar(const CaseUi* c, const CasePanel* p)
     if (p->change[0]) { h[n].glyph = ui_glyph(UG_CHANGE, g[n], 40); h[n].word = p->change; h[n++].what = CE_CHANGE; }
     h[n].glyph = ui_glyph(UG_BACK, g[n], 40); h[n].word = "Back"; h[n++].what = CE_BACK;
     if (p->def) { h[n].glyph = ui_glyph(UG_DEFAULT, g[n], 40); h[n].word = ui_pad() ? "Hold: Default" : "Default"; h[n++].what = CE_DEFAULT; }
-    if (p->mode[0]) { h[n].glyph = ui_glyph(UG_MODE, g[n], 40); h[n].word = p->mode; h[n++].what = CE_MODE; }
     h[n].glyph = ui_glyph(UG_CAT, g[n], 40); h[n].word = "Page"; h[n++].what = CE_TAB;
+    if (p->mode[0]) { h[n].glyph = ui_glyph(UG_MODE, g[n], 40); h[n].word = p->mode; h[n++].what = CE_MODE; }
     nhints = 0;
     for (int i = 0; i < n; i++) {
         w = ui_hint_w(h[i].glyph, h[i].word);
-        if (x + w > 626) break;   /* (a long language: the last ones, which the tabs and the panel show too) */
+        if (x + w > 626) break;   /* (a long language: the last ones: the panel and the RUN tab have the mode too) */
         hints[nhints].x0 = x;
         x = ui_hint(x, Y_BAR, h[i].glyph, h[i].word, h[i].what == CE_DEFAULT && c->hold && !c->held_done ? (float)(SDL_GetTicks() - c->hold) / 500.0f : 0);
         hints[nhints].x1 = x - 4;
@@ -557,7 +564,7 @@ void case_draw(CaseUi* c, const CasePanel* p)
     float tx[CASE_TABS + 1], sc;
     rtl = lang_rtl_text();
     pc_ui_raw(1);
-    pc_ui_rect(0, TAB_Y1, 640, 480, 0xB8000000, Z_BG);
+    pc_ui_rect(0, TAB_Y0 - 4, 640, 480, 0xB8000000, Z_BG);
     sc = tab_places(c, tx);
     for (int i = 0; i < c->tabs; i++) {
         int on = i == c->cur;

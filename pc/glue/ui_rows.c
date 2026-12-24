@@ -1018,7 +1018,7 @@ static float glyph_run(const char* g, float x, float y, int draw)
 static const char* pad_glyph(unsigned int mask, char* buf, int n)   /* the gamepad input bound to a DS2 button */
 {
     static const struct { unsigned int bit; int row; } m[] = { { P_CROSS, B_CROSS }, { P_CIRCLE, B_CIRCLE }, { P_SQUARE, B_SQUARE }, { P_TRI, B_TRIANGLE },
-                                                              { P_L1, B_L1 }, { P_R1, B_R1 }, { P_START, B_START }, { P_L2, B_L2 } };
+                                                              { P_L1, B_L1 }, { P_R1, B_R1 }, { P_START, B_START }, { P_SELECT, B_SELECT } };
     for (int i = 0; i < (int)(sizeof(m) / sizeof(m[0])); i++)
         if (mask & m[i].bit) {
             int c = bind_get(m[i].row, BIND_PAD, 0) ? bind_get(m[i].row, BIND_PAD, 0) : bind_get(m[i].row, BIND_PAD, 1);
@@ -1065,7 +1065,7 @@ const char* ui_glyph(int which, char* buf, int n)
     case UG_DEFAULT: return st.pad ? pad_glyph(st.def, buf, n) : "Del";
     case UG_START: return st.pad ? pad_glyph(P_START, buf, n) : kb_glyph(B_START, buf, n);
     case UG_TRI: return st.pad ? pad_glyph(P_TRI, buf, n) : kb_glyph(B_TRIANGLE, buf, n);
-    case UG_MODE: return st.pad ? pad_glyph(P_L2, buf, n) : "Tab";
+    case UG_MODE: return st.pad ? pad_glyph(P_SELECT, buf, n) : "Tab";
     case UG_GO: return st.pad ? pad_glyph(P_START, buf, n) : "G";
     case UG_SCROLL:
         if (st.pad) { snprintf(buf, n, "%c%c%c%c", GL_PAD, GP_UP, GL_PAD, GP_DOWN); return buf; }

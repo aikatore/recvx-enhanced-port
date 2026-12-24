@@ -105,6 +105,8 @@ int bu_describe(const BrnDef* d, int item, BuRow* r)
     r->item[2] = -1;
     r->text = k >= 0 && places[k].label ? places[k].label : d->item[item].label;
     r->suffix = k >= 0 ? places[k].suffix : NULL;
+    if (k < 0 && d->item[item].type == BRN_SWITCH && !strncmp(d->item[item].id, "looks/", 6) && strcmp(d->item[item].id, "looks/unique"))
+        r->suffix = N_("Random Looks");   /* (a game's name alone says nothing in the list of changes) */
     return m >= 0 && is_max;
 }
 

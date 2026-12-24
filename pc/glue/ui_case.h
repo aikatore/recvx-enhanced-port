@@ -38,7 +38,7 @@ typedef struct CasePanel {
     char seed[64], go[64];         /* over the button; the button */
     char ok[48];                   /* what Confirm does here, "" nothing (the button bar's words, English) */
     char change[48];               /* ... Left / Right */
-    char mode[48];                 /* ... Tab / L2 */
+    char mode[48];                 /* ... Tab / Select */
     int def;                       /* the row has a default */
     int icon;
 } CasePanel;

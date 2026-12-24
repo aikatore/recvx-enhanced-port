@@ -385,6 +385,13 @@ static const char* val(int item, int v, char* buf, int n)
     tr_snprintf(buf, (size_t)n, "%s", it->type == BRN_SWITCH || it->type == BRN_DROPDOWN ? tr(t) : t);
     return buf;
 }
+static const char* def_val(int item, char* buf, int n)   /* "Default 4"; a look whose default is Default: that alone */
+{
+    char t[72];
+    val(item, b->def.item[item].def, t, sizeof(t));
+    if (!strcmp(t, tr("Default"))) tr_snprintf(buf, (size_t)n, "%s", t); else tr_snprintf(buf, (size_t)n, tr("Default %s"), t);
+    return buf;
+}
 static const char* row_val(const BuRow* r, const int* v, char* buf, int n)   /* a pair: "1 - 15" */
 {
     char x[2][64];
@@ -623,7 +630,7 @@ static void option_panel(CasePanel* p, const BuRow* r, int item)
     static const char* const word[2] = { N_("Min"), N_("Max") };
     const BrnItem* it = &b->def.item[item];
     const CaseRow* c = case_at(&b->ui);
-    char x[72], y[72];
+    char x[160];
     int share[BRN_ITEMS], need = need_of(item), diff = c->kind == CK_DIFF;
     const char* sub = r->kind == BU_TABLE ? bu_columns[b->ui.col] : r->suffix;
     tr_snprintf(p->title, sizeof(p->title), "%s", tr(r->text));
@@ -635,10 +642,12 @@ static void option_panel(CasePanel* p, const BuRow* r, int item)
             tr_snprintf(p->line[0], sizeof(p->line[0]), tr("Now: %s"), row_val(r, b->v, x, sizeof(x)));
             tr_snprintf(p->line[1], sizeof(p->line[1]), tr("Profile: %s"), row_val(r, b->w, x, sizeof(x)));
         } else {
-            int def[BRN_ITEMS];
-            brn_cfg_defaults(&b->def, def);
             tr_snprintf(p->line[0], sizeof(p->line[0]), tr("Now: %s"), row_val(r, b->v, x, sizeof(x)));
-            tr_snprintf(p->line[1], sizeof(p->line[1]), tr("Default %s"), row_val(r, def, x, sizeof(x)));
+            if (r->kind == BU_PAIR) {
+                int def[BRN_ITEMS];
+                brn_cfg_defaults(&b->def, def);
+                tr_snprintf(p->line[1], sizeof(p->line[1]), tr("Default %s"), row_val(r, def, x, sizeof(x)));
+            } else def_val(item, p->line[1], sizeof(p->line[1]));
             snprintf(p->ok, sizeof(p->ok), "%s", N_("Reset"));
         }
         return;
@@ -647,13 +656,12 @@ static void option_panel(CasePanel* p, const BuRow* r, int item)
     if (r->kind == BU_PAIR) {
         p->mark = b->ui.end;
         for (int k = 0; k < 2; k++) {
-            tr_snprintf(x, sizeof(x), tr("Default %s"), val(r->item[k], b->def.item[r->item[k]].def, y, sizeof(y)));
-            tr_snprintf(p->line[k], sizeof(p->line[k]), "%s %s (%s)", tr_ctx(word[k], "range"), c->end[k], x);
+            tr_snprintf(p->line[k], sizeof(p->line[k]), "%s %s (%s)", tr_ctx(word[k], "range"), c->end[k], def_val(r->item[k], x, sizeof(x)));
         }
         snprintf(p->ok, sizeof(p->ok), "%s", b->ui.end ? N_("Switch to Min") : N_("Switch to Max"));
         snprintf(p->change, sizeof(p->change), "%s", b->ui.end ? N_("Change Max") : N_("Change Min"));
     } else {
-        tr_snprintf(p->line[0], sizeof(p->line[0]), tr("Default %s"), val(item, it->def, y, sizeof(y)));
+        def_val(item, p->line[0], sizeof(p->line[0]));
         if (c->kind == CK_SLIDER) snprintf(p->change, sizeof(p->change), "%s", N_("Change"));
         else snprintf(p->ok, sizeof(p->ok), "%s", N_("Change"));
         if (c->kind == CK_CHECKS) snprintf(p->change, sizeof(p->change), "%s", N_("Column"));
@@ -687,7 +695,7 @@ static int prof_id(const char* name) { for (int i = 0; i < b->nprof; i++) if (!s
 static void open_profile(const char* name)
 {
     char err[96] = "";
-    snprintf(b->prof, sizeof(b->prof), "%s", name);
+    if (name != b->prof) snprintf(b->prof, sizeof(b->prof), "%s", name);
     b->bad = prof_load(b->dir, name, &b->def, b->w, &b->left, err, sizeof(err));
     if (b->bad) host_log("biorand: the profile \"%s\" is not read (%d) %s\n", name, b->bad, err);
 }
@@ -920,9 +928,9 @@ static int frame(void)
         int k;
         case_draw(c, NULL);
 #ifdef __ANDROID__
-        pc_ui_text_wrap(20, 440, 600, tr("Type with the keyboard; a direction button: the grid. Enter: OK; Back: leave it as it was."), 0.45f, 0xFFC8C8C2u, 2);
+        pc_ui_text_wrap(20, 424, 600, tr("Type with the keyboard; a direction button: the grid. Enter: OK; Back: leave it as it was."), 0.45f, 0xFFC8C8C2u, 2);
 #else
-        pc_ui_text_wrap(20, 440, 600, tr("Choose characters on the grid, or type them. Start or Enter: OK; Cancel or Esc: leave it as it was."), 0.45f, 0xFFC8C8C2u, 2);
+        pc_ui_text_wrap(20, 424, 600, tr("Choose characters on the grid, or type them. Start or Enter: OK; Cancel or Esc: leave it as it was."), 0.45f, 0xFFC8C8C2u, 2);
 #endif
         if ((k = tg_run(AdvWork.PortId))) {
             int kind = b->typing;
