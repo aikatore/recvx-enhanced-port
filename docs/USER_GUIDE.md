@@ -791,12 +791,14 @@ in the list.
 - **ENEMIES** (off): random enemies and extra enemies. With **Enemy Selection: Custom** you set how often each enemy
   comes under Enemy Rates. While you play, GAME SETUP shows the enemy, cast and voice settings greyed: this game was made
   with them.
-- **CHARACTERS**: one row per character: Original, Random or a model. Confirm on a character opens a list with a 3D view;
-  L1 / R1 jump to the next game there. **Set Everyone To** changes all rows at once. Claire's and Chris's look counts in
+- **CHARACTERS**: **Character Models** decides for all: **Original**, **Random** (everybody gets a random model) or **Choose
+  Individually**, which shows a row per character: Original, Random or a model. Confirm on a character opens a list with
+  a 3D view; L1 / R1 jump to the next game there. Claire's and Chris's look counts in
   the whole game, the others' in cutscenes. Original is the game's own look, also if you
   set another one in GAME SETUP before. A look you choose there during the game replaces it.
 - **Enemy Models** (on ENEMIES): the same for Zombies, Hunters, the Tyrant and others. Only the look changes; dogs, spiders and
   bats cannot be changed. **Monsters** on CHARACTERS does it for the monsters only cutscenes show.
+- **Voices Match Used Character** (on): a character shown as somebody else speaks with that one's voice. Off: the original voices.
 - **Models to Draw From**: the models Random may take, one list for characters and one for enemies. Tick single models or a whole game
   on its name. The same run gives everybody the same models. Whoever has not imported a model sees the original there.
 - **Keep Their Look** can give the story characters a new look in every room. Choosing another look for yourself while you

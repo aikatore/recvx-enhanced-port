@@ -152,23 +152,13 @@ static void start_weapons(void)   /* what has no effect with 0, and too few tick
 
 static void looks(void)   /* the model rows: what has no effect, the pools' round trip; the enemies' rates */
 {
-    int claire = brn_def_find(&d, "looks/claire"), pool = brn_def_find(&d, "looks/pool"), foe = brn_def_find(&d, "looks/enemy/tyrant"), foes = brn_def_find(&d, "looks/enemy/pool"),
-        mon = brn_def_find(&d, "cast/monsters"), uni = brn_def_find(&d, "looks/unique"), sel = brn_def_find(&d, "enemies/selection"), on = brn_def_find(&d, "enemies/random"),
-        rate = brn_def_find(&d, "enemies/rate/hunter"), persons = 0, enemies = 0, rnd, n, sum = 0, t[BRN_ITEMS];
+    int pool = brn_def_find(&d, "looks/pool"), foes = brn_def_find(&d, "looks/enemy/pool"),
+        sel = brn_def_find(&d, "enemies/selection"), on = brn_def_find(&d, "enemies/random"),
+        rate = brn_def_find(&d, "enemies/rate/hunter"), persons = 0, enemies = 0, n, sum = 0, t[BRN_ITEMS];
     BrnSet s, u;
     for (int i = 0; i < d.n; i++) { persons += bu_group(&d, i) == 1; enemies += bu_group(&d, i) == 2; if (bu_is_pool(&d, i)) CHECK(!bu_group(&d, i) && d.item[i].type == BRN_MODEL); }
     CHECK(persons == 7 && enemies == 6);
     brn_cfg_defaults(&d, v);
-    CHECK(bu_idle(&d, v, pool) && bu_idle(&d, v, uni) && bu_idle(&d, v, foes) && !bu_idle(&d, v, claire) && !bu_idle(&d, v, foe) && !bu_idle(&d, v, mon));
-    rnd = brn_cfg_model(&d.item[claire], "random");
-    v[claire] = rnd;
-    CHECK(!bu_idle(&d, v, pool) && !bu_idle(&d, v, uni) && bu_idle(&d, v, foes));
-    v[claire] = brn_cfg_model(&d.item[claire], "cvx/steve");
-    CHECK(bu_idle(&d, v, pool) && bu_group(&d, claire) == 1);
-    v[mon] = 1;
-    CHECK(bu_idle(&d, v, pool) && !bu_idle(&d, v, foes));
-    v[mon] = 0, v[foe] = brn_cfg_model(&d.item[foe], "random");
-    CHECK(!bu_idle(&d, v, foes));
     for (int p = 0; p < 2; p++) {   /* picked by hand, the default again, nobody, everybody */
         int it = p ? foes : pool, def = d.item[it].def;
         n = bu_pool(&d, it, def, &s);
@@ -196,6 +186,72 @@ static void looks(void)   /* the model rows: what has no effect, the pools' roun
     v[rate] = 0;
     bu_shares(&d, v, t);
     CHECK(t[rate] == -1);
+    brn_cfg_defaults(&d, v);
+}
+
+/* the selectors "Character Models" and "Enemy Models": the rows below them and what they do to the values */
+static int below(int tab, int g, int choice)   /* seen: the options shown; how many rows, headings too */
+{
+    int h, r = bu_shown(&d, v, g, choice, row, bu_layout(&d, tab, 1, v, NULL, row, &h));
+    memset(seen, 0, sizeof(seen));
+    for (int i = 0; i < r; i++) {
+        if (row[i].kind == BU_HEAD) CHECK(i + 1 < r && row[i + 1].kind != BU_HEAD);   /* no heading without rows */
+        else CHECK(!seen[row[i].item[0]]++);
+    }
+    return r;
+}
+static void selectors(void)
+{
+    static BuModels m[2];
+    int pool = brn_def_find(&d, "looks/pool"), uni = brn_def_find(&d, "looks/unique"), keeps = brn_def_find(&d, "looks/change"), foes = brn_def_find(&d, "looks/enemy/pool"),
+        mon = brn_def_find(&d, "cast/monsters"), claire = brn_def_find(&d, "looks/claire"), foe = brn_def_find(&d, "looks/enemy/tyrant"), voice = brn_def_find(&d, "voices/random"),
+        rate = brn_def_find(&d, "enemies/rate/hunter"), old[BRN_ITEMS];
+    brn_cfg_defaults(&d, v);
+    CHECK(d.item[voice].def == 1);   /* (the voices follow the models unless switched off) */
+    for (int g = 1; g <= 2; g++) {
+        BuModels* q = &m[g - 1];
+        int tab = g == 1 ? BT_CAST : BT_ENEMIES, one = g == 1 ? claire : foe, set = g == 1 ? pool : foes, all = 0;
+        CHECK(bu_choice(&d, v, q, g) == BU_ORIGINAL);
+        CHECK(below(tab, g, BU_ORIGINAL) > 0 || g == 1);
+        for (int i = 0; i < d.n; i++) CHECK(seen[i] == (g == 2 && !strncmp(d.item[i].id, "enemies/", 8)));   /* no model, no draw, no voice; the randomizer's stay */
+        bu_choose(&d, v, q, g, BU_RANDOM);
+        CHECK(bu_kind(&d, v, g) == BU_RANDOM && bu_choice(&d, v, q, g) == BU_RANDOM);
+        below(tab, g, BU_RANDOM);
+        CHECK(row[0].kind == BU_HEAD && !strcasecmp(row[0].text, "Random Models") && row[1].item[0] == set);
+        for (int i = 0; i < d.n; i++) if (bu_models_of(&d, i, g)) { CHECK(!seen[i]); all++; }
+        CHECK(all == (g == 1 ? 8 : 6) && seen[set] && (g == 1 ? seen[uni] && seen[keeps] && seen[voice] : seen[rate]));
+        bu_choose(&d, v, q, g, BU_ORIGINAL);
+        CHECK(bu_kind(&d, v, g) == BU_ORIGINAL);
+        /* one by one: from the values there are, and it stays though all of them are the same */
+        bu_choose(&d, v, q, g, BU_SINGLY);
+        CHECK(bu_kind(&d, v, g) == BU_ORIGINAL && bu_choice(&d, v, q, g) == BU_SINGLY);
+        below(tab, g, BU_SINGLY);
+        for (int i = 0; i < d.n; i++) if (bu_tab_of(&d, i) == tab) CHECK(seen[i] == (i != set && (g == 2 || (i != uni && i != keeps))));
+        CHECK(bu_models_of(&d, row[g == 1].item[0], g));   /* the models first */
+        v[one] = brn_cfg_model(&d.item[one], "random");
+        below(tab, g, BU_SINGLY);
+        for (int i = 0; i < d.n; i++) CHECK(seen[i] == (bu_tab_of(&d, i) == tab));   /* somebody draws: every option of the tab */
+        v[one] = brn_cfg_model(&d.item[one], "cvx/wesker-cutscene");
+        CHECK(bu_kind(&d, v, g) == BU_SINGLY);
+        below(tab, g, BU_SINGLY);
+        CHECK(!seen[set] && seen[one]);
+        /* there and back: the choices are back; other values loaded (m cleared): the choice they are */
+        memcpy(old, v, sizeof(old));
+        bu_choose(&d, v, q, g, BU_RANDOM), bu_choose(&d, v, q, g, BU_ORIGINAL);
+        CHECK(bu_kind(&d, v, g) == BU_ORIGINAL);
+        bu_choose(&d, v, q, g, BU_SINGLY);
+        CHECK(!memcmp(old, v, sizeof(old)));
+        memset(m, 0, sizeof(m));
+        CHECK(bu_choice(&d, v, q, g) == BU_SINGLY);
+        brn_cfg_defaults(&d, v);
+        memset(m, 0, sizeof(m));
+    }
+    v[mon] = 1;   /* the cutscenes' monsters: a character's row, drawn from the enemies' models */
+    CHECK(bu_kind(&d, v, 1) == BU_SINGLY && bu_kind(&d, v, 2) == BU_ORIGINAL);
+    below(BT_CAST, 1, BU_SINGLY);
+    CHECK(!seen[pool] && seen[mon]);
+    below(BT_ENEMIES, 2, BU_SINGLY);
+    CHECK(seen[foes]);
     brn_cfg_defaults(&d, v);
 }
 
@@ -385,6 +441,7 @@ int main(int argc, char** argv)
     start_weapons();
     pairs();
     looks();
+    selectors();
     shares(argv[2]);
     profile_names();
     profile_files(argv[3]);

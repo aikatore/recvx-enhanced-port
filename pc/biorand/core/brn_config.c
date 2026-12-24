@@ -388,14 +388,18 @@ static int b32_of(int c)
     if (c == 'I' || c == 'L') c = '1';
     return c && (p = strchr(B32, c)) ? (int)(p - B32) : -1;
 }
-/* FNV-1a, folded to 16 bits. The options are in it: a code counts them, so one of another definition must not read */
+/* FNV-1a, folded to 16 bits. The options and their defaults are in it: a code counts them and leaves out what is at its
+   default, so one of another definition must not read */
 static unsigned code_check(const BrnDef* d, unsigned seed, const char* version, const unsigned char* p, int n)
 {
     unsigned h = 2166136261u;
     for (int i = 0; i < 4; i++) h = (h ^ (seed >> i * 8 & 0xFF)) * 16777619u;
     for (; *version; version++) h = (h ^ (unsigned char)*version) * 16777619u;
     for (int i = 0; i < n; i++) h = (h ^ p[i]) * 16777619u;
-    for (int i = 0; i < d->n; i++) for (const char* s = d->item[i].id; *s; s++) h = (h ^ (unsigned char)*s) * 16777619u;
+    for (int i = 0; i < d->n; i++) {
+        for (const char* s = d->item[i].id; *s; s++) h = (h ^ (unsigned char)*s) * 16777619u;
+        h = (h ^ (unsigned)d->item[i].def) * 16777619u;
+    }
     return (h ^ h >> 16) & 0xFFFF;
 }
 static int put_varint(unsigned char* p, int n, unsigned x)

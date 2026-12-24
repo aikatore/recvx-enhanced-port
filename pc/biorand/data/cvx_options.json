@@ -241,7 +241,7 @@
         {
           "label": "Voices",
           "items": [
-            { "id": "voices/random", "label": "Voices Match Used Character", "description": "The voices follow the looks.", "type": "switch", "default": false }
+            { "id": "voices/random", "label": "Voices Match Used Character", "description": "The voices follow the looks.", "type": "switch", "default": true }
           ]
         }
       ]
