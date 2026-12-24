@@ -1527,7 +1527,7 @@ in function, as the fallback.
   Type BioRand, or the legacy BIORAND screen). Both words are cut from the title texture's plates as BIORAND was:
   LEGACY's L of LOAD GAME, E G A of GAME, C of MODE SELECT (v 160), Y of EASY (`lobby_glue.c bl_letters`). Four rows
   (with BATTLE GAME) are set as the title menu's five-row layout (`ex_row_y`), above the copyright; three rows as before.
-- The native screen (`pc/glue/brn_menu.c`): a row screen of its own (`MS_RANDO`, title mode 30 `nb_screen`, both menu
+- (Replaced on 2026-12-24 by the tabbed screen, [MENUS.md](MENUS.md).) The native screen (`pc/glue/brn_menu.c`): a row screen of its own (`MS_RANDO`, title mode 30 `nb_screen`, both menu
   styles), RUN (`menu_layout.c`: Seed 0..2^31-1, RANDOM SEED, GENERATE locked "Not ready yet") and up to six categories
   `MC_RANDO_P1..P6` named and filled from the definition at the screen's open (`g_brn_rows`, `ML_RANDO` rows that
   `ui_rows.c` lists after `menu_rows[]`; GAME SETUP's virtual-row calls `setup_get` etc. pass them to `brn_row_*`).

@@ -168,12 +168,37 @@ Triangle, Esc or a right click go back. The changelog is shown in English as wri
 bullets drawn in the game's font; links and `code` as plain text); the screen's labels are translated.
 
 **EXTRA > BIORAND** (the native randomizer; [USER_GUIDE.md](USER_GUIDE.md#biorand), [BIORAND_NATIVE.md](BIORAND_NATIVE.md))
-opens a row screen of its own (`MS_RANDO`, in both menu styles) under the BIORAND plate: RUN (Seed: Confirm types it, 0 to
-2147483647; RANDOM SEED; Difficulty, GAME SETUP's; GENERATE: the generator's dialog with its step, a bar and CANCEL, then
-the new game plays the run made; COPY RUN CODE, PASTE RUN CODE, EXPORT HINT SHEET) and one category per page of the option definition
-`pc/biorand/data/cvx_options.json` (DOORS, INVENTORY, ITEMS, ENEMIES, CHARACTERS), its groups as headings. Switches,
-dropdowns, ranges and percentages change with left / right as GAME SETUP's rows; a row whose switch is off is greyed
-("Turn on ... first."). The seed and the options are kept in `<save>/biorand-native.json`, not in `recvx.ini`. The EXTRA
+opens a tabbed screen of its own ("Case File", the same in both menu styles) under the BIORAND plate:
+
+- **Tabs** on top: RUN, one per page of the option definition `pc/biorand/data/cvx_options.json` (DOORS, ITEMS, STARTING
+  GEAR, ENEMIES, CHARACTERS) and CHANGES (n). L1 / R1 (Q / W), a click or a tap.
+- **The list** on the left, the definition's groups as headings. Every item has its own row, with its share of the
+  pickups beside the rate. Weapons are a table of three boxes (First Weapon, Second Weapon, Can Be Found). A minimum and a
+  maximum share one row.
+- **The panel** on the right: the row's name, what it does, its default, for a grey row what it needs, and always the seed
+  and GENERATE (START, or G).
+- RUN: Seed (Confirm types it, 0 to 2147483647), RANDOM SEED, Difficulty (GAME SETUP's), GENERATE (the generator's
+  dialog with its step, a bar and CANCEL, then the new game plays the run made), Options Shown, RESET ALL OPTIONS, the
+  profiles, COPY RUN CODE, PASTE RUN CODE, EXPORT HINT SHEET.
+- CHANGES lists what differs from the defaults, "old > new"; Confirm resets the row, RESET ALL OPTIONS all of them.
+
+Controls: Up / Down change the row and never a value. Left / Right change the value, held they repeat and then go in
+bigger steps. On a row with Min and Max they change the marked end (a box around its value, an arrow over its handle),
+Confirm switches between the ends, and an end stops at the other one. In the weapon table Left / Right choose the column and
+Confirm ticks the box. Triangle held for half a second (Delete) sets the default. Select (Tab) switches between Simple
+and Everything. The bar at the bottom says what the buttons do on the marked row. Mouse and touch: either handle of a
+slider dragged, boxes and hints clicked, the wheel, the scroll bar, a finger scrolls the list.
+
+**Simple** (the default) hides only details: Hidden Key Items and the amounts per pickup (ITEMS), the ammo of the starting
+weapons and the starting items (STARTING GEAR). A hidden option that was changed stays visible. A tab with hidden rows
+says how many, and its last row (SHOW n MORE OPTIONS) shows them.
+
+**Profiles** are files in `<save>/biorand/profiles/`, one per profile, `<name>.json`. A profile holds the options, never the seed. SAVE OPTIONS
+AS... suggests a free name in the character grid, so READY is enough on a gamepad. A profile's row opens its page: LOAD
+(first lists what changes; nothing is changed before USE THESE OPTIONS), OVERWRITE, RENAME, DELETE (both ask). Files are read as untrusted
+text: at most 1 MB, a broken one says so and changes nothing, unknown options are left out and counted.
+
+The seed and the options in use are kept in `<save>/biorand-native.json`, not in `recvx.ini`. The EXTRA
 submenu with four rows (BIORAND, BIORAND LEGACY, BATTLE GAME, IMPORT) is set as the title menu's five-row layout.
 
 **EXTRA > IMPORT** (P4) is one place for everything that comes into the game, in the row screen's look: CHARACTERS (the
@@ -274,6 +299,9 @@ pressed last). A hold (Default) fills a gold bar under its icon.
 | The row screen (categories, rows, help, preview, button bar, input); draws no background | `pc/glue/ui_rows.c` |
 | The OPTION host: SETTINGS at the title, PAUSE in a game, the windows opened after OPTION closes | `pc/glue/pause_glue.c` |
 | GAME SETUP: where it is shown, its own rows (Game Type, Difficulty, Preset, the merged CHARACTERS rows, BioRand's options, START GAME), ACTIVE MODIFIERS, the previews, the title-mode-30 host | `pc/glue/setup_glue.c` |
+| EXTRA > BIORAND: the tabs, list and panel (drawing and input only; knows no option, so another screen can use it) | `pc/glue/ui_case.c`, `ui_case.h` |
+| EXTRA > BIORAND: its rows, texts and actions, the generator's dialog | `pc/glue/brn_menu.c` |
+| EXTRA > BIORAND without a window: which tab shows what, Simple, pairs, shares, changes, the profile files (ctest `brn_ui`) | `pc/src/host/brn_ui.c`, `brn_ui.h` |
 | BioRand's dialogs for START GAME (download, generate, start) | `pc/glue/biorand_menu.c` `pc_biorand_flow` |
 | NEW GAME and EXTRA > BIORAND LEGACY open GAME SETUP; its look rows open the lobby's model page | `pc/glue/lobby_glue.c` (`pc_title_mouse`, `extra_input`, `pc_lobby`) |
 | MULTIPLAYER, JOIN and the LOBBY (host and guest; `nm_*`), Start From's choices (`pc_lobby_start_step`) | `pc/glue/lobby_glue.c` ("the new MULTIPLAYER screens") |

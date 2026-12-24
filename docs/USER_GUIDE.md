@@ -740,9 +740,11 @@ Start with BIORAND. The rest of this section is about it; BIORAND LEGACY is desc
 
 ### Make a game
 
-1. **EXTRA > BIORAND**. Left / right on the page row changes the page: RUN, DOORS, INVENTORY, ITEMS, ENEMIES, CHARACTERS.
-2. The options are ready to play as they are. A grey row says which switch it needs.
-3. On RUN: type a **Seed** or take **RANDOM SEED**, choose the **Difficulty**, then **GENERATE**. It takes about ten seconds
+1. **EXTRA > BIORAND**. L1 / R1 (keyboard: Q / W) change the page: RUN, DOORS, ITEMS, STARTING GEAR, ENEMIES, CHARACTERS,
+   CHANGES.
+2. The options are ready to play as they are. The right side explains the marked row and says what a grey one needs.
+3. On RUN: type a **Seed** or take **RANDOM SEED**, choose the **Difficulty**, then **GENERATE** (on every page: START, or
+   G). It takes about ten seconds
    on a desktop computer, longer on a tablet; CANCEL stops it. Then the new game starts.
 
 The same seed with the same options gives the same game again. **NEW GAME** with **Game Type: BioRand** in GAME SETUP does
@@ -750,16 +752,40 @@ the same with the settings you left here.
 
 Only the newest generated game stays on your disk. Older ones are deleted, and made again when you load their save.
 
+### Change the options
+
+| | Gamepad | Keyboard |
+|---|---|---|
+| change the marked value (hold for faster) | left / right | left / right |
+| switch between Min and Max, tick a box | Confirm | Enter |
+| back to the default | hold Triangle / Y | Delete |
+| show everything, or only the main options | Select | Tab |
+| generate | START | G |
+
+With the mouse or a finger, drag the handles. Min cannot be higher than Max.
+
+- **ITEMS** has a row for every item. The number at its end is its share of the pickups. The game places the
+  rarest items first and the most frequent ones get the places left, so raising a rate a little can even lower that
+  item's own share: go by the numbers.
+- **CHANGES** lists everything that is not at its default. Confirm resets one row, **RESET ALL OPTIONS** all of them.
+
+### Save your options: profiles
+
+1. On RUN: **SAVE OPTIONS AS...**, then take the suggested name or type your own.
+2. To use it again, choose its name, then **LOAD**. You see what it changes first; **USE THESE OPTIONS** takes it.
+
+A profile holds the options, not the seed. Its page can also overwrite, rename and delete it. Profiles are files in the save
+folder, `biorand/profiles/`. Put a file you got from somebody else there (**OPEN PROFILE FOLDER** opens it) and it shows
+in the list.
+
 ### Options worth knowing
 
 - **Randomize Doors** (on): the doors of the game lead to other rooms. **Number of Segments** cuts the game into parts at
   points of the story; a part never needs a key item from an earlier part. **Number of Rooms** is how much of the game
   you see: less is shorter.
-- **Randomize Locks** (off): doors that were open in the original now need a key. The original locks stay. With
-  Randomize Doors off, amounts of 65 % and more cannot be made; GENERATE then says so.
 - **Randomize Items** (on): ammo, health items, ink ribbons, weapons and key items change places. **Hidden Key Items** lets key
-  items lie where they are hard to see. The game can always be finished; the generator checks it. Randomize Doors and
-  Randomize Locks need this option on.
+  items lie where they are hard to see. The game can always be finished; the generator checks it. Randomize Doors
+  needs this option on.
 - **ENEMIES** and **CHARACTERS** (off): random enemies and extra enemies, another cutscene cast, matching voices, a random look
   for you. While you play, GAME SETUP shows the enemy, cast and voice settings greyed: this game was made with them.
 
@@ -777,8 +803,6 @@ Only the newest generated game stays on your disk. Older ones are deleted, and m
 | "It's locked from the other side." | reach the other side and open it there |
 | "The door is locked. I can't open it." | it leads nowhere in this game; forget it |
 | "You've unlocked the door." | it stays open from now on |
-
-A key can fit several doors. It stays with you while one of them is still locked and is used up at the last one.
 
 ### Spoiler log and hint sheet
 

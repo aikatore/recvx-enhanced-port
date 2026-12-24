@@ -45,6 +45,7 @@ seed + configuration + the disc image  ->  <mods>/biorand-runs/<id>/
 | `pc/biorand/tool/main.cpp` | the command-line tool |
 | `pc/src/host/brn.c` | the game's side: loads the module, generates on a thread, plays, prunes, `runs.ini` |
 | `pc/glue/brn_menu.c` | the EXTRA > BIORAND screen, the generator's dialog, run codes |
+| `pc/src/host/brn_ui.c` | the screen's model without a window: tabs, Simple, pairs, item shares, changes, profile files, the lock gate |
 | `pc/glue/doorlock_glue.c` | the locks while playing |
 | `pc/glue/biorand_glue.c`, `coop_glue.c`, `enemyopt_glue.c` | saves; the co-op check; enemies, cast, voices and looks of a run |
 
@@ -103,6 +104,12 @@ free bit of the game's saved event flags, so locks are saved and reach the co-op
 stays in the bag while another of its locks is still shut; the last one takes it. The generic keys are the catalogue's
 items with `discard`. The game's own locks are never touched.
 
+**Only with `--dev` for now.** Without it the game hides Randomize Locks and its amount (`bu_gated`) and generates every new
+run with `locks/random` false, whatever `biorand-native.json` or a profile says (`bu_gate`, called where the options go to
+the generator in `brn_menu.c`). A pasted run code with locks on is refused, because without them it would be another
+run. A save's run is made again with its own options, locks included. The generator, its CLI and the definition know nothing of
+this.
+
 ## Determinism
 
 The same seed, options and generator version must give the same run everywhere: run codes, saves and co-op depend on it.
@@ -136,7 +143,11 @@ last settings are in `<save>/biorand-native.json`.
 JSON, for exchange with the BioRand website. Read are our own form (`name`, `description`, `config`), any other object
 with a `config` member (`profileName`, `profileDescription` are used, the rest skipped) and a bare `{"option": value}`.
 The text is untrusted: at most 1 MB, unknown and missing options counted for the menu, bad values defaulted.
-`recvx-biorand --export-profile` writes one.
+`recvx-biorand --export-profile` writes one. The game keeps them in `<save>/biorand/profiles/` (`brn_ui.c`;
+[MENUS.md](MENUS.md)).
+
+**Where the screen shows an option** follows from its id and its page (`brn_ui.c`): a new one gets a row on its page's tab by
+itself. ctest `brn_ui` fails when an option of the definition is on no tab, or on two.
 
 ### Adding an option
 
@@ -226,6 +237,7 @@ row COPY RUN CODE (there once START GAME made the run) and the partner's PASTE R
 |---|---|
 | `biorand_routing` | the router: common's own tests ported, golden routes |
 | `brn_config` | JSON, options, canonical configurations, run codes, profiles, looks: values, golden draws, round trips |
+| `brn_ui` | the screen's model: every option on exactly one tab, Simple, Min and Max, shares, the lock gate, profile names and files (bad names, broken, huge, foreign, round trip) |
 | `biorand_golden` | the whole pipeline without a disc: one digest, equal on every platform; retries, cancel, folders |
 | `biorand_keys`, `biorand_locks`, `biorand_doors`, `biorand_doors_locks` | many seeds each; a second, independent walk must reach every key and the end |
 | `biorand_sweep` | one option one step: what moves, and that nothing unrelated does |

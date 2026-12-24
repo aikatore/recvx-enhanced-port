@@ -120,7 +120,7 @@ static float tab_places(const CaseUi* c, float* x)   /* x[0..tabs]: the edges; t
 {
     float w[CASE_TABS], sum = 0, sc = 0.5f, room = 604.0f, pad = 20;
     for (int i = 0; i < c->tabs; i++) sum += w[i] = pc_ui_text_w(c->tab[i], sc);
-    if (sum + pad * c->tabs > room) pad = 12;
+    if (sum + pad * c->tabs > room) pad = 16;
     if (sum + pad * c->tabs > room) { float k = (room - pad * c->tabs) / sum; sc *= k; sum *= k; for (int i = 0; i < c->tabs; i++) w[i] *= k; }
     pad = c->tabs ? (room - sum) / c->tabs : 0;
     x[0] = X0;
@@ -286,7 +286,7 @@ int case_input(CaseUi* c, int port, CaseEvent* e)
     if ((c->hold && !c->held_done && SDL_GetTicks() - c->hold >= 500) || del) { c->held_done = 1; return e->what = CE_DEFAULT; }
 
     /* the mouse and the finger: what is held goes on */
-    if (c->drag && !held && !m->left) {
+    if (c->drag && c->drag != 2 && c->drag != 3 && !held && !m->left) {
         int tap = c->drag == 4;
         c->drag = 0;
         if (tap && row_at(c, mx(c->dx, 0), c->dy) == c->sel && press_row(c, r, mx(c->dx, 0), c->dx, e)) { c->drag = 0; return e->what; }
@@ -310,6 +310,7 @@ int case_input(CaseUi* c, int port, CaseEvent* e)
         if (c->top < 0) c->top = 0;
         while (c->sel < c->top || !stop(&c->row[c->sel])) if (++c->sel >= c->n - 1) break;
         while (c->sel >= c->top + v || !stop(&c->row[c->sel])) if (--c->sel <= 0) break;
+        if (!held && !m->left) c->drag = 0;   /* (after it moved: a short click on the bar counts) */
         return CE_NONE;
     }
     if (c->drag) return CE_NONE;
@@ -427,10 +428,11 @@ static void draw_row(const CaseUi* c, int i)
         for (int k = 0; k < 3 && r->kind == CK_COLS; k++) {   /* two short lines when it has two words */
             char t[48], *s;
             snprintf(t, sizeof(t), "%s", r->col[k]);
-            s = pc_ui_text_w(t, 0.4f) > COL_W - 4 ? strchr(t, ' ') : NULL;
+            s = pc_ui_text_w(t, 0.4f) > COL_W - 4 ? rtl ? strrchr(t, ' ') : strchr(t, ' ') : NULL;
             if (s) *s = 0;
-            text(COL0 + (k + 0.5f) * COL_W, s ? y - 11.5f : y - 6, t, 0.4f, COL_W - 3, 2, C_HELP);
-            if (s) text(COL0 + (k + 0.5f) * COL_W, y - 0.5f, s + 1, 0.4f, COL_W - 3, 2, C_HELP);
+            /* (a right to left text is stored as it is seen: its first word is the last one) */
+            text(COL0 + (k + 0.5f) * COL_W, s ? y - 11.5f : y - 6, s && rtl ? s + 1 : t, 0.4f, COL_W - 3, 2, C_HELP);
+            if (s) text(COL0 + (k + 0.5f) * COL_W, y - 0.5f, rtl ? t : s + 1, 0.4f, COL_W - 3, 2, C_HELP);
         }
         return;
     }
@@ -451,7 +453,7 @@ static void draw_row(const CaseUi* c, int i)
         room = end - x - w - 18 - 8;
         if (r->suffix[0]) {
             float s = pc_ui_text_w(r->suffix, 0.42f), left = room - 5 - (t + o < 150 ? t + o : 150);
-            if (left > 24) room -= text(x + w + 5, ty + 1.5f, r->suffix, 0.42f, s < left ? s : left, 0, C_DIM) + 5;
+            if (left > 24) room -= text(x + w + 5, ty + 1.5f, r->suffix, 0.42f, s < left ? s : left, 0, sel ? C_HELP : C_DIM) + 5;
         }
         if (t + o > room) { float k = room / (t + o); t *= k; o *= k; }
         text(end, ty, r->value, 0.5f, t, 1, col);
@@ -570,7 +572,7 @@ void case_draw(CaseUi* c, const CasePanel* p)
     for (int i = 0; i < c->tabs; i++) {
         int on = i == c->cur;
         if (on) { rect(tx[i], TAB_Y0, tx[i + 1], TAB_Y1, 0xFF33280F, Z_BG + 0.005f); frame(tx[i], TAB_Y0, tx[i + 1], TAB_Y1 + 1, 1.2f, C_GOLD, Z_HI); }
-        text((tx[i] + tx[i + 1]) / 2 + (on ? 5 : 0), TAB_Y0 + 11.5f - sc * 18, c->tab[i], sc, tx[i + 1] - tx[i], 2, on ? C_TEXT : C_HELP);
+        text((tx[i] + tx[i + 1]) / 2 + (on ? 4 : 0), TAB_Y0 + 11.5f - sc * 18, c->tab[i], sc, tx[i + 1] - tx[i], 2, on ? C_TEXT : C_HELP);
         if (on) tri(mx((tx[i] + tx[i + 1]) / 2 - pc_ui_text_w(c->tab[i], sc) / 2 - 3, 0), TAB_Y0 + 11, 3.2f, 0, C_GOLD);
     }
     rect(X0, TAB_Y1, PX1, TAB_Y1 + 1.2f, C_GOLD, Z_HI);
