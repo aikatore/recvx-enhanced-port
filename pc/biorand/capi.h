@@ -39,7 +39,8 @@ typedef struct BrnProgress {
 } BrnProgress;
 
 /* a file of the game's disc (ISO 9660 path, e.g. "SLUS_201.84"): buf NULL gives its size, -1 when it is missing;
-   else n bytes at off into buf: n, or -1 on a read error. Called on the generating thread only. */
+   else n bytes at off into buf: n, or -1 on a read error. Called from the generating thread or one
+   of its workers, one call at a time. */
 typedef int64_t (*BrnRead)(void* ctx, const char* name, int64_t off, void* buf, int64_t n);
 
 typedef int (*BrnApiVersionFn)(void);

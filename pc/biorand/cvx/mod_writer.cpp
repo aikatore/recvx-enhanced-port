@@ -43,7 +43,7 @@ namespace brn
         _open = true;
     }
 
-    void ModWriter::File(const std::string& name, const std::string& bytes)
+    void ModWriter::File(const std::string& name, std::string_view bytes)
     {
         std::ofstream f(P(_tmp + "/" + name), std::ios::binary | std::ios::trunc);
         f.write(bytes.data(), (std::streamsize)bytes.size());

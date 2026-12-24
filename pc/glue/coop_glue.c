@@ -4531,7 +4531,7 @@ static int run_is(unsigned seed, unsigned id) { return brn_playing() && pack_ini
 static void biorand_from_host(void)
 {
     static char why[COOP_MSG_MAX];
-    host_run = rx_ext.br && (rx_ext.br_seed & COOP_BR_RUN) && rx_ext.br_seed != 0xFFFFFFFFu;   /* ponytail: seed 2^31-1 reads as a legacy pack; a br value of its own with the next protocol */
+    host_run = rx_ext.br && coop_br_is_run(rx_ext.br_seed);
     host_br = rx_ext.br && !host_run;
     if (sys && in_session_game()) run_tried[0] = run_tried[1] = 0;   /* (the title drops the run: looked for again there) */
     if (bye_reason) return;
@@ -4592,7 +4592,7 @@ int coop_run_host(void) { return coop_on && !is_host && host_run; }
 int coop_run_missing(unsigned* seed)
 {
     if (!coop_on || g_coop.state != COOP_CONNECTED || !have_rx) return 0;
-    if (is_host ? !brn_playing() || (rx_ext.br && rx_ext.br_seed == (COOP_BR_RUN | pack_ini()->seed) && rx_ext.br_id == (uint32_t)pack_ini()->id) : br_offer != BR_RUN) return 0;
+    if (is_host ? !brn_playing() || (rx_ext.br && rx_ext.br_seed == coop_br_run(pack_ini()->seed) && rx_ext.br_id == (uint32_t)pack_ini()->id) : br_offer != BR_RUN) return 0;
     if (seed) *seed = is_host ? pack_ini()->seed : rx_ext.br_seed & ~COOP_BR_RUN;
     return 1;
 }
@@ -5272,7 +5272,7 @@ void coop_frame(void)
                                                                              its lobby starts); a guest's pack */
     tx_ext.br_seed = biorand_seed() >= 0 ? (uint32_t)biorand_seed() : 0xFFFFFFFFu;
     tx_ext.br_id = biorand_id();
-    if (brn_playing()) tx_ext.br = 1, tx_ext.br_seed = COOP_BR_RUN | pack_ini()->seed, tx_ext.br_id = (uint32_t)pack_ini()->id;   /* (a native run) */
+    if (brn_playing()) tx_ext.br = 1, tx_ext.br_seed = coop_br_run(pack_ini()->seed), tx_ext.br_id = (uint32_t)pack_ini()->id;   /* (a native run) */
     tx_ext.plat = my_plat();   /* (protocol 63) */
     tx_ext.caps = can_generate() ? COOP_CAP_BIORAND_GEN : 0;
     {   /* (protocol 64) an imported look by its key: the partner shows it when it has it too */

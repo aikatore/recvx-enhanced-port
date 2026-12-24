@@ -208,7 +208,10 @@ enum { COOP_REJ_CODE = 1, COOP_REJ_BUSY = 2, COOP_REJ_REMOVED = 3,   /* REMOVED:
        COOP_REJ_BIORAND = 4,            /* in a guest's goodbye: its BioRand pack is not the host's (protocol 27) */
        COOP_REJ_STATE = 5 };            /* in a guest's goodbye: the host's game state failed its checks (protocol 28) */
 
-#define COOP_BR_RUN 0x80000000u   /* PoseExt.br_seed: a native BioRand run, not a legacy pack (whose seeds are small; 0xFFFFFFFF: unknown) */
+#define COOP_BR_RUN 0x80000000u   /* PoseExt.br_seed: a native BioRand run, not a legacy pack (whose seeds have 20 bits; 0xFFFFFFFF: unknown) */
+#define COOP_BR_RUN_MAX 0x7FFFFFFFu   /* ... the run of the last seed, 2^31 - 1: sent without the bit, which would make it "unknown" */
+static inline uint32_t coop_br_run(uint32_t seed) { return seed == COOP_BR_RUN_MAX ? seed : COOP_BR_RUN | seed; }   /* seed & ~COOP_BR_RUN is the seed again */
+static inline int coop_br_is_run(uint32_t br_seed) { return br_seed == COOP_BR_RUN_MAX || ((br_seed & COOP_BR_RUN) && br_seed != 0xFFFFFFFFu); }
 typedef struct PoseExt {                /* lobby extension: in the first datagram of a frame (PF_EXT) */
     char name[16];
     int8_t lchr;
@@ -223,7 +226,7 @@ typedef struct PoseExt {                /* lobby extension: in the first datagra
     uint8_t caps;                       /*   and what it can do: COOP_CAP_* (unknown bits refused) */
     uint8_t br_pad;                     /* zero */
     uint32_t br_seed;                   /* the sender's pack: BioRand's seed number (0xFFFFFFFF unknown) and identity; a
-                                           native run (brn.h): COOP_BR_RUN | its 31-bit seed, br_id its id's low 32 bits */
+                                           native run (brn.h): coop_br_run(its 31-bit seed), br_id its id's low 32 bits */
     uint32_t br_id;                     /*   (biorand.h biorand_id; 0: no pack). A guest whose pack differs leaves. */
     uint32_t imp_id;                    /* the sender's imported models (cast.h cast_import_id, 0: none): the cutscene cast
                                            uses them only while both sides send the same (protocol 29) */
