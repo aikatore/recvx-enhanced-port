@@ -418,7 +418,7 @@ most of them on, Arch's some, mingw-w64 none). None of them changes what the gam
 | | Flags | Where |
 |---|---|---|
 | Stack protector | `-fstack-protector-strong` | everywhere |
-| Fortified libc calls | `-D_FORTIFY_SOURCE=3` (the NDK's headers: `2`) | everywhere but `Debug` builds and builds without a build type (it needs the optimizer) and the ASan/UBSan fuzzers (`-U_FORTIFY_SOURCE`: the sanitizer does the checking there) |
+| Fortified libc calls | `-U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=2` (`3` cost about 8% of the render CPU time; Ubuntu's GCC predefines it, so it is undefined first, and the configure step warns when another level is in effect, as with `CFLAGS=-Wp,-D_FORTIFY_SOURCE=3`) | everywhere but `Debug` builds and builds without a build type (it needs the optimizer) and the ASan/UBSan fuzzers (`-U_FORTIFY_SOURCE`: the sanitizer does the checking there) |
 | ASLR | `-fPIE -pie` | Linux; Android: the game is a shared library |
 | | `--dynamicbase`, x64 also `--high-entropy-va` | Windows |
 | No executable stack or data | `-z noexecstack`; `--nxcompat` | Linux, Android; Windows |

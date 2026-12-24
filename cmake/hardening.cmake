@@ -5,12 +5,10 @@
 # --disable-dynamicbase: the 32-bit game at its fixed address; -U_FORTIFY_SOURCE: the sanitizer tests).
 set(_c "-fstack-protector-strong")
 set(_x "")
-# fortified libc calls need the optimizer. 3 checks sizes known at run time too (GCC 12, clang; else as 2); the NDK's headers: 2
+# fortified libc calls need the optimizer. Level 2, not 3: 3 also checks sizes known only at run time and cost about 8% of
+# the render thread's CPU time. -U first: Ubuntu's GCC predefines 3 (checked below, once the flags are set)
 if(CMAKE_BUILD_TYPE AND NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
-    set(_f 3)
-    if(ANDROID)
-        set(_f 2)
-    endif()
+    set(_f 2)
     string(APPEND _c " -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=${_f}")
 endif()
 if(WIN32)
@@ -33,6 +31,19 @@ string(APPEND CMAKE_C_FLAGS " ${_c}")
 string(APPEND CMAKE_CXX_FLAGS " ${_c}")
 string(APPEND CMAKE_EXE_LINKER_FLAGS " ${_l}${_x}")
 string(APPEND CMAKE_SHARED_LINKER_FLAGS " ${_l}")
+if(_f)   # the level the compiler ends up with, whatever it predefines or CFLAGS holds (a binary does not show it)
+    include(CheckCSourceCompiles)
+    set(CMAKE_REQUIRED_FLAGS -O2)
+    check_c_source_compiles("#include <stdio.h>
+#if _FORTIFY_SOURCE != ${_f} || (defined __USE_FORTIFY_LEVEL && __USE_FORTIFY_LEVEL != ${_f})
+#error another level
+#endif
+int main(void) { return 0; }" RECVX_FORTIFY_LEVEL_OK)
+    unset(CMAKE_REQUIRED_FLAGS)
+    if(NOT RECVX_FORTIFY_LEVEL_OK)
+        message(WARNING "_FORTIFY_SOURCE is not ${_f} (cmake/hardening.cmake), another level is slower or checks nothing: look at CFLAGS (-Wp,-D_FORTIFY_SOURCE=...)")
+    endif()
+endif()
 
 # recvx_static(TARGET): TARGET links statically, as a static PIE (loaded anywhere, needs no loader) where the C library
 # has the start code for it (glibc 2.26, musl)

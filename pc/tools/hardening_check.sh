@@ -7,7 +7,8 @@
 #
 # ELF: a PIE (ASLR), no executable stack (NX), full RELRO (a GNU_RELRO segment and BIND_NOW), the stack protector
 # (__stack_chk_fail) and fortified libc calls: __snprintf_chk or __vsnprintf_chk, which our code brings and a static
-# libstdc++ or libc built with FORTIFY does not (the column counts every __*_chk). By their symbols, so give the build's
+# libstdc++ or libc built with FORTIFY does not (the column counts every __*_chk; the level, 2, does not show in a
+# binary: cmake/hardening.cmake checks it when configuring). By their symbols, so give the build's
 # files: package.sh's stripped copies of the static servers have none left.
 # PE: DYNAMICBASE with relocations (x64: HIGH_ENTROPY_VA too), NXCOMPAT, the stack protector and fortified calls (the
 # symbols; stripped: the messages of their failure paths, linked only when used), and no import from a toolchain DLL
