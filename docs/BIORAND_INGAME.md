@@ -2126,7 +2126,7 @@ the key route and the items then work on that layout; the room files get the new
   - ctest on build (with `RECVX_ISO`) and build64: all pass (97 / 98; the CHD tests skip without a CHD), the network
     tests under `unshare -rn` 6 / 6 each. Windows x86 / x64 (`--target recvx`, with `recvx_biorand.dll`) build.
   - Generation on the desktop: about 10 s a run (the door stage 4 ms, the keys 16 ms, the room files the rest: about
-    140 files, 396 MB; a run without door rando now 360 MB, Begin's always-on edits); the tablet not measured.
+    140 files, 396 MB; a run without door rando now 360 MB, Begin's always-on edits); on the tablet 19.9 s (since M10: 3 s and 6.5 s, below).
   - **All-scenes sweep** (crash9370's `sweep.py`, a copy with config "both": cast swaps + imported looks + extra enemies
     in one; every game the native run of seed 1 with door rando (`RECVX_BRN_RUN`); 3 workers each, scenes 0..270 and
     271..540 as two jobs per architecture; the final binaries): i686 and x86_64 the same per scene: ok 455, timeout 39,
@@ -2141,7 +2141,7 @@ the key route and the items then work on that layout; the room files get the new
     7080's to A0B0 never starts (its room script always sets the flag that blocks it).
   - The prison opening (Begin's always-on edits in 1020/1021/1030/1031 and 2021) was played from NEW GAME with
     teleports between the triggers, in runs with and without door rando and without a run: no crash, no dead end.
-    Not tried: 1031's door 2 (its key is item 86) and 2020's item 159. Devcine's scene catalogue
+    1031's door 2 (its key is item 86) and 2020's item 159: tried in M10. Devcine's scene catalogue
     reads the disc's script offsets, which these rooms' blocks move (as RM_0000's start block, M5).
   - common's `GetRemovableKeyCount` (above) is to be reported to IntelOrca; door rando routes the Eagle Plate as
     reusable meanwhile.
@@ -2193,8 +2193,8 @@ the key route and the items then work on that layout; the room files get the new
     enough to type and the game needs no decompressor for text a stranger sent.
   - `runs.ini` holds the run code instead of seed + configuration + version: the same thing once.
   - `br_seed`'s high bit marks a native run (the plan told them apart by the ids' chance only). A run seed is 31 bits,
-    so one seed, 2147483647, gives 0xFFFFFFFF, the legacy "unknown": it cannot be played in co-op. A `br` value of its
-    own comes with the next protocol (COOP.md "The next protocol").
+    so one seed, 2147483647, would give 0xFFFFFFFF, the legacy "unknown": it alone is sent without the bit (M10,
+    `coop_br_run`; no legacy seed is that large, they have 20 bits).
   - Retention stays as it was (the last run is kept, the user's answer U1); a removed run is made again from its code.
 - **Proofs** (the final build; its later rebuild differs in CHANGELOG.md's text only):
   - `identity_check.sh` old (main 686e1f2, built alongside) vs new **without a pack**, 8 scenarios (intro play door fx
@@ -2228,10 +2228,39 @@ the key route and the items then work on that layout; the room files get the new
     i686 and x86_64 the same per scene: ok 456, timeout 39, battle-game 23, not-reached 5, 18 stalls (the same rooms as
     M8's: screens the harness does not close), **0 crashes**. The first job's last scene (RM_6020 ev 0:45) was stopped by
     hand, as nothing times out a job's last scene; it counts as ok.
-- **Open**:
-  - The old OPTIONS menu's ENEMIES page keeps showing the user's own values in a native run; the pause menu shows the
-    run's.
-  - Android: the export and the clipboard rows were not tried on the tablet.
+
+**M10: faster generation, leftovers** (the generator's version stays 0.6.1: no file of a run changed)
+
+- **Generation time**: nearly all of it was the room files, one after another on one thread. `WriteRooms`
+  (`pc/biorand/cvx/rooms.cpp`) now makes them on up to 4 threads (fewer on a smaller CPU); each holds one room at a time
+  and waits for its turn to write, so the files, the log, the progress and the first error are the same whatever the
+  number of threads (`biorand_disc` compares 1 and several). Two seeds, before -> after:
+
+  | | time | peak memory |
+  |---|---|---|
+  | x86_64 desktop, the CLI | 8.8 s -> 3.0 s | 97 -> 158 MB |
+  | i686 desktop, the CLI | 10.7 s -> 3.1 s | 71 -> 154 MB |
+  | the tablet, the whole game | 19.9 s -> 6.6 and 6.2 s | 354 -> 396 MB |
+
+  On the tablet the first load after it still takes 3.6-4.4 s more on a black screen: the item models read from all the
+  room files (`biorand: item models` in the log), not part of the generation.
+- **The old OPTIONS menu's ENEMIES page** shows what is in effect in a native run (`opts_now`, `options_glue.c`), its
+  rows locked with "Set when the game started."; the user's own values stay in recvx.ini.
+- **Seed 2147483647 in co-op**: see M9's deviations. Tried with a guest that has the run and one that has not.
+- **On the tablet**: COPY RUN CODE, PASTE RUN CODE (after RANDOM SEED: the seed is back), EXPORT HINT SHEET (before a
+  generation: "GENERATE this game first."; after it: the file is in the save folder) and CANCEL.
+- **Played** (6 runs, 3 with door rando, on i686 and x86_64): 1031's door 2 opens with item 86 from the bag and leads
+  where run.json says; 2020's item 159 is the listed item and amount. The items scripts give, two runs: as listed.
+  The harness did not reach RM_6100 event 32, RM_3100 event 3, RM_2060 trigger 13 and RM_9050 trigger 13.
+- **Item rates, measured, not changed** (1000 seeds, the defaults, ~243 slots a seed; staging's `ItemRandomizer.cs`
+  does the same):
+  - Assault rifle bullets are missing from 61% of the seeds (from all of them without door rando), sniper rifle bullets
+    from 19%: every item's share is rounded up, fewest first, and the last ones get what is left.
+  - Grenade rounds come 34 times a seed, other ammo 8.6: the rate counts for each of the four round types.
+  - Possible fixes, both in `pc/biorand/core/items.cpp`: (A) round down and give the slots left over to the largest
+    remainders; (B) share a kind's rate among its items. With both every ammo comes 9.1-9.8 times and none is ever
+    missing; about 42 slots of every seed change, so it needs a new generator version.
+- **Open**: the item rates (the user decides).
 
 ### The pack as a generic mod pack (2026-12-19, native BioRand milestone M3)
 
