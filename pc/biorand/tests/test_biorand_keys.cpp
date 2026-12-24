@@ -5,6 +5,7 @@
 //    "has the key" requirements, Claire's and Chris's inventories apart (the player switches at the no-return door of
 //    segmentOrder 2), no-return doors crossed only when nothing else is left: every room the story reaches is reached,
 //    every slot holding a key is picked up, and the end room is reached.
+//  - a room's noItems (the Hemostatic in 1000) is in none of its slots.
 //  - with "locks" (M7): the lock randomizer on (locks/random; RATIO in 1/10000, default the definition's 0.4), and
 //    the walk needs a lock's key in hand at both of its doors (the attempts count the key stage's over every lock layout).
 //  - with "doors" (M8): door rando on ("doors,locks": both). The walk runs on a map rebuilt from run.json alone (not the
@@ -428,7 +429,7 @@ int main(int argc, char** argv)
     int fails = 0, unreached = 0, worstAttempts = 0, worstSeed = 0, doorFails = 0, scriptSealed = 0, doorAttempts = 0, maxLines = 0;
     g_doors = doors;
     unsigned long long maxSteps = 0, checks = 0, stepsSum = 0;
-    int maxStepsSeed = 0;
+    int maxStepsSeed = 0, barChecks = 0;   // (barChecks: the noItems slots looked at)
     std::map<int, int> attemptsHist;
     for (int s = first; s < first + seeds; s++)
     {
@@ -470,6 +471,24 @@ int main(int argc, char** argv)
             }
         }
         attemptsHist[attempts]++;
+        // no key in a room whose script starts something with it at once (the map's noItems)
+        for (const brn::Slot& x : brn::ReadSlots(map, cat, doors))
+        {
+            auto dec = mod.Decisions().find(x.Name);
+            for (const auto& [place, e] : x.Entries)
+                for (const BjNode* b = Kids(bj_get(bj_get(map, "rooms"), place.c_str()), "noItems"); b; b = b->next)
+                {
+                    int id;
+                    if (bj_fixed(b, 1, &id) || dec == mod.Decisions().end())
+                        continue;
+                    barChecks++;
+                    if (GivenItem(dec->second) == id)
+                    {
+                        printf("FAIL seed %d: item %d in %s, a room whose noItems has it\n", s, id, x.Name.c_str());
+                        fails++;
+                    }
+                }
+        }
         int n = 0;
         for (const auto& [name, val] : mod.Decisions())
             n += !name.compare(0, 6, "locks/");
@@ -540,12 +559,12 @@ int main(int argc, char** argv)
            checks ? stepsSum / checks : 0, worstAttempts, worstSeed);
     for (const auto& [a, n] : attemptsHist)
         printf(" %dx%d", a, n);
-    printf("\n");
+    printf("\nnoItems: %d slots looked at\n", barChecks);
     if (argc > 4)
         printf("locks: %d in all, %d seeds with locks\n", nlocks, lockedSeeds);
     if (doors)
         printf("doors: %d seeds failed the door checks (stale exit, self-loop, one-sided, two visits); door layouts retried %d times; "
                "sealed script-only doors %d; [locks] lines at most %d\n", doorFails, doorAttempts, scriptSealed, maxLines);
     bj_free(map);
-    return fails || unreached || doorFails ? 1 : 0;
+    return fails || unreached || doorFails || !barChecks ? 1 : 0;
 }

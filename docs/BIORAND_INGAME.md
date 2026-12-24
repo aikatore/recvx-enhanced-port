@@ -1802,6 +1802,11 @@ items, as staging runs KeyRandomizer then ItemRandomizer under `items/random`); 
     node of its own), so the key is placed.
   - The Shotgun (no key, named by 8060's doors and items and A1A0's) is routed as a reusable key (classic placed it
     as one); the item stage then counts it as a placed weapon.
+  - A room's `noItems` are keys its slots never get. Only 1000 has it, for the Hemostatic: its frame script starts
+    Rodrigo's scene as soon as the Hemostatic and the Lighter are in the bag, so in the pickup itself, and with door
+    rando the scene's `etc_idx = 0` with "at a trigger" still set from the pickup opened the cell block's door under it:
+    a crash (generator 0.6.2; runs made before play the scene since: `pc_biorand_arms_skip`). A key needed in the room
+    it lies in is fine otherwise: no other room script reacts to an item just by it being in the bag and sets a trigger.
   - A slot marked `fixed` keeps its key (the Airport Key, the Control Lever, the Blue and Red Jewels); a requirement
     of it is that slot reached. The Lighter and the Luger Replica, which nothing requires, keep their slots (the route
     would never place them: the game would lose them). Documents, special and unknown items keep theirs (as M5).
