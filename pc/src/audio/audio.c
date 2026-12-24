@@ -119,6 +119,10 @@ void audio_dump_vblank(void)
  * runs for screen sharing beside PulseAudio: the game was silent and never asked the next one. SDL_AUDIO_DRIVER
  * chooses one backend by hand. missing_pkg: the package of a sound library that is not installed (a 32-bit build on a
  * 64-bit system needs the 32-bit ones).
+ * After 0.8.1 PulseAudio was last: on one PipeWire desktop it opened and stayed silent while ALSA played. Its stream works
+ * against a real PipeWire server (suspended and moved sinks, buffers up to 8192, a build of those days too). What gives just
+ * that silence, without an error, is a mute, or a volume of 0, that the desktop's mixer remembers for the program:
+ * PipeWire and PulseAudio share the program's name there, ALSA has an entry of its own.
  */
 static const struct { const char *name, *arch, *debian; } drivers[] = {
 #if defined(__linux__) && !defined(__ANDROID__)   /* (Android: AAudio, else OpenSL ES) */
