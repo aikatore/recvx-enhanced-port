@@ -762,6 +762,19 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_link_libraries(fuzz_dds PRIVATE SDL3::SDL3)
     add_test(NAME dds_fuzz COMMAND fuzz_dds 1000)
     set_tests_properties(dds_fuzz PROPERTIES LABELS fuzz)
+    # room files (parse.c pc_room_check) against a loader that reads them as the game does, with the game's array
+    # sizes; room_fuzz_disc: every room of RECVX_ISO must pass, then mutations of them (77 without). The spoiler log
+    add_executable(fuzz_room tests/fuzz_room.c src/host/parse.c)
+    add_executable(fuzz_spoiler tests/fuzz_spoiler.c src/host/spoiler.c)
+    foreach(t fuzz_room fuzz_spoiler)
+        target_compile_options(${t} PRIVATE ${PARSE_CFLAGS} -O1 -g ${PARSE_SAN})
+        target_link_options(${t} PRIVATE ${PARSE_SAN})
+    endforeach()
+    add_test(NAME room_fuzz COMMAND fuzz_room 300000)
+    add_test(NAME room_fuzz_disc COMMAND fuzz_room 300 disc)
+    add_test(NAME spoiler_fuzz COMMAND fuzz_spoiler 10000)
+    set_tests_properties(room_fuzz spoiler_fuzz PROPERTIES LABELS fuzz)
+    set_tests_properties(room_fuzz_disc PROPERTIES SKIP_RETURN_CODE 77 LABELS "fuzz;disc")
 endif()
 
 # ---------------------------------------------------------------- licence texts, SDL's Java, the Python tool tests

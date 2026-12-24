@@ -320,6 +320,7 @@ static int node_of(SpLayout* l, int r, int g)   /* room r's node in group g, mad
     int i;
     if (r < 0) return -1;
     for (i = 0; i < l->n; i++) if (l->room[i] == r && l->grp[i] == g) return i;
+    if (i >= SP_NODES) return -1;   /* (a log naming its rooms in more segments than BioRand's one, or two for an end room) */
     l->room[i] = (short)r; l->grp[i] = (signed char)g; l->n++;
     return i;
 }

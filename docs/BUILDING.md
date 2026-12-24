@@ -549,7 +549,7 @@ more):
 | `fileio` | UTF-8 paths and replace-on-rename saving |
 | `savestore` | native save files |
 | `mc` | (Linux) Memory Card mode saves through a temporary file: killed mid-save, a failed write, a save naming no room |
-| `movie_fuzz`, `movie_fuzz_disc`, `chd_fuzz`, `inflate_fuzz`, `brstm_fuzz`, `cvxm_fuzz`, `zip_fuzz`, `dds_fuzz` | (Linux, ASan + UBSan, `ctest -L fuzz`) the file parsers: hand-built regressions, then a fixed number of mutations of synthetic seeds; `movie_fuzz_disc` mutates a movie of the disc (disc) |
+| `movie_fuzz`, `movie_fuzz_disc`, `chd_fuzz`, `inflate_fuzz`, `brstm_fuzz`, `cvxm_fuzz`, `zip_fuzz`, `dds_fuzz`, `room_fuzz`, `room_fuzz_disc`, `spoiler_fuzz` | (Linux, ASan + UBSan, `ctest -L fuzz`) the file parsers: hand-built regressions, then a fixed number of mutations of synthetic seeds; `movie_fuzz_disc` mutates a movie of the disc (disc) |
 | **Menus, settings, texts** | |
 | `bindings` | control bindings: defaults, rebinding, ini format, a virtual SDL gamepad, the key that closed a text field no press after it |
 | `modern` | modern controls' direction math: camera + stick to angle, the cut hold |

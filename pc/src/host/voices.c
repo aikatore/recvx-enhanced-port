@@ -279,7 +279,9 @@ void voice_scan_room(int room, const unsigned char* d, int n, int (*insn)(const 
     int nr = (int)rd32(d, n, rom + 0x80 + 2 * 4), disc = room / 1000 < 6 ? 1 : 2;
     unsigned first_ofs, offs[260];
     int k = 0;
-    if (!base || base >= n) return;
+    if (base <= 0 || base >= n) return;   /* (the file's offsets: negative where long has 32 bits) */
+    if (ep < 0 || ep >= n) ep = 0;
+    if (nr > 128) nr = 128;               /* (the game's most: room.c bhSetRoom) */
     first_ofs = rd32(d, n, base);   /* hed03: offsets of scd0, scd1, the events, up to the first script */
     for (unsigned i = 0; i * 4 < first_ofs && k < 260 && base + (long)i * 4 + 4 <= n; i++) {
         unsigned v = rd32(d, n, base + (long)i * 4);
@@ -295,7 +297,7 @@ void voice_scan_room(int room, const unsigned char* d, int n, int (*insn)(const 
         long pre = -1;               /* the end of the last LipSet no line before claims (pre_rec's mouth, entry pre_lip) */
         int pre_rec = 0, pre_lip = 0, claimed = 0;
         for (int j = 0; j < k; j++) if (offs[j] > offs[i] && (!next || offs[j] < (unsigned long)next)) next = offs[j];
-        while (o >= 0 && o + 8 <= n && (!next || o < base + next)) {
+        while (o >= 0 && o <= n - 8 && (!next || o < base + next)) {
             int op = d[o], len = insn(d + o), rec, lip;
             const unsigned char* b = NULL;
             while (ne && ends[ne - 1] <= o) ne--;
@@ -356,7 +358,9 @@ int voice_room_lines(int room, const unsigned char* d, int n, int (*insn)(const 
     int nr = (int)rd32(d, n, rom + 0x80 + 2 * 4), disc = room / 1000 < 6 ? 1 : 2, k = 0, c = 0;
     unsigned first_ofs, offs[260];
 #define CHR_OF(r) ((r) >= 0 && (r) < nr && ep && ep + (r) * 0x24L + 0x24 <= n ? cast_character(d[ep + (r) * 0x24 + 4] | d[ep + (r) * 0x24 + 5] << 8, d[ep + (r) * 0x24 + 9]) : -1)
-    if (!base || base >= n) return 0;
+    if (base <= 0 || base >= n) return 0;   /* (as voice_scan_room) */
+    if (ep < 0 || ep >= n) ep = 0;
+    if (nr > 128) nr = 128;
     first_ofs = rd32(d, n, base);
     for (unsigned i = 0; i * 4 < first_ofs && k < 260 && base + (long)i * 4 + 4 <= n; i++) {
         unsigned v = rd32(d, n, base + (long)i * 4);
@@ -367,7 +371,7 @@ int voice_room_lines(int room, const unsigned char* d, int n, int (*insn)(const 
         long o = base + offs[i], ends[64], next = 0, pre = -1;
         int ne = 0, pre_rec = 0, claimed = 0;
         for (int j = 0; j < k; j++) if (offs[j] > offs[i] && (!next || offs[j] < (unsigned long)next)) next = offs[j];
-        while (o >= 0 && o + 8 <= n && (!next || o < base + next)) {
+        while (o >= 0 && o <= n - 8 && (!next || o < base + next)) {
             int op = d[o], len = insn(d + o), rec = -1;
             while (ne && ends[ne - 1] <= o) ne--;
             if (len <= 0) break;
