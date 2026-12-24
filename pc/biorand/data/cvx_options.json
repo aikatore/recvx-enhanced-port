@@ -211,6 +211,31 @@
             { "id": "voices/random", "label": "Voices Match Used Character", "description": "The voices follow the looks.", "type": "switch", "default": false },
             { "id": "appearance/random", "label": "Random Look", "description": "Claire and Chris get a random look.", "type": "switch", "default": false }
           ]
+        },
+        {
+          "label": "Characters by Model",
+          "items": [
+            { "id": "looks/player", "label": "Your Look", "description": "Who you look like as Claire and Chris, also in their cutscenes. Random draws from the models chosen below.", "type": "model", "default": "default" },
+            { "id": "looks/claire", "label": "Claire's Look", "description": "Claire's model in the whole game, over Your Look.", "type": "model", "default": "default" },
+            { "id": "looks/chris", "label": "Chris's Look", "description": "Chris's model in the whole game, over Your Look.", "type": "model", "default": "default" },
+            { "id": "looks/steve", "label": "Steve's Look", "description": "Steve's model in the cutscenes.", "type": "model", "default": "default" },
+            { "id": "looks/wesker", "label": "Wesker's Look", "description": "Wesker's model in the cutscenes.", "type": "model", "default": "default" },
+            { "id": "looks/alfred", "label": "Alfred's Look", "description": "Alfred's model in the cutscenes.", "type": "model", "default": "default" },
+            { "id": "looks/alexia", "label": "Alexia's Look", "description": "Alexia's model in the cutscenes.", "type": "model", "default": "default" },
+            { "id": "looks/rodrigo", "label": "Rodrigo's Look", "description": "Rodrigo's model in the cutscenes.", "type": "model", "default": "default" }
+          ]
+        },
+        {
+          "label": "Random Models",
+          "items": [
+            { "id": "looks/pool", "label": "Random Looks From", "description": "The models a random look is drawn from.", "type": "model", "default": "#human -@outbreak-npc" },
+            { "id": "looks/umbrella", "label": "Umbrella Chronicles", "description": "Random looks may be models of this game. A player who has not imported it sees the original characters.", "type": "switch", "default": false },
+            { "id": "looks/darkside", "label": "Darkside Chronicles", "description": "Random looks may be models of this game. A player who has not imported it sees the original characters.", "type": "switch", "default": false },
+            { "id": "looks/dreamcast", "label": "Dreamcast", "description": "Random looks may be models of this game. A player who has not imported it sees the original characters.", "type": "switch", "default": false },
+            { "id": "looks/outbreak2", "label": "Outbreak File #2", "description": "Random looks may be models of this game. A player who has not imported it sees the original characters.", "type": "switch", "default": false },
+            { "id": "looks/unique", "label": "Everyone Different", "description": "No two characters get the same random look.", "type": "switch", "default": true },
+            { "id": "looks/change", "label": "Keep Their Look", "description": "Whole Game: a random look stays all game. New Each Scene: the others get a new one in every room.", "type": "dropdown", "options": ["Whole Game", "New Each Scene"], "default": "Whole Game" }
+          ]
         }
       ]
     }

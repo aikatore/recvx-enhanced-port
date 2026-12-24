@@ -221,7 +221,7 @@ int brn_play_named(unsigned seed, unsigned id)
 }
 
 /* ---------------------------------------------------------------- runs.ini */
-#define RUNS_MAX (64 * 1024)   /* (over 1000 runs; past it the oldest lines go) */
+#define RUNS_MAX (256 * 1024)   /* (thousands of runs, or 64 with the longest codes; past it the oldest lines go) */
 static char* runs_read(char* path, size_t n)   /* its text (""), to free; path: the file's */
 {
     char* t = calloc(1, RUNS_MAX + 1);

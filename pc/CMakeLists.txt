@@ -202,8 +202,8 @@ if(NOT ANDROID)   # (the Android app's glue: lifecycle, the disc image through t
     list(FILTER PLATFORM_SOURCES EXCLUDE REGEX "/src/host/(android|biorand_zip)\\.c$")   # (and Import BioRand Pack: the desktop generates packs)
 endif()
 # native BioRand's core (pc/biorand/core: the JSON reader, the option definition and configurations; plain C, no float)
-list(APPEND PLATFORM_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/biorand/core/brn_json.c ${CMAKE_CURRENT_SOURCE_DIR}/biorand/core/brn_config.c)
-set_source_files_properties(biorand/core/brn_json.c biorand/core/brn_config.c PROPERTIES COMPILE_OPTIONS "-Os")   # (read once per screen)
+list(APPEND PLATFORM_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/biorand/core/brn_json.c ${CMAKE_CURRENT_SOURCE_DIR}/biorand/core/brn_config.c ${CMAKE_CURRENT_SOURCE_DIR}/biorand/core/brn_looks.c)
+set_source_files_properties(biorand/core/brn_json.c biorand/core/brn_config.c biorand/core/brn_looks.c PROPERTIES COMPILE_OPTIONS "-Os")   # (read once per screen)
 add_library(recvx_platform OBJECT ${PLATFORM_SOURCES})
 # xxHash (BSD-2-Clause, header only): XXH3, the hash PCSX2 names its texture replacements by (src/gs/hdpack.c)
 include(FetchContent)
@@ -566,7 +566,7 @@ target_link_libraries(test_biorand_opts PRIVATE m)
 add_test(NAME biorand_opts COMMAND test_biorand_opts)
 # native BioRand (pc/biorand/core): the JSON reader (BOM, comments, trailing commas, refusals), fixed-point numbers, the
 # canonical configuration, and the shipped option definition (pc/biorand/data/cvx_options.json) loads
-add_executable(test_brn_config biorand/tests/test_brn_config.c biorand/core/brn_json.c biorand/core/brn_config.c)
+add_executable(test_brn_config biorand/tests/test_brn_config.c biorand/core/brn_json.c biorand/core/brn_config.c biorand/core/brn_looks.c)
 target_compile_options(test_brn_config PRIVATE -std=gnu11 -Wall -Wextra)
 add_test(NAME brn_config COMMAND test_brn_config ${BRN_OPTIONS})
 # BioRand's spoiler log (pc/src/host/spoiler.c): a made-up log's segments, keys, spots and start items; odd input
@@ -575,7 +575,7 @@ target_compile_options(test_spoiler PRIVATE -std=gnu11 -Wall)
 add_test(NAME spoiler COMMAND test_spoiler)
 # mod packs (pc/src/host/modpack.c): mod.ini parsing (malformed lines), the behaviours only while a game plays the pack,
 # BioRand's legacy defaults, a hand-made [behaviours]-only pack, the ignore list
-add_executable(test_modpack tests/test_modpack.c src/host/modpack.c src/host/fileio.c)
+add_executable(test_modpack tests/test_modpack.c src/host/modpack.c src/host/fileio.c biorand/core/brn_looks.c)
 target_compile_options(test_modpack PRIVATE -std=gnu11 -Wall)
 target_link_libraries(test_modpack PRIVATE SDL3::SDL3)
 add_test(NAME modpack COMMAND test_modpack ${CMAKE_CURRENT_BINARY_DIR}/modpack_test)

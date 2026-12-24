@@ -29,7 +29,7 @@ namespace fs = std::filesystem;
 static int fails;
 #define CHECK(c) ((c) ? (void)0 : (void)(fails++, printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c)))
 
-static const uint64_t kGolden = 0xa7a7d6f96886cc2dull;   // all cases' run.json, digested in order (printed on a mismatch)
+static const uint64_t kGolden = 0x6b733feb9fbbf649ull;   // all cases' run.json, digested in order (printed on a mismatch)
 
 static std::string Slurp(const fs::path& p)
 {
@@ -54,8 +54,8 @@ static std::string Value(const std::string& json, const char* key)   // a decisi
 
 static std::string Canon(const char* cfg)
 {
-    char out[BRN_CFG_MAX];
-    return brn_config_normalize(cfg, out, sizeof(out)) < 0 ? std::string() : std::string(out);
+    std::vector<char> out(BRN_CFG_MAX);
+    return brn_config_normalize(cfg, out.data(), (int)out.size()) < 0 ? std::string() : std::string(out.data());
 }
 
 // a made-up disc: SLUS_201.84 (or not) and an RDX_LNK.AFS of the 205 room files, all empty but room 0/0: a header, an

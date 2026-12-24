@@ -86,11 +86,16 @@ static int is_seed(const MenuRow* m) { return m->ref && !strcmp(m->ref, BRN_SEED
 static int fill(FILE* f, void* ud) { return fputs((const char*)ud, f) < 0 ? -1 : 0; }
 static void save(void)
 {
-    char path[1100], cfg[BRN_CFG_MAX], out[BRN_CFG_MAX + 64];
-    if (!b || brn_cfg_write(&b->def, b->v, cfg, sizeof(cfg)) < 0) return;
-    snprintf(out, sizeof(out), "{\"seed\":%d,\"config\":%s}\n", b->seed, cfg);
-    voices_cache_path(path, sizeof(path), CFG_FILE);
-    if (pc_save_file(path, "wb", fill, out)) host_log("biorand: cannot write %s\n", path);
+    char path[1100], *out;
+    int n;
+    if (!b || !(out = malloc(BRN_CFG_MAX + 64))) return;
+    n = snprintf(out, 64, "{\"seed\":%d,\"config\":", b->seed);
+    if (brn_cfg_write(&b->def, b->v, out + n, BRN_CFG_MAX) >= 0) {
+        strcat(out + n, "}\n");
+        voices_cache_path(path, sizeof(path), CFG_FILE);
+        if (pc_save_file(path, "wb", fill, out)) host_log("biorand: cannot write %s\n", path);
+    }
+    free(out);
 }
 static int new_seed(void)
 {
@@ -161,16 +166,16 @@ static struct {
 
 static void flow_begin(int d)
 {
-    char cfg[BRN_CFG_MAX];
+    char* cfg = malloc(BRN_CFG_MAX);
     fl.on = 1, fl.d = d, fl.cancelling = fl.failed = 0;
     fl.seed = (unsigned)b->seed;
     if (brn_code_write(&b->def, fl.seed, b->v, BRN_GENERATOR_VERSION, fl.code, sizeof(fl.code)) < 0) fl.code[0] = 0;
-    brn_cfg_write(&b->def, b->v, cfg, sizeof(cfg));
-    if (!brn_gen_start(fl.seed, cfg)) {
+    if (!cfg || brn_cfg_write(&b->def, b->v, cfg, BRN_CFG_MAX) < 0 || !brn_gen_start(fl.seed, cfg)) {
         brn_gen_poll(NULL, b->got, sizeof(b->got));
         tr_snprintf(b->msg, sizeof(b->msg), tr("The BioRand generator could not be loaded (%s). Reinstall the game."), b->got);
         fl.failed = 1;
     }
+    free(cfg);
     CallSystemSe(0, 3);
 }
 
@@ -288,9 +293,10 @@ void pc_brn_menu_open(void)
     g_brn_rows_n = b->def.n;
     ui_rows_open(MS_RANDO, "EXTRA>BIORAND");
     {
-        char cfg[BRN_CFG_MAX];
-        brn_cfg_write(&b->def, b->v, cfg, sizeof(cfg));
-        host_log("biorand: native screen open: %d pages, %d options; seed %d, config %s\n", b->def.npages, b->def.n, b->seed, cfg);
+        char* cfg = malloc(BRN_CFG_MAX);
+        if (cfg && brn_cfg_write(&b->def, b->v, cfg, BRN_CFG_MAX) >= 0)   /* (its start: a list of models can be long) */
+            host_log("biorand: native screen open: %d pages, %d options; seed %d, config %.4000s\n", b->def.npages, b->def.n, b->seed, cfg);
+        free(cfg);
     }
 }
 
@@ -349,10 +355,84 @@ int pc_brn_menu(void)
 }
 
 /* ---------------------------------------------------------------- the rows (setup_glue.c asks for an ML_RANDO row) */
+/* A looks/ row (a model option) steps through what one press can choose: a character Default, Original, Random and the
+   listed models of this game and of the imported games ticked; the random looks the groups below. Another value (a list
+   from a profile or a run code) is one more step at the end, Custom, until the row is changed. */
+static const char* const pool_name[] = { "Named People", "All People", "People and Zombies", "People, Zombies and Monsters" };
+static const char* const pool_text[] = { "#human -@outbreak-npc", "#human", "#human #zombie", "#human #zombie #monster" };
+#define POOLS ((int)(sizeof(pool_name) / sizeof(pool_name[0])))
+static const char* const look_text[] = { "default", "original", "random" };
+#define LOOKS 3
+static int model_offered(int num)
+{
+    char id[32];
+    int g, i;
+    if (!brn_look_listed(num)) return 0;
+    if ((g = brn_look_game(num)) < 0) return 1;
+    snprintf(id, sizeof(id), "looks/%s", brn_game_name[g]);
+    return (i = brn_def_find(&b->def, id)) >= 0 && b->v[i];
+}
+/* the row's steps without Custom; num: which one is this model (-1: none), or at >= 0: *num the model there */
+static int model_steps(int i, int at, int* num)
+{
+    int k = LOOKS, want = *num;
+    if (!strcmp(b->def.item[i].id, "looks/pool")) { *num = -1; return POOLS; }
+    *num = -1;
+    for (int m = 1; m <= brn_look_models(); m++) {
+        if (!model_offered(m)) continue;
+        if (at >= 0 ? k == at : m == want) *num = at >= 0 ? m : k;
+        k++;
+    }
+    return k;
+}
+static int model_get(int i, int* n)   /* the value's step; n: the steps with it */
+{
+    const BrnItem* it = &b->def.item[i];
+    const BrnLook* l = brn_cfg_look(it, b->v[i]);
+    int at = l->kind == BRN_LOOK_MODEL ? l->num : -1;
+    *n = model_steps(i, -1, &at);
+    if (!strcmp(it->id, "looks/pool")) {
+        for (int k = 0; k < POOLS; k++) if (brn_cfg_model(it, pool_text[k]) == b->v[i]) at = k;
+    } else if (l->kind <= BRN_LOOK_RANDOM) at = l->kind;
+    if (at < 0) at = (*n)++;
+    return at;
+}
+static void model_set(int i, int k)
+{
+    const BrnItem* it = &b->def.item[i];
+    int n, num = -1, at = model_get(i, &n);
+    const char* t;
+    if (k == at) return;   /* (Custom stays what it is) */
+    if (!strcmp(it->id, "looks/pool")) t = k >= 0 && k < POOLS ? pool_text[k] : NULL;
+    else if (k < LOOKS) t = look_text[k < 0 ? 0 : k];
+    else { model_steps(i, k, &num); t = num > 0 ? brn_look_id(num) : NULL; }
+    if (t) b->v[i] = brn_cfg_model(it, t);
+}
+static const char* model_name(int i, int k, char* buf, int n)
+{
+    static const char* const look_name[] = { "Default", "Original", "Random" };
+    const BrnItem* it = &b->def.item[i];
+    char t[128];
+    int steps, num = -1, at = model_get(i, &steps);
+    BrnSet s;
+    if (!strcmp(it->id, "looks/pool")) {
+        if (k >= 0 && k < POOLS) { tr_snprintf(buf, n, "%s", tr(pool_name[k])); return buf; }
+    } else if (k >= 0 && k < LOOKS) { tr_snprintf(buf, n, "%s", tr(look_name[k])); return buf; }
+    else {
+        model_steps(i, k, &num);
+        if (num < 0 && k == at && brn_cfg_look(it, b->v[i])->kind == BRN_LOOK_MODEL) num = brn_cfg_look(it, b->v[i])->num;   /* (one of a game not ticked) */
+        if (num > 0) { tr_snprintf(buf, n, "%s", brn_look_name(num, t, sizeof(t))); return buf; }
+    }
+    brn_look_set(brn_cfg_look(it, b->v[i]), &s);
+    tr_snprintf(buf, n, tr("Custom (%d models)"), brn_set_count(&s));
+    return buf;
+}
+
 int brn_row_get(const MenuRow* m)
 {
     int i = item_of(m);
     if (is_seed(m)) return b ? b->seed : 0;
+    if (i >= 0 && b->def.item[i].type == BRN_MODEL) return model_get(i, &(int){ 0 });
     return i >= 0 ? b->v[i] : 0;
 }
 
@@ -363,6 +443,7 @@ void brn_row_set(const MenuRow* m, int v)
     brn_row_range(m, &lo, &hi);
     v = v < lo ? lo : v > hi ? hi : v;
     if (is_seed(m)) b->seed = v;
+    else if (i >= 0 && b->def.item[i].type == BRN_MODEL) model_set(i, v);
     else if (i >= 0) b->v[i] = v;
     else return;
     save();
@@ -374,14 +455,16 @@ int brn_row_choice(const MenuRow* m, int* n)
     int i = item_of(m);
     *n = 0;
     if (i < 0 || b->def.item[i].type == BRN_RANGE || b->def.item[i].type == BRN_PERCENT) return 0;
-    *n = b->def.item[i].count;
+    if (b->def.item[i].type == BRN_MODEL) model_get(i, n);
+    else *n = b->def.item[i].count;
     return 1;
 }
 
 void brn_row_range(const MenuRow* m, int* lo, int* hi)
 {
-    int i = item_of(m);
+    int i = item_of(m), n;
     *lo = 0;
+    if (i >= 0 && b->def.item[i].type == BRN_MODEL) { model_get(i, &n); *hi = n - 1; return; }
     *hi = is_seed(m) ? SEED_MAX : i >= 0 ? b->def.item[i].count - 1 : 0;
 }
 
@@ -390,6 +473,7 @@ const char* brn_row_name(const MenuRow* m, int v, char* buf, int n)
     int i = item_of(m);
     char t[64];
     if (i < 0) { snprintf(buf, n, "%d", v); return buf; }   /* (the seed) */
+    if (b->def.item[i].type == BRN_MODEL) return model_name(i, v, buf, n);
     brn_cfg_text(&b->def.item[i], v, t, sizeof(t));
     tr_snprintf(buf, n, "%s", b->def.item[i].type == BRN_SWITCH || b->def.item[i].type == BRN_DROPDOWN ? tr(t) : t);
     return buf;
@@ -399,7 +483,7 @@ int brn_row_default(const MenuRow* m, int* d)
 {
     int i = item_of(m);
     if (i < 0) return 0;   /* (the seed has none) */
-    *d = b->def.item[i].def;
+    *d = b->def.item[i].def;   /* (a model row's default is its first step, too) */
     return 1;
 }
 
@@ -419,7 +503,8 @@ const char* brn_row_lock(const MenuRow* m)
 
 int brn_action(const MenuRow* m)
 {
-    char t[1300], code[BRN_CODE_MAX], path[1200];
+    static char code[BRN_CODE_MAX];
+    char t[1300], path[1200];
     if (b && m->arg == SA_BRN_GENERATE) { flow_begin(pc_newgame_difficulty(-1)); return UR_STAY; }   /* (the dialog: pc_brn_menu) */
     if (b && m->arg == SA_BRN_PASTE) { b->pasting = 1; __atomic_store_n(&g_lobby_io.paste_req, 1, __ATOMIC_RELEASE); CallSystemSe(0, 3); return UR_STAY; }
     if (b && (m->arg == SA_BRN_COPY || m->arg == SA_BRN_HINTS) && brn_code_write(&b->def, (unsigned)b->seed, b->v, BRN_GENERATOR_VERSION, code, sizeof(code)) > 0) {

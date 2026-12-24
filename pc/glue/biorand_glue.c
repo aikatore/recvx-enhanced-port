@@ -14,6 +14,7 @@
 #include "../src/host/biorand.h"
 #include "../src/host/modpack.h"
 #include "../src/host/brn.h"
+#include "../biorand/core/brn_config.h"
 #include "../src/host/lang.h"
 #include "../src/host/biorand_opts.h"
 #include "../src/host/actors.h"
@@ -119,7 +120,7 @@ int pc_brn_flow(void);
 /* a native run's save: its run is there (0, this game plays it), or it is not, and with other room files the save's flags
    and items would not fit: it is never loaded without. 3: its run can be made again (runs.ini has its code, of this
    generator version), asked; 2: it cannot, said (only back to the list) */
-static struct { char code[512]; unsigned seed, id; int busy; } mend;
+static struct { char code[BRN_CODE_MAX]; unsigned seed, id; int busy; } mend;
 static int native_differs(unsigned seed, unsigned id)
 {
     char ver[24] = "";

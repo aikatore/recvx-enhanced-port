@@ -21,7 +21,7 @@ extern "C" {
 #define BRN_API_VERSION 1   /* the game refuses a module of another version (a stale file next to a new game) */
 /* the generator's version (brn_generator_version): bumped by hand whenever any decision or file of a run can change (it
    is part of the run id). Here, so the game knows it without loading the module (a run code, brn_menu.c) */
-#define BRN_GENERATOR_VERSION "0.6.2"
+#define BRN_GENERATOR_VERSION "0.7.0"
 
 /* the stages, in order (BrnProgress.stage) */
 enum { BRN_ST_START, BRN_ST_DISC, BRN_ST_INVENTORY, BRN_ST_DOORS, BRN_ST_LOCKS, BRN_ST_KEYS, BRN_ST_ITEMS, BRN_ST_SEEDS,
