@@ -4,24 +4,15 @@
 
 ### Changes
 
-- **BioRand**: EXTRA now has **BIORAND LEGACY**, the randomizer as before, and **BIORAND**, the built-in randomizer in
-  preparation: GENERATE starts a game with a random start inventory and randomized items (ammo, health items, ink
-  ribbons and weapons) and key items, placed so the game can always be finished, by its seed and options (the Gold
-  Lugers come loaded and can be fired before they open their door); with Randomize Doors (on by
-  default) doors lead to other rooms, the game built in parts that end at the plane, Claire's capture and the lift to
-  Antarctica in a random order, a door left over stays shut ("The door is locked. I can't open it.") and some are
-  locked from one side until opened from the other.
-  GAME SETUP's Game Type is now Standard, BioRand Legacy or BioRand.
-  A save remembers its randomized game and can generate it again if its files are gone; COPY RUN CODE and PASTE RUN CODE
-  share a game as one line of text, also with a co-op partner in the lobby; the options for enemies, cutscene cast,
-  voices and a random look follow the seed; the spoiler log and its door map work, and EXPORT HINT SHEET saves a page
-  with hints. Its CHARACTERS and ENEMIES pages can choose a model for you, each story character and each kind of enemy,
-  or draw them from the models you tick, all in a list with a 3D view.
-  The BIORAND screen has pages on top, a list and an explanation of each option beside it, a row for every item with
-  its share of the pickups, and a CHANGES page. Your options can be saved as **profiles** and loaded again.
-- **BioRand**: with Show Randomized Item Models, mixed herbs are drawn 4 times bigger, so they are easier to see; a
-  swapped item now rests on its floor or shelf instead of floating, and an item where a green herb was now glints like
-  any other pickup.
+- **BioRand is now built into the game** (EXTRA > BIORAND): pick your options, press GENERATE and play. No website or
+  extra files needed. The previous version stays available as **BIORAND LEGACY**.
+  - Randomizes items, key items, doors, enemies, starting weapons, character and enemy models, and voices. Every game
+    can be finished.
+  - Choose who you play as, and pick any model from a list with a 3D preview.
+  - Save your options as **profiles**.
+  - Share a game with a friend or co-op partner using COPY RUN CODE and PASTE RUN CODE.
+  - Stuck? Open the spoiler log with its door map, or save a page of hints with EXPORT HINT SHEET.
+- **BioRand**: with Show Randomized Item Models, mixed herbs are bigger and easier to see, and items no longer float.
 
 ### Fixes
 
