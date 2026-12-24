@@ -173,7 +173,8 @@ PORT and open the lobby again.
   ADDRESS** puts `ip:port#CODE` on the clipboard. The joiner types that whole string; case, `-`
   and spaces in the code do not matter, and a space may replace `#`. Without the right code the
   host does not answer: "The host did not accept the join code" / "Join code missing. Ask the
-  host to use Copy Join Address." After each wrong code the host waits a little longer before it
+  host to use Copy Join Address." (a wrong code shows after about 5 s: the joiner waits that long for
+  an answer that only the real host can give). After each wrong code the host waits a little longer before it
   answers that address again (up to a minute); the code itself never goes over the network.
 * **Room code** (Via server): the server gives the session a code `XXXX-XXXX`; the joiner enters
   it in **CODE**.
@@ -2240,7 +2241,8 @@ Then, when applying:
   damage); ids, types, model data, every pointer, the slot index and the active/linked bits stay local.
   Its type and modes must be within the tables the enemy's code calls through (`coop_ene_modes_ok`), a
   few per-type `exp0` words within theirs (`ene_modes_ok`). The fields the game indexes with are kept in
-  range (`coop_ene_idx_fit`): `flr_no`/`flr_nob` -2..29, `wpnr_no`/`wpnl_no` < 23, `djnt_no` -1 and
+  range (`coop_ene_idx_fit`): `flr_no`/`flr_nob` -2..29, `wpnr_no`/`wpnl_no` and `comb_wep` (the weapon of
+  the last hit, which the enemies' own damage tables are read with) < 23, `djnt_no` -1 and
   `lok_jno`, `clp_jno[]` (-1 ends it) below the model's node count; out of range, ours stays. `kdnidx`
   (`bhClrUseKaidanFlag` clears a bit in the record it names), `flr_snd`, `footeff` and `src_no` are
   always ours: each game finds them itself. The host takes back only slots it handed over.
@@ -2251,17 +2253,27 @@ Then, when applying:
   `rec_become`): its record type and floor are checked again as above.
 * The game state is checked before loading: version, character, a stage/room/case a room file exists
   for, difficulty, a floor -2..29, finite position, weapons < 23, items < 156 in the inventories and
-  boxes (`sys->itm` 0..255) and in the pending event items (`GRANT0`, with their floor). The other words
+  boxes (`sys->itm` 0..255) and in the pending event items (`GRANT0`, with their floor: 6 bits of
+  -2..29, `coop_grant_flr`). Word 0 of each of the four inventories is no item but the equipped slot,
+  which the game reads and writes the weapon in the hand with: 0..11. The other words
   of `sys->itm` are no items and take any value: the important item spots (256..287, bitmaps),
   BioRand's marker and pack id (288, 289), the files read (383, a bit per file), unused words.
-  `pos_no` and `evt_posno` index the entries of the room they were set for, which need not be the
-  state's room: not checked. A state that fails ends the joiner's session with the reason (it would
-  only get the same again), and the host shows that it left. Room follow only to a room that exists.
+  The same check (`coop_save_check`, `coop_proto.c`: it needs no game, so `test_coop` runs it field by
+  field) is what every save load passes. A state that fails ends the joiner's session with the reason
+  (it would only get the same again), and the host shows that it left. Room follow only to a room that exists.
+* `pos_no` and `evt_posno` (the state's, Follow host's entry) index the entries of the room they were
+  set for, which need not be the state's room, so the check cannot hold them to a count. Nor can the
+  game where it reads with them: the disc's own doors lead past the count (7/3 has one entry and is
+  entered at 1, 2 and 3; the game reads what follows in the room file, and a port that put the player
+  at entry 0 there would not be the game). `pc_entry_no` (`room.c`, `event.c`) keeps the read inside the
+  room file's data: past its end, entry 0. What a host can do with an entry number is therefore what
+  it can do with the state's position: place the partner anywhere.
 * Effects: the partner's references must name works that are here, with the node (`lkono`), model
   and texture (`tex_id` within the texture list) the effect will index; at most 64 a frame and 256
   alive (half of `eff[]`).
 * World events and records: see "World events and records" (only the receiver's own script's
-  blocks and writes).
+  blocks and writes). Of a block's actions a controller op runs only behind a `LoadWork` that the same
+  list ran here (`coop_trig_step`): never on the work some other script selected last.
 * Item box changes apply only with shared loot; trade requests only for the open screen and when our
   real inventory holds exactly that word at that cell.
 
@@ -2290,12 +2302,29 @@ So:
   values are uniform points; K needs a secret): each guess costs a handshake with the host, answered
   only then. An attacker who intercepts a join can try one code per handshake it intercepts.
 * The host answers at most `COOP_HS_RATE` (20) new handshakes a second in all, keeps at most 64
-  (an answered one stays at least 3 s however many come), lets each address have one guess open at a
-  time, and after each wrong code an address waits: 250 ms, doubled per failure, up to a minute,
-  forgotten after 10 minutes (`CoopGuard`, the last 32 addresses). A guesser gets at most 20 guesses a
-  second however many addresses it has (one a minute per address after nine failures);
+  (an answered one stays at least 3 s however many come), lets each address have `COOP_HS_ADDR` (4)
+  guesses open at a time, and after each wrong code an address waits: 250 ms, doubled per failure, up
+  to a minute, forgotten after 10 minutes (`CoopGuard`, the last 32 addresses). A guesser gets at most
+  20 guesses a second however many addresses it has (four a minute per address after nine failures);
   the code is one of 2^40, so on average 2^39 guesses: about 870 years at that rate. A flood of
   handshakes can delay a join (the budget is shared), not get in.
+* Until the first sealed datagram opens, the handshake's packets and `PKT_REJECT` are plain text, and
+  whoever can send from another's address can send them. None of them decides anything alone:
+  * An answer (`PKT_HELLO_ACK`) proves nothing. The joiner keeps its secret and one set of keys per
+    different answer, seals its datagrams with each in turn and repeats its HELLO once a second; the
+    first answer whose keys open a datagram is the host's, and the others go (with more answers than
+    the table holds the joiner starts over with a new HELLO). Each answer is one guess at the code
+    for its sender, as before.
+  * The host keeps a handshake that a datagram did not open with (it counts as that address's
+    failure once and is answered with one "wrong join code"): the datagram need not be the joiner's.
+    It gives no second guess, since its keys follow from one code only. A HELLO again gets the same
+    answer; an address with a proven session is not made to wait.
+  * A direct joiner takes a refusal only while it has keys, and ends the join on it only if nothing
+    of the host's opens within 5 s (`REJ_WAIT`; through a server the refusal is sealed and ends it at
+    once). A wrong code therefore shows after 5 s.
+  * What stays: a sender who forges a joiner's address before that joiner ever proved the code (a
+    HELLO and a datagram that does not open) makes that address wait, as a wrong code would; the
+    per-address wait cannot tell them apart.
 * Everything is encrypted: someone who reads the traffic learns nothing of the game.
 
 **Through the server**: every session is encrypted end to end (X25519 key exchange,

@@ -85,6 +85,7 @@ static Event fx_sample(int id)
 
 /* a malformed variant of a valid event must be rejected */
 #define BAD(type, from_host, stmt) do { Event e_ = ev(type); Event* e = &e_; stmt; CHECK(coop_check_event(e, from_host) != COOP_OK); } while (0)
+#define GOOD(type, from_host, stmt) do { Event e_ = ev(type); Event* e = &e_; stmt; CHECK(coop_check_event(e, from_host) == COOP_OK); } while (0)
 
 static void test_events(void)
 {
@@ -363,6 +364,11 @@ static void test_events(void)
     BAD(EV_GRANT, 1, e->u.gt.item = 156);
     BAD(EV_GRANT, 0, e->u.gt.flr_no = -1);
     BAD(EV_GRANT, 0, e->u.gt.flr_no = 64);
+    BAD(EV_GRANT, 0, e->u.gt.flr_no = 30);   /* 6 bits of a floor -2..29: 0..29, 62, 63 */
+    BAD(EV_GRANT, 1, e->u.gt.flr_no = 61);
+    GOOD(EV_GRANT, 0, e->u.gt.flr_no = 29);
+    GOOD(EV_GRANT, 1, e->u.gt.flr_no = 62);
+    GOOD(EV_GRANT, 0, e->u.gt.flr_no = 63);
     BAD(EV_GRANT, 1, e->u.gt.count = 1000);
     BAD(EV_GRANT, 0, e->stg = 10);
     BAD(EV_GRANT, 0, e->rom = 100);
@@ -965,6 +971,7 @@ static void test_direct(void)
     }
     {   /* a wrong code from one address: it waits, longer each time, up to a minute; no answer meanwhile */
         uint32_t bad = 0x0300000Au, last = 0;
+        static CoopDirect nw;
         for (i = 0; i < 12; i++) {
             coop_direct_init(&x, 0, "ZZZZ2345");
             CHECK(shake(&h, &x, bad, t));
@@ -972,11 +979,13 @@ static void test_direct(void)
             w = (uint32_t)coop_guard_wait(&h.guard, bad, t);
             CHECK(w >= COOP_GUARD_MIN && w <= COOP_GUARD_MAX && w >= last);
             last = w;
-            CHECK(!shake(&h, &x, bad, t + w - 1));   /* still waiting: the HELLO goes unanswered */
+            CHECK(shake(&h, &x, bad, t + w - 1));    /* (its HELLO again: the answer it has, no new keys) */
+            coop_direct_init(&nw, 0, "ZZZZ2345");
+            CHECK(!shake(&h, &nw, bad, t + w - 1));  /* still waiting: a new HELLO goes unanswered */
             t += w;
         }
         CHECK(last == COOP_GUARD_MAX);
-        CHECK(send_j(&h, &x, bad, t, 7) == 0);   /* the guess was spent with its handshake: nothing to try it on */
+        CHECK(send_j(&h, &x, bad, t, 7) == 0);   /* its handshake's guess is spent: counted once, then dropped without a word */
         CHECK(shake(&h, &j, JIP, t));            /* meanwhile the right joiner (its own address) is answered at once */
         CHECK(send_j(&h, &j, JIP, t, 6) > 0);
         t += COOP_GUARD_FORGET + 1;
@@ -984,19 +993,87 @@ static void test_direct(void)
         CHECK(shake(&h, &x, bad, t) && send_j(&h, &x, bad, t, 7) == COOP_DIN_WRONG);
         CHECK(coop_guard_wait(&h.guard, bad, t) == COOP_GUARD_MIN);   /* forgotten after 10 minutes: a fresh start */
     }
-    {   /* one open guess per address: handshakes from more ports of it replace each other */
-        static CoopDirect y;
+    {   /* COOP_HS_ADDR open guesses per address (any port): one more pushes its oldest out, and each fails once */
+        static CoopDirect y[COOP_HS_ADDR + 1];
         uint32_t ip = 0x0400000Au;
+        for (i = 0; i <= COOP_HS_ADDR; i++) {
+            coop_direct_init(&y[i], 0, "ZZZZ2345");
+            jport = (uint16_t)(7000 + i);
+            CHECK(shake(&h, &y[i], ip, t + (uint32_t)i));
+        }
+        jport = 7000;
+        CHECK(send_j(&h, &y[0], ip, t, 7) == 0);   /* its handshake is gone */
+        for (i = 1; i <= COOP_HS_ADDR; i++) {
+            jport = (uint16_t)(7000 + i);
+            CHECK(send_j(&h, &y[i], ip, t, 7) == COOP_DIN_WRONG && send_j(&h, &y[i], ip, t, 7) == 0);
+        }
+        jport = 7000;
+        t += COOP_GUARD_MAX;
+    }
+    {   /* Nobody who can only send in another's name ends or blocks a join. An answer proves nothing: the joiner keeps one
+           set of keys per answer and its secret until a datagram of the host's opens, and the host keeps a handshake that
+           a datagram did not open with */
+        static CoopDirect f;
+        CoopHello fa, ga;
+        uint32_t ip = 0x0500000Au;
+        int wrong = 0, opened = 0;
+        coop_direct_init(&j, 0, CODE);
+        coop_direct_init(&f, 1, "ZZZZ2345");   /* (the forger: a host without the code) */
+        CHECK(coop_direct_hello(&j, HIP, 7140, &m));
+        memcpy(wire, &m, sizeof(m));
+        CHECK(coop_direct_in(&f, ip, 7000, t, wire, sizeof(m), sizeof(wire), &fa, &rn) == 0 && rn == sizeof(fa));
+        memcpy(wire, &m, sizeof(m));
+        CHECK(coop_direct_in(&h, ip, 7000, t, wire, sizeof(m), sizeof(wire), &ga, &rn) == 0 && rn == sizeof(ga));
+        memcpy(wire, &fa, sizeof(fa));   /* the forged answer comes first, in the host's name */
+        CHECK(coop_direct_in(&j, HIP, 7140, t, wire, sizeof(fa), sizeof(wire), &r, &rn) == 0 && rn == 0);
+        CHECK(coop_direct_ready(&j, HIP, 7140) && !coop_direct_proven(&j, HIP, 7140));
+        CHECK(coop_direct_hello(&j, HIP, 7140, &r) && !memcmp(&r, &m, sizeof(m)));   /* still the same HELLO: the host's answer fits it */
+        CHECK(send_j(&h, &j, ip, t, 7) == COOP_DIN_WRONG);   /* sealed with the forger's keys: the host says so once ... */
+        { uint32_t mg = RDV_E2E_MAGIC; memset(wire, 0x45, 300); memcpy(wire, &mg, 4); }   /* (and garbage in the joiner's name) */
+        CHECK(coop_direct_in(&h, ip, 7000, t, wire, 300, sizeof(wire), &r, &rn) == 0);
+        memcpy(wire, &m, sizeof(m));     /* ... and keeps the handshake: the joiner's HELLO again gets the same answer, also while its address waits */
+        CHECK(coop_guard_wait(&h.guard, ip, t) > 0);
+        CHECK(coop_direct_in(&h, ip, 7000, t, wire, sizeof(m), sizeof(wire), &r, &rn) == 0 && rn == sizeof(r) && !memcmp(&r, &ga, sizeof(ga)));
+        memcpy(wire, &ga, sizeof(ga));   /* the host's answer, second */
+        CHECK(coop_direct_in(&j, HIP, 7140, t, wire, sizeof(ga), sizeof(wire), &r, &rn) == 0);
+        memcpy(wire, &fa, sizeof(fa));   /* (the forged one again: not a third set of keys, and no counter starts over) */
+        CHECK(coop_direct_in(&j, HIP, 7140, t, wire, sizeof(fa), sizeof(wire), &r, &rn) == 0);
+        for (i = 0; i < 4; i++) {        /* the joiner's datagrams go with each answer's keys in turn: every second one is the host's */
+            k = send_j(&h, &j, ip, t, 7);
+            CHECK(k > 0 || k == 0);
+            opened += k > 0; wrong += k == 0;
+        }
+        CHECK(opened == 2 && wrong == 2 && coop_direct_ready(&h, ip, 7000));
+        CHECK(!coop_direct_proven(&j, HIP, 7140));
+        n = dgram(pose, 2, 1, 1, 9);     /* the host's first datagram: only its keys open it, and the forger's are gone with the secret */
+        k = coop_direct_seal(&h, ip, 7000, pose, n, wire, sizeof(wire));
+        CHECK(coop_direct_in(&j, HIP, 7140, t, wire, k, sizeof(wire), &r, &rn) == n && coop_direct_proven(&j, HIP, 7140));
+        for (i = 0; i < 4; i++) CHECK(send_j(&h, &j, ip, t, 7) > 0);
+        memcpy(wire, &fa, sizeof(fa));
+        CHECK(coop_direct_in(&j, HIP, 7140, t, wire, sizeof(fa), sizeof(wire), &r, &rn) == 0);
+        for (i = 0; i < 4; i++) CHECK(send_j(&h, &j, ip, t, 7) > 0);   /* a late forged answer changes nothing */
+        /* the proven joiner's address is not held up by failures in its name: a HELLO and garbage from it (another port), and
+           its own new HELLO (its game restarted) is still answered at once */
         coop_direct_init(&x, 0, "ZZZZ2345");
-        coop_direct_init(&y, 0, "ZZZZ2346");
-        CHECK(shake(&h, &x, ip, t));
-        jport = 7001;
-        CHECK(shake(&h, &y, ip, t));
+        jport = 7009;
+        CHECK(shake(&h, &x, ip, t) && send_j(&h, &x, ip, t, 7) == COOP_DIN_WRONG);
         jport = 7000;
-        CHECK(send_j(&h, &x, ip, t, 7) == 0);   /* its handshake is gone */
-        jport = 7001;
-        CHECK(send_j(&h, &y, ip, t, 7) == COOP_DIN_WRONG);
-        jport = 7000;
+        CHECK(coop_guard_wait(&h.guard, ip, t) > 0);
+        CHECK(send_j(&h, &j, ip, t, 7) > 0);
+        coop_direct_init(&j, 0, CODE);
+        CHECK(shake(&h, &j, ip, t) && send_j(&h, &j, ip, t, 7) > 0);
+        /* more answers than a host gives: the joiner starts over with a new HELLO, and the host's answer to that one works */
+        coop_direct_init(&j, 0, CODE);
+        CHECK(coop_direct_hello(&j, HIP, 7140, &m));
+        for (i = 0; i < COOP_HS_N; i++) {
+            fa = m; fa.type = PKT_HELLO_ACK; fa.key[0] ^= (uint8_t)(i + 1); fa.key[5] ^= 0x5A;
+            memcpy(wire, &fa, sizeof(fa));
+            CHECK(coop_direct_in(&j, HIP, 7140, t, wire, sizeof(fa), sizeof(wire), &r, &rn) == 0);
+        }
+        CHECK(!coop_direct_ready(&j, HIP, 7140) && coop_direct_hello(&j, HIP, 7140, &r) && memcmp(&r, &m, sizeof(m)));
+        coop_direct_forget(&h, ip, 7000);
+        t += COOP_GUARD_MAX;
+        CHECK(shake(&h, &j, ip, t) && send_j(&h, &j, ip, t, 7) > 0);
         t += COOP_GUARD_MAX;
     }
     {   /* the guard table is bounded: more failing addresses than it has push out the oldest */
@@ -1123,6 +1200,96 @@ static void test_trig(void)
     CHECK(!coop_op_replay(d + 14));   /* SetDoorCall: the partner's own door */
     CHECK(!coop_op_replay(d + 22));   /* LoadWork of the player */
     CHECK(coop_insn_len_raw(d + 26) == 6 && coop_insn_len_raw(d + 14) == 8);
+    {   /* a block replayed (coop_glue.c replay): a controller op runs only behind a LoadWork of the list that ran */
+        static const unsigned char lw[] = { 101, 1, 2, 0 }, ctr[] = { 105, 12, 1, 0, 1, 0 }, sub[] = { 103, 128 }, mv[] = { 102, 1 };
+        int w = 0;
+        CHECK(!coop_trig_step(ctr, &w) && !coop_trig_step(sub, &w) && !coop_trig_step(mv, &w));   /* none before it: the work is another script's */
+        CHECK(coop_trig_step(d + 0, &w) && coop_trig_step(d + 32, &w) && !w);   /* other actions need no work */
+        CHECK(!coop_trig_step(d + 14, &w));               /* (a door: never) */
+        CHECK(coop_trig_step(lw, &w) && w && coop_trig_step(ctr, &w) && coop_trig_step(sub, &w) && coop_trig_step(mv, &w));
+        CHECK(!coop_trig_step(d + 22, &w) && !w && !coop_trig_step(ctr, &w));   /* behind the player's LoadWork: not run */
+        CHECK(coop_trig_step(d + 0, &w) && coop_trig_step(lw, &w) && coop_trig_step(ctr, &w));
+    }
+}
+
+/* ---------------------------------------------------------------- the save region (EV_BLOB's game state, a card save) */
+static int room_ok(int stg, int rom_no, int rcase) { return stg == 1 && rom_no == 5 && rcase <= 1; }
+/* the check as it was before the equipped slot was one of its fields (protocol 64's first builds) */
+static const char* save_check_old(const uint8_t* b)
+{
+    int i;
+    for (i = 0; i < 256; i++) { uint32_t w; memcpy(&w, b + COOP_SV_ITM + i * 4, 4); if (((w >> 16) & 0xFF) >= 156) return "invalid item data"; }
+    return NULL;
+}
+static void test_save(void)
+{
+    static uint8_t good[COOP_SV_SIZE + 4];
+    uint8_t b[sizeof(good)];
+    uint32_t w;
+    float f;
+    int i, v;
+#define ITM(b, i) ((b) + COOP_SV_ITM + (i) * 4)
+#define FIELD(off, lo, hi, why) for (v = -128; v < 128; v++) { memcpy(b, good, sizeof(b)); b[off] = (uint8_t)v; \
+        CHECK((coop_save_check(b, room_ok) == NULL) == (v >= (lo) && v <= (hi))); if (v < (lo) || v > (hi)) CHECK(!strcmp(coop_save_check(b, room_ok), why)); }
+    w = 10; memcpy(good, &w, 4);
+    good[COOP_SV_PLY_ID] = 2; good[COOP_SV_STG] = 1; good[COOP_SV_ROM] = 5; good[COOP_SV_RCASE] = 1; good[COOP_SV_POS] = 3; good[COOP_SV_FLR] = (uint8_t)-2;
+    w = 2; memcpy(good + COOP_SV_MODE, &w, 4);
+    good[COOP_SV_WNO] = 22; good[COOP_SV_WNO + 3] = 7;
+    for (i = 0; i < 4; i++) { w = (uint32_t)(i * 3 + 2); memcpy(ITM(good, i * 16), &w, 4); }   /* equipped: slots 2, 5, 8, 11 */
+    for (i = 1; i < 256; i++) if (i >= 64 || (i & 15)) { w = (uint32_t)(i % 156) << 16 | 0x0100FFFFu; memcpy(ITM(good, i), &w, 4); }
+    for (i = 256; i < 384; i++) if (i < COOP_GRANT0 || i >= COOP_GRANT0 + COOP_GRANT_N * 5) { w = 0xFFFFFFFFu; memcpy(ITM(good, i), &w, 4); }   /* no items: any value */
+    w = 62u << 24 | 155u << 16 | 999; memcpy(ITM(good, COOP_GRANT0 + 5), &w, 4);
+    CHECK(coop_save_check(good, room_ok) == NULL);
+    FIELD(COOP_SV_PLY_ID, 0, 3, "incompatible save data");
+    FIELD(COOP_SV_STG, 1, 1, v < 0 || v > 9 ? "incompatible save data" : "room unavailable");
+    FIELD(COOP_SV_ROM, 5, 5, v < 0 ? "incompatible save data" : "room unavailable");
+    FIELD(COOP_SV_RCASE, 0, 1, v < 0 || v > 9 ? "incompatible save data" : "room unavailable");
+    FIELD(COOP_SV_POS, 0, 127, "incompatible save data");
+    FIELD(COOP_SV_FLR, -2, 29, "incompatible save data");
+    FIELD(COOP_SV_MODE, 0, 2, "incompatible save data");
+    for (i = 0; i < 4; i++) FIELD(COOP_SV_WNO + i, 0, 22, "invalid weapon data");
+    for (i = 0; i < 3; i++) {   /* the position: finite */
+        memcpy(b, good, sizeof(b)); f = NAN; memcpy(b + COOP_SV_PLY_POS + i * 4, &f, 4); CHECK(coop_save_check(b, room_ok));
+        memcpy(b, good, sizeof(b)); f = -INFINITY; memcpy(b + COOP_SV_PLY_POS + i * 4, &f, 4); CHECK(coop_save_check(b, room_ok));
+        memcpy(b, good, sizeof(b)); f = 99999; memcpy(b + COOP_SV_PLY_POS + i * 4, &f, 4); CHECK(!coop_save_check(b, room_ok));
+    }
+    memcpy(b, good, sizeof(b)); b[0] = 9; CHECK(coop_save_check(b, room_ok));   /* another version */
+    for (i = 0; i < 256; i++) {   /* items the game knows, in every word of the inventories and boxes */
+        memcpy(b, good, sizeof(b)); memcpy(&w, ITM(b, i), 4); w = (w & 0xFF00FFFFu) | 156u << 16; memcpy(ITM(b, i), &w, 4);
+        CHECK(coop_save_check(b, room_ok) && !strcmp(coop_save_check(b, room_ok), "invalid item data"));
+    }
+    /* word 0 of each inventory, the equipped slot: 0..11. The game reads and writes pip[(short)pip[0]] with it (weapon.c
+       bhCheckBullet, bhCountBullet): any other value is a word outside the 16 of the inventory, up to 128 KB off */
+    for (i = 0; i < 4; i++) {
+        static const uint32_t bad[] = { 12, 15, 16, 383, 384, 0x7FFF, 0x8000, 0xFFFF, 0x1000B, 0xFF000002u };
+        for (v = 0; v < 12; v++) { memcpy(b, good, sizeof(b)); w = (uint32_t)v; memcpy(ITM(b, i * 16), &w, 4); CHECK(!coop_save_check(b, room_ok)); }
+        for (v = 0; v < (int)(sizeof(bad) / sizeof(bad[0])); v++) {
+            int at = i * 16 + (short)bad[v];   /* the word of sys->itm[384] the game would use */
+            memcpy(b, good, sizeof(b)); memcpy(ITM(b, i * 16), &bad[v], 4);
+            if (!(bad[v] >> 16 & 0xFF)) CHECK(save_check_old(b) == NULL);   /* the old check took it: its "item" bits are 0 */
+            if (bad[v] == 0x7FFF || bad[v] == 0x8000) CHECK(at < 0 || at >= 384);   /* outside the item words altogether */
+            CHECK(coop_save_check(b, room_ok) && !strcmp(coop_save_check(b, room_ok), "invalid item data"));
+        }
+    }
+    for (i = 0; i < COOP_GRANT_N; i++)   /* pending event items: an item, a floor (6 bits of -2..29) */
+        for (v = 0; v < 256; v++) {
+            memcpy(b, good, sizeof(b)); w = (uint32_t)v << 24 | 9u << 16 | 1; memcpy(ITM(b, COOP_GRANT0 + i * 5), &w, 4);
+            CHECK((coop_save_check(b, room_ok) == NULL) == (v < 30 || v == 62 || v == 63));
+            memcpy(b, good, sizeof(b)); w = (uint32_t)v << 16; memcpy(ITM(b, COOP_GRANT0 + i * 5), &w, 4);
+            CHECK((coop_save_check(b, room_ok) == NULL) == (v < 156));
+        }
+    for (v = 0; v < 64; v++) CHECK(coop_grant_flr_ok(v) == (v < 30 || v > 61) && (!coop_grant_flr_ok(v) || coop_grant_flr(v) == (int8_t)(v << 2) >> 2));
+    CHECK(coop_grant_flr(62) == -2 && coop_grant_flr(63) == -1 && coop_grant_flr(29) == 29 && !coop_grant_flr_ok(-1) && !coop_grant_flr_ok(64));
+    /* entry numbers (room.c, event.c pc_entry_no): inside the room's count as they are; past it only while the read
+       stays in the room file (the disc's doors into 7/3: entries 1..3 of 1), else entry 0 */
+    for (v = -130; v < 300; v++) {
+        CHECK(coop_entry_fit(v, 4, 1000) == (v >= 0 ? v : 0));
+        CHECK(coop_entry_fit(v, 4, 6) == (v >= 0 && v < 6 ? v : 0));
+        CHECK(coop_entry_fit(v, 4, 0) == (v >= 0 && v < 4 ? v : 0) && coop_entry_fit(v, 4, -50) == (v >= 0 && v < 4 ? v : 0));
+        CHECK(coop_entry_fit(v, 0, 0) == 0);
+    }
+#undef FIELD
+#undef ITM
 }
 
 /* ---------------------------------------------------------------- spots that wake enemies (coop_wake_scan) */
@@ -1863,8 +2030,9 @@ static void test_index_fields(void)
     static const struct { int off, lo, hi; } F[] = {   /* CoopEneIdx field, its range with a model of 40 nodes */
         { offsetof(CoopEneIdx, flr_no), -2, 30 }, { offsetof(CoopEneIdx, flr_nob), -2, 30 }, { offsetof(CoopEneIdx, wpnr_no), 0, 23 },
         { offsetof(CoopEneIdx, wpnl_no), 0, 23 }, { offsetof(CoopEneIdx, djnt_no), -1, 40 }, { offsetof(CoopEneIdx, lok_jno), 0, 40 },
+        { offsetof(CoopEneIdx, comb_wep), 0, 23 },
     };
-    const CoopEneIdx own = { 3, 3, 5, 0, 12, 10, { 1, 5, 12, 30, 9, 27, 32, -1 } };
+    const CoopEneIdx own = { 3, 3, 5, 0, 12, 10, 4, { 1, 5, 12, 30, 9, 27, 32, -1 } };
     int k, v, m0, m2;
     for (m0 = 0; m0 < 256; m0++)
         for (m2 = 0; m2 < 256; m2++) CHECK(coop_grab_ply_ok(m0, m2) == (m0 == 4 && m2 < 2));
@@ -1894,6 +2062,7 @@ int main(int argc, char** argv)
     test_target();
     test_ene_modes();
     test_index_fields();
+    test_save();
     test_server();
     int iters = argc > 1 ? atoi(argv[1]) : 200000;
     test_events();

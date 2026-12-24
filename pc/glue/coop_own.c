@@ -476,12 +476,14 @@ static void idx_get(const BH_PWORK* p, CoopEneIdx* x)
 {
     int k;
     x->flr_no = p->flr_no; x->flr_nob = p->flr_nob; x->wpnr_no = p->wpnr_no; x->wpnl_no = p->wpnl_no; x->djnt_no = p->djnt_no; x->lok_jno = p->lok_jno;
+    x->comb_wep = (int)p->comb_wep;
     for (k = 0; k < 8; k++) x->clp_jno[k] = p->clp_jno[k];
 }
 static void idx_put(BH_PWORK* p, const CoopEneIdx* x)
 {
     int k;
     p->flr_no = (char)x->flr_no; p->flr_nob = (char)x->flr_nob; p->wpnr_no = x->wpnr_no; p->wpnl_no = x->wpnl_no; p->djnt_no = x->djnt_no; p->lok_jno = x->lok_jno;
+    p->comb_wep = (unsigned int)x->comb_wep;
     for (k = 0; k < 8; k++) p->clp_jno[k] = (char)x->clp_jno[k];
 }
 int ene_unpack(BH_PWORK* ep, const unsigned char* in, int mdl, int mnw)
