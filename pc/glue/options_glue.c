@@ -25,6 +25,7 @@
 #include "../src/host/cast.h"
 #include "../src/host/actors.h"
 #include "../src/host/hub.h"
+#include "../src/host/brn.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -477,6 +478,23 @@ static void text_m(float x, float y, const char* s, float sc, unsigned int col) 
 
 static const char* const heads[] = { "", "THIRD PERSON: KEYBOARD AND MOUSE", "HOTKEYS" };
 
+/* in a native BioRand run the enemies' and the cast's rows show what is in effect, and those the run (or, for a guest, the
+   host) decides are locked, as in the pause menu's GAME SETUP (setup_glue.c); the user's own values stay as they are */
+static const EnemyOpts* opts_now(void) { return brn_playing() ? enemy_opts() : &g_enemy_opts; }
+static int now_val(const Setting* s, int* v)
+{
+    static const MenuRow set = { .kind = ML_SET };
+    return brn_playing() && setup_host_value(&set, (int)(s - g_settings), v);
+}
+static const char* lock_of(const Setting* s)
+{
+    const char* l = settings_locked(s);
+    MenuRow m = { .kind = ML_SET, .ref = s->label };
+    int v;
+    if (!l && now_val(s, &v) && (l = setup_row_lock(&m))) l = tr(l);
+    return l;
+}
+
 /* every row of the page that is shown now (what F1 shows of a page, this shows too), headings first */
 static void page_rows(void)
 {
@@ -488,9 +506,9 @@ static void page_rows(void)
         if (g >= 0) rows[nrows++] = (Row){ K_GROUP, g }, g = -1;
         rows[nrows++] = (Row){ K_SET, i };
         /* "Custom": its list's row under it (as the lobby's and the BIORAND screen's) */
-        if (g_settings[i].val == &g_enemy_opts.variety && g_enemy_opts.variety == 2) rows[nrows++] = (Row){ K_RATES, 0 };
-        if (g_settings[i].val == &g_enemy_opts.cast_all && g_enemy_opts.cast_all == 2) rows[nrows++] = (Row){ K_CUSTOM, 0 };
-        if (g_settings[i].val == &g_enemy_opts.cast_enemy && g_enemy_opts.cast_enemy == CAST_ENEMY_CUSTOM) rows[nrows++] = (Row){ K_CUSTOM, 2 };
+        if (g_settings[i].val == &g_enemy_opts.variety && opts_now()->variety == 2) rows[nrows++] = (Row){ K_RATES, 0 };
+        if (g_settings[i].val == &g_enemy_opts.cast_all && opts_now()->cast_all == 2) rows[nrows++] = (Row){ K_CUSTOM, 0 };
+        if (g_settings[i].val == &g_enemy_opts.cast_enemy && opts_now()->cast_enemy == CAST_ENEMY_CUSTOM) rows[nrows++] = (Row){ K_CUSTOM, 2 };
         if (g_settings[i].val == &g_enemy_opts.seed) rows[nrows++] = (Row){ K_EMODEL, 0 };   /* (the enemies' rows end there) */
     }
 }
@@ -556,7 +574,7 @@ static void change(const Row* r, int dir)
     case K_BIND: st.slot = (dir > 0) != rtl; CallSystemSe(0, 2); return;   /* (right to left: the second binding on the left) */
     case K_SET:
         if (s->flags & SET_ACTION) return;
-        if (settings_locked(s)) { CallSystemSe(0, 1); say(settings_locked(s)); return; }
+        if (lock_of(s)) { CallSystemSe(0, 1); say(lock_of(s)); return; }
         settings_step(s, dir);
         CallSystemSe(0, 2);
         return;
@@ -590,13 +608,14 @@ static int activate(const Row* r)
         emodel_list_open(coop_is_guest(), X_LABEL, 600, Y_ROW0, ROW_H, SC_ROW);
         return 0;
     case K_RATES: case K_CUSTOM:   /* where the rows are, BACK above the help line */
+        if (r->kind == K_CUSTOM && brn_playing() && coop_is_guest()) { CallSystemSe(0, 1); say("Set by the host."); return 0; }
         st.list = r->kind == K_RATES ? 2 : 1;
-        if (st.list == 2) rate_list_open(0, X_LABEL, 600, Y_ROW0, ROW_H, SC_ROW, 7);
+        if (st.list == 2) rate_list_open(brn_playing() && coop_is_guest(), X_LABEL, 600, Y_ROW0, ROW_H, SC_ROW, 7);
         else cast_list_open(r->idx, X_LABEL, 600, Y_ROW0, ROW_H, SC_ROW, 6);
         host_log("options: the %s\n", st.list == 2 ? "enemy rates" : r->idx ? "cutscene cast's custom enemies" : "cutscene cast's custom models");
         return 0;
     case K_SET:
-        if (settings_locked(s)) { CallSystemSe(0, 1); say(settings_locked(s)); return 0; }
+        if (lock_of(s)) { CallSystemSe(0, 1); say(lock_of(s)); return 0; }
         if (s->flags & SET_ACTION) {
             if (s->flags & SET_NOW) settings_act(s);
             else { st.pending[r->idx] = 1; st.any_pending = 1; say("Applies when you leave this menu."); }
@@ -662,7 +681,7 @@ static void draw_row(int i, int sel)
     float y = i ? row_y(i) : 152.0f;
     unsigned int dim = 0xFFA0A0A0, col = sel ? pulse() : dim;
     char label[256], val[128];   /* (Arabic: 3 bytes a letter) */
-    const char* lock = s ? settings_locked(s) : NULL;
+    const char* lock = s ? lock_of(s) : NULL;
     if (lock) col = sel ? 0xFF909090 : 0xFF686868;
     if (sel) pc_ui_rect(36, y - 3, 604, y + ROW_H - 4, st.capture ? 0x50FFC040 : 0x40FFFFFF, Z_HI);
     switch (r->kind) {
@@ -705,9 +724,9 @@ static void draw_row(int i, int sel)
         return;
     case K_RATES: case K_CUSTOM:   /* how many can appear; confirm opens the list (an arrow after it) */
         text_m(X_LABEL, y, r->kind == K_RATES ? "Enemy Rates" : r->idx ? "Choose Enemies" : "Choose Models", SC_ROW, col);
-        if (r->kind == K_RATES) rate_list_summary(g_enemy_opts.rate, val, sizeof(val));
-        else if (r->idx) cast_list_summary(2, g_enemy_opts.cast_enemy_off, 0, val, sizeof(val));
-        else cast_list_summary(0, cast_off, __atomic_load_n(&actor_import_n, __ATOMIC_ACQUIRE), val, sizeof(val));
+        if (r->kind == K_RATES) rate_list_summary(opts_now()->rate, val, sizeof(val));
+        else if (r->idx) cast_list_summary(2, opts_now()->cast_enemy_off, 0, val, sizeof(val));
+        else cast_list_summary(0, brn_playing() ? enemy_cast_off() : cast_off, __atomic_load_n(&actor_import_n, __ATOMIC_ACQUIRE), val, sizeof(val));
         text_m(X_VALUE + 6, y, val, SC_ROW, col);
         pc_ui_arrow(mx(X_VALUE + 6 + pc_ui_text_w(val, SC_ROW) + 16, 0), y + 9, rtl ? -1 : 1, col);
         return;
@@ -734,7 +753,11 @@ static void draw_row(int i, int sel)
             if (st.pending[r->idx]) text_m(X_VALUE, y, "(on leaving menu)", 0.5f, 0xFFE0C080);
             return;
         }
-        settings_value(s, val, sizeof(val));
+        {
+            int v;
+            if (now_val(s, &v)) settings_value_of(s, v, val, sizeof(val));
+            else settings_value(s, val, sizeof(val));
+        }
         break;
     }
     {   /* a value between arrows */
@@ -787,7 +810,7 @@ static void draw_help(void)
         break;
     }
     case K_SET: {
-        const char* lock = settings_locked(s);
+        const char* lock = lock_of(s);
         char ap[160] = "";
         if (s->flags & SET_ACTION && !lock && !(s->flags & SET_NOW)) snprintf(ap, sizeof(ap), tr("%sApplies when you leave this menu."), s->help ? " " : "");
         if (lang_rtl_text())   /* (right to left: the parts from the left in reverse) */

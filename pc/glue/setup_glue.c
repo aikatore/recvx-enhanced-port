@@ -323,7 +323,7 @@ int setup_row_next_room(const MenuRow* m)
 /* a row whose value a native BioRand run's options decide (enemyopt_glue.c run_opts) */
 static int run_decides(const MenuRow* m)
 {
-    static const char* const rows[] = { "Enemy Randomizer", "Enemy Selection", "Extra Enemies", "Enemy Seed", "Randomize Voice Lines" };
+    static const char* const rows[] = { "Enemy Randomizer", "Enemy Selection", "Extra Enemies", "Enemy Seed", "Randomize Voice Lines", "Randomize Cutscene Cast" };
     if (m->kind == ML_VAR) return m->arg == SV_STORY;
     for (int i = 0; m->ref && i < (int)(sizeof(rows) / sizeof(rows[0])); i++) if (!strcmp(m->ref, rows[i])) return 1;
     return 0;
