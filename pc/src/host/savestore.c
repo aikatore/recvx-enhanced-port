@@ -298,3 +298,35 @@ int savestore_import_card(const char* save_dir, const char* dir)
     free(list);
     return copied;
 }
+
+typedef struct Each { void (*fn)(void* ud, const unsigned char* data); void* ud; int card, ok; } Each;
+static SDL_EnumerationResult SDLCALL each_entry(void* ud, const char* dir, const char* name)
+{
+    Each* e = ud;
+    unsigned char b[SAVE_HEADER_BYTES + SAVE_DATA_BYTES + 1];
+    char path[1400];
+    size_t len = strlen(name);
+    Header h;
+    int n;
+    if (name[0] == '.') return SDL_ENUM_CONTINUE;   /* (a temporary file, fileio.h) */
+    if (e->card ? SDL_strncasecmp(name, "SAVEDATA-", 9) != 0 : len < 4 || SDL_strcasecmp(name + len - 4, ".sav") != 0) return SDL_ENUM_CONTINUE;
+    snprintf(path, sizeof(path), "%s%s", dir, name);
+    n = read_file(path, b, sizeof(b));
+    if (e->card && n == SAVE_DATA_BYTES && !byte_sum(b, n)) return SDL_ENUM_CONTINUE;   /* (an empty slot is all zero) */
+    if (e->card ? n == SAVE_DATA_BYTES && savestore_card_valid(b) : parse(b, n, NULL, &h)) e->fn(e->ud, e->card ? b : b + SAVE_HEADER_BYTES);
+    else { SDL_Log("saves: %s cannot be read or is damaged", path); e->ok = 0; }
+    return SDL_ENUM_CONTINUE;
+}
+
+int savestore_each(const char* save_dir, void (*fn)(void* ud, const unsigned char* data), void* ud)
+{
+    static const char* const at[] = { "saves", "card0/BASLUS-20184", "card1/BASLUS-20184" };
+    Each e = { fn, ud, 0, 1 };
+    char path[1400];
+    for (int i = 0; i < 3; i++) {
+        snprintf(path, sizeof(path), "%s/%s", save_dir, at[i]);
+        e.card = i > 0;
+        if (SDL_GetPathInfo(path, NULL) && !SDL_EnumerateDirectory(path, each_entry, &e)) e.ok = 0;
+    }
+    return e.ok;
+}

@@ -732,7 +732,7 @@ inventory. It is based on [BioRand](https://github.com/biorand) by IntelOrca. EX
 |---|---|---|
 | What it is | the randomizer built into the game | BioRand's own program, run by the game |
 | Works on | Windows, Linux and Android; ISO or CHD | Windows and Linux (64-bit), ISO only; Android plays imported packs |
-| Needs | nothing extra, no internet; about 400 MB | a 7 MB download once; about 4 GB free while generating |
+| Needs | nothing extra, no internet; about 400 MB for each game kept | a 7 MB download once; about 4 GB free while generating |
 | Share a game with | a run code | a seed string |
 
 Start with BIORAND. The rest of this section is about it; BIORAND LEGACY is described in modding/README.md,
@@ -750,7 +750,8 @@ Start with BIORAND. The rest of this section is about it; BIORAND LEGACY is desc
 The same seed with the same options gives the same game again. **NEW GAME** with **Game Type: BioRand** in GAME SETUP does
 the same with the settings you left here.
 
-Only the newest generated game stays on your disk. Older ones are deleted, and made again when you load their save.
+The newest generated game stays on your disk, and every older one that a save still needs (about 400 MB each). Games no
+save needs are deleted at the next GENERATE. If a save can't be read, nothing is deleted.
 
 ### Change the options
 
@@ -843,9 +844,9 @@ play together. A game created at the hub's HUB TERMINAL offers only BioRand Lega
 
 ### Saves
 
-A save remembers its BioRand game; load it like any other. If the generated files are gone, the game offers to make them
-again. That works as long as your version still has the same generator; after an update that changed it, the message
-names the version that made the save. Finish a BioRand game before updating if you want to be safe.
+A save remembers its BioRand game; load it like any other. Its generated files stay on your disk as long as the save
+exists, so it also loads after an update. If you deleted the files yourself, the game offers to make them again. That
+works as long as your version still has the same generator; otherwise the message names the version that made the save.
 
 ### Known limits
 

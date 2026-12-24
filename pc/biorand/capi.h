@@ -18,7 +18,7 @@ extern "C" {
 #define BRN_EXPORT
 #endif
 
-#define BRN_API_VERSION 1   /* the game refuses a module of another version (a stale file next to a new game) */
+#define BRN_API_VERSION 2   /* the game refuses a module of another version (a stale file next to a new game) */
 /* the generator's version (brn_generator_version): bumped by hand whenever any decision or file of a run can change (it
    is part of the run id). Here, so the game knows it without loading the module (a run code, brn_menu.c) */
 #define BRN_GENERATOR_VERSION "0.7.0"
@@ -50,7 +50,7 @@ typedef uint64_t (*BrnRunIdFn)(uint32_t seed, const char* canonical);
 typedef int (*BrnDecisionsFn)(uint32_t seed, const char* config, char* out, int cap);
 typedef int (*BrnGenerateFn)(uint32_t seed, const char* config, BrnRead rd, void* ctx, const char* runs_dir, BrnProgress* p,
                              const volatile int* cancel);
-typedef int (*BrnPruneFn)(const char* runs_dir, int keep, const char* keep_id);
+typedef int (*BrnPruneFn)(const char* runs_dir, int keep, const char* keep_ids);
 
 BRN_EXPORT int brn_api_version(void);
 BRN_EXPORT const char* brn_generator_version(void);   /* BRN_GENERATOR_VERSION */
@@ -67,9 +67,10 @@ BRN_EXPORT int brn_decisions(uint32_t seed, const char* config, char* out, int c
    newest failure only); a cancel leaves nothing. p (may be NULL) is filled as it goes; msg: the folder on success. */
 BRN_EXPORT int brn_generate(uint32_t seed, const char* config, BrnRead rd, void* ctx, const char* runs_dir, BrnProgress* p,
                             const volatile int* cancel);
-/* deletes generated runs beyond the newest `keep` (by mod.ini's time; never keep_id's), each file of a run on its own,
-   and leftover .tmp-* folders. The number deleted. */
-BRN_EXPORT int brn_prune_runs(const char* runs_dir, int keep, const char* keep_id);
+/* deletes generated runs beyond the newest `keep` (by mod.ini's time), each file of a run on its own, and leftover
+   .tmp-* folders. keep_ids: runs never deleted, their 16-digit folder names with a space between; the first counts as one
+   of the `keep`, the others come on top. The number deleted. */
+BRN_EXPORT int brn_prune_runs(const char* runs_dir, int keep, const char* keep_ids);
 
 #ifdef __cplusplus
 }
