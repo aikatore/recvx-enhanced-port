@@ -246,11 +246,15 @@ void native_strip(unsigned int prim, const NativeVertex* v, int n)
     f->npool += len;
 }
 
-/* render thread: the strip as triangles (native.h native_triangles) */
-static void native_draw(unsigned int prim, const NativeVertex* v, int n, long ev)
+/* render thread: the strip as triangles (native.h native_triangles). moved: the executed frame's menu piece of a known way
+   (NATIVE_MOVED). A row that just left its list is cut away whole here and shows in the replays only, which draw nothing
+   with a texture the executed frame did not load (gs_gl.c, TexMemo): a point of it loads it (Arabic, whose letters and
+   digits are in two fonts: each word a texture epoch of its own) */
+static void native_draw(unsigned int prim, const NativeVertex* v, int n, long ev, int moved)
 {
     static NativeVertex tri[NATIVE_DRAW_MAX];   /* render thread only */
     int m = native_triangles(prim, v, n, tri);
+    if (!m && moved && ev >= 0 && n > 2) { tri[0] = tri[1] = tri[2] = v[0]; m = 3; }   /* (no area: no pixel) */
     if (m) gs_draw_native(prim, tri, m, ev);
 }
 
@@ -719,7 +723,8 @@ void stream_exec(Frame* f)
             f->nspos += e->len;
             if (inst >= 0) f->in[inst].ng++;
             f->new_group = 1;
-            native_draw((unsigned int)(e->v >> 32), native_verts(f, (uint32_t)i), (int)e->len, gs_frame_interp ? (long)i : -1);
+            native_draw((unsigned int)(e->v >> 32), native_verts(f, (uint32_t)i), (int)e->len, gs_frame_interp ? (long)i : -1,
+                        inst >= 0 && f->in[inst].mesh == NATIVE_MOVED);
             break;
         case EV_STRIP:
             f->new_group = 1;
@@ -1473,9 +1478,9 @@ void stream_replay(const Frame* r, float t)
                     } else if (!prv) pv = nv_camera(&cur[k]);
                     bl[k] = nv_blend_pos(prv ? &prv[k] : &pv, &cur[k], t);
                 }
-                native_draw((unsigned int)(e->v >> 32), bl, n, -1);
+                native_draw((unsigned int)(e->v >> 32), bl, n, -1, 0);
             } else if (r != cached_for || !gs_draw_native_cached((unsigned int)(e->v >> 32), i))   /* as the executed frame */
-                native_draw((unsigned int)(e->v >> 32), cur, (int)e->len, -1);
+                native_draw((unsigned int)(e->v >> 32), cur, (int)e->len, -1, 0);
             continue;
         }
         if (e->kind != EV_REG) continue;
