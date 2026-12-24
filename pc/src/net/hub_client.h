@@ -23,7 +23,8 @@ enum { HUBC_OFF, HUBC_CONNECTING, HUBC_READY, HUBC_IN_HALL, HUBC_FAILED };
 enum { HUBC_E_NO_REPLY = 101,   /* "No reply from the hub server." (10 s of handshake) */
        HUBC_E_RESOLVE,          /* the hub's name does not resolve */
        HUBC_E_RANDOM,           /* no OS randomness: fail closed (HUB.md 4) */
-       HUBC_E_KEY,              /* the hub's static key is not the pinned one (or degenerate) */
+       HUBC_E_KEY,              /* the hub's static key is not the pinned one (or degenerate); detail 1: not the one
+                                   remembered for this Custom hub (hub_key in recvx.ini) */
        HUBC_E_BAD_HUB,          /* WELCOME named another player ID than ours, or impossible values (a hostile hub) */
        HUBC_E_BYE,              /* the hub ended the session (BYE; detail = reason << 16 | min(seconds, 65535)) */
        HUBC_E_SOCKET };         /* no UDP socket */
@@ -144,6 +145,8 @@ void hub_fake_stop(void);
 
 /* ---------------------------------------------------------------- identity and local lists (recvx.ini) */
 #define HUB_MARKS_MAX 512
+#define HUB_KNOWN_MAX 16
+#define HUB_KNOWN_HOST 60               /* "host:port" (a recvx.ini value holds it and the key) */
 enum { HUB_MARK_MUTE = 1, HUB_MARK_HIDE = 2 };
 enum { HUB_TAGS_ON, HUB_TAGS_NEARBY, HUB_TAGS_OFF };
 typedef struct HubLocal {
@@ -151,6 +154,10 @@ typedef struct HubLocal {
     uint8_t mute[HUB_MARKS_MAX][16];    /* hub_mute lines: no prompts, games not listed */
     uint8_t hide[HUB_MARKS_MAX][16];    /* hub_hide lines: also no ghost, no name */
     int n_mute, n_hide;
+    struct { char host[HUB_KNOWN_HOST]; uint8_t pk[32]; } known[HUB_KNOWN_MAX];   /* hub_key lines: the static key a Custom
+                                           hub had at our first session there (trust on first use, HUB.md 3.3); another
+                                           one is refused until the player removes the line. The oldest goes when full */
+    int n_known;
     int drawn;                          /* hub_players_drawn: "Players Drawn" 4, 8, 16, 32 */
     int nametags;                       /* hub_name_tags: HUB_TAGS_* */
 } HubLocal;
@@ -158,7 +165,7 @@ extern HubLocal g_hub;
 int  hub_marks(const uint8_t id[16]);                   /* HUB_MARK_* bits */
 void hub_set_mark(const uint8_t id[16], int mark, int on);   /* recvx.ini written soon (settings_save_later) */
 int  hub_my_id(uint8_t id[16]);                         /* our player ID (1), 0 before the identity exists */
-int  hub_ini_line(const char* key, const char* val);    /* config.c: 1 if it is a hub key (hub_identity, hub_mute, hub_hide) */
+int  hub_ini_line(const char* key, const char* val);    /* config.c: 1 if it is a hub key (hub_identity, hub_mute, hub_hide, hub_key) */
 void hub_ini_write(FILE* f);
 
 #ifdef __cplusplus

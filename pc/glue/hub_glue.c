@@ -301,6 +301,12 @@ static void own_pose(void)
 /* M3: a screen asked for (hub_menu_request, hub_pad); the action button facing a ghost */
 static struct { int page, age; uint8_t id[16]; } want_menu;
 static int prompt_due;                  /* a proposal came whose prompt has not opened yet (hub_menu_take): asked again in play */
+#define PROMPT_BURST 3                  /* the pause opens by itself for this many proposals in a row, then ... */
+#define PROMPT_GAP_MS 180000            /* ... for one more this often: whoever sends requests one after another (a new ID
+                                           each time gets past mute and the hub's cooldown) cannot interrupt play again and
+                                           again; the rest wait as the note and under INVITES */
+static float prompt_tok = PROMPT_BURST;
+static uint32_t prompt_ms;              /* (prompt_tok as of then) */
 static struct { int frames; uint8_t id[16]; } faced;   /* the action button facing a ghost: its menu unless a prop takes the press */
 
 /* ---------------------------------------------------------------- M3: proposals, notes (HUB.md 5.8) */
@@ -471,7 +477,10 @@ const char* hub_error_text(int code, uint32_t d, char* o, int n)
     case HUB_E_HALL_FULL: s = "This hall is full."; break;
     case HUB_E_HALLS_FULL: s = "No new hall can open now."; break;
     case HUBC_E_RESOLVE: s = "The hub server's name does not resolve."; break;
-    case HUBC_E_KEY: case HUBC_E_BAD_HUB: s = "This is not the hub server it claims to be."; break;
+    case HUBC_E_KEY: case HUBC_E_BAD_HUB:
+        s = code == HUBC_E_KEY && d ? "The hub server's key has changed. To trust it, delete its line in recvx.ini (see recvx.log)."   /* (a Custom hub) */
+                                    : "This is not the hub server it claims to be.";
+        break;
     case HUBC_E_BYE: s = "The hub server ended the connection."; break;
     }
     tr_snprintf(o, (size_t)n, "%s", tr(s));
@@ -531,7 +540,13 @@ static void events(void)
             tr_snprintf(t, sizeof(t), tr(e.kind == HUB_K_JOIN ? "%s asks to join your game." : "%s invites you to a game."), who);
             hub_note_set(t);   /* (outside the hub: the toast in a game with PAUSE > CO-OP > REQUESTS, hub_menu.c hub_prompt_draw;
                                    the host's lobby shows its row above START GAME, lobby_glue.c) */
-            if (pc_hub_on()) { hub_menu_request(HM_INVITES, NULL); prompt_due = 1; }   /* (the prompt: the pause opens on it) */
+            if (pc_hub_on()) {   /* (the prompt: the pause opens on it) */
+                prompt_tok += (float)(uint32_t)(net_ms() - prompt_ms) / PROMPT_GAP_MS;
+                prompt_ms = net_ms();
+                if (prompt_tok > PROMPT_BURST) prompt_tok = PROMPT_BURST;
+                if (prompt_tok >= 1) { prompt_tok -= 1; hub_menu_request(HM_INVITES, NULL); prompt_due = 1; }
+                else host_log("hub: its prompt does not open by itself (%d did, one more every %d s)\n", PROMPT_BURST, PROMPT_GAP_MS / 1000);
+            }
             test_peers("asked");
             break;
         case HUBE_RESULT:

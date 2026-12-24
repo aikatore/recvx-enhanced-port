@@ -506,6 +506,7 @@ static void setup(void)
     nq = nwire = 0;
     memset(nev, 0, sizeof(nev));
     loss_pct = dup_pct = reorder = 0;
+    g_hub.n_known = 0;   /* (every test a new install: no hub's key remembered, the fake hub draws a new one) */
     fake_init();
     if (real) real_start();
     for (int c = 0; c < ncli; c++) {
@@ -848,6 +849,42 @@ static void t_forged(void)
     run(500);
     use(0); CHECK(hubc_state() == HUBC_FAILED && hubc_error(NULL) == HUBC_E_KEY);
     use(1); CHECK(hubc_state() == HUBC_READY);   /* (a custom hub: never pinned) */
+    /* the same host written with a trailing dot or in capitals is the same host: pinned too */
+    setup();
+    use(0); CHECK(hubc_connect("EU.CVXenhanced.de.", 48400) == 0);
+    use(1); CHECK(hubc_connect("us.cvxenhanced.de.:48401", 0) == 0);
+    run(500);
+    use(0); CHECK(hubc_state() == HUBC_FAILED && hubc_error(NULL) == HUBC_E_KEY);
+    use(1); CHECK(hubc_state() == HUBC_FAILED && hubc_error(NULL) == HUBC_E_KEY);
+    /* a custom hub: the key of the first session is remembered (HUB.md 3.3). A restart with that key is the same hub;
+       another key at that address is refused (detail 1) until the player takes the hub_key line out; another custom hub
+       is not touched by it */
+    {
+        uint32_t d = 0;
+        uint8_t first[32];
+        setup();
+        run(500);
+        use(0); CHECK(hubc_state() == HUBC_READY);
+        CHECK(g_hub.n_known == ncli && !strcmp(g_hub.known[0].host, "10.0.0.1:48400") && !memcmp(g_hub.known[0].pk, H.spk, 32));
+        memcpy(first, H.spk, 32);
+        fake_restart();
+        for (int c = 0; c < ncli; c++) { use(c); hubc_close(0); CHECK(hubc_connect(c ? "10.0.0.1:48401" : "10.0.0.1.:48400", 0) == 0); }
+        run(500);
+        use(0); CHECK(hubc_state() == HUBC_READY && g_hub.n_known == ncli);
+        rdv_random(H.ssk, 32);   /* someone else answers at that address */
+        crypto_x25519_public_key(H.spk, H.ssk);
+        memset(H.s, 0, sizeof(H.s));
+        g_hub.n_known = 1;   /* (the second client's hub: not remembered yet) */
+        for (int c = 0; c < ncli; c++) { use(c); hubc_close(0); CHECK(hubc_connect(c ? "10.0.0.1:48401" : "10.0.0.1:48400", 0) == 0); }
+        run(500);
+        use(0); CHECK(hubc_state() == HUBC_FAILED && hubc_error(&d) == HUBC_E_KEY && d == 1);
+        use(1); CHECK(hubc_state() == HUBC_READY);
+        CHECK(g_hub.n_known == 2 && !memcmp(g_hub.known[0].pk, first, 32) && !memcmp(g_hub.known[1].pk, H.spk, 32));
+        g_hub.n_known = 0;   /* the line removed: trusted anew */
+        use(0); hubc_close(0); CHECK(hubc_connect("10.0.0.1:48400", 0) == 0);
+        run(500);
+        use(0); CHECK(hubc_state() == HUBC_READY && g_hub.n_known == 1 && !memcmp(g_hub.known[0].pk, H.spk, 32));
+    }
     hubc_select(NULL);
 }
 
@@ -1087,6 +1124,9 @@ static void t_identity(void)
     hub_set_mark(id, HUB_MARK_MUTE, 1);
     hub_set_mark(id, HUB_MARK_HIDE, 1);
     CHECK(hub_marks(id) == (HUB_MARK_MUTE | HUB_MARK_HIDE));
+    CHECK(hub_ini_line("hub_key", "my.hub:48400 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f") && g_hub.n_known == 1);
+    CHECK(hub_ini_line("hub_key", "my.hub:48400 ff0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f") && g_hub.n_known == 1);   /* (the first counts) */
+    CHECK(hub_ini_line("hub_key", "my.hub:48400") && hub_ini_line("hub_key", "other.hub:1 zz") && g_hub.n_known == 1);   /* (broken: ignored) */
     f = tmpfile();
     hub_ini_write(f);
     rewind(f);
@@ -1098,8 +1138,9 @@ static void t_identity(void)
         char* line = strtok(buf, "\n");
         memcpy(seed, g_hub.seed, 32);
         memset(&g_hub, 0, sizeof(g_hub));
-        while (line) { char k[64], v[128]; if (sscanf(line, "%63s = %127s", k, v) == 2) CHECK(hub_ini_line(k, v)); line = strtok(NULL, "\n"); }
+        while (line) { char k[64], v[128]; if (sscanf(line, "%63s = %127[^\r\n]", k, v) == 2) CHECK(hub_ini_line(k, v)); line = strtok(NULL, "\n"); }
         CHECK(!memcmp(seed, g_hub.seed, 32));
+        CHECK(g_hub.n_known == 1 && !strcmp(g_hub.known[0].host, "my.hub:48400") && g_hub.known[0].pk[0] == 0 && g_hub.known[0].pk[31] == 0x1f);
         CHECK(hub_my_id(id2) && !memcmp(id, id2, 16));
         CHECK(hub_marks(id) == (HUB_MARK_MUTE | HUB_MARK_HIDE));
     }

@@ -152,9 +152,39 @@ static int same_host(const char* a, const char* b)   /* ASCII, case ignored (DNS
     for (; *a && *b; a++, b++) if ((*a | 32) != (*b | 32)) return 0;
     return !*a && !*b;
 }
-static int key_ok(const HubCli* c, int index, const uint8_t spk[32])   /* official hubs: the pinned keys (hub_pin_ok) */
+/* a Custom hub in g_hub.known: its "host:port" in lower case (0: too long to keep), its entry (-1: none yet) */
+static int known_name(const HubCli* c, char o[HUB_KNOWN_HOST])
 {
-    return !c->pin || hub_pin_ok(c->pin == 1 ? HUB_EU_PK : HUB_US_PK, index, spk);
+    int n = snprintf(o, HUB_KNOWN_HOST, "%s:%d", c->host, c->port);
+    if (n < 0 || n >= HUB_KNOWN_HOST || strpbrk(o, " \t\r\n")) return 0;
+    for (; *o; o++) if (*o >= 'A' && *o <= 'Z') *o |= 32;
+    return 1;
+}
+static int known_find(const char* name)
+{
+    for (int i = 0; i < g_hub.n_known; i++) if (!strcmp(g_hub.known[i].host, name)) return i;
+    return -1;
+}
+/* official hubs: the pinned keys (hub_pin_ok). A Custom hub: the key remembered from our first session with it, if any */
+static int key_ok(const HubCli* c, int index, const uint8_t spk[32])
+{
+    char nm[HUB_KNOWN_HOST];
+    int i;
+    if (c->pin) return hub_pin_ok(c->pin == 1 ? HUB_EU_PK : HUB_US_PK, index, spk);
+    i = known_name(c, nm) ? known_find(nm) : -1;
+    return i < 0 || !crypto_verify32(g_hub.known[i].pk, spk);
+}
+/* our first session with a Custom hub stands (its WELCOME opened with the keys made from s_spk: it holds that key):
+   remembered from here on */
+static void known_add(const HubCli* c)
+{
+    char nm[HUB_KNOWN_HOST];
+    if (c->pin || !known_name(c, nm) || known_find(nm) >= 0) return;
+    if (g_hub.n_known == HUB_KNOWN_MAX) memmove(&g_hub.known[0], &g_hub.known[1], (size_t)--g_hub.n_known * sizeof(g_hub.known[0]));
+    memcpy(g_hub.known[g_hub.n_known].host, nm, sizeof(nm));
+    memcpy(g_hub.known[g_hub.n_known++].pk, c->s_spk, 32);
+    host_log("hub: the key of %s is remembered (hub_key in recvx.ini)\n", nm);
+    settings_save_later();
 }
 
 static void push_ev(HubCli* c, const HubEvent* e)
@@ -278,7 +308,11 @@ static void on_challenge(HubCli* c, const HubMsg* m)
 {
     HubMsg a;
     if (c->auth_n || m->nonce != c->nonce) return;   /* (one CHALLENGE per HELLO round: a later one is a copy) */
-    if (!key_ok(c, m->key_index, m->spk)) { fail(c, HUBC_E_KEY, 0); return; }
+    if (!key_ok(c, m->key_index, m->spk)) {
+        if (!c->pin) host_log("hub: %s:%d offers another key than the one remembered. If its operator changed the key: close the game and delete the line \"hub_key = %s:%d ...\" from recvx.ini\n", c->host, c->port, c->host, c->port);
+        fail(c, HUBC_E_KEY, !c->pin);
+        return;
+    }
     memcpy(c->cookie, m->cookie, 16);
     memcpy(c->s_epk, m->epk, 32);
     memcpy(c->s_spk, m->spk, 32);
@@ -314,6 +348,7 @@ static void on_welcome(HubCli* c, const HubMsg* m)
         fail(c, HUBC_E_BAD_HUB, 1);   /* (hostile or broken values: nothing sane to run on) */
         return;
     }
+    known_add(c);
     c->sid = m->sid;
     c->pose_hz = m->pose_hz > 30 ? 30 : m->pose_hz;
     c->poses_hz = m->poses_hz > 30 ? 30 : m->poses_hz;
@@ -890,6 +925,8 @@ int hubc_connect(const char* host, int port)
     snprintf(h, sizeof(h), "%s", host);
     if ((colon = strrchr(h, ':'))) { port = atoi(colon + 1); h[colon - h] = 0; }
     if (port <= 0 || port > 65535) port = HUB_DEFAULT_PORT;
+    while (h[0] && h[strlen(h) - 1] == '.') h[strlen(h) - 1] = 0;   /* ("eu.cvxenhanced.de." is the same host: the same pin) */
+    if (!h[0]) return -1;
     if (c == &game_cli && !c->name[0]) hubc_self(NULL, 0, 0, NULL);
     snprintf(c->host, sizeof(c->host), "%s", h);
     c->port = port;
@@ -1399,6 +1436,18 @@ int hub_ini_line(const char* key, const char* val)
     if (!strcmp(key, "hub_identity")) { if (unhex(val, b, 32)) memcpy(g_hub.seed, b, 32); crypto_wipe(b, 32); return 1; }
     if (!strcmp(key, "hub_mute")) { if (unhex(val, b, 16)) set_in(g_hub.mute, &g_hub.n_mute, b, 1); return 1; }
     if (!strcmp(key, "hub_hide")) { if (unhex(val, b, 16)) set_in(g_hub.hide, &g_hub.n_hide, b, 1); return 1; }
+    if (!strcmp(key, "hub_key")) {   /* "host:port" and the key (the first line of a host counts) */
+        const char* sp = strchr(val, ' ');
+        char nm[HUB_KNOWN_HOST];
+        if (sp && sp > val && sp - val < HUB_KNOWN_HOST && unhex(sp + 1, b, 32) && g_hub.n_known < HUB_KNOWN_MAX) {
+            snprintf(nm, sizeof(nm), "%.*s", (int)(sp - val), val);
+            if (known_find(nm) < 0) {
+                memcpy(g_hub.known[g_hub.n_known].host, nm, sizeof(nm));
+                memcpy(g_hub.known[g_hub.n_known++].pk, b, 32);
+            }
+        }
+        return 1;
+    }
     return 0;
 }
 static void hex(FILE* f, const uint8_t* b, int n) { for (int i = 0; i < n; i++) fprintf(f, "%02x", b[i]); }
@@ -1407,4 +1456,5 @@ void hub_ini_write(FILE* f)
     if (!is_zero(g_hub.seed, 32)) { fprintf(f, "hub_identity = "); hex(f, g_hub.seed, 32); fprintf(f, "\n"); }   /* (never sent: HUB.md 3.4) */
     for (int i = 0; i < g_hub.n_mute; i++) { fprintf(f, "hub_mute = "); hex(f, g_hub.mute[i], 16); fprintf(f, "\n"); }
     for (int i = 0; i < g_hub.n_hide; i++) { fprintf(f, "hub_hide = "); hex(f, g_hub.hide[i], 16); fprintf(f, "\n"); }
+    for (int i = 0; i < g_hub.n_known; i++) { fprintf(f, "hub_key = %s ", g_hub.known[i].host); hex(f, g_hub.known[i].pk, 32); fprintf(f, "\n"); }   /* (public keys) */
 }

@@ -33,6 +33,9 @@ int spawn_pool_free(void);              /* spawn_glue.c */
 #define GHOSTS_MAX 32
 #define IDLE_MS 30000                   /* a model nobody wore for this long leaves the cache */
 #define REFUSE_MS 30000                 /* a model that did not load or fit: Claire for this long, then tried again */
+#define LOAD_BURST HUB_MODELS           /* models loaded at once (a hall's looks when we enter), then ... */
+#define LOAD_GAP_MS 2000                /* ... one more this often: a load stalls the frame, and players who keep changing
+                                           looks (the hub allows each one every 2 s) must not stall ours again and again */
 #define BUDGET_MEM (24 << 20)
 #define BUDGET_TEXN 128
 #define BUDGET_HEAP (16 << 20)
@@ -49,6 +52,8 @@ typedef struct Cached {
 static Cached cache[HUB_MODELS] = { [0 ... HUB_MODELS - 1] = { .idx = -1 } };
 static struct { int idx; uint32_t until; } refused[16];
 static int refused_n;
+static float load_tok = LOAD_BURST;     /* the loads left (cached) */
+static uint32_t load_ms;
 static int claire_tris;                 /* the shared Claire's (with her ponytail) */
 static int src_ok;                      /* the shared skeleton is loaded (hub_ghost_frame) */
 
@@ -169,6 +174,10 @@ static int cached(const HubModel* m, uint32_t now)
     if (idx < 0 || is_refused(idx, now)) return -1;
     for (i = 0; i < HUB_MODELS; i++)
         if (cache[i].idx == idx) { cache[i].last = now; return i; }
+    load_tok += (float)(uint32_t)(now - load_ms) / LOAD_GAP_MS;
+    load_ms = now;
+    if (load_tok > LOAD_BURST) load_tok = LOAD_BURST;
+    if (load_tok < 1) return -1;   /* (Claire for now, and nothing leaves the cache for it: asked again next frame) */
     for (i = 0; i < HUB_MODELS; i++) {   /* a free slot, else the least recently worn; the cache's cost so far */
         if (cache[i].idx < 0) { if (at < 0 || cache[at].idx >= 0) at = i; continue; }
         mem += cache[i].mem; texn += cache[i].texn; heap += cache[i].heap;
@@ -182,6 +191,7 @@ static int cached(const HubModel* m, uint32_t now)
     }
     actor_tex_free(&e0, &h0);
     p0 = spawn_pool_free();
+    load_tok -= 1;
     ok = actor_set(ACTOR_HUB + at, idx);
     if (ok) actor_cast_hands(ACTOR_HUB + at);   /* (a model without hands of its own, a player file's: a character's unarmed
                                                    pieces, as the cast's; an import keeps its own) */
