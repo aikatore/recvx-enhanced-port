@@ -4,18 +4,22 @@
 #include <stdio.h>
 #include <string.h>
 
-#define M(num, id, character, costume, tags, chr, key) { num, chr, id, character, costume, key, tags },
+#define D(num, id, character, costume, tags, chr, key, same) { num, chr, id, character, costume, key, tags, same },
+#define M(num, id, character, costume, tags, chr, key) D(num, id, character, costume, tags, chr, key, 0)
 #define C(id, name, person)
 const CatalogModel catalog_models[] = {
 #include "catalog_models.inc"
 };
+#undef D
 #undef M
 #undef C
+#define D(num, id, character, costume, tags, chr, key, same)
 #define M(num, id, character, costume, tags, chr, key)
 #define C(id, name, person) { id, name, person },
 const CatalogCharacter catalog_characters[] = {
 #include "catalog_models.inc"
 };
+#undef D
 #undef M
 #undef C
 const int catalog_model_n = (int)(sizeof(catalog_models) / sizeof(catalog_models[0]));
@@ -70,6 +74,7 @@ const CatalogModel* catalog_of_chr(int chr)
 const char* catalog_name(const CatalogModel* m, char* buf, int n)
 {
     const CatalogCharacter* c = catalog_character(m->character);
-    snprintf(buf, (size_t)n, m->costume[0] ? "%s (%s)" : "%s", c ? c->name : m->character, m->costume);
+    if (c && c->person == 2) snprintf(buf, (size_t)n, "%s", m->costume);
+    else snprintf(buf, (size_t)n, m->costume[0] ? "%s (%s)" : "%s", c ? c->name : m->character, m->costume);
     return buf;
 }

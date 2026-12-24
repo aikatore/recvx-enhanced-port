@@ -51,6 +51,12 @@ int main(void)
         CHECK_M((m->tags & 7) == CT_HUMAN || (m->tags & 7) == CT_ZOMBIE || (m->tags & 7) == CT_MONSTER, m);
         if (m->key) CHECK_M(source(m->key) >= 0 && s && !strncmp(m->id, m->key, (size_t)(s - m->id) + 1) && (m->chr == -1 || m->chr == COOP_CHR_DC), m);
         else CHECK_M(!strncmp(m->id, "cvx/", 4) && m->chr >= 1 && m->chr <= COOP_CHR_MAX, m);
+        CHECK_M(!(m->tags & CT_HIDDEN) || m->tags & CT_NORANDOM, m);
+        CHECK_M(m->same >= 0 && m->same <= catalog_model_n, m);
+        if (m->same > 0 && m->same <= catalog_model_n) {   /* a double: of a model that is none itself, the same person and the same tags */
+            const CatalogModel* o = &catalog_models[m->same - 1];
+            CHECK_M(o != m && !o->same && !strcmp(m->character, o->character) && m->tags == o->tags, m);
+        }
         for (int j = 0; j < i; j++) {
             const CatalogModel* o = &catalog_models[j];
             CHECK_M(strcmp(m->id, o->id) && (!m->key || !o->key || strcmp(m->key, o->key)), m);
@@ -62,7 +68,7 @@ int main(void)
             CHECK_M(catalog_chr(m) == m->chr && catalog_of_chr(m->chr) == m, m);
             CHECK_M(!(m->tags & CT_VOICE) == (voice_model_chr(a >= 0 ? a : ACTOR_PART + appear_file(m->chr)) < 0), m);
             CHECK_M(!(m->tags & CT_OWNMOTION) == !(a >= 0 && actor_models[a].anim == ANIM_IDLE), m);
-            CHECK_M(!(m->tags & CT_DUP) == (appear_canon(m->chr) == m->chr), m);
+            if (m->same) CHECK_M(appear_canon(m->chr) != m->chr && appear_canon(m->chr) == appear_canon(catalog_models[m->same - 1].chr), m);   /* (the game's list leaves it out too) */
         }
     }
     for (int c = 1; c <= COOP_CHR_MAX; c++) CHECK(seen[c] == 1);

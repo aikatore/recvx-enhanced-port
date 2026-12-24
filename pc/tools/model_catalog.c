@@ -11,7 +11,7 @@ static const struct { const char *id, *name; } sources[] = {
     { "darkside", "Resident Evil: The Darkside Chronicles" }, { "dreamcast", "Resident Evil Code: Veronica (Dreamcast)" },
     { "outbreak2", "Resident Evil Outbreak File #2" },
 };
-static const char* const tags[] = { "human", "zombie", "monster", "voice", "own-motion", "duplicate" };   /* CT_*'s bits */
+static const char* const tags[] = { "human", "zombie", "monster", "voice", "own-motion", "no-random", "hidden" };   /* CT_*'s bits */
 
 /* the table's texts are plain ASCII without quotes, backslashes or control characters (ctest "catalog"): printed as they are */
 int main(int argc, char** argv)
@@ -33,7 +33,7 @@ int main(int argc, char** argv)
     printf("\n  ],\n  \"characters\": [");
     for (int c = 0; c < catalog_character_n; c++) {
         const CatalogCharacter* ch = &catalog_characters[c];
-        printf("%s\n    { \"id\": \"%s\", \"name\": \"%s\", \"person\": %s }", c ? "," : "", ch->id, ch->name, ch->person ? "true" : "false");
+        printf("%s\n    { \"id\": \"%s\", \"name\": \"%s\", \"person\": %s }", c ? "," : "", ch->id, ch->name, ch->person == 1 ? "true" : "false");
     }
     printf("\n  ],\n  \"models\": [");
     for (int i = 0; i < catalog_model_n; i++) {
@@ -42,7 +42,9 @@ int main(int argc, char** argv)
         printf("%s\n    { \"id\": \"%s\", \"number\": %d, \"name\": \"%s\", \"source\": \"%.*s\", \"character\": \"%s\", \"costume\": \"%s\", \"tags\": [", i ? "," : "",
                m->id, m->num, catalog_name(m, b, sizeof(b)), (int)strcspn(m->id, "/"), m->id, m->character, m->costume);
         for (int t = 0; t < (int)(sizeof(tags) / sizeof(tags[0])); t++) if (m->tags >> t & 1) { printf("%s\"%s\"", sep, tags[t]); sep = ", "; }
-        printf("] }");
+        printf("]");
+        if (m->same) printf(", \"sameAs\": \"%s\"", catalog_by_num(m->same)->id);
+        printf(" }");
     }
     printf("\n  ]\n}\n");
     return ferror(stdout) != 0;
