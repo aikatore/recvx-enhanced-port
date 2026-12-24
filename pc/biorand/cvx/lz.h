@@ -18,7 +18,7 @@
 
 namespace brn
 {
-    std::vector<uint8_t> LzCompress(const uint8_t* d, size_t n);
+    void LzCompress(const uint8_t* d, size_t n, std::vector<uint8_t>& out);
     // packed: the disc's stream of old (n bytes expanded); neu: the new bytes, n of them. false: packed is broken (it does
     // not expand to old)
     bool LzSplice(const uint8_t* packed, size_t pn, const uint8_t* old, const uint8_t* neu, size_t n, std::vector<uint8_t>& out);
