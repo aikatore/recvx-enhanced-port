@@ -1,8 +1,8 @@
 /* Mutation fuzzer for coop_proto.c's receive side (ctest coop_fuzz, under ASan + UBSan; argument: iterations, then an
    optional seed). Seeds are valid datagrams (a pose with events, a coded snapshot block, a PoseExt), mutated by bits, bytes,
    inserts, deletes and their counts; each goes through coop_check_all both ways, then what the game does with what passes
-   (coop_snaprx_take, coop_xfer_chunk), and coop_zunpack, coop_direct_in (host and joiner), coop_trig_ops_ok,
-   coop_wake_scan and coop_atr_set over the raw bytes; random Events through coop_check_event. It finds memory errors only:
+   (coop_snaprx_take, coop_xfer_chunk), and coop_zunpack, coop_direct_in (host and joiner, answers in the host's name),
+   coop_trig_ops_ok, coop_trig_step, coop_wake_scan, coop_atr_set and coop_save_check over the raw bytes; random Events through coop_check_event. It finds memory errors only:
    the bounds of the fields the game indexes with are test_coop's (test_events, test_index_fields). */
 #include "../src/net/coop_proto.h"
 #include <stdio.h>
@@ -49,6 +49,8 @@ static void mk_seed(void)
     seedn[nseed++] = at;
 }
 
+static int any_room(int stg, int rom_no, int rcase) { return stg >= 0 && stg <= 9 && rom_no >= 0 && rcase >= 0; }
+
 static void one(uint8_t* d, int n)
 {
     int nev, nene, ext, k, r;
@@ -88,16 +90,54 @@ static void one(uint8_t* d, int n)
             memcpy(buf, d, n); coop_direct_in(&hd, rnd() & 3, 2, rnd(), buf, n, sizeof buf, &rep, &rn);
             memcpy(buf, d, n); coop_direct_in(&jd, 1, 2, rnd(), buf, n, sizeof buf, &rep, &rn);
         }
+        if (rnd() % 256 == 0) {   /* answers in the host's name (any key), and what the joiner seals with their keys in turn */
+            CoopHello a; memset(&a, 0, sizeof a);
+            a.magic = COOP_MAGIC; a.version = COOP_VERSION; a.type = PKT_HELLO_ACK;
+            for (k = 0; k < 32; k++) a.key[k] = (uint8_t)rnd();
+            memcpy(buf, &a, sizeof a); coop_direct_in(&jd, 1, 2, rnd(), buf, sizeof a, sizeof buf, &rep, &rn);
+            if (coop_direct_ready(&jd, 1, 2) && coop_direct_seal(&jd, 1, 2, d, n > 64 ? 64 : n, buf, sizeof buf) > 64 + COOP_DIRECT_OVER) abort();
+            if (!coop_direct_hello(&jd, 1, 2, &a) || coop_direct_proven(&jd, 1, 2)) abort();   /* (no datagram of a host's ever opened) */
+        }
     }
     if (n >= 2) {   /* room-script tables over random bytes */
         uint16_t ops[COOP_TRIG_OPS]; int nops = d[0] % COOP_TRIG_OPS;
         for (k = 0; k < nops; k++) ops[k] = (uint16_t)(rnd() % (n + 4));
         coop_trig_ops_ok(d, n, d[1] % n, n - (rnd() % 3), ops, nops);
+        {   /* a block's actions one by one: a controller op never without a LoadWork that ran before it */
+            int work = 0, sel = 0;
+            for (k = 0; k + 1 < n; k++) {
+                int run = coop_trig_step(d + k, &work);
+                if (run && d[k] == 101) sel = 1;
+                if (!run && d[k] == 101) sel = 0;
+                if (run && d[k] >= 100 && d[k] <= 105 && !sel) abort();
+            }
+        }
         uint32_t evs[4], eve[4]; for (k = 0; k < 4; k++) { evs[k] = rnd() % n; eve[k] = evs[k] + rnd() % (n - evs[k] + 1); }
         CoopWake w[16];
         int s1 = rnd() % n;
         coop_wake_scan(d, n, s1, s1 + rnd() % (n - s1 + 1), evs, eve, 4, w, 16);
         AtrSet as; coop_atr_set(d, &as);
+    }
+    {   /* a save region of these bytes: what passes has every index the game takes from it in range */
+        uint8_t sv[COOP_SV_SIZE] = { 10 };   /* (a new game's, mostly zero: fine) */
+        for (k = rnd() % 7; k > 0 && n; k--) {
+            static const uint16_t at[] = { COOP_SV_PLY_ID, COOP_SV_STG, COOP_SV_POS, COOP_SV_FLR, COOP_SV_MODE, COOP_SV_WNO, COOP_SV_PLY_POS + 3, COOP_SV_ITM };
+            int o = rnd() & 1 ? at[rnd() % 8] + rnd() % 4 : COOP_SV_ITM + rnd() % (384 * 4);
+            sv[o] = d[rnd() % n];
+        }
+        if (!coop_save_check(sv, any_room)) {
+            uint32_t w; float p[3];
+            if (sv[COOP_SV_PLY_ID] > 3 || (int8_t)sv[COOP_SV_FLR] < -2 || (int8_t)sv[COOP_SV_FLR] > 29) abort();
+            memcpy(p, sv + COOP_SV_PLY_POS, 12);
+            if (!(fabsf(p[0]) < 1e6f && fabsf(p[1]) < 1e6f && fabsf(p[2]) < 1e6f)) abort();
+            for (k = 0; k < 4; k++) { memcpy(&w, sv + COOP_SV_ITM + k * 64, 4); if (w > 11 || sv[COOP_SV_WNO + k] > 22) abort(); }
+            for (k = 0; k < 256; k++) { memcpy(&w, sv + COOP_SV_ITM + k * 4, 4); if ((w >> 16 & 0xFF) >= 156) abort(); }
+            for (k = 0; k < COOP_GRANT_N; k++) {
+                memcpy(&w, sv + COOP_SV_ITM + (COOP_GRANT0 + k * 5) * 4, 4);
+                if ((w >> 16 & 0xFF) >= 156 || coop_grant_flr((int)(w >> 24)) < -2 || coop_grant_flr((int)(w >> 24)) > 29) abort();
+            }
+        }
+        if (coop_entry_fit((int)rnd() % 512 - 128, d[0] & 63, (int)(rnd() % 300) - 20) < 0) abort();
     }
 }
 

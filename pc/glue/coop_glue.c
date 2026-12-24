@@ -194,9 +194,9 @@ static void pose_trace(void)
    are left out of EV_FLAGS both ways, and a guest loading the host's game state keeps its own (imp_restore). */
 #define IMP_SPOTS 256                   /* 16 words: it_flg bits */
 #define IMP_TAKEN 272                   /* 16 words */
-#define GRANT0 320                      /* GRANT_N entries of 5 words: flr << 24 | item << 16 | count, room, x y z (grant_frame;
-                                           x's high half: GRANT_RET, a returned box item's word top byte) */
-#define GRANT_N 8
+#define GRANT0 COOP_GRANT0              /* GRANT_N entries of 5 words: flr << 24 (coop_grant_flr) | item << 16 | count, room, x y z
+                                           (grant_frame; x's high half: GRANT_RET, a returned box item's word top byte) */
+#define GRANT_N COOP_GRANT_N
 /* sys->itm as a whole (save region 0x270, 384 words; decomp sub1.c AllItemInit clears all of it):
      0..63     the four characters' inventories (16 words each: word 0 the equipped slot, then item words)
      64..191   the item box (sub1.c st->bxp; BOX0 below)
@@ -212,7 +212,8 @@ static void pose_trace(void)
      302..319, 360..382  the extra enemies' dead flags (enemies.h enemy_xdead_word, enemyopt_glue.c xrooms): world
                state, so EV_FLAGS sends their changes (words NFLAG..), own_restore and own_put keep the host's
      383       the files read (fileview.c: a bit per file, 24 files, so bits 16..23 too)
-   Only the item words are items: the game indexes item tables with their bits 16..23. */
+   Only the item words are items: the game indexes item tables with their bits 16..23, and each inventory with its
+   word 0 (coop_proto.h coop_save_check). */
 static int own_copies(void);
 static void imp_restore(const unsigned int* host);
 static unsigned char blob[0x900], blob_in[0x900];   /* the game state to load; as it arrives */
@@ -222,7 +223,7 @@ static CoopXfer blob_x;
 /* the host's save region names a room this build has, a character, a difficulty, items and
    weapons the game knows, a floor (rom->grand[flr_no + 2] when the save loads): it indexes tables with them when it loads.
    pos_no and evt_posno index the posp[] of the room they were set for, which need not be this one (a door or a script
-   between): not refused here */
+   between): not refused here, but kept inside the room's data where the game reads with them (pc_entry_no) */
 /* a room file of this stage and room exists (case < 0: any case) */
 static int room_exists(int stg, int rom_no, int rcase)
 {
@@ -237,27 +238,30 @@ static int room_exists(int stg, int rom_no, int rcase)
     return 0;
 }
 
-/* NULL: fine; else what is wrong (the log, the guest's message) */
-static const char* blob_valid(const unsigned char* b)
-{
-#define BF(f) (*(const __typeof__(sys->f)*)(b + ((const char*)&sys->f - (const char*)&sys->version)))
-    int i;
-    if (BF(version) != 10 || (unsigned char)BF(ply_id) > 3 || BF(stg_no) < 0 || BF(stg_no) > 9 || BF(rom_no) < 0 || BF(rcase) < 0 ||
-        BF(rcase) > 9 || BF(pos_no) < 0 || BF(flr_no) < -2 || BF(flr_no) > 29 || BF(gm_mode) < 0 || BF(gm_mode) > 2 || !finite3(BF(ply_pos).x, BF(ply_pos).y, BF(ply_pos).z))
-        return "incompatible save data";
-    if (!room_exists(BF(stg_no), BF(rom_no), BF(rcase))) return "room unavailable";
-    for (i = 0; i < 4; i++)
-        if (BF(ply_wno)[i] < 0 || BF(ply_wno)[i] >= 23) return "invalid weapon data";
-    for (i = 0; i < 256; i++)   /* the inventories and boxes (the layout above); the words after them are no items */
-        if (((BF(itm)[i] >> 16) & 0xFF) >= 156) return "invalid item data";
-    for (i = 0; i < GRANT_N; i++) {
-        unsigned int w = BF(itm)[GRANT0 + i * 5];
-        if (((w >> 16) & 0xFF) >= 156 || (w >> 24) > 63) return "invalid event item data";
-    }
-    return NULL;
-#undef BF
-}
+/* NULL: fine; else what is wrong (the log, the guest's message). The checks themselves need no game: coop_proto.c */
+#define SV(f, o) _Static_assert(offsetof(SYS_WORK, f) - offsetof(SYS_WORK, version) == (o), "coop_save_check: the save region's " #f)
+SV(ply_id, COOP_SV_PLY_ID); SV(stg_no, COOP_SV_STG); SV(rom_no, COOP_SV_ROM); SV(rcase, COOP_SV_RCASE); SV(pos_no, COOP_SV_POS);
+SV(flr_no, COOP_SV_FLR); SV(gm_mode, COOP_SV_MODE); SV(itm, COOP_SV_ITM); SV(ply_pos, COOP_SV_PLY_POS); SV(ply_wno, COOP_SV_WNO);
+SV(save_end, COOP_SV_SIZE);
+#undef SV
+static const char* blob_valid(const unsigned char* b) { return coop_save_check(b, room_exists); }
 const char* coop_save_valid(const unsigned char* region) { return blob_valid(region); }
+
+/* room.c bhFinishRoom, event.c: the entry number `no` (sys->pos_no, sys->evt_posno[]: also a host's through Follow host
+   and its game state, a save's) as an index into this room's posp[]. Not held to the room's count: the disc's own doors
+   lead past it (coop_proto.h coop_entry_fit), and what the game then reads stays what it was. Only inside the room file */
+int pc_entry_no(int no)
+{
+    const unsigned char *p = (const unsigned char*)rom->posp, *end = sys->rdtp + sys->rdtsz;
+    int k = coop_entry_fit(no, rom->pos_n, sys->rdtp && p >= sys->rdtp && p < end ? (int)((end - p) / (int)sizeof(*rom->posp)) : 0);
+    if (k != no) {
+        static int said = -1;   /* (an event's controller asks every frame) */
+        int what = no << 16 | sys->stg_no << 12 | sys->rom_no << 4 | sys->rcase;
+        if (what != said) host_log("room: entry %d is outside RM_%d%02d%d's data (%d entries): entry 0\n", no, sys->stg_no, sys->rom_no, sys->rcase, rom->pos_n);
+        said = what;
+    }
+    return k;
+}
 static unsigned int last[NFLAG];        /* the flag block as the partner knows it */
 static unsigned int xlast[ENEMY_XDEAD_WORDS];   /* and the extra enemies' dead flags (EV_FLAGS words NFLAG..; enemyopt_glue.c) */
 static void last_sync(void)
@@ -2319,19 +2323,19 @@ static int apply_atr(const Event* e)
 
 /* The partner's block: its actions in order, as our interpreter would have run them - those that
    may run here (coop_op_replay: no door, no player controller); controller ops behind a refused
-   LoadWork do not run (they would act on another work). */
+   LoadWork, or with none in the list before them, do not run (coop_trig_step: they would act on another
+   work. In the disc's 205 rooms every world event block selects its work itself before it controls one). */
 static void replay(void)
 {
     unsigned char* d = (unsigned char*)rom->evtp;
     unsigned int* f = flag_block();
     unsigned int pre[NFLAG];
-    int i, work_ok = 1, skipped = 0;
+    int i, work_ok = 0, skipped = 0;
     memcpy(pre, f, sizeof(pre));
     for (i = 0; i < trig.n; i++) {
         unsigned char* p = d + trig.ops[i];
         if (is_cond(*p) || is_flow(*p)) continue;
-        if (*p == 101) work_ok = coop_op_replay(p);
-        if (!coop_op_replay(p) || (!work_ok && *p >= 100 && *p <= 105)) { skipped++; continue; }
+        if (!coop_trig_step(p, &work_ok)) { skipped++; continue; }
         bhScePtr = p;
         bhIfelFlg = 0;
         bhScenarioJmpT[*bhScePtr]();
@@ -3711,7 +3715,7 @@ static int grant_model(int item, int i)
     memset(&rec, 0, sizeof(rec));
     rec.flg = 0x1;
     rec.id = item;
-    rec.flr_no = (char)(gw(i)[0] >> 24);
+    rec.flr_no = (char)coop_grant_flr(gw(i)[0] >> 24);
     rec.px = g_pos(i, 0); rec.py = g_pos(i, 1); rec.pz = g_pos(i, 2);
     memset(rec.hide, -1, sizeof(rec.hide));
     bhSetItmMdl(mlb, &rec, item, slot);
@@ -3836,7 +3840,7 @@ static void grant_frame(void)
     /* where the partner stood, takeable; kept so every frame (a room script may hide its prop again) */
     op = &sys->itwp[gslot];
     op->px = g_pos(gk, 0); op->py = g_pos(gk, 1); op->pz = g_pos(gk, 2);
-    op->flr_no = gw(gk)[0] >> 24;
+    op->flr_no = (char)coop_grant_flr(gw(gk)[0] >> 24);
     op->flg = (op->flg & ~(0x40000000 | 0x80)) | 0x1;   /* in every camera cut; not linked (bhCalcModel reads lkwkp) */
     op->stflg &= ~0x1000000;
     op->lkwkp = NULL;                          /* not in a cutscene actor's hand (0/0's lockpick record is linked) */
@@ -4198,6 +4202,9 @@ static unsigned int gone_sid;           /* host: the session of the partner that
    each failed address waits longer (CoopGuard). */
 static char code_rx[COOP_CODE_LEN + 1];   /* the session's code (host: ours; joining: from the address) */
 static CoopDirect direct;               /* the direct session's handshakes and keys (none through a server) */
+#define REJ_WAIT 5000                   /* ms a direct join goes on after a refusal in plain text (as long as before "no reply") */
+static const char* rej_why;             /* joining directly: the refusal that came, */
+static unsigned int rej_at;             /* and when (net_ms, 0 none) */
 static char ver_msg[256];               /* a sender of another protocol version (shown while waiting) */
 static char srv_msg[COOP_MSG_MAX];       /* host: why there is no room on the server (shown while waiting) */
 
@@ -4291,7 +4298,7 @@ static void stop(void)
     blob_due = need_blob = pop_pending = popping = follow_pending = 0;
     ctl_seen = 1;   /* a session that begins in a game sends from our control only */
     host_room = -1;
-    bye_reason = NULL;
+    bye_reason = NULL; rej_at = 0;
     left_msg[0] = 0;
     id_ok = id_rejoin = crash_ok = rec_done = 0;
     if (!is_host && own_live && in_session_game()) own_cont = 1;   /* the host's game goes on here: a join again keeps its items */
@@ -4728,7 +4735,14 @@ static void receive(void)
         if (r) { rx_bad++; if (trace) fprintf(stderr, "coop: datagram from %s dropped (check %d)\n", net_addr_str(&from), r); continue; }
         memcpy(&p, buf, sizeof(p));
         if (p.type == PKT_REJECT) {   /* the host answers our join: wrong code, or it has a partner */
-            if (!is_host && known && !have_rx) bye_reason = p.reject == COOP_REJ_BUSY ? "The host already has a partner" : "The host did not accept the join code";
+            /* through the server it is sealed: the host's. Directly it is plain text, which anyone can send in the host's name:
+               it counts only while we have keys (a host refuses what we sealed with them), and the join ends on it only if
+               nothing of the host's opens with them within REJ_WAIT (coop_frame) */
+            if (!is_host && known && !have_rx) {
+                const char* why = p.reject == COOP_REJ_BUSY ? "The host already has a partner" : "The host did not accept the join code";
+                if (via_rdv(&from)) bye_reason = why;
+                else if (!rej_at && coop_direct_ready(&direct, from.ip, from.port)) { rej_why = why; rej_at = net_ms() | 1; }
+            }
             continue;
         }
         if (!sealed) continue;   /* (coop_direct_in passes nothing else in plain text) */
@@ -5030,14 +5044,17 @@ static void send_frame(void)
     static float qe_pos, qe_frm;
     unsigned int id;
     int ne = 0, ns, nr = 0, used = 0, ie = 0, ir = 0, ro = 0, part = 0, first = 1, fd = 0, fb = 0;
-    if (!is_host && !via_rdv(&peer) && !coop_direct_ready(&direct, peer.ip, peer.port)) {   /* direct, no keys yet: the handshake */
+    if (!is_host && !via_rdv(&peer) && !coop_direct_proven(&direct, peer.ip, peer.port)) {   /* direct: the handshake */
         static unsigned int hello_at;
+        int keys = coop_direct_ready(&direct, peer.ip, peer.port);
         CoopHello h;
-        if (net_ms() - hello_at < 250) return;   /* until the host answers */
-        hello_at = net_ms();
-        if (coop_direct_hello(&direct, peer.ip, peer.port, &h)) net_send(&peer, &h, sizeof(h));
-        else if (!bye_reason) bye_reason = "Cannot secure the connection. Try restarting the game.";
-        return;
+        if (net_ms() - hello_at >= (keys ? 1000u : 250u)) {   /* until the host answers; with an answer, but nothing of the host's
+                                                                 that opens with it, again now and then: the answer may not have been the host's */
+            hello_at = net_ms();
+            if (coop_direct_hello(&direct, peer.ip, peer.port, &h)) net_send(&peer, &h, sizeof(h));
+            else if (!bye_reason) bye_reason = "Cannot secure the connection. Try restarting the game.";
+        }
+        if (!keys) return;
     }
     if (need_blob && br_offer != BR_ASK && br_offer != BR_GEN && br_offer != BR_NOGEN && br_offer != BR_RUN) tx.flags |= PF_WANT_BLOB;
     tx.ev_ack = in_last;
@@ -5318,6 +5335,8 @@ void coop_frame(void)
             if (is_host) { partner_gone(0); have_peer = 0; snprintf(left_msg, sizeof(left_msg), tr("The partner timed out")); g_coop.state = COOP_HOSTING; }
             else bye_reason = "Lost the connection to the host";
         }
+        if (have_rx) rej_at = 0;
+        else if (rej_at && !bye_reason && net_ms() - rej_at >= REJ_WAIT) bye_reason = rej_why;
         if (bye_reason) {   /* the guest's session ends; in game it goes on in single player */
             const char* why = bye_reason;
             host_log("coop: session ended: %s\n", why);

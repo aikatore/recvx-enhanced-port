@@ -527,7 +527,7 @@ int coop_check_event(const Event* e, int from_host)
         if (e->u.fx.id == 108 && (fabsf(e->u.fx.p[0]) > 10000 || fabsf(e->u.fx.p[2]) > 10000)) return COOP_BAD_FIELD;   /* its ripple map index (apply_fx: near the water) */
         return fins(e->u.fx.p, 3) && fins(e->u.fx.o, 3) && fins(e->u.fx.n, 3) ? COOP_OK : COOP_BAD_FLOAT;
     case EV_GRANT:
-        if (e->u.gt.item < 1 || e->u.gt.item >= 156 || e->u.gt.flr_no < 0 || e->u.gt.flr_no >= 64 || e->u.gt.count > 999 ||
+        if (e->u.gt.item < 1 || e->u.gt.item >= 156 || !coop_grant_flr_ok(e->u.gt.flr_no) || e->u.gt.count > 999 ||
             e->stg > 9 || e->rom > 99) return COOP_BAD_FIELD;
         if (!fins(e->u.gt.p, 3)) return COOP_BAD_FLOAT;
         for (k = 0; k < 3; k++)   /* kept in the save region as 1/100 units in 16 bits */
@@ -711,7 +711,7 @@ int coop_direct_hello(CoopDirect* d, uint32_t ip, uint16_t port, CoopHello* out)
 {
     CoopHs* h = &d->hs[0];
     if (!hs_is(h, ip, port)) {
-        hs_drop(h);
+        for (int i = 0; i < COOP_HS_N; i++) hs_drop(&d->hs[i]);
         if (!rdv_random(h->sk, 32)) return 0;
         crypto_x25519(h->yj, h->sk, d->g);
         h->ip = ip; h->port = port; h->state = HS_HELLO;
@@ -765,11 +765,11 @@ int coop_direct_in(CoopDirect* d, uint32_t ip, uint16_t port, uint32_t now, uint
                 crypto_wipe(tmp, k);
                 return k;
             }
-            if (h->state == HS_KEYED && d->host) unproven = 1;
+            /* the handshake stays: whoever sent this need not be the joiner it is of, whose own datagrams still open. It gives
+               no second guess: its value was made from one code, no other code's keys follow from it */
+            if (h->state == HS_KEYED && d->host && !h->bad) h->bad = unproven = 1;
         }
-        if (!unproven) return 0;   /* forged, replayed, or keys we do not have (any more) */
-        for (i = 0; i < COOP_HS_N; i++)   /* the guess is spent: another one needs another handshake */
-            if (d->hs[i].state == HS_KEYED && hs_is(&d->hs[i], ip, port)) hs_drop(&d->hs[i]);
+        if (!unproven) return 0;   /* forged, replayed, keys we do not have (any more), or a handshake counted already */
         coop_guard_fail(&d->guard, ip, now);
         return COOP_DIN_WRONG;
     }
@@ -782,17 +782,23 @@ int coop_direct_in(CoopDirect* d, uint32_t ip, uint16_t port, uint32_t now, uint
     if (k || m.zero8) return 0;
     if (m.type == PKT_HELLO && d->host) {
         uint8_t sk[32];
-        CoopHs* h;
-        if (coop_guard_wait(&d->guard, ip, now)) return 0;   /* it failed: it waits (no answer at all) */
+        CoopHs *h, *old = NULL;
+        int known = 0, open = 0;
         for (i = 0; i < COOP_HS_N; i++)   /* a repeat (our answer was lost): the same answer */
             if (d->hs[i].state >= HS_KEYED && hs_is(&d->hs[i], ip, port) && !memcmp(d->hs[i].yj, m.key, 32)) {
                 hello(reply, PKT_HELLO_ACK, d->hs[i].yh);
                 *reply_n = sizeof(*reply);
                 return 0;
             }
+        for (i = 0; i < COOP_HS_N; i++) {
+            h = &d->hs[i];
+            if (h->state == HS_FREE || h->ip != ip) continue;
+            if (h->state == HS_PROVEN) known = 1;
+            else if (open++, !old || now - h->t > now - old->t) old = h;
+        }
+        if (!known && coop_guard_wait(&d->guard, ip, now)) return 0;   /* it failed: it waits (no answer at all); not an address that proved the code */
         if (!coop_guard_take(&d->guard, now) || !rdv_random(sk, 32)) return 0;
-        for (i = 0; i < COOP_HS_N; i++)   /* one open guess per address: a new handshake replaces its unproven one (any port) */
-            if (d->hs[i].state == HS_KEYED && d->hs[i].ip == ip) hs_drop(&d->hs[i]);
+        if (open >= COOP_HS_ADDR) hs_drop(old);
         h = hs_slot(d, now);
         h->ip = ip; h->port = port;
         memcpy(h->yj, m.key, 32);
@@ -806,29 +812,40 @@ int coop_direct_in(CoopDirect* d, uint32_t ip, uint16_t port, uint32_t now, uint
         return 0;
     }
     if (m.type == PKT_HELLO_ACK && !d->host) {
-        CoopHs* h = &d->hs[0];
+        CoopHs *h = &d->hs[0], *a = NULL;
         if (h->state != HS_HELLO || !hs_is(h, ip, port)) return 0;
-        memcpy(h->yh, m.key, 32);
-        if (!hs_keys(h, 0, h->sk, h->yh, d->code)) return 0;   /* unusable: the real answer may still come */
-        crypto_wipe(h->sk, sizeof(h->sk));
-        h->state = HS_KEYED;
-        h->t = now;
+        for (i = COOP_HS_N - 1; i > 0; i--) {
+            if (d->hs[i].state == HS_FREE) a = &d->hs[i];
+            else if (!memcmp(d->hs[i].yh, m.key, 32)) return 0;   /* this answer again: its keys and their counter stay */
+        }
+        if (!a) {   /* more answers than a host gives: from the start, with a new HELLO (never one entry anew: its keys' counter would start over) */
+            for (i = 0; i < COOP_HS_N; i++) hs_drop(&d->hs[i]);
+            return 0;
+        }
+        memcpy(a->yj, h->yj, 32);
+        memcpy(a->yh, m.key, 32);
+        if (!hs_keys(a, 0, h->sk, a->yh, d->code)) { hs_drop(a); return 0; }   /* unusable: the real answer may still come */
+        a->ip = ip; a->port = port;
+        a->state = HS_KEYED;
+        a->t = now;
     }
     return 0;
 }
 
-static CoopHs* hs_out(CoopDirect* d, uint32_t ip, uint16_t port)   /* the keys we send with: the joiner's, the host's proven ones */
+static CoopHs* hs_out(CoopDirect* d, uint32_t ip, uint16_t port, int state)   /* the keys we send with, from this state on */
 {
-    int i;
+    unsigned int i, k;
     for (i = 0; i < COOP_HS_N; i++)
-        if (hs_is(&d->hs[i], ip, port) && d->hs[i].state >= (d->host ? HS_PROVEN : HS_KEYED)) return &d->hs[i];
+        if (hs_is(&d->hs[k = (d->turn + i) % COOP_HS_N], ip, port) && d->hs[k].state >= state) return &d->hs[k];
     return NULL;
 }
-int coop_direct_ready(const CoopDirect* d, uint32_t ip, uint16_t port) { return hs_out((CoopDirect*)d, ip, port) != NULL; }
+int coop_direct_ready(const CoopDirect* d, uint32_t ip, uint16_t port) { return hs_out((CoopDirect*)d, ip, port, d->host ? HS_PROVEN : HS_KEYED) != NULL; }
+int coop_direct_proven(const CoopDirect* d, uint32_t ip, uint16_t port) { return hs_out((CoopDirect*)d, ip, port, HS_PROVEN) != NULL; }
 
 int coop_direct_seal(CoopDirect* d, uint32_t ip, uint16_t port, const void* in, int n, uint8_t* out, int cap)
 {
-    CoopHs* h = hs_out(d, ip, port);
+    CoopHs* h = hs_out(d, ip, port, d->host ? HS_PROVEN : HS_KEYED);
+    if (h && h->state == HS_KEYED) d->turn = (unsigned int)(h - d->hs) + 1;   /* (several answers: each in turn, until one is proven) */
     return h ? rdv_seal(&h->ses, out, cap, in, n) : 0;
 }
 
@@ -990,6 +1007,13 @@ int coop_trig_ops_ok(const uint8_t* d, int size, int then0, int then1, const uin
     return i == n;
 }
 
+int coop_trig_step(const uint8_t* p, int* work)
+{
+    int ok = coop_op_replay(p);
+    if (*p == 101) *work = ok;
+    return ok && (*work || *p < 100 || *p > 105);
+}
+
 /* the actions in [o, lim): enemy works and their control, enemy records, room flags, records off, events doing the
    same (one level); 1 = only those, *en: an enemy was touched */
 static int wake_ops(const uint8_t* d, int size, int o, int lim, const uint32_t* evs, const uint32_t* eve, int nev, int depth, int* en)
@@ -1095,6 +1119,39 @@ int coop_ene_type_ok(int id, int type)
 
 int coop_grab_ply_ok(int mode0, int mode2) { return mode0 == 4 && mode2 >= 0 && mode2 < 2; }
 
+int coop_grant_flr_ok(int v) { return (v >= 0 && v < 30) || v == 62 || v == 63; }
+int coop_grant_flr(int v) { return v >= 32 ? v - 64 : v; }
+
+const char* coop_save_check(const uint8_t* b, int (*room_ok)(int stg, int rom_no, int rcase))
+{
+    const int8_t* s = (const int8_t*)b;
+    uint32_t version, w;
+    int32_t mode;
+    float pos[3];
+    int i;
+    memcpy(&version, b, 4);
+    memcpy(&mode, b + COOP_SV_MODE, 4);
+    memcpy(pos, b + COOP_SV_PLY_POS, sizeof(pos));
+    if (version != 10 || b[COOP_SV_PLY_ID] > 3 || s[COOP_SV_STG] < 0 || s[COOP_SV_STG] > 9 || s[COOP_SV_ROM] < 0 || s[COOP_SV_RCASE] < 0 ||
+        s[COOP_SV_RCASE] > 9 || s[COOP_SV_POS] < 0 || s[COOP_SV_FLR] < -2 || s[COOP_SV_FLR] > 29 || mode < 0 || mode > 2 ||
+        !(fabsf(pos[0]) < 1e6f && fabsf(pos[1]) < 1e6f && fabsf(pos[2]) < 1e6f))   /* (NaN and infinities fail the comparison too) */
+        return "incompatible save data";
+    if (!room_ok(s[COOP_SV_STG], s[COOP_SV_ROM], s[COOP_SV_RCASE])) return "room unavailable";
+    for (i = 0; i < 4; i++)
+        if (s[COOP_SV_WNO + i] < 0 || s[COOP_SV_WNO + i] >= 23) return "invalid weapon data";
+    for (i = 0; i < 256; i++) {   /* the inventories and boxes (coop_glue.c, at SAVE_SIZE); the words after them are no items */
+        memcpy(&w, b + COOP_SV_ITM + i * 4, 4);
+        if (((w >> 16) & 0xFF) >= 156 || (i < 64 && !(i & 15) && w > 11)) return "invalid item data";   /* (an inventory's word 0) */
+    }
+    for (i = 0; i < COOP_GRANT_N; i++) {
+        memcpy(&w, b + COOP_SV_ITM + (COOP_GRANT0 + i * 5) * 4, 4);
+        if (((w >> 16) & 0xFF) >= 156 || !coop_grant_flr_ok((int)(w >> 24))) return "invalid event item data";
+    }
+    return NULL;
+}
+
+int coop_entry_fit(int no, int n, int fit) { return no >= 0 && (no < n || no < fit) ? no : 0; }
+
 static int idx_fit(int v, int lo, int hi, int own) { return v >= lo && v < hi ? v : own >= lo && own < hi ? own : 0; }
 
 void coop_ene_idx_fit(CoopEneIdx* v, const CoopEneIdx* own, int obj_num)
@@ -1104,6 +1161,8 @@ void coop_ene_idx_fit(CoopEneIdx* v, const CoopEneIdx* own, int obj_num)
     v->flr_nob = idx_fit(v->flr_nob, -2, 30, own->flr_nob);
     v->wpnr_no = idx_fit(v->wpnr_no, 0, 23, own->wpnr_no);   /* WpnTab, DmgReact, WpnDamageTbl, Combo_Eff ... (as EV_ENE_HIT) */
     v->wpnl_no = idx_fit(v->wpnl_no, 0, 23, own->wpnl_no);
+    v->comb_wep = idx_fit(v->comb_wep, 0, 23, own->comb_wep);   /* the weapon of the last hit, a wpnr_no (zonzon1.c bhEne_CalcDamage): the
+                                                                   enemies' own damage tables (en19, en29 DmgDat[], the wp_tbl of others) */
     v->djnt_no = idx_fit(v->djnt_no, -1, n, own->djnt_no);   /* mlwP->owP[], BloodTbl[] */
     v->lok_jno = idx_fit(v->lok_jno, 0, n, own->lok_jno);    /* mlwP->owP[] (pwksub.c) */
     for (k = 0; k < 8; k++) v->clp_jno[k] = (signed char)idx_fit(v->clp_jno[k], -1, n, own->clp_jno[k]);   /* -1 ends the list */

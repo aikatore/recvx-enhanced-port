@@ -636,6 +636,8 @@ typedef struct CoopHello {              /* PKT_HELLO / PKT_HELLO_ACK: as large a
                                            COOP_HS_RATE an answered one stays at least 3 s, however many come */
 #define COOP_HS_RATE 20                 /* host: new handshakes a second (the budget's refill, also its burst) */
 #define COOP_HS_TTL 10000               /* ms an unproven handshake is kept */
+#define COOP_HS_ADDR 4                  /* unproven handshakes an address may have open (any port), its oldest out first: one begun
+                                           in a joiner's name does not take that joiner's own away (it took four at once) */
 #define COOP_GUARD_N 32                 /* addresses whose failures are remembered (oldest first out) */
 #define COOP_GUARD_MIN 250              /* ms a failed address waits after its first failure, doubled per failure ... */
 #define COOP_GUARD_MAX 60000            /* ... up to a minute */
@@ -655,7 +657,8 @@ typedef struct __attribute__((aligned(8))) CoopHs {
     RdvSession ses;                     /* first, 8-aligned: rdv_seal counts tx_ctr atomically (no split lock on 32-bit x86) */
     uint32_t ip; uint16_t port;         /* network byte order (NetAddr) */
     uint8_t state;
-    uint8_t sk[32];                     /* joiner, HS_HELLO: our secret until the answer */
+    uint8_t bad;                        /* host, HS_KEYED: a datagram that did not open came for it (counted once, CoopGuard) */
+    uint8_t sk[32];                     /* joiner, hs[0]: our secret until the host is proven */
     uint8_t yj[32], yh[32];             /* both public values (the host answers a repeated HELLO with the same yh) */
     uint32_t t;                         /* made / last opened datagram (ms) */
 } CoopHs;
@@ -663,13 +666,15 @@ typedef struct CoopDirect {
     int host;
     uint8_t g[32];                      /* the code's generator */
     char code[COOP_CODE_LEN + 1];
-    CoopHs hs[COOP_HS_N];               /* a joiner uses hs[0]: the host */
+    CoopHs hs[COOP_HS_N];               /* a joiner: hs[0] our HELLO, the others an entry per answer to it. An answer proves nothing
+                                           (anyone may send one in the host's name): the first whose keys open a datagram is the host's */
+    unsigned int turn;                  /* joiner, more than one answer: whose keys the next datagram goes with */
     CoopGuard guard;
 } CoopDirect;
 enum { COOP_DIN_RAW = -1, COOP_DIN_WRONG = -2 };
 void coop_direct_init(CoopDirect* d, int host, const char* code);   /* code normalized (rdv_code_norm) */
 void coop_direct_wipe(CoopDirect* d);                               /* every key gone */
-/* joiner: the HELLO for the host at ip:port (the same key until it answers); 0 without randomness */
+/* joiner: the HELLO for the host at ip:port (the same key until the host is proven); 0 without randomness */
 int coop_direct_hello(CoopDirect* d, uint32_t ip, uint16_t port, CoopHello* out);
 /* a datagram from ip:port, in place (cap bytes in buf): > 0 a game datagram opened with its keys, its
    length; 0 nothing more (a handshake answered: reply/reply_n to send back, or dropped);
@@ -677,6 +682,7 @@ int coop_direct_hello(CoopDirect* d, uint32_t ip, uint16_t port, CoopHello* out)
    COOP_DIN_WRONG a sender with keys of another code (the host rejects it; it waits, CoopGuard). */
 int coop_direct_in(CoopDirect* d, uint32_t ip, uint16_t port, uint32_t now, uint8_t* buf, int n, int cap, CoopHello* reply, int* reply_n);
 int coop_direct_ready(const CoopDirect* d, uint32_t ip, uint16_t port);   /* keys for this address (we may send) */
+int coop_direct_proven(const CoopDirect* d, uint32_t ip, uint16_t port);  /* ... and a datagram from there opened with them */
 int coop_direct_seal(CoopDirect* d, uint32_t ip, uint16_t port, const void* in, int n, uint8_t* out, int cap);   /* length, 0: no keys */
 void coop_direct_forget(CoopDirect* d, uint32_t ip, uint16_t port);   /* its keys gone (a removed partner) */
 #define COOP_DIRECT_OVER RDV_E2E_OVER   /* bytes a sealed datagram adds */
@@ -805,6 +811,10 @@ int coop_insn_len_raw(const uint8_t* p);    /* bytes of the instruction at p, 0 
 int coop_op_cond(int op);                   /* tests: continue or skip, nothing else */
 int coop_op_flow(int op);                   /* End IfelCk ElseCk Endif, loops, Sleep, EvtNext, EvtEnd */
 int coop_op_replay(const uint8_t* p);       /* an action a partner's world event may run here */
+/* the actions of a partner's block one by one, in its list's order (*work 0 before the first): 1 = this one runs here.
+   A controller op (100..105) acts on the work the last LoadWork selected: it runs only behind a LoadWork of this list that
+   ran - not behind a refused one (the player's), and not without one (the work some other script selected last) */
+int coop_trig_step(const uint8_t* p, int* work);
 /* the actions `ops` (script offsets) are instruction starts in [then0, then1) of script `d`
    (length `size`), in increasing order; 1 = fine */
 int coop_trig_ops_ok(const uint8_t* d, int size, int then0, int then1, const uint16_t* ops, int n);
@@ -839,7 +849,26 @@ int coop_grab_ply_ok(int mode0, int mode2);
 /* EV_ESTATE: the fields of an enemy's work its code (and ours) indexes with. coop_ene_idx_fit puts each one out of its range
    back to `own` (ours), or to 0 when ours is out of it too; obj_num: the enemy's model's (mlwP->owP[]). kdnidx, flr_snd, footeff
    and src_no ene_unpack keeps as ours (each game finds them itself); cpcl_no indexes nothing. */
-typedef struct CoopEneIdx { int flr_no, flr_nob, wpnr_no, wpnl_no, djnt_no, lok_jno; signed char clp_jno[8]; } CoopEneIdx;
+typedef struct CoopEneIdx { int flr_no, flr_nob, wpnr_no, wpnl_no, djnt_no, lok_jno, comb_wep; signed char clp_jno[8]; } CoopEneIdx;
+/* a pending event item's floor (EV_GRANT, the save region's GRANT0): 6 bits, flr_no & 0x3F of -2..29; 63 also "spot unknown" */
+int coop_grant_flr_ok(int v);
+int coop_grant_flr(int v);                  /* the floor it stands for */
+/* The save region (sys->version..save_end as the 32-bit game has it: EV_BLOB's game state, a card save; coop_glue.c pins
+   these offsets to SYS_WORK): what the game indexes tables with when it loads and plays it. A character, a difficulty, a
+   floor (rom->grand[flr_no + 2]), weapons < 23, a finite position, a room room_ok knows (stage, room, case), items < 156 in
+   the inventories and boxes, and word 0 of each of the four inventories: no item but the equipped slot, the index the
+   game reads and writes the weapon in the hand with (weapon.c bhCheckBullet, bhCountBullet; sub1.c): 0 none, the lighter's
+   1, the bag's 2..11. NULL: fine; else what is wrong. */
+enum { COOP_SV_PLY_ID = 8, COOP_SV_STG, COOP_SV_ROM, COOP_SV_RCASE, COOP_SV_POS, COOP_SV_FLR = 14, COOP_SV_MODE = 16, COOP_SV_ITM = 0x1F4,
+       COOP_SV_PLY_POS = 0x804, COOP_SV_WNO = 0x814, COOP_SV_SIZE = 0x834 };
+#define COOP_GRANT0 320                 /* sys->itm: COOP_GRANT_N pending event items of 5 words (coop_glue.c GRANT0) */
+#define COOP_GRANT_N 8
+const char* coop_save_check(const uint8_t* b, int (*room_ok)(int stg, int rom_no, int rcase));
+/* An entry number (sys->pos_no, sys->evt_posno[]) as an index into a room's posp[] of n entries, of which `fit` lie inside
+   the room file's data. Within n: as it is. Past it: the disc's own doors do that (7/3 has one entry and is entered at
+   1, 2 and 3: the game reads what follows in the room file), so as it is too while the read stays inside the room's data
+   - a number from a host or a save that points out of it: entry 0. */
+int coop_entry_fit(int no, int n, int fit);
 void coop_ene_idx_fit(CoopEneIdx* v, const CoopEneIdx* own, int obj_num);
 
 #ifdef __cplusplus
