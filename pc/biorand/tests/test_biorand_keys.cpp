@@ -16,7 +16,8 @@
 //    room is moved by a decision, sealed, or a door never moved whose target is used), no door into its own room, no
 //    room with doors into both visits of one place (twin rooms 7070 / A070), every connection named from both sides,
 //    and the sealed doors with no trigger to lock (script exits only) are counted.
-// Usage: test_biorand_keys [SEEDS [FIRST [REACH [locks|doors|doors,locks [RATIO]]]]] (default 60 seeds from 1, all
+//  - with "doors,presets": the ready-made profiles (data/cvx_presets.json) in turn, a seed each.
+// Usage: test_biorand_keys [SEEDS [FIRST [REACH [locks|doors|doors,locks|doors,presets [RATIO]]]]] (default 60 seeds from 1, all
 // re-checked; the proof: 10000, 1000). Debug aids: BRN_DUMP=1 prints a failing seed's log and the doors the walk stopped
 // at, BRN_LOG=1 every seed's log.
 #include "../capi.h"
@@ -35,6 +36,9 @@
 
 static const char kDefinition[] = {
 #include "brn_options.inc"
+};
+static const char kPresets[] = {
+#include "brn_presets.inc"
 };
 static const char kMap[] = {
 #include "cvx_map.inc"
@@ -426,6 +430,7 @@ int main(int argc, char** argv)
             v[(size_t)brn_def_find(&def, "locks/ratio")] = (atoi(argv[5]) - it.min) / it.step;
         }
     }
+    BjNode* presets = argc > 4 && strstr(argv[4], "presets") ? bj_parse(kPresets, sizeof(kPresets) - 1, err, sizeof(err)) : nullptr;
     int fails = 0, unreached = 0, worstAttempts = 0, worstSeed = 0, doorFails = 0, scriptSealed = 0, doorAttempts = 0, maxLines = 0;
     g_doors = doors;
     unsigned long long maxSteps = 0, checks = 0, stepsSum = 0;
@@ -433,6 +438,13 @@ int main(int argc, char** argv)
     std::map<int, int> attemptsHist;
     for (int s = first; s < first + seeds; s++)
     {
+        if (presets)
+        {
+            const BjNode* p = bj_at(presets, (s - first) % presets->n);
+            BrnCounts c = brn_cfg_read(&def, bj_get(p, "config"), v.data());
+            if (c.ignored || v[(size_t)brn_def_find(&def, "doors/random")] != doors)   // (the walk goes by the mode's doors)
+                printf("FAIL the preset %s: %d values not known, or not with random doors\n", bj_str(bj_get(p, "name")), c.ignored), fails++;
+        }
         brn::GenLog log;
         brn::ModBuilder mod;
         brn::GenHooks hooks;

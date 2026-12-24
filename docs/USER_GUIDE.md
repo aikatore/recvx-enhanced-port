@@ -778,6 +778,15 @@ A profile holds the options, not the seed. Its page can also overwrite, rename a
 folder, `biorand/profiles/`. Put a file you got from somebody else there (**OPEN PROFILE FOLDER** opens it) and it shows
 in the list.
 
+### Ready-made profiles
+
+RUN also has three profiles to start from. Choose one, look at what it changes, then **USE THESE OPTIONS**. After that
+change whatever you like and keep your version with **SAVE OPTIONS AS...**; the ready-made one stays as it is.
+
+- **Relaxed**: more healing and ammo, two weapons to start with, mostly zombies.
+- **Survival**: little ammo and weak healing, only a handgun to start with, tougher enemies.
+- **Chaos**: all rooms, any enemy anywhere and more of them, random looks and voices, a random start.
+
 ### Options worth knowing
 
 - **Randomize Doors** (on): the doors of the game lead to other rooms. **Number of Segments** cuts the game into parts at

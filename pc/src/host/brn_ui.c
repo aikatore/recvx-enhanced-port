@@ -473,6 +473,14 @@ int prof_load(const char* dir, const char* name, const BrnDef* d, int* v, int* l
     return 0;
 }
 
+int prof_preset(const BjNode* p, const BrnDef* d, int* v)
+{
+    BrnCounts c = brn_cfg_read(d, bj_get(p, "config"), v);
+    bu_order(d, v);
+    bu_gate(d, v);
+    return c.ignored;
+}
+
 static int fill(FILE* f, void* ud) { return fputs((const char*)ud, f) < 0 ? -1 : 0; }
 int prof_save(const char* dir, const char* name, const BrnDef* d, const int* v)
 {
