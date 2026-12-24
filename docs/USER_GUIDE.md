@@ -125,9 +125,8 @@ pad plays without a controller ([ANDROID.md](ANDROID.md#touch-controls)).
 | Weapon shortcuts ([below](#weapon-shortcuts)) | 1-8; hold C | hold right stick click |
 
 On the keyboard, 9 and 0 are the PS2's L2 and R2. Walking into stairs climbs them (Auto-climb
-Stairs). With the Modern controls (also Combined's stick) and in third person, walking or running
-into a box, or the statue in the basement below the torture chamber, pushes it; with Classic only walking does, as on
-the PS2.
+Stairs). Walking or running into a box (or other pushable object, as the statue in the basement below the
+torture chamber) pushes it; on the PS2 only walking did.
 
 ### Modern controls (fixed cameras)
 

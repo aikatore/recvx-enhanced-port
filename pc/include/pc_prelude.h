@@ -458,7 +458,7 @@ void knife_game_exit(void);   /* cheat_game_exit (bhExitGame): the knife's state
 void tps_game_exit(void);     /* cheat_game_exit (bhExitGame): the third-person camera of that game goes (tps_glue.c) */
 /* modern controls for the fixed cameras (pc/glue/modern_glue.c): nothing while they are off */
 unsigned int modern_pad(unsigned int pad);   /* pad.c bhSetPad, before knife_pad */
-unsigned int push_pad(unsigned int pad);     /* ... after modern_pad: no run against something pushable */
+unsigned int push_pad(unsigned int pad);     /* ... after modern_pad, any controls: no run against something pushable */
 extern int push_touch;                       /* objitm.c bhObj007: the player stands against the turning statue */
 void  modern_player(void);                    /* player.c bhControlPlayer, after the mode handler */
 /* reload button (pc/glue/reload_glue.c) */

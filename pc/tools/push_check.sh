@@ -5,8 +5,8 @@
 #     to turn it half round, which plays the scene that ends the trap. modern: the fixed cameras' Modern controls (the
 #     stick follows the turn); tps: third person; fp: first person (its view stays, so only the turn's start is asked for).
 #   the crate of RM_1080 (a box, bhObj001): box: Modern; boxtps: third person.
-#   the original controls as on the PS2: classic: the walk turns the statue; classicrun, boxrun: with the run button held
-#     nothing moves.
+#   the original controls: classic: the walk turns the statue; classicrun, boxrun: the same and the crate with the run
+#     button held (on the PS2 nothing moves then).
 # The ctest push_check (label disc).
 #   pc/tools/push_check.sh [OUT]
 # Environment: RECVX_ISO (disc image; exit 77 without one), RECVX_BIN (binary, default build/pc/recvx). OUT must not
@@ -41,7 +41,7 @@ run fp 1200 "$tps\ntps_first_person = 1" $statue RECVX_VPAD="1:leftx=0" RECVX_TP
 run box 900 "fixed_cam_controls = 1" $box RECVX_VPAD="1:leftx=0,460:leftx=-0.9+lefty=-0.44"
 run boxtps 900 "$tps" $box RECVX_VPAD="1:leftx=0" RECVX_TPS_STICKS="1:0:0:0:0,460:0:1:0:0"
 run classic 1500 "fixed_cam_controls = 0" $statue RECVX_INPUT="$ng,960:up"
-run classicrun 1200 "fixed_cam_controls = 0" $statue RECVX_INPUT="$ng,960:up+circle"
+run classicrun 1500 "fixed_cam_controls = 0" $statue RECVX_INPUT="$ng,960:up+circle"
 run boxrun 900 "fixed_cam_controls = 0" $box RECVX_INPUT="$ng,460:up+circle"
 wait
 fail=0
@@ -59,6 +59,6 @@ check fp "a full stick turns it in first person" "turn > 60"
 check box "a full stick pushes a box" "box > 10"
 check boxtps "a full stick pushes a box in third person" "box > 10"
 check classic "Classic: walking turns the statue" "scene"
-check classicrun "Classic: running does not, as on the PS2" "ran > 60 && !turn"
-check boxrun "Classic: running does not push a box, as on the PS2" "ran > 60 && !box"
+check classicrun "Classic: the run button held turns it too" "scene"
+check boxrun "Classic: the run button held pushes a box" "box > 10"
 exit $fail
