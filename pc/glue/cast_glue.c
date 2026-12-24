@@ -26,6 +26,7 @@
 #include "../src/host/actors.h"
 #include "../src/host/cast.h"
 #include "../src/host/enemies.h"
+#include "../src/host/enemymdl.h"
 #include "../src/host/brn.h"
 #include "../src/host/modpack.h"
 #include "../src/host/fileio.h"
@@ -136,6 +137,11 @@ static int cast_want(const EnemyOpts* o, int room, int k, int id, int ver, int i
     int j, m, look;
     if ((*c = cast_character(id, ver)) < 0) *c = cast_creature(room, k, id);   /* (a creature only a cutscene shows) */
     if (*c < 0 && cast_scene_zombie(room, k, id)) *c = CAST_CROWD;   /* (a zombie only a cutscene shows) */
+    if (*c >= CAST_CHARACTERS && (look = brn_enemy_looks(EM_CATS)) >= 0) {   /* (a native BioRand run says it: one model per creature, a zombie each) */
+        unsigned each = pack_ini()->looks_each ? (unsigned)room + 1 : 0;
+        if (look) look = brn_enemy_look(EM_CATS, each * 256 + (unsigned)*c, *c == CAST_CROWD ? (unsigned)k : 0);
+        return look > 0 ? look_index(look, -1) : -1;
+    }
     if (*c < 0 || (*c >= CAST_CHARACTERS && !enemy_cast_creatures(o))) return -1;
     look = *c >= 2 && *c < CAST_CHARACTERS ? brn_look(*c, room) : -1;   /* (a native BioRand run says who it is: before the cast, also without it) */
     if (*c >= 2 && *c < CAST_CHARACTERS && !o->cast && look < 0) return own_look(*c, id);   /* (the cast off: the character's own look) */

@@ -177,6 +177,35 @@
             { "id": "enemies/selection", "label": "Enemy Selection", "description": "Mild: enemies like the room's own. Wild: any enemy. Custom: your rates.", "type": "dropdown", "options": ["Wild", "Mild", "Custom"], "default": "Mild" },
             { "id": "enemies/extra", "label": "Extra Enemies", "description": "Up to this many more enemies in a room.", "type": "range", "min": 0, "max": 8, "step": 1, "default": 0 }
           ]
+        },
+        {
+          "label": "Enemy Rates",
+          "items": [
+            { "id": "enemies/rate/zombie", "label": "Zombie", "description": "How often an enemy is this one, with Enemy Selection: Custom.", "type": "range", "min": 0, "max": 10, "step": 1, "default": 5 },
+            { "id": "enemies/rate/cerberus", "label": "Cerberus", "description": "How often an enemy is this one, with Enemy Selection: Custom.", "type": "range", "min": 0, "max": 10, "step": 1, "default": 4 },
+            { "id": "enemies/rate/bandersnatch", "label": "Bandersnatch", "description": "How often an enemy is this one, with Enemy Selection: Custom.", "type": "range", "min": 0, "max": 10, "step": 1, "default": 4 },
+            { "id": "enemies/rate/hunter", "label": "Hunter", "description": "How often an enemy is this one, with Enemy Selection: Custom.", "type": "range", "min": 0, "max": 10, "step": 1, "default": 2 },
+            { "id": "enemies/rate/sweeper", "label": "Sweeper", "description": "How often an enemy is this one, with Enemy Selection: Custom.", "type": "range", "min": 0, "max": 10, "step": 1, "default": 2 },
+            { "id": "enemies/rate/blackwidow", "label": "Black Widow", "description": "How often an enemy is this one, with Enemy Selection: Custom.", "type": "range", "min": 0, "max": 10, "step": 1, "default": 3 },
+            { "id": "enemies/rate/anatomist", "label": "Anatomist Zombie", "description": "How often an enemy is this one, with Enemy Selection: Custom.", "type": "range", "min": 0, "max": 10, "step": 1, "default": 2 },
+            { "id": "enemies/rate/tyrant", "label": "Tyrant", "description": "How often an enemy is this one, with Enemy Selection: Custom.", "type": "range", "min": 0, "max": 10, "step": 1, "default": 2 },
+            { "id": "enemies/rate/giantblackwidow", "label": "Giant Black Widow", "description": "How often an enemy is this one, with Enemy Selection: Custom.", "type": "range", "min": 0, "max": 10, "step": 1, "default": 1 },
+            { "id": "enemies/rate/bat", "label": "Bat", "description": "How often an enemy is this one, with Enemy Selection: Custom.", "type": "range", "min": 0, "max": 10, "step": 1, "default": 3 },
+            { "id": "enemies/rate/spotter", "label": "Spotter", "description": "How often an enemy is this one, with Enemy Selection: Custom.", "type": "range", "min": 0, "max": 10, "step": 1, "default": 2 },
+            { "id": "enemies/rate/mutatedsteve", "label": "Mutated Steve", "description": "How often an enemy is this one, with Enemy Selection: Custom.", "type": "range", "min": 0, "max": 10, "step": 1, "default": 1 }
+          ]
+        },
+        {
+          "label": "Enemy Models",
+          "items": [
+            { "id": "looks/enemy/zombie", "label": "Zombies", "description": "The model this enemy wears. Moves, hits and sounds stay.", "type": "model", "default": "default" },
+            { "id": "looks/enemy/anatomist", "label": "Anatomist Zombie", "description": "The model this enemy wears. Moves, hits and sounds stay.", "type": "model", "default": "default" },
+            { "id": "looks/enemy/hunter", "label": "Hunter", "description": "The model this enemy wears. Moves, hits and sounds stay.", "type": "model", "default": "default" },
+            { "id": "looks/enemy/sweeper", "label": "Sweeper", "description": "The model this enemy wears. Moves, hits and sounds stay.", "type": "model", "default": "default" },
+            { "id": "looks/enemy/bandersnatch", "label": "Bandersnatch", "description": "The model this enemy wears. Moves, hits and sounds stay.", "type": "model", "default": "default" },
+            { "id": "looks/enemy/tyrant", "label": "Tyrant", "description": "The model this enemy wears. Moves, hits and sounds stay.", "type": "model", "default": "default" },
+            { "id": "looks/enemy/pool", "label": "Models to Draw From", "description": "The models the enemies on Random are drawn from.", "type": "model", "default": "#zombie #monster -umbrella/* -darkside/* -dreamcast/* -outbreak2/*" }
+          ]
         }
       ]
     },
@@ -184,36 +213,35 @@
       "label": "Characters",
       "groups": [
         {
-          "label": "Looks and Voices",
+          "label": "Played by You",
           "items": [
-            { "id": "cast/random", "label": "Randomize Cutscene Cast", "description": "Other characters' looks in the cutscenes.", "type": "switch", "default": false },
-            { "id": "voices/random", "label": "Voices Match Used Character", "description": "The voices follow the looks.", "type": "switch", "default": false },
-            { "id": "appearance/random", "label": "Random Look", "description": "Claire and Chris get a random look.", "type": "switch", "default": false }
+            { "id": "looks/claire", "label": "Claire", "description": "The model Claire wears in the whole game, also in cutscenes.", "type": "model", "default": "default" },
+            { "id": "looks/chris", "label": "Chris", "description": "The model Chris wears in the whole game, also in cutscenes.", "type": "model", "default": "default" }
           ]
         },
         {
-          "label": "Characters by Model",
+          "label": "In Cutscenes",
           "items": [
-            { "id": "looks/player", "label": "Your Look", "description": "Who you look like as Claire and Chris, also in their cutscenes. Random draws from the models chosen below.", "type": "model", "default": "default" },
-            { "id": "looks/claire", "label": "Claire's Look", "description": "Claire's model in the whole game, over Your Look.", "type": "model", "default": "default" },
-            { "id": "looks/chris", "label": "Chris's Look", "description": "Chris's model in the whole game, over Your Look.", "type": "model", "default": "default" },
-            { "id": "looks/steve", "label": "Steve's Look", "description": "Steve's model in the cutscenes.", "type": "model", "default": "default" },
-            { "id": "looks/wesker", "label": "Wesker's Look", "description": "Wesker's model in the cutscenes.", "type": "model", "default": "default" },
-            { "id": "looks/alfred", "label": "Alfred's Look", "description": "Alfred's model in the cutscenes.", "type": "model", "default": "default" },
-            { "id": "looks/alexia", "label": "Alexia's Look", "description": "Alexia's model in the cutscenes.", "type": "model", "default": "default" },
-            { "id": "looks/rodrigo", "label": "Rodrigo's Look", "description": "Rodrigo's model in the cutscenes.", "type": "model", "default": "default" }
+            { "id": "looks/steve", "label": "Steve", "description": "The model Steve wears in the cutscenes.", "type": "model", "default": "default" },
+            { "id": "looks/wesker", "label": "Wesker", "description": "The model Wesker wears in the cutscenes.", "type": "model", "default": "default" },
+            { "id": "looks/alfred", "label": "Alfred", "description": "The model Alfred wears in the cutscenes.", "type": "model", "default": "default" },
+            { "id": "looks/alexia", "label": "Alexia", "description": "The model Alexia wears in the cutscenes.", "type": "model", "default": "default" },
+            { "id": "looks/rodrigo", "label": "Rodrigo", "description": "The model Rodrigo wears in the cutscenes.", "type": "model", "default": "default" },
+            { "id": "cast/monsters", "label": "Monsters", "description": "The monsters only cutscenes show get a random model, from the enemies' models.", "type": "switch", "default": false }
           ]
         },
         {
           "label": "Random Models",
           "items": [
-            { "id": "looks/pool", "label": "Random Looks From", "description": "The models a random look is drawn from.", "type": "model", "default": "#human -@outbreak-npc" },
-            { "id": "looks/umbrella", "label": "Umbrella Chronicles", "description": "Random looks may be models of this game. A player who has not imported it sees the original characters.", "type": "switch", "default": false },
-            { "id": "looks/darkside", "label": "Darkside Chronicles", "description": "Random looks may be models of this game. A player who has not imported it sees the original characters.", "type": "switch", "default": false },
-            { "id": "looks/dreamcast", "label": "Dreamcast", "description": "Random looks may be models of this game. A player who has not imported it sees the original characters.", "type": "switch", "default": false },
-            { "id": "looks/outbreak2", "label": "Outbreak File #2", "description": "Random looks may be models of this game. A player who has not imported it sees the original characters.", "type": "switch", "default": false },
+            { "id": "looks/pool", "label": "Models to Draw From", "description": "The models the characters on Random are drawn from.", "type": "model", "default": "#human -umbrella/* -darkside/* -dreamcast/* -outbreak2/*" },
             { "id": "looks/unique", "label": "Everyone Different", "description": "No two characters get the same random look.", "type": "switch", "default": true },
             { "id": "looks/change", "label": "Keep Their Look", "description": "Whole Game: a random look stays all game. New Each Scene: the others get a new one in every room.", "type": "dropdown", "options": ["Whole Game", "New Each Scene"], "default": "Whole Game" }
+          ]
+        },
+        {
+          "label": "Voices",
+          "items": [
+            { "id": "voices/random", "label": "Voices Match Used Character", "description": "The voices follow the looks.", "type": "switch", "default": false }
           ]
         }
       ]
@@ -227,6 +255,18 @@
       "locks/random": "items/random",
       "locks/ratio": "locks/random",
       "enemies/selection": "enemies/random",
+      "enemies/rate/zombie": "enemies/random",
+      "enemies/rate/cerberus": "enemies/random",
+      "enemies/rate/bandersnatch": "enemies/random",
+      "enemies/rate/hunter": "enemies/random",
+      "enemies/rate/sweeper": "enemies/random",
+      "enemies/rate/blackwidow": "enemies/random",
+      "enemies/rate/anatomist": "enemies/random",
+      "enemies/rate/tyrant": "enemies/random",
+      "enemies/rate/giantblackwidow": "enemies/random",
+      "enemies/rate/bat": "enemies/random",
+      "enemies/rate/spotter": "enemies/random",
+      "enemies/rate/mutatedsteve": "enemies/random",
       "items/weapon/enabled/weapon/handgun": "items/random",
       "items/weapon/enabled/weapon/glock17": "items/random",
       "items/weapon/enabled/weapon/shotgun": "items/random",

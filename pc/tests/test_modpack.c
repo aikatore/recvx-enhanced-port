@@ -71,6 +71,11 @@ int main(int argc, char** argv)
           m.look[BRN_ROLE_WESKER] == BRN_DRAW_DEFAULT);
     CHECK(parse("[run]\nlook_player = umbrella/nobody\nlook_steve =\npool_wesker = xyz\nlooks_unique = 7\n", &m) == 4 &&
           !m.look[BRN_ROLE_PLAYER] && !m.look[BRN_ROLE_STEVE] && !m.look[BRN_ROLE_WESKER]);
+    /* the enemies: whether the run says how they look, and the "Custom" rates */
+    CHECK(m.opt[RUN_MONSTERS] == -1 && !m.enemy_rates[0]);
+    CHECK(parse("[run]\ncast_monsters = 0\nenemy_rates = 1:5 5.0:2 v1:1\nlook_zombie = cvx/steve\n", &m) == 0 && m.opt[RUN_MONSTERS] == 0 &&
+          !strcmp(m.enemy_rates, "1:5 5.0:2 v1:1") && m.look[BRN_ROLE_ENEMY] == brn_look_num("cvx/steve"));
+    CHECK(parse("[run]\ncast_monsters = 2\nenemy_rates = 1:5 %n\n", &m) == 2 && m.opt[RUN_MONSTERS] == -1 && !m.enemy_rates[0]);
     /* [locks] (native BioRand M7: pc/glue/doorlock_glue.c): the four kinds, hex rooms, bad lines counted and skipped */
     CHECK(m.nlocks == 0);
     CHECK(parse("[locks]\n1000:3 = side 470\n10E0:12 = key 84 463 717\n7050:0 = unlock 470\nA1F0:254 = blocked\n1040:1 = key 67 464 0\n", &m) == 0);

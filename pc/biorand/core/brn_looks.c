@@ -31,7 +31,8 @@ static const struct { const char* name; unsigned char tag; } tags[] = {
 #define TAGS ((int)(sizeof(tags) / sizeof(tags[0])))
 enum { G_TAG, G_CHARACTER, G_BEGIN };   /* BrnGroup.type; a: the tag, the person, the first model with that beginning (b: how long) */
 
-const char* const brn_role_name[BRN_ROLES] = { "player", "claire", "chris", "steve", "wesker", "alfred", "alexia", "rodrigo" };
+const char* const brn_role_name[BRN_ROLES] = { "player", "claire", "chris", "steve", "wesker", "alfred", "alexia", "rodrigo",
+                                               "zombie", "anatomist", "hunter", "sweeper", "bandersnatch", "tyrant", "monsters" };
 const char* const brn_game_name[BRN_GAMES] = { "umbrella", "darkside", "dreamcast", "outbreak2" };
 
 int brn_set_count(const BrnSet* s)
@@ -310,7 +311,9 @@ int brn_look_unpack(const unsigned char* p, int n, int* i, BrnLook* l)
 }
 
 /* ---------------------------------------------------------------- the draw */
-unsigned brn_looks_make(BrnLooks* o, const BrnLook role[BRN_ROLES], const BrnLook* pool, unsigned games, int unique, unsigned seed)
+int brn_look_acts(int num) { return num >= 1 && num <= MODELS && !(models[num - 1].tags & CT_OWNMOTION); }   /* (no human skeleton) */
+
+unsigned brn_looks_make(BrnLooks* o, const BrnLook role[BRN_ROLES], const BrnLook* const pool[2], int unique, unsigned seed)
 {
     unsigned empty = 0;
     memset(o, 0, sizeof(*o));
@@ -320,12 +323,8 @@ unsigned brn_looks_make(BrnLooks* o, const BrnLook role[BRN_ROLES], const BrnLoo
         if (role[r].kind == BRN_LOOK_ORIGINAL) o->role[r].num = BRN_DRAW_ORIGINAL;
         if (role[r].kind == BRN_LOOK_MODEL) o->role[r].num = (short)role[r].num;
         if (role[r].kind != BRN_LOOK_RANDOM && role[r].kind != BRN_LOOK_LIST) continue;
-        brn_look_set(role[r].kind == BRN_LOOK_RANDOM ? pool : &role[r], &o->role[r].pool);
-        for (int m = 1; m <= MODELS; m++) {
-            int g = brn_look_game(m);
-            if ((models[m - 1].tags & CT_OWNMOTION)   /* (no human skeleton: cannot act a person's part) */
-                || (g >= 0 && !(games >> g & 1))) brn_set_del(&o->role[r].pool, m);
-        }
+        brn_look_set(role[r].kind == BRN_LOOK_RANDOM ? pool[r >= BRN_PERSONS] : &role[r], &o->role[r].pool);
+        for (int m = 1; m <= MODELS; m++) if (!brn_look_acts(m)) brn_set_del(&o->role[r].pool, m);
         if (brn_set_count(&o->role[r].pool)) o->role[r].num = BRN_DRAW_POOL;
         else empty |= 1u << r;
     }
@@ -358,11 +357,12 @@ void brn_looks_draw(const BrnLooks* o, unsigned scene, short num[BRN_ROLES])
         int m = o->role[r].num;
         if (m > MODELS || m < BRN_DRAW_POOL) m = BRN_DRAW_DEFAULT;
         num[r] = (short)m;
+        if (r >= BRN_PERSONS) continue;   /* (an enemy takes nobody's look away) */
         if (m == BRN_DRAW_POOL || (m <= 0 && r == BRN_ROLE_PLAYER)) continue;
         model[n] = m > 0 ? m : 0;
         person[n++] = m <= 0 ? brn_role_name[r] : person_of(m)->person == 1 ? models[m - 1].character : NULL;
     }
-    for (int r = 0; r < BRN_ROLES; r++) {
+    for (int r = 0; r < BRN_PERSONS; r++) {
         uint64_t h = mix(mix(mix(o->seed) + (uint64_t)r) + (r <= BRN_ROLE_CHRIS ? 0 : scene)), best[2] = { 0, 0 };
         int got[2] = { 0, 0 };   /* 0: the best still free, 1: of all */
         if (num[r] != BRN_DRAW_POOL) continue;
@@ -380,6 +380,29 @@ void brn_looks_draw(const BrnLooks* o, unsigned scene, short num[BRN_ROLES])
     }
 }
 
+/* an enemy: the room draws a few models as above, and its slots take them in turn (enemymdl.h emodel_pick's way: a room does
+   not load a model per enemy, and neighbours differ) */
+int brn_looks_enemy(const BrnLooks* o, int r, unsigned room, unsigned slot)
+{
+    uint64_t h, best[BRN_ROOM_LOOKS];
+    int got[BRN_ROOM_LOOKS], n = 0;
+    if (r < BRN_PERSONS || r >= BRN_ROLES) return BRN_DRAW_DEFAULT;
+    if (o->role[r].num != BRN_DRAW_POOL) return o->role[r].num > MODELS || o->role[r].num < BRN_DRAW_POOL ? BRN_DRAW_DEFAULT : o->role[r].num;
+    h = mix(mix(mix(o->seed) + (uint64_t)r) + room);
+    for (int m = 1; m <= MODELS; m++) {
+        uint64_t p = mix(h + (uint64_t)m);
+        int k = n;
+        if (!brn_set_has(&o->role[r].pool, m)) continue;
+        while (k > 0 && p > best[k - 1]) k--;
+        if (k >= BRN_ROOM_LOOKS) continue;
+        n += n < BRN_ROOM_LOOKS;
+        for (int j = n - 1; j > k; j--) { best[j] = best[j - 1]; got[j] = got[j - 1]; }
+        best[k] = p;
+        got[k] = m;
+    }
+    return n ? got[(h % (unsigned)n + slot % (unsigned)n) % (unsigned)n] : BRN_DRAW_DEFAULT;
+}
+
 int brn_looks_ini(const BrnLooks* o, int each, char* out, size_t cap)
 {
     short num[BRN_ROLES];
@@ -391,7 +414,7 @@ int brn_looks_ini(const BrnLooks* o, int each, char* out, size_t cap)
 #define PUT(...) do { int k_ = snprintf(out + at, cap - at, __VA_ARGS__); if (k_ < 0 || (size_t)k_ >= cap - at) return -1; at += (size_t)k_; } while (0)
     PUT("looks_seed = %u\nlooks_unique = %d\nlooks_each = %d\n", o->seed, !!o->unique, !!each);
     for (int r = 0; r < BRN_ROLES; r++) {
-        if (each && r > BRN_ROLE_CHRIS && o->role[r].num == BRN_DRAW_POOL) {
+        if ((r >= BRN_PERSONS || (each && r > BRN_ROLE_CHRIS)) && o->role[r].num == BRN_DRAW_POOL) {
             PUT("pool_%s = ", brn_role_name[r]);
             for (int b = 0; b <= MODELS / 8; b++) PUT("%02x", (unsigned)(o->role[r].pool.w[b / 4] >> b % 4 * 8 & 0xFF));
             PUT("\n");

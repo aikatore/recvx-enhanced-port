@@ -21,8 +21,8 @@ extern "C" {
 enum { BRN_SWITCH, BRN_RANGE, BRN_PERCENT, BRN_DROPDOWN, BRN_MODEL };
 #define BRN_PAGES 6     /* at most (the menu's categories) */
 #define BRN_ITEMS 160
-#define BRN_CFG_MAX (128 << 10)   /* a canonical configuration's text fits, with its NUL (every model named in each of the 9
-                                     looks: about 115000). Not for a stack: Windows' and Android's are small */
+#define BRN_CFG_MAX (224 << 10)   /* a canonical configuration's text fits, with its NUL (every model named in each of the 15
+                                     looks: about 195000). Not for a stack: Windows' and Android's are small */
 
 struct BrnPool;   /* the model values given out so far */
 typedef struct BrnItem {

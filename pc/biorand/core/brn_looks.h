@@ -50,12 +50,16 @@ int  brn_look_num(const char* id);                                  /* 0: none *
 int  brn_look_listed(int num);                                      /* offered for a choice: neither hidden nor a double */
 const char* brn_look_name(int num, char* buf, size_t n);            /* "Jill Valentine (S.T.A.R.S.)", English */
 
-/* ---- the roles and their draw */
-enum { BRN_ROLE_PLAYER, BRN_ROLE_CLAIRE, BRN_ROLE_CHRIS, BRN_ROLE_STEVE, BRN_ROLE_WESKER, BRN_ROLE_ALFRED, BRN_ROLE_ALEXIA,
-       BRN_ROLE_RODRIGO, BRN_ROLES };
-extern const char* const brn_role_name[BRN_ROLES];                  /* "player", "claire", ...: looks/<name>, mod.ini look_<name> */
+int  brn_look_acts(int num);                                        /* shaped like a person: can stand in for one (not CT_OWNMOTION) */
+
+/* ---- the roles and their draw: the persons, then the enemies fought (enemymdl.h EM_*, in that order) and the monsters
+   only cutscenes show */
+enum { BRN_ROLE_PLAYER /* (runs made before a character had one row) */, BRN_ROLE_CLAIRE, BRN_ROLE_CHRIS, BRN_ROLE_STEVE, BRN_ROLE_WESKER,
+       BRN_ROLE_ALFRED, BRN_ROLE_ALEXIA, BRN_ROLE_RODRIGO, BRN_PERSONS, BRN_ROLE_ENEMY = BRN_PERSONS, BRN_ROLE_MONSTERS = BRN_ROLE_ENEMY + 6, BRN_ROLES };
+extern const char* const brn_role_name[BRN_ROLES];                  /* "claire", ..., "zombie", ...: looks/<name>, looks/enemy/<name>, mod.ini look_<name> */
 enum { BRN_GAME_UMBRELLA, BRN_GAME_DARKSIDE, BRN_GAME_DREAMCAST, BRN_GAME_OUTBREAK2, BRN_GAMES };
-extern const char* const brn_game_name[BRN_GAMES];                  /* "umbrella", ...: looks/<name>, the IDs' source */
+extern const char* const brn_game_name[BRN_GAMES];                  /* "umbrella", ...: the IDs' source */
+#define BRN_ROOM_LOOKS 3        /* the enemies of one kind in a room are drawn from this many models (enemymdl.h EM_ROOM_PICKS) */
 int  brn_look_game(int num);                                        /* BRN_GAME_* the model comes from, or -1: this game */
 #define BRN_DRAW_DEFAULT 0      /* a role's number: as without the option */
 #define BRN_DRAW_ORIGINAL (-1)  /* the game's own look */
@@ -65,10 +69,12 @@ typedef struct BrnLooks {
     int unique;                 /* a drawn role is nobody another role is */
     struct { short num; BrnSet pool; } role[BRN_ROLES];
 } BrnLooks;
-/* the options' values to roles with their pools: pool is looks/pool's (for "random"), games the imports ticked (1 <<
-   BRN_GAME_*: the others' models are not drawn; one chosen by itself stays). A pool with nothing left makes the role DEFAULT;
-   the bits returned say which */
-unsigned brn_looks_make(BrnLooks* o, const BrnLook role[BRN_ROLES], const BrnLook* pool, unsigned games, int unique, unsigned seed);
+/* the options' values to roles with their pools: "random" draws from pool[0] (looks/pool), the enemies and monsters from
+   pool[1] (looks/enemy/pool). A pool with nothing left makes the role DEFAULT; the bits returned say which */
+unsigned brn_looks_make(BrnLooks* o, const BrnLook role[BRN_ROLES], const BrnLook* const pool[2], int unique, unsigned seed);
+/* an enemy's model number (r BRN_ROLE_ENEMY + EM_*, or BRN_ROLE_MONSTERS), or BRN_DRAW_DEFAULT / _ORIGINAL: drawn from the
+   seed, the room and the slot alone */
+int  brn_looks_enemy(const BrnLooks* o, int r, unsigned room, unsigned slot);
 /* everybody's model number (or BRN_DRAW_DEFAULT / _ORIGINAL) in one scene (0: the whole game). The looks of
    those who are played (PLAYER, CLAIRE, CHRIS) are the same in every scene */
 void brn_looks_draw(const BrnLooks* o, unsigned scene, short num[BRN_ROLES]);

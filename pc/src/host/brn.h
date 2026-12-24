@@ -41,6 +41,11 @@ int      brn_opt(int what, int fallback);
    without the options), 0 the game's own look, also in place of a model not imported here, else its chr (actors.h) */
 int      brn_look(int c, int room);
 int      brn_look_own(int c);     /* Claire's (0) or Chris's (1) own setting is given, not only the player's */
+/* the enemies' of category c (enemymdl.h EM_*; EM_CATS: the monsters only cutscenes show): -1 the run says nothing (the user's
+   own Enemy Models count), 0 they stay themselves, 1 it has a model for them: brn_enemy_look, the one of slot `slot` in room
+   (any thing's number), as brn_look */
+int      brn_enemy_looks(int c);
+int      brn_enemy_look(int c, unsigned room, unsigned slot);
 unsigned brn_looks_key(void);     /* changes with the run's looks; 0: it has none */
 
 /* a save (biorand_glue.c) and a co-op host (coop_glue.c) name a run by its seed and the low bits of its id: shown and

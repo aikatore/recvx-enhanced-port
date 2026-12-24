@@ -99,13 +99,17 @@ namespace
     }
 
     // mod.ini [run]: the run's options of the port's own randomizers (host/modpack.h; brn.c enemy_opts, the cast, the
-    // voices, the look), so the game reads no run.json
+    // voices, the enemies' rates and whether the run says who looks like whom), so the game reads no run.json
     std::string RunOptions(const Def& def, const int* v)
     {
-        std::string s;
+        std::string s = "cast = 0\nappearance = 0\n";   // (the player's own switches: here every character's row says it)
         static const char* const keys[][2] = {{"enemies/random", "enemies"}, {"enemies/selection", "enemies_selection"},
-                                              {"enemies/extra", "enemies_extra"}, {"cast/random", "cast"},
-                                              {"voices/random", "voices"}, {"appearance/random", "appearance"}};
+                                              {"enemies/extra", "enemies_extra"}, {"cast/monsters", "cast_monsters"},
+                                              {"voices/random", "voices"}};
+        // enemies/rate/<name> by the game's kind (glue/enemyopt_glue.c kinds[], v1: variants[])
+        static const char* const rates[][2] = {{"zombie", "1"}, {"cerberus", "4"}, {"bandersnatch", "9"}, {"hunter", "5.0"},
+                                               {"sweeper", "5.1"}, {"blackwidow", "3"}, {"anatomist", "26"}, {"tyrant", "19"},
+                                               {"giantblackwidow", "23"}, {"bat", "7"}, {"spotter", "11"}, {"mutatedsteve", "v1"}};
         for (auto& k : keys)
         {
             int i = brn_def_find(&def.d, k[0]);
@@ -125,7 +129,17 @@ namespace
             }
             s += std::string(k[1]) + " = " + t + "\n";
         }
-        return s;
+        int sel = brn_def_find(&def.d, "enemies/selection");
+        if (sel < 0 || v[sel] != 2)   // (Custom)
+            return s;
+        s += "enemy_rates =";
+        for (auto& k : rates)
+        {
+            int i = brn_def_find(&def.d, (std::string("enemies/rate/") + k[0]).c_str());
+            if (i >= 0)
+                s += std::string(" ") + k[1] + ":" + std::to_string(v[i]);   // (0..10 in steps of 1: the index)
+        }
+        return s + "\n";
     }
 
     void Header(brn::GenLog& log, uint32_t seed, uint64_t id, const std::string& canon)

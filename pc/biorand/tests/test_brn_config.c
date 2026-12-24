@@ -12,6 +12,7 @@
 
 static int fails;
 #define GOLDEN_DRAWS 0xf4054c0093382290ull
+#define GOLDEN_ENEMIES 0xb94d78439bffe480ull
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); fails++; } } while (0)
 
 static BjNode* parse(const char* s) { char err[96]; return bj_parse(s, strlen(s), err, sizeof(err)); }
@@ -268,26 +269,29 @@ static void values(void)
 }
 
 static BrnLook look(const char* t) { BrnLook l; brn_look_parse(t, strlen(t), &l); return l; }
+#define OWN_GAME(t) t " -umbrella/* -darkside/* -dreamcast/* -outbreak2/*"
 static void draws(void)
 {
-    BrnLook role[BRN_ROLES], pool = look("#human -@outbreak-npc");
+    BrnLook role[BRN_ROLES], pool = look("#human -@outbreak-npc"), beasts = look("#zombie #monster"), own = look(OWN_GAME("#human"));
+    const BrnLook *const pools[2] = { &pool, &beasts }, *const mine[2] = { &own, &beasts };
     BrnLooks o, q;
     short a[BRN_ROLES], b[BRN_ROLES], c[BRN_ROLES];
     char ini[4096], *l, *e;
     uint64_t sum = 0;
     int each = 9, repeats = 0;
-    for (int r = 0; r < BRN_ROLES; r++) role[r] = look("random");
+    memset(role, 0, sizeof(role));
+    for (int r = 0; r < BRN_PERSONS; r++) role[r] = look("random");
     /* golden: the same IDs on every platform and with whatever is imported (the draw knows no imports). A change of these
        is a change of every run: BRN_GENERATOR_VERSION */
-    CHECK(!brn_looks_make(&o, role, &pool, 15, 1, 1234));
+    CHECK(!brn_looks_make(&o, role, pools, 1, 1234));
     brn_looks_draw(&o, 0, a);
     printf("draw 1234:");
-    for (int r = 0; r < BRN_ROLES; r++) printf(" %s", brn_look_id(a[r]));
+    for (int r = 0; r < BRN_PERSONS; r++) printf(" %s", brn_look_id(a[r]));
     printf("\n");
     for (unsigned s = 0; s < 3000; s++) {
-        CHECK(!brn_looks_make(&o, role, &pool, 15, 1, s));
+        CHECK(!brn_looks_make(&o, role, pools, 1, s));
         brn_looks_draw(&o, s % 7, a);
-        for (int r = 0; r < BRN_ROLES; r++) {
+        for (int r = 0; r < BRN_PERSONS; r++) {
             sum = (sum ^ (uint64_t)a[r]) * 1099511628211ull;
             CHECK(a[r] > 0 && brn_look_listed(a[r]));
             for (int k = 0; k < r; k++) {   /* nobody twice: neither the model nor the person */
@@ -301,36 +305,36 @@ static void draws(void)
     printf("draws: %016llx\n", (unsigned long long)sum);
     CHECK(sum == GOLDEN_DRAWS);
     /* those who are played keep their look in every scene, the others do not */
-    brn_looks_make(&o, role, &pool, 15, 1, 5);
+    brn_looks_make(&o, role, pools, 1, 5);
     brn_looks_draw(&o, 1, a);
     brn_looks_draw(&o, 2, b);
     CHECK(!memcmp(a, b, (BRN_ROLE_CHRIS + 1) * sizeof(a[0])) && memcmp(a, b, sizeof(a)));
-    /* a role's own setting does not move the others (their person aside), games not ticked are not drawn */
-    CHECK(!brn_looks_make(&o, role, &pool, 0, 1, 5));
+    /* a role's own setting does not move the others (their person aside), a pool without a game draws none of it */
+    CHECK(!brn_looks_make(&o, role, mine, 1, 5));
     brn_looks_draw(&o, 0, a);
-    for (int r = 0; r < BRN_ROLES; r++) CHECK(brn_look_game(a[r]) < 0);
+    for (int r = 0; r < BRN_PERSONS; r++) CHECK(brn_look_game(a[r]) < 0);
     role[BRN_ROLE_WESKER] = look("darkside/krauser-re4");
     role[BRN_ROLE_ALEXIA] = look("original");
     role[BRN_ROLE_RODRIGO] = look("default");
-    CHECK(!brn_looks_make(&o, role, &pool, 0, 1, 5));   /* (a model chosen by itself stays without its game) */
+    CHECK(!brn_looks_make(&o, role, mine, 1, 5));   /* (a model chosen by itself need not be in the pool) */
     brn_looks_draw(&o, 0, a);
     CHECK(a[BRN_ROLE_WESKER] == brn_look_num("darkside/krauser-re4") && a[BRN_ROLE_ALEXIA] == BRN_DRAW_ORIGINAL && a[BRN_ROLE_RODRIGO] == BRN_DRAW_DEFAULT);
     /* a pool with nothing left: the default, and it says so; too small a pool repeats */
-    role[BRN_ROLE_STEVE] = look("darkside/*");
-    CHECK(brn_looks_make(&o, role, &pool, 0, 1, 5) == 1u << BRN_ROLE_STEVE);
+    role[BRN_ROLE_STEVE] = look("darkside/* -#human -#zombie -#monster");
+    CHECK(brn_looks_make(&o, role, mine, 1, 5) == 1u << BRN_ROLE_STEVE);
     brn_looks_draw(&o, 0, a);
     CHECK(a[BRN_ROLE_STEVE] == BRN_DRAW_DEFAULT);
-    for (int r = 0; r < BRN_ROLES; r++) role[r] = look("random");
+    for (int r = 0; r < BRN_PERSONS; r++) role[r] = look("random");
     pool = look("umbrella/jill-stars darkside/krauser-re4");
-    CHECK(!brn_looks_make(&o, role, &pool, 15, 1, 5));
+    CHECK(!brn_looks_make(&o, role, pools, 1, 5));
     brn_looks_draw(&o, 0, a);
-    for (int r = 0; r < BRN_ROLES; r++) { CHECK(a[r] > 0); for (int k = 0; k < r; k++) repeats += a[k] == a[r]; }
+    for (int r = 0; r < BRN_PERSONS; r++) { CHECK(a[r] > 0); for (int k = 0; k < r; k++) repeats += a[k] == a[r]; }
     CHECK(repeats && a[0] != a[1]);
     /* mod.ini's lines: read back they draw the same, for the whole game and per room */
     pool = look("#human #monster -@leon");
     for (int m = 0; m < 2; m++) {
         role[BRN_ROLE_CLAIRE] = look("original");
-        CHECK(!brn_looks_make(&o, role, &pool, 15, m, 777));
+        CHECK(!brn_looks_make(&o, role, pools, m, 777));
         CHECK(brn_looks_ini(&o, m, ini, sizeof(ini)) > 0 && brn_looks_ini(&o, m, ini, 40) == -1 && brn_looks_ini(&o, m, ini, sizeof(ini)) > 0);
         memset(&q, 0, sizeof(q));
         for (l = ini; *l; l = e + 1) {
@@ -345,6 +349,44 @@ static void draws(void)
             brn_looks_draw(&q, s, c);
             CHECK(!memcmp(a, c, sizeof(a)));
         }
+    }
+    /* the enemies: the same for the same room and slot, a few models a room, others in the next room and for another enemy;
+       their lines read back; what cannot stand in for a person is never drawn */
+    {
+        unsigned total = 0, differ = 0;
+        memset(role, 0, sizeof(role));
+        role[BRN_ROLE_ENEMY] = role[BRN_ROLE_ENEMY + 1] = role[BRN_ROLE_MONSTERS] = look("random");
+        role[BRN_ROLE_ENEMY + 2] = look("umbrella/jill-stars");
+        CHECK(!brn_looks_make(&o, role, pools, 1, 99) && brn_looks_ini(&o, 0, ini, sizeof(ini)) > 0);
+        memset(&q, 0, sizeof(q));
+        for (l = ini; *l; l = e + 1) {
+            char* eq = strstr(l, " = ");
+            e = strchr(l, '\n');
+            *e = *eq = 0;
+            CHECK(brn_looks_line(&q, &each, l, eq + 3) == 1);
+        }
+        sum = 0;
+        for (unsigned room = 0; room < 400; room++) {
+            int seen[BRN_ROOM_LOOKS] = { 0 }, n = 0;
+            for (unsigned i = 0; i < 40; i++) {
+                int m = brn_looks_enemy(&o, BRN_ROLE_ENEMY, room, i), k;
+                CHECK(m > 0 && brn_look_acts(m) && brn_look_listed(m) && m == brn_looks_enemy(&q, BRN_ROLE_ENEMY, room, i));
+                for (k = 0; k < n && seen[k] != m; k++) {}
+                if (k == n) { CHECK(n < BRN_ROOM_LOOKS); if (n < BRN_ROOM_LOOKS) seen[n++] = m; }
+                sum = (sum ^ (uint64_t)m) * 1099511628211ull;
+                differ += m != brn_looks_enemy(&o, BRN_ROLE_ENEMY + 1, room, i);
+            }
+            CHECK(n == BRN_ROOM_LOOKS && brn_looks_enemy(&o, BRN_ROLE_ENEMY, room, 0) != brn_looks_enemy(&o, BRN_ROLE_ENEMY, room, 1));
+            total += seen[0] != brn_looks_enemy(&o, BRN_ROLE_ENEMY, room + 1, 0);
+        }
+        printf("enemies: %016llx\n", (unsigned long long)sum);
+        CHECK(total > 350 && differ > 14000 && sum == GOLDEN_ENEMIES);
+        CHECK(brn_looks_enemy(&o, BRN_ROLE_ENEMY + 2, 5, 5) == brn_look_num("umbrella/jill-stars") && brn_looks_enemy(&o, BRN_ROLE_ENEMY + 3, 5, 5) == BRN_DRAW_DEFAULT
+              && brn_looks_enemy(&o, BRN_ROLE_MONSTERS, 0, 0) > 0 && brn_looks_enemy(&o, BRN_ROLE_WESKER, 0, 0) == BRN_DRAW_DEFAULT && brn_looks_enemy(&o, BRN_ROLES, 0, 0) == BRN_DRAW_DEFAULT);
+        brn_looks_draw(&o, 0, a);
+        for (int r = 0; r < BRN_PERSONS; r++) CHECK(!a[r]);
+        beasts = look("cvx/cerberus cvx/bat");
+        CHECK(brn_looks_make(&o, role, pools, 1, 99) == (1u << BRN_ROLE_ENEMY | 1u << (BRN_ROLE_ENEMY + 1) | 1u << BRN_ROLE_MONSTERS));
     }
     CHECK(brn_looks_line(&q, &each, "seed", "1") == 0 && brn_looks_line(&q, &each, "look_nobody", "original") == 0);
     CHECK(brn_looks_line(&q, &each, "look_claire", "no/such") == -1 && brn_looks_line(&q, &each, "pool_claire", "xyz") == -1
@@ -364,9 +406,21 @@ static void profiles(const BrnDef* d)
 #define READ(s) brn_profile_read(d, s, strlen(s), w, name, sizeof(name), desc, sizeof(desc), &got, err, sizeof(err))
     brn_cfg_defaults(d, def);
     /* one without the new keys (today's), a bare configuration, the site's names: the defaults for the rest */
-    CHECK(!READ("{\"name\": \"Old\", \"config\": {\"doors/random\": false, \"cast/random\": true, \"gone/key\": [1, {}]}}") && !strcmp(name, "Old") && got.ignored == 1 && got.missing == d->n - 2);
-    CHECK(!w[brn_def_find(d, "doors/random")] && w[brn_def_find(d, "cast/random")]);
-    for (int i = 0; i < d->n; i++) if (d->item[i].type == BRN_MODEL) CHECK(w[i] == def[i]);
+    CHECK(!READ("{\"name\": \"Old\", \"config\": {\"doors/random\": false, \"cast/random\": true, \"gone/key\": [1, {}]}}") && !strcmp(name, "Old") && got.ignored == 1 && got.missing == d->n - 7);
+    CHECK(!w[brn_def_find(d, "doors/random")] && w[brn_def_find(d, "cast/monsters")]);
+#define LOOK(id) brn_cfg_look(&d->item[brn_def_find(d, id)], w[brn_def_find(d, id)])->kind
+    CHECK(LOOK("looks/claire") == BRN_LOOK_DEFAULT && LOOK("looks/steve") == BRN_LOOK_RANDOM && LOOK("looks/rodrigo") == BRN_LOOK_RANDOM && LOOK("looks/enemy/zombie") == BRN_LOOK_DEFAULT);
+    CHECK(!READ("{\"config\": {\"appearance/random\": true, \"cast/random\": false, \"looks/chris\": \"cvx/steve\"}}") && got.ignored == 0 && got.missing == d->n - 8);
+    CHECK(LOOK("looks/claire") == BRN_LOOK_RANDOM && LOOK("looks/chris") == BRN_LOOK_MODEL && LOOK("looks/steve") == BRN_LOOK_DEFAULT && !w[brn_def_find(d, "cast/monsters")]);
+#undef LOOK
+    {   /* the pools' defaults: this game's persons, its zombies and monsters */
+        BrnSet p, q;
+        BrnLook all = look("#human -@outbreak-npc"), en = look("#zombie #monster");
+        brn_look_set(&all, &p); brn_look_set(brn_cfg_look(&d->item[brn_def_find(d, "looks/pool")], def[brn_def_find(d, "looks/pool")]), &q);
+        for (int m = 1; m <= brn_look_models(); m++) CHECK(brn_set_has(&q, m) == (brn_set_has(&p, m) && brn_look_game(m) < 0));
+        brn_look_set(&en, &p); brn_look_set(brn_cfg_look(&d->item[brn_def_find(d, "looks/enemy/pool")], def[brn_def_find(d, "looks/enemy/pool")]), &q);
+        for (int m = 1; m <= brn_look_models(); m++) CHECK(brn_set_has(&q, m) == (brn_set_has(&p, m) && brn_look_game(m) < 0));
+    }
     CHECK(!READ("{\"doors/random\": false}") && !name[0] && !w[brn_def_find(d, "doors/random")] && got.ignored == 0 && got.missing == d->n - 1);
     CHECK(!READ("{\"profileId\": 7, \"profileName\": \"A\\nB\", \"profileDescription\": \"C\", \"seed\": 5, \"tags\": [{\"config\": 1}], \"config\": {\"doors/random\": false}, \"version\": null}")
           && !strcmp(name, "A B") && !strcmp(desc, "C") && !w[brn_def_find(d, "doors/random")] && got.ignored == 0 && got.missing == d->n - 1);
@@ -394,7 +448,7 @@ static void profiles(const BrnDef* d)
 #undef OLD
     }
     /* wrong types and garbage: the default; refused as a whole: nothing is set */
-    CHECK(!READ("{\"name\": 5, \"config\": {\"looks/player\": 7, \"looks/pool\": [\"a\"], \"looks/chris\": \"zzz\", \"looks/unique\": \"x\"}}") && !memcmp(w, def, sizeof(int) * (size_t)d->n));
+    CHECK(!READ("{\"name\": 5, \"config\": {\"looks/claire\": 7, \"looks/pool\": [\"a\"], \"looks/chris\": \"zzz\", \"looks/unique\": \"x\"}}") && !memcmp(w, def, sizeof(int) * (size_t)d->n));
     memset(w, 0x55, sizeof(w));
     CHECK(READ("[1]") == -1 && err[0] && READ("{\"config\"") == -1 && READ("") == -1 && w[0] == 0x55555555);
     /* the longest there is: every option its own full list (of two halves in turn, so nothing is shared) */

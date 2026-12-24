@@ -18,11 +18,13 @@
  *    spawn notes, a record's event enemy) get theirs: preloaded, no load in that frame (a catalogue model 8-20 ms: its
  *    room file read and decoded); a model the preload left out is loaded then, into a free slot or one preloaded and unused;
  *  - the room's textures released (spawn_glue.c spawn_release, the door; njReleaseTextureAll): the models go.
- * The choices take effect at the next room load. Co-op: the host's (EV_EMODEL), so both screens show the same.
+ * The choices take effect at the next room load. Co-op: the host's (EV_EMODEL), so both screens show the same. A native
+ * BioRand run brings its own (wanted, pick): the settings are not touched and count again after it.
  */
 #include "../../decomp/include/ps2/veronica/prog/types.h"
 #include "../../decomp/include/ps2/veronica/prog/main.h"
 #include "../src/host/actors.h"
+#include "../src/host/brn.h"
 #include "../src/host/enemies.h"
 #include "../src/host/enemymdl.h"
 #include <stdint.h>
@@ -32,6 +34,7 @@ void host_log(const char* fmt, ...);
 uint64_t SDL_GetTicksNS(void);
 int room_file_now(void);                /* enemyopt_glue.c */
 int coop_is_guest(void);
+int look_index(int chr, int own);       /* coop_look.c */
 int variant_of_slot(int slot);          /* variant_glue.c */
 int variant_put(int who, BH_PWORK* ep, BH_PWORK* r);
 int cast_slot(const BH_PWORK* ep);      /* cast_glue.c */
@@ -57,6 +60,20 @@ const int* emodel_now(void)
     static const int none[EM_CATS];
     if (coop_is_guest()) return have_host ? host_v : none;
     return g_emodel;
+}
+
+/* what category c is drawn as: a native BioRand run says it (brn.h; both players have the run, so EV_EMODEL stays our own
+   setting), else the choices above; 0 as itself. And the model of its enemy `slot` in this room, -1 none */
+static int wanted(int c) { int r = brn_enemy_looks(c); return r >= 0 ? r : emodel_now()[c]; }
+static int pick(int c, int slot)
+{
+    int chr;
+    if (brn_enemy_looks(c) < 0) return emodel_pick(emodel_now()[c], (unsigned)enemy_opts()->seed, room_now, c, slot);
+    return (chr = brn_enemy_look(c, (unsigned)room_now, (unsigned)slot)) > 0 ? look_index(chr, -1) : -1;
+}
+static const char* model_name(int m, char* b, int n)
+{
+    return m >= ACTOR_PART ? "a player model" : emodel_choice_name(m < ACTOR_MODELS ? EM_MODEL + m : EM_IMPORT + m - ACTOR_MODELS, b, n);
 }
 
 /* coop_glue.c: the host's choices (EV_EMODEL), NULL: our own again (single player) */
@@ -93,7 +110,7 @@ static int slot_of(int m, int c)
     smodel[k] = -1;
     {
         uint64_t t0 = SDL_GetTicksNS();
-        const char* name = emodel_choice_name(m < ACTOR_MODELS ? EM_MODEL + m : EM_IMPORT + m - ACTOR_MODELS, nb, sizeof(nb));
+        const char* name = model_name(m, nb, sizeof(nb));
         if (actor_set(ACTOR_ENEMY + k, m) && actor_rigged(ACTOR_ENEMY + k)) {
             smodel[k] = (short)m;
             scat[k] = (signed char)c;
@@ -111,15 +128,16 @@ static int slot_of(int m, int c)
 static void decide(int s)
 {
     BH_PWORK* ep = &ene[s];
-    int c, m, k, v;
+    int c, m, k;
     char nb[96];
     ekey[s] = key(ep);
     eslot[s] = -1;
     drawn[s] = 0;
-    if (ep != root(ep) || variant_of_slot(s) || (c = emodel_cat(ep->id, ep->mdlver)) < 0 || !(v = emodel_now()[c])) return;
-    if ((m = emodel_pick(v, (unsigned)enemy_opts()->seed, room_now, c, s)) < 0) {
+    if (ep != root(ep) || variant_of_slot(s) || (c = emodel_cat(ep->id, ep->mdlver)) < 0 || !wanted(c)) return;
+    if ((m = pick(c, s)) < 0) {
+        if (brn_enemy_looks(c) >= 0) return;   /* (not imported here: brn.c says it once) */
         if (!(unshown & 1 << c)) host_log("enemymdl: room %04d: %s = %s has no model to show (an import whose game is unchecked in the import lists?): drawn as themselves\n",
-                                          room_now, emodel_cat_name(c), emodel_choice_name(v, nb, sizeof(nb)));
+                                          room_now, emodel_cat_name(c), emodel_choice_name(emodel_now()[c], nb, sizeof(nb)));
         unshown |= 1 << c;
         return;
     }
@@ -129,7 +147,7 @@ static void decide(int s)
     eslot[s] = (signed char)k;
     pre[k] = 0;
     host_log("enemymdl: room %04d slot %d (type %d model %d, %s): drawn as %s\n", room_now, s, ep->id, ep->mdlver, emodel_cat_name(c),
-             emodel_choice_name(smodel[k] < ACTOR_MODELS ? EM_MODEL + smodel[k] : EM_IMPORT + smodel[k] - ACTOR_MODELS, nb, sizeof(nb)));
+             model_name(smodel[k], nb, sizeof(nb)));
 }
 
 /* the models the room's records' categories can still show (an enemy that comes later picks among its category's
@@ -138,13 +156,13 @@ static void decide(int s)
 static void preload(void)
 {
     uint64_t t0 = SDL_GetTicksNS();
-    int k, i, c, v, m, n = 0, seen = 0;
+    int k, i, c, m, n = 0, seen = 0;
     for (k = 0; rom && k < rom->ene_n; k++) {
-        if ((c = emodel_cat(rom->enep[k].id, rom->enep[k].mdlver)) < 0 || (seen & 1 << c) || !(v = emodel_now()[c])) continue;
+        if ((c = emodel_cat(rom->enep[k].id, rom->enep[k].mdlver)) < 0 || (seen & 1 << c) || !wanted(c)) continue;
         seen |= 1 << c;
         for (i = 0; i < EM_ROOM_PICKS; i++) {
             int j, nfree = 0, had = 0;
-            if ((m = emodel_pick(v, (unsigned)enemy_opts()->seed, room_now, c, i)) < 0) break;
+            if ((m = pick(c, i)) < 0) { if (brn_enemy_looks(c) >= 0) continue; break; }   /* (a run's next one may be imported) */
             for (j = 0; j < ESLOTS; j++) { had |= smodel[j] == m; nfree += smodel[j] < 0; }
             if (had) continue;
             if (!nfree || spawn_pool_free() < (16 << 20)) { host_log("enemymdl: room %04d: preload stopped (%s)\n", room_now, nfree ? "spawn pool" : "no display slot"); return; }
@@ -163,7 +181,7 @@ void emodel_room(void)
     memset(eslot, -1, sizeof(eslot));
     nfailed = unshown = 0;
     room_now = room_file_now();
-    on = emodel_any(emodel_now());
+    for (on = s = 0; s < EM_CATS; s++) on |= wanted(s) != 0;
     if (!on) return;
     pc_variant_n++;   /* (the decomp's draw hook: variant_glue.c pc_variant_draw asks us for every enemy not a variant) */
     t0 = SDL_GetTicksNS();

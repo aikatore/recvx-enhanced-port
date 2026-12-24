@@ -150,11 +150,12 @@ void brn_cfg_defaults(const BrnDef* d, int* v)
 }
 
 /* Options of 0.6 that others replaced (0.7.0): a file without the new one says it with its old ones. The two starting
-   weapons had "may be missing" switches, tick boxes and ammo ranges of their own; the hidden key items never did anything */
+   weapons had "may be missing" switches, tick boxes and ammo ranges of their own; the hidden key items never did anything.
+   Random looks were one switch for the character played and one for everybody in cutscenes */
 static const char* const old_slot[2] = { "inventory/primary/", "inventory/secondary/" };
 static int old_key(const char* id)
 {
-    if (!strcmp(id, "items/hidden/keys")) return 1;
+    if (!strcmp(id, "items/hidden/keys") || !strcmp(id, "appearance/random") || !strcmp(id, "cast/random")) return 1;
     for (int s = 0; s < 2; s++) {
         const char* p = id + strlen(old_slot[s]);
         if (!strncmp(id, old_slot[s], strlen(old_slot[s])) && (!strcmp(p, "none") || !strncmp(p, "weapon/", 7) || !strcmp(p, "ammo/min") || !strcmp(p, "ammo/max"))) return 1;
@@ -166,6 +167,16 @@ static const BjNode* old_value(const BjNode* cfg, const char* id, BjNode* tmp)  
     const BjNode* n[2];
     char key[96];
     int pool = !strncmp(id, "inventory/weapons/pool/", 23), off = 0;
+    if (!strcmp(id, "cast/monsters")) return bj_get(cfg, "cast/random");
+    for (int r = BRN_ROLE_CLAIRE; r < BRN_PERSONS; r++) {
+        if (strncmp(id, "looks/", 6) || strcmp(id + 6, brn_role_name[r])) continue;
+        n[0] = bj_get(cfg, r <= BRN_ROLE_CHRIS ? "appearance/random" : "cast/random");
+        if (!n[0] || n[0]->type != BJ_BOOL) return NULL;
+        memset(tmp, 0, sizeof(*tmp));
+        tmp->type = BJ_STR;
+        tmp->s = n[0]->b ? "random" : "default";
+        return tmp;
+    }
     if (!strncmp(id, "inventory/weapons/ammo/", 23)) {   /* (the first weapon's) */
         snprintf(key, sizeof(key), "%s%s", old_slot[0], id + 18);
         return bj_get(cfg, key);
@@ -266,25 +277,23 @@ int brn_cfg_model_text(const BrnItem* it, int v, char* out, size_t cap) { return
 
 int brn_cfg_looks(const BrnDef* d, const int* v, unsigned seed, BrnLooks* o, int* each)
 {
+    static const char* const rest[5] = { "looks/pool", "looks/enemy/pool", "looks/unique", "looks/change", "cast/monsters" };
     BrnLook role[BRN_ROLES];
-    char id[32];
-    unsigned games = 0;
-    int k, unique, pool;
+    char id[40];
+    int k, at[5];
     memset(o, 0, sizeof(*o));
+    memset(role, 0, sizeof(role));   /* (BRN_LOOK_DEFAULT: BRN_ROLE_PLAYER is no option any more) */
     *each = 0;
-    for (int r = 0; r < BRN_ROLES; r++) {
-        snprintf(id, sizeof(id), "looks/%s", brn_role_name[r]);
+    for (int r = BRN_ROLE_CLAIRE; r < BRN_ROLE_MONSTERS; r++) {
+        snprintf(id, sizeof(id), "looks/%s%s", r < BRN_PERSONS ? "" : "enemy/", brn_role_name[r]);
         if ((k = brn_def_find(d, id)) < 0) return -1;
         role[r] = *brn_cfg_look(&d->item[k], v[k]);
     }
-    for (int g = 0; g < BRN_GAMES; g++) {
-        snprintf(id, sizeof(id), "looks/%s", brn_game_name[g]);
-        if ((k = brn_def_find(d, id)) < 0) return -1;
-        games |= (unsigned)(v[k] == 1) << g;
-    }
-    if ((pool = brn_def_find(d, "looks/pool")) < 0 || (unique = brn_def_find(d, "looks/unique")) < 0 || (k = brn_def_find(d, "looks/change")) < 0) return -1;
-    *each = v[k] == 1;
-    return (int)brn_looks_make(o, role, brn_cfg_look(&d->item[pool], v[pool]), games, v[unique] == 1, seed);
+    for (int i = 0; i < 5; i++) if ((at[i] = brn_def_find(d, rest[i])) < 0) return -1;
+    if (v[at[4]] == 1) role[BRN_ROLE_MONSTERS].kind = BRN_LOOK_RANDOM;
+    *each = v[at[3]] == 1;
+    const BrnLook* const pool[2] = { brn_cfg_look(&d->item[at[0]], v[at[0]]), brn_cfg_look(&d->item[at[1]], v[at[1]]) };
+    return (int)brn_looks_make(o, role, pool, v[at[2]] == 1, seed);
 }
 
 /* ---------------------------------------------------------------- profiles */
