@@ -117,6 +117,8 @@ typedef struct {
 uint32_t native_defer_raw(unsigned int prim, const NativeRawVertex* v, int n, uint32_t mesh, uint32_t strip);   /* mesh: a menu or
    effect tag (view_glue.c pc_menu_tag, pc_effect_tag) or 0; strip: its number in an effect (NATIVE_NO_STRIP: none) */
 #define NATIVE_NO_STRIP 0xFFFFFFFFu
+#define NATIVE_MOVED 0xFFFFFFFEu   /* mesh: a 2D menu piece whose screen says how it moved (view_glue.c pc_menu_moves); strip: how
+                                      far below (+) this frame's place it was in the previous frame, in 1/16 px */
 #define NATIVE_RAW_3D 0x800     /* prim: drawn in 3D (particles), not 2D (stream.c aa_split; gs_draw_raw ignores it) */
 void     gs_draw_raw(unsigned int prim, const NativeRawVertex* v, int n);
 /* prim: a record of the original's GS packet primitives (Ps2AddPrim3D, its particles, lines, points

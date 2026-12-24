@@ -2058,11 +2058,22 @@ static void pick_input(unsigned int press, unsigned int rept, unsigned int ok, u
     else if (press & cancel) back();
 }
 
+uint64_t stream_game_frames(void);
+int  pc_menu_moves(void);   /* view_glue.c */
+void pc_menu_moved(float dy, float y0, float y1);
+static struct { uint64_t frame; const void* of; int n, top, pick; } pick_was;   /* the list as last drawn: how it moves in the in-between images (as ui_case.c draw_list) */
 static void draw_models(void)
 {
     int n = pick_n(), cur = pick_cur(), i, g = pick_g();
     float right = n + g > pick_rows() ? PICK_BAR_X - 6 : 634;   /* the names stop before the scroll bar */
     char pos[48];
+    int ptop = lb.top, ppick = lb.pick, rows = pick_rows();
+    float l0 = pick_y0() - 3, l1 = l0 + rows * PICK_H + 3;   /* the list's edges (the last row's low letters end below it) */
+    if (pc_menu_moves() && pick_was.frame + 1 == stream_game_frames() && pick_was.of == mp_list && pick_was.n == n + g && abs(pick_was.top - lb.top) < rows) {
+        ptop = pick_was.top;
+        if (pick_was.pick < n) ppick = pick_was.pick;
+    }
+    pick_was.frame = stream_game_frames(); pick_was.of = mp_list; pick_was.n = n + g; pick_was.top = lb.top; pick_was.pick = lb.pick;
     if (!pick_nl()) text(pick_x() - 4, HEAD_Y, heading(), 0.5f, 0xFFFFE080);
     snprintf(pos, sizeof(pos), "%d / %d", (lb.pick >= 0 && lb.pick < n ? lb.pick : cur) + 1, n);
     if (mp_list) {   /* the game the cursor is in, and how many are ticked */
@@ -2070,7 +2081,9 @@ static void draw_models(void)
         if (n) text(pick_x() - 4, HEAD_Y, pick_group(lb.pick), 0.48f, 0xFFD6B668);
     }
     text(634 - text_w(pos, 0.45f), HEAD_Y + 2, pos, 0.45f, 0xFFA0A0A0);
-    for (i = lb.top < -g ? -g : lb.top; i < n && i < lb.top + pick_rows(); i++) {
+    pc_menu_moved((lb.top - ptop) * PICK_H, l0, l1);   /* the rows as one, with those that left the page */
+    i = ptop < lb.top ? ptop : lb.top;
+    for (i = i < -g ? -g : i; i < n && i < (ptop > lb.top ? ptop : lb.top) + rows; i++) {
         float y = pick_y0() + (i - lb.top) * PICK_H, w, sc, lim = right;
         if (i < 0) { cast_list_game_draw(pick_x(), right, y, PICK_H, ROW_SC, pick_src[g + i], i == lb.pick, i == lb.top || i == -g); continue; }
         const char* nm = pick_name(i);
@@ -2086,7 +2099,11 @@ static void draw_models(void)
             text(right - gw - 2, y + 4, grp, 0.35f, 0xFFC8A860);
             lim = right - gw - 10;
         }
-        if (i == lb.pick) rect(pick_x() - 8, y - 2, right, y + PICK_H - 3, 0x50FFFFFF, Z_FRONT);
+        if (i == lb.pick) {   /* the light bar goes from row to row */
+            pc_menu_moved((ppick - ptop - lb.pick + lb.top) * PICK_H, l0, l1);
+            rect(pick_x() - 8, y - 2, right, y + PICK_H - 3, 0x50FFFFFF, Z_FRONT);
+            pc_menu_moved((lb.top - ptop) * PICK_H, l0, l1);
+        }
         if (i == cur) arrow(pick_x() + 4, y + 9, 1, col);
         if (pr && pr->on >= 0) {   /* (as cast_list.c's box; some of a game's: a bar) */
             rect(x0 - 8, y + 3, x0 + 4, y + 15, col, Z_FRONT + 0.001f);
@@ -2102,9 +2119,12 @@ static void draw_models(void)
         float y0 = pick_y0() - 2, h = pick_rows() * PICK_H - 1, th = h * pick_rows() / (n + g), ty;
         if (th < 12) th = 12;
         ty = y0 + (h - th) * (lb.top + g) / (pick_max_top() + g);
+        pc_menu_moved(0, 0, 0);
         rect(PICK_BAR_X, y0, PICK_BAR_X + 5, y0 + h, 0x40FFFFFF, Z_FRONT);
+        pc_menu_moved((h - th) * (ptop - lb.top) / (pick_max_top() + g), y0, y0 + h);
         rect(PICK_BAR_X, ty, PICK_BAR_X + 5, ty + th, 0xC0FFFFFF, Z_FRONT + 0.001f);
     }
+    pc_menu_moved(0, 0, 0);
     if (pick_nl()) return;   /* (no BACK row: Cancel) */
     if (lb.pick >= n) rect(pick_x() - 8, PICK_BACK_Y - 2, 634, PICK_BACK_Y + PICK_H - 3, 0x50FFFFFF, Z_FRONT);
     text(pick_x(), PICK_BACK_Y, "BACK", ROW_SC, lb.pick >= n ? 0xFFFFFFFF : 0xFFB0B0B0);
