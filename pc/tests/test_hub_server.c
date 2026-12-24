@@ -7,8 +7,9 @@
    the list and its filters, proposals (accept and handoff, decline and its cooldown, every
    time-out, cancel, gone, busy, incompatible, restricted, not yours, a re-handoff), moderation
    and the ban file, budgets, path validation (a forged source does not move a session; acknowledgements beyond what was
-   sent ignored; NAT rebinding), the shared pre-session buckets, a HANDOFF burst, the config parser against the example,
-   log privacy. */
+   sent ignored; NAT rebinding), the pre-session buckets, a HANDOFF burst, the config parser against the example,
+   log privacy, and that no limit can be used against other players (an ENTER or menu-flag flood and the roster, parked
+   sessions and the places, one address's identities and the invites). */
 #include "../hub/hub_server.h"
 #include "../src/net/hub_hall.h"
 #include "monocypher.h"
@@ -1280,47 +1281,51 @@ static void test_paths(void)
     CHECK(amp_bad == 0);
 }
 
-static int pre_slot(const RdvAddr* a)
-{
-    uint32_t ip = (uint32_t)a->ip[0] << 24 | (uint32_t)a->ip[1] << 16 | (uint32_t)a->ip[2] << 8 | a->ip[3];
-    return (int)(ip * 2654435761u >> 20 & 4095);
-}
-
-/* the pre-session budget: addresses in one bucket share it (no refill on a collision), and HELLOs from forged sources
-   do not use up the total budget a real client's AUTH needs */
+/* the pre-session budgets: HELLOs per address and port, AUTHs per address and for all together only once their cookie
+   holds. So HELLOs from forged sources, also ones forged in a player's own address, use up nothing its game needs */
 static void test_hello_slots(void)
 {
     HubConfig cf = base();
-    static C real;
-    RdvAddr p = A(200, 1), q = p;
+    static C real, twin;
     uint8_t buf[HUB_DGRAM_MAX];
     HubMsg m;
-    int i, n, j;
+    int i, n;
     cf.hello_per_sec = 2;
     cf.hello_total_per_sec = 5;
     start(&cf);
-    for (j = 0; j < 65536 && (pre_slot(&q) != pre_slot(&p) || !memcmp(q.ip, p.ip, 4)); j++) { q.ip[2] = (uint8_t)(j >> 8); q.ip[3] = (uint8_t)j; }
-    CHECK(j < 65536);
     memset(&m, 0, sizeof(m));
     m.type = HUB_HELLO;
     n = hub_build(buf, sizeof(buf), &m, NULL);
+    mkclient(&real, 210, 1, "Real");
     {
-        unsigned long long h0 = hub_stats()->hellos;
-        for (i = 0; i < 20; i++) input(i & 1 ? &q : &p, buf, n);   /* alternating: still the one burst of 4 */
-        CHECK(hub_stats()->hellos - h0 == 4);
-    }
-    {
-        unsigned long long h0 = hub_stats()->hellos;
-        mkclient(&real, 210, 1, "Real");
-        for (i = 0; i < 3000; i++) {   /* spoofed sources (none in the real client's bucket: that one is its own business) */
+        unsigned long long h0 = hub_stats()->hellos, d0 = hub_stats()->drop_hello_rate;
+        for (i = 0; i < 3000; i++) {   /* forged sources from anywhere, every third in the real client's own address */
             RdvAddr r = A(0, 1);
             rdv_random(r.ip, 4);
             r.ip[0] |= 1;
-            if (pre_slot(&r) != pre_slot(&real.a)) input(&r, buf, n);
+            if (i % 3 == 0) { r = real.a; r.port = (uint16_t)(2 + i); }
+            input(&r, buf, n);
         }
-        CHECK(hub_stats()->hellos - h0 > 100);
+        CHECK(hub_stats()->hellos - h0 > 2900);
+        d0 = hub_stats()->drop_hello_rate;
+        h0 = hub_stats()->hellos;
+        for (i = 0; i < 10; i++) input(&real.a, buf, n);   /* (one address and port: its burst of 4, the rest dropped) */
+        CHECK(hub_stats()->hellos - h0 == 4 && hub_stats()->drop_hello_rate - d0 == 6);
+        pump(&real);
+        clear(&real);
     }
+    step(2000);
     CHECK(connect_c(&real) == HUB_WELCOME);
+    /* AUTH: per address whatever the port (hello_per_sec, bursts of 2 s), so new ports are no new budget */
+    {
+        unsigned long long d0 = hub_stats()->drop_hello_rate;
+        int ok = 0;
+        for (i = 0; i < 8; i++) {
+            mkclient(&twin, 211, 100 + i, "Twin");
+            ok += connect_c(&twin) == HUB_WELCOME;
+        }
+        CHECK(ok == 4 && hub_stats()->drop_hello_rate - d0 == 4);
+    }
     CHECK(amp_bad == 0);
 }
 
@@ -1433,6 +1438,142 @@ static void test_full_queue(void)
     CHECK(hub_stats()->sessions == 2 && hub_stats()->proposals == 0);
 }
 
+/* no limit or request may be used against the other players (docs/HUB.md 3.11): an ENTER into its own hall tells the hall
+   no more than a MODEL does, a flag that flips with every pose reaches it twice a second, sessions parked without a sign
+   of their player give way when every place is taken, and new identities of one address are no new invites */
+static int rate_fails(C* c) { int i, n = 0; pump(c); for (i = 0; i < c->nin; i++) n += c->in[i].type == HUB_FAIL && c->in[i].code == HUB_E_RATE; return n; }
+static void test_fairness(void)
+{
+    HubConfig cf = base();
+    static C a, b, c[8], v, x[3], o;
+    HubMsg m, *r;
+    int i, k, n, num = 0, hall;
+    start(&cf);
+    mkclient(&a, 220, 9500, "Loud");
+    mkclient(&b, 221, 9500, "Quiet");
+    CHECK(connect_c(&a) == HUB_WELCOME && connect_c(&b) == HUB_WELCOME);
+    enter(&a, 0);
+    enter(&b, 0);
+    step(500);
+    hall = in_hall(&a);
+    CHECK(hall && hall == in_hall(&b));
+    clear(&a);
+    clear(&b);
+    for (i = 0; i < 400; i++) {   /* 400 ENTERs into its own hall in 10 s, each with another look */
+        memset(&m, 0, sizeof(m));
+        m.type = HUB_ENTER;
+        m.hall = (uint16_t)hall;
+        m.model.kind = 1;
+        m.model.num = (uint16_t)(2 + i % 4);
+        csend(&a, &m);
+        if (i % 20 == 19) simple(&b, HUB_KEEPALIVE);   /* (its acknowledgements, twice a second) */
+        step(25);
+    }
+    n = model_sets(&b, a.card.id, &num);
+    if (!(n >= 1 && n <= 8)) printf("fairness: %d roster sets from 400 ENTERs\n", n);
+    CHECK(n >= 1 && n <= 8);   /* (MODEL's budget: the burst of 3 and one every 2 s) */
+    CHECK(count(&a, HUB_INSTANCE) == 400 && in_hall(&a) == hall);   /* (it started over each time, at its own cost) */
+    step(3000);
+    pose(&a, hub_hall_spawns[0].x, 0, hub_hall_spawns[0].z);
+    step(1000);
+    clear(&b);
+    for (i = 0; i < 200; i++) {   /* "in a menu" on and off with every pose, 20 a second */
+        memset(&m, 0, sizeof(m));
+        m.type = HUB_POSE;
+        m.time = (uint32_t)now;
+        m.pose.x = (int16_t)(hub_hall_spawns[0].x * 16); m.pose.z = (int16_t)(hub_hall_spawns[0].z * 16);
+        m.pose.flags = i & 1 ? 0 : HUB_PF_MENU;
+        m.pose.seq = (uint16_t)(5000 + i);
+        csend(&a, &m);
+        if (i % 10 == 9) simple(&b, HUB_KEEPALIVE);
+        step(50);
+    }
+    n = model_sets(&b, a.card.id, &num);
+    if (!(n >= 2 && n <= 22)) printf("fairness: %d roster sets from 200 menu flags\n", n);
+    CHECK(n >= 2 && n <= 22);
+    step(1000);
+    r = last(&b, HUB_ROSTER);   /* (the last state arrives) */
+    CHECK(r != NULL);
+    for (i = 0, k = -1; r && i < r->n; i++) if (!memcmp(r->e.roster[i].id, a.card.id, 16)) k = r->e.roster[i].flags & HUB_RF_BUSY;
+    CHECK(k == 0);
+
+    /* parked sessions: one hall of 4 and 5 sessions, all taken. Nobody gives way before idle_timeout; then the one idle
+       longest does, in the hall for a newcomer to the hall, anywhere for a new session; never one whose player moves */
+    cf = base();
+    cf.max_players = 5; cf.halls = 1; cf.halls_min = 1; cf.players_per_hall = 4; cf.idle_timeout = 60;
+    start(&cf);
+    for (i = 0; i < 8; i++) { char nm[16]; snprintf(nm, sizeof(nm), "P%d", i); mkclient(&c[i], 230 + i, 9600, nm); }
+    for (i = 0; i < 4; i++) {
+        CHECK(connect_c(&c[i]) == HUB_WELCOME);
+        enter(&c[i], 0);
+        pose(&c[i], hub_hall_spawns[i].x, 0, hub_hall_spawns[i].z);
+    }
+    step(1000);
+    CHECK(connect_c(&c[4]) == HUB_WELCOME);
+    clear(&c[4]);
+    enter(&c[4], 0);
+    CHECK((r = first(&c[4], HUB_FAIL)) && r->code == HUB_E_HALLS_FULL);
+    CHECK(connect_c(&c[5]) == HUB_ERROR && c[5].err == HUB_E_FULL);
+    for (k = 0; k < 61; k++) {   /* c0..c2 walk a step a second, c3 stands (its game sends the same pose and keepalives) */
+        for (i = 0; i < 4; i++) pose(&c[i], hub_hall_spawns[i].x + (i < 3 ? k & 1 : 0), 0, hub_hall_spawns[i].z);
+        step(1000);
+    }
+    clear(&c[3]);
+    clear(&c[4]);
+    enter(&c[4], 0);
+    CHECK(in_hall(&c[4]) == 1);
+    CHECK((r = first(&c[3], HUB_BYE)) && r->reason == HUB_B_TIMEOUT);
+    c[3].live = 0;
+    pose(&c[4], hub_hall_spawns[3].x, 0, hub_hall_spawns[3].z);
+    c[5].nonce++;
+    CHECK(connect_c(&c[5]) == HUB_WELCOME);   /* (c3's session is free) */
+    clear(&c[5]);
+    enter(&c[5], 0);
+    CHECK((r = first(&c[5], HUB_FAIL)) && r->code == HUB_E_HALLS_FULL);   /* (everyone in the hall moved within the minute) */
+    CHECK(connect_c(&c[6]) == HUB_ERROR && c[6].err == HUB_E_FULL);
+    for (k = 0; k < 61; k++) {   /* now c2 stands too, and c5 waits without a hall */
+        for (i = 0; i < 5; i++) if (i != 3) pose(&c[i], hub_hall_spawns[i == 4 ? 3 : i].x + (i != 2 ? k & 1 : 0), 0, hub_hall_spawns[i == 4 ? 3 : i].z);
+        step(1000);
+    }
+    clear(&c[2]);
+    clear(&c[5]);
+    c[6].nonce++;
+    CHECK(connect_c(&c[6]) == HUB_WELCOME);   /* a new session: c2, idle longest, gave way */
+    CHECK((r = first(&c[2], HUB_BYE)) && r->reason == HUB_B_TIMEOUT && !first(&c[5], HUB_BYE));
+    c[2].live = 0;
+    c[2].nonce++;
+    CHECK(connect_c(&c[2]) == HUB_ERROR && c[2].err == HUB_E_FULL);   /* c2's game comes back at once: it pushes nobody out in turn */
+    CHECK(!first(&c[5], HUB_BYE) && hub_stats()->sessions == 5);
+    CHECK(connect_c(&c[7]) == HUB_WELCOME);   /* (another newcomer does: c5, idle without a hall) */
+    CHECK((r = first(&c[5], HUB_BYE)) && r->reason == HUB_B_TIMEOUT);
+    c[5].live = 0;
+    CHECK(hub_stats()->sessions == 5 && hub_stats()->players_in_halls == 3);
+
+    /* invites: three identities of one address share twice proposals_per_min; another address has its own */
+    cf = base();
+    cf.proposals_per_min = 6; cf.pending_per_target = 32;
+    start(&cf);
+    mkclient(&v, 240, 9700, "Target");
+    mkclient(&o, 242, 9700, "Other");
+    CHECK(connect_c(&v) == HUB_WELCOME && connect_c(&o) == HUB_WELCOME);
+    for (k = 0; k < 3; k++) {
+        mkclient(&x[k], 241, 9700 + k, "Again");
+        CHECK(connect_c(&x[k]) == HUB_WELCOME);
+        for (i = 0; i < 6; i++) {
+            memset(&m, 0, sizeof(m));
+            m.type = HUB_PROPOSE; m.cid = (uint32_t)(100 + 10 * k + i); m.kind = HUB_K_INVITE; memcpy(m.id, v.card.id, 16);
+            csend(&x[k], &m);
+        }
+    }
+    CHECK(rate_fails(&x[0]) == 0 && rate_fails(&x[1]) == 0 && rate_fails(&x[2]) == 6);
+    CHECK(count(&v, HUB_PROPOSAL_IN) == 2);
+    memset(&m, 0, sizeof(m));
+    m.type = HUB_PROPOSE; m.cid = 200; m.kind = HUB_K_INVITE; memcpy(m.id, v.card.id, 16);
+    csend(&o, &m);
+    CHECK(rate_fails(&o) == 0 && count(&v, HUB_PROPOSAL_IN) == 3);
+    CHECK(amp_bad == 0);
+}
+
 int hub_server_tests(void)   /* (stdout unbuffered: FAIL lines survive a crash) */
 {
     FILE* nul = fopen("/dev/null", "w");
@@ -1451,6 +1592,7 @@ int hub_server_tests(void)   /* (stdout unbuffered: FAIL lines survive a crash) 
     test_handoff_burst();
     test_full_queue();
     test_models();
+    test_fairness();
     test_config();
     test_log();
     hub_log = nul;

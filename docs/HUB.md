@@ -108,14 +108,14 @@ default and a ctest checks it equals the defaults.
 | `pose_hz` | 15 | 5-30 | the rate the client sends POSE at (told in WELCOME); more than 1.5x is dropped |
 | `poses_hz` | 15 | 5-30 | POSES per second to each client in a hall |
 | `sessions_per_ip` | 4 | 1-1000 | hub sessions one IPv4 address may hold |
-| `hello_per_sec` | 10 | 1-1000 | pre-session datagrams (HELLO, AUTH, sealed datagrams from an address not the session's) per address, bursts of 2 s; 4096 buckets by a public hash of the address, addresses that collide share one (no refill on a collision) |
+| `hello_per_sec` | 10 | 1-1000 | per second, bursts of 2 s, in two budgets: AUTHs with a valid cookie per address (whatever the port), and the datagrams nothing vouches for (HELLO, sealed datagrams from an address not the session's) per address and port. 4096 buckets each under a keyed hash; a newcomer takes an unverified bucket over, full, so forged sources leave no bucket empty for a real player |
 | `hello_total_per_sec` | 2000 | 1-1000000 | AUTHs with a valid cookie from all addresses together (the X25519 work); HELLOs do not count here (one hash each), so HELLOs from forged sources cannot lock real clients out |
 | `msgs_per_sec` | 40 | 10-1000 | sealed datagrams per session (POSE 15 + keepalive + requests), bursts of 2 s |
 | `in_kb_per_sec` | 8 | 1-10000 | per session, KB/s received |
 | `out_kb_per_sec` | 24 | 4-10000 | per session, KB/s sent (POSES are trimmed to fit, never queued) |
 | `total_out_kb_per_sec` | 25600 | 0-10000000 | all sent traffic; 0 = no limit |
 | `list_per_min` | 30 | 1-1000 | LIST_REQ per session |
-| `proposals_per_min` | 6 | 1-100 | join requests and invites a player sends per minute |
+| `proposals_per_min` | 6 | 1-100 | join requests and invites a player sends per minute; all sessions of one address together: twice that (a new ID is no new budget) |
 | `pending_per_target` | 4 | 1-32 | open proposals one player or game can receive at once (more: `BUSY`) |
 | `proposal_timeout` | 60 | 10-600 s | unanswered: `TIMEOUT` |
 | `handoff_timeout` | 120 | 30-600 s | accepted but no HANDOFF from the hosting side: `TIMEOUT` (the host has to reach the title lobby and get a room code) |
@@ -123,6 +123,7 @@ default and a ctest checks it equals the defaults.
 | `games_per_ip` | 2 | 1-100 | listed games per address |
 | `max_games` | 4096 | 1-65535 | |
 | `session_timeout` | 10 | 5-120 s | no authenticated datagram: the session ends (leaves its hall, unlists its game, closes its proposals) |
+| `idle_timeout` | 600 | 0-86400 s | only when every place is taken (all halls full for a newcomer, or `max_players`): the session whose player gave no sign for longest, and at least this long (no step, no turn, no request; keepalives and the same pose do not count), ends with BYE TIMEOUT and the newcomer gets its place. Never a session with a listed game or an open request. The idle game connects again by itself and waits for a place (for `idle_timeout` it takes nobody's in turn). 0 = never |
 | `oper_secret` | empty | text, up to 63 | empty: OPER is answered to 127.0.0.1 alone; set: every OPER must start with it and a space (`recvx-hub-client` sends `RECVX_HUB_OPER_SECRET` from its environment), 2.6 |
 | `log_level`, `verbose`, `stats_interval` | as `recvx-server` | | same log budget (20 lines/s, bursts of 200), no IP beyond /24 in verbose, no IDs in normal level beyond their first 4 hex |
 
@@ -345,7 +346,7 @@ fresh ephemeral X25519 key per hub session. Crypto is Monocypher 4.0.3 as linked
 | 28 | 32 | server ephemeral public key of this minute |
 | 60 | 1 | static key index (0 or 1) |
 | 61 | 3 | zero |
-| 64 | 32 | the server's static public key of that index (the client needs it for `es` and K). The game compares it with its pinned key for that index when one is pinned (non-zero) and aborts on a mismatch; a Custom (unpinned) hub's key is taken as offered (trust on first use) |
+| 64 | 32 | the server's static public key of that index (the client needs it for `es` and K). The game compares it with its pinned key for that index when one is pinned (non-zero) and aborts on a mismatch; a Custom (unpinned) hub's key is taken as offered the first time and remembered once that session stands (trust on first use; below) |
 
 3. Both derive, with `es = X25519(c_eph, s_static)` and `ee = X25519(c_eph, s_eph)` (a zero result: abort),
    `K = BLAKE2b-512("recvx hub v1" | es | ee | c_eph_pk | s_eph_pk | s_static_pk | cookie)`: `k_cs` = K[0..32),
@@ -407,8 +408,13 @@ host (`eu.` / `us.cvxenhanced.de`): an index whose entry is zero is refused, and
 (`HUBC_E_KEY`: "This is not the hub server it claims to be."), so an impostor cannot pick the unpinned index. A table of
 all zeros (this source tree until the release commit) therefore refuses the official hubs altogether (fail closed: a DNS
 or path attacker posing as them would see room codes and passwords); CI's release job fails a tag whose `hub_proto.c` has
-a table without a non-zero byte (7.5). A Custom
-hub is never pinned. A rotation therefore: **Generate next key** (the other line), ship a release whose tables hold both
+a table without a non-zero byte (7.5). The host is compared without case and without trailing dots
+(`eu.cvxenhanced.de.` is pinned too). A Custom
+hub is never pinned, but remembered: the static key of the first session with a `host:port` is written to `recvx.ini`
+(`hub_key = host:port <64 hex>`, up to 16 hubs, names up to 59 characters), and a CHALLENGE with another key for that
+host is refused (`HUBC_E_KEY` detail 1: "The hub server's key has changed. To trust it, delete its line in recvx.ini
+(see recvx.log)."; the log names the line, to be deleted with the game closed). The operator of a custom hub who changes its key has to tell its players so. An
+official hub entered by its IP address is a Custom hub in this sense: remembered, not pinned. A rotation therefore: **Generate next key** (the other line), ship a release whose tables hold both
 keys, wait until players updated, **Switch to next key** (no restart: SIGHUP reads the key file again); players of a
 build that pins only the old key cannot reach the hub after the switch. The next rotation replaces the old line in turn.
 The tools: `recvx-hub --config FILE --keys` prints `index N: HEX (in use|next)` per line (the server manager parses it),
@@ -506,6 +512,10 @@ MODEL has a budget of its own besides `msgs_per_sec` (each one is a reliable ROS
 0.5 a second, bursts of 3; one over it is held, not dropped (the last one wins) and applied when the budget refilled,
 so the look a player ends on always arrives (`hub_server.c model_apply`, metric `recvxhub_models_held_total`, ctest `hub`
 `test_models`). The game sends its look once, when the locker's choice is confirmed, at most one every few seconds.
+An ENTER into the hall the session is in (the game sends one when its pose jumped, 5.2b) starts only that session over:
+INSTANCE and the roster again for it, its next pose at a spawn point. The others keep its roster entry, and a new look
+in that ENTER goes through MODEL's budget. Any change of a member's entry (look, in a menu, hosting) reaches its hall at
+most every 500 ms, the newest state then (`roster_changed`; ctest `hub` `test_fairness`).
 
 `HubModel` (48 bytes): `kind` u8 at 0 (0 the default Claire, 1 a player look `num` 1..5 = `CoopState.chr` 1..5 and 6 the
 Dreamcast Steve, 2 a catalogue entry, 3 an import), zero u8 at 1, `num` u16 at 2 (kind 2: the catalogue index as a hint;
@@ -767,9 +777,9 @@ passwords it brokers, the players' games (memory safety), the hub's availability
 | Threat | Mitigation |
 |---|---|
 | Spoofed identity (acting as another ID) | The ID is the hash of the identity key, AUTH is signed over the cookie and both handshake keys (no replay to another session), cards are signed; clients re-check every card. The display suffix is not an identity: lists remember full IDs (3.4). |
-| Spoofed source address, amplification | HELLO padded to 128, CHALLENGE 96, ERROR 24: no reply to an unverified address is larger than its request; everything after needs the address-bound cookie; per-address pre-session buckets (colliding addresses share one), the global one only for AUTHs with a valid cookie; no state is created before a valid AUTH. A session's own holder forging another source (it has the keys) does not move the session: the new address must echo a probe token first and gets no more bytes than it sent until then (3.5), so the per-address limits keep counting the holder's real address. |
-| Flooding with sessions | `sessions_per_ip`, `max_players`, `hello_per_sec`; AUTH costs the server two X25519 and two signature checks (well under a millisecond): bounded by `hello_total_per_sec` and processed only with a valid cookie (checked first, before any budget is charged). |
-| Spam requests and invites | One open proposal per proposer, `proposals_per_min`, `pending_per_target`, `decline_cooldown`, local mute (silent decline), global hide. Prompts never stack: one at a time, the rest queued (section 5.8). One HANDOFF_IN per proposal at a time and at most every 2 s (3.8); a reliable queue full because of another session's messages drops them rather than ending its owner, and a proposal to it is answered BUSY at once (3.5). |
+| Spoofed source address, amplification | HELLO padded to 128, CHALLENGE 96, ERROR 24: no reply to an unverified address is larger than its request; everything after needs the address-bound cookie; pre-session buckets per address and port for what nothing vouches for and per address for AUTHs with a valid cookie, the global one only for the latter, so datagrams with forged sources, also in a player's own address, use up nothing a real client needs (short of its game's very port); no state is created before a valid AUTH. A session's own holder forging another source (it has the keys) does not move the session: the new address must echo a probe token first and gets no more bytes than it sent until then (3.5), so the per-address limits keep counting the holder's real address. |
+| Flooding with sessions | `sessions_per_ip`, `max_players`, `hello_per_sec`; sessions parked without a sign of their player give way once every place is taken (`idle_timeout`; a client that fakes steps keeps its place, so this only raises the cost); AUTH costs the server two X25519 and two signature checks (well under a millisecond): bounded by `hello_total_per_sec` and processed only with a valid cookie (checked first, before any budget is charged). |
+| Spam requests and invites | One open proposal per proposer, `proposals_per_min` (per session, and twice that per address: new IDs are no new budget), `pending_per_target`, `decline_cooldown`, local mute (silent decline), global hide. Prompts never stack: one at a time, the rest queued (section 5.8); in the hub the pause opens by itself for three requests in a row and then for one more every 3 minutes, the others wait as the note and under INVITES. One HANDOFF_IN per proposal at a time and at most every 2 s (3.8); a reliable queue full because of another session's messages drops them rather than ending its owner, and a proposal to it is answered BUSY at once (3.5). |
 | Position teleport, garbage poses | Server bounds, speed and spawn checks (3.11); the client bounds-checks again and interpolates, so even a lying hub cannot place a ghost outside the hall or make the game index out of range. Ghosts have no collision and no effect on anyone's game. |
 | Name abuse | Restricted character set and length, no other free text anywhere (D4), local hide, global hide replaces the name with "Player". No word filter in v1 (D10). |
 | IP privacy | The hub never sends any address to a client: no address field exists in any hub message. The handoff carries only a room code and password. A player's address reaches the partner only through the rendezvous flow after acceptance (INTRO and punching), as for any co-op session today (with Hide IP Addresses for the screen). Server logs: as `recvx-server` (no addresses at normal level, /24 in verbose). Proofs: ctest `hub_privacy` (every server-to-client plaintext scanned for the other clients' addresses) and `hub_check.sh` (two real games: up to the acceptance neither exchanged a datagram with any address but the hub's and the co-op server's, 5.15). |
@@ -874,7 +884,9 @@ The hub room itself forces none of this: its entry script is replaced as a whole
   in the roster has used it for 30 s (or when the budget needs room; least recently drawn first). Budget (per hub
   entry; checked before loading, measured in M2): **8 models, 24 MB of arena memory, 128 texture entries, 16 MB of
   texture heap, 40,000 triangles drawn per frame for all ghosts together**. A model that does not fit, fails to load,
-  or is unknown (an import the viewer lacks or hides) is drawn as the default Claire (D5). Our own player is slot 0 as
+  or is unknown (an import the viewer lacks or hides) is drawn as the default Claire (D5). Loads have a budget too
+  (a load stalls the frame): 8 at once, then one every 2 s; a look over it is Claire until its turn, so players who keep
+  changing looks cannot stall the others' games. Our own player is slot 0 as
   in every game (our own look always shown). The cache is freed at hub exit.
 * Memory: the hub room leaves ~70 MB of the PC arena free (ROOM_FORMAT.md "Memory and drawing"); the cache lives in the
   arena above the room (released with it) and in the texture heap; nothing goes outside the PS2 address window.
@@ -930,7 +942,9 @@ Incoming proposals queue (one prompt at a time, the rest counted "+2 more"): in 
 asks to join your game." / "Ann#AB12 invites you to a game: Normal, BioRand." ACCEPT / DECLINE / MUTE, Decline
 preselected, time left); in the title lobby a row above START GAME; in a running game a toast with "PAUSE > CO-OP >
 REQUESTS" (a new row there) to answer. A muted or hidden ID never prompts. Unanswered: TIMEOUT. In the hub the prompt
-opens the pause on its page; while the pause cannot open (a fade, an action, the way back from a game: the press runs
+opens the pause on its page, for three requests in a row and then for one more every 3 minutes (`PROMPT_BURST`,
+`PROMPT_GAP_MS`: requests one after another, each from a new ID, must not interrupt play again and again; the others show
+the note and wait under INVITES; hub_check.sh N); while the pause cannot open (a fade, an action, the way back from a game: the press runs
 out after 3 s) it is asked for again in play until it opened once ("hub: the prompt asked for again"), so a proposal never
 waits unseen under INVITES. Closed without an answer, it stays there without asking again.
 

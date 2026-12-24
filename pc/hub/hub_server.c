@@ -14,13 +14,15 @@ HubProc hub_proc;
 
 #define QMAX 64                 /* reliable messages a session holds: WIN in flight, the rest wait */
 #define WIN 32                  /* unacknowledged at once (HUB.md 3.5) */
-#define PRE_N 4096              /* pre-session address buckets (collisions share one: harmless) */
+#define PRE_N 4096              /* address buckets per table (pre_of, addr_ok) */
 #define HANDOFF_GAP_MS 2000     /* at most one HANDOFF_IN per proposal this often (the newest held meanwhile) */
 #define PROBE_GAP_MS 100        /* path validation: at most one probe to a candidate address this often */
 #define DECL_N 1024             /* recent declines (decline_cooldown) */
 #define HALL_CLOSE_MS 60000     /* an empty hall closes after this */
 #define POSE_STALE_MS 5000      /* a member without a pose this long is in nobody's POSES */
 #define WAIT_FULL_MS 40000      /* a session told HALLS_FULL counts as waiting this long (the client repeats every 30 s) */
+#define IDLE_N 64               /* players that gave way lately (idle_end) */
+#define ROSTER_GAP_MS 500       /* a member's changed entry goes to its hall at most this often (roster_changed) */
 #define SPEED 720               /* 45 units/s in 1/16 units (running is 31.6) */
 #define ALLOW 960               /* the 60-unit allowance per 5 s (stairs, respawn) */
 #define SPAWN_R 256             /* the first pose within 16 units of a spawn point */
@@ -47,6 +49,9 @@ typedef struct Sess {
     uint64_t f_msg, f_in, f_out, f_pose, f_list, f_prop, f_model, halls_req_ms;
     int model_pend;             /* a MODEL over its budget: model_next waits (the last one wins), model_apply */
     HubModel model_next;
+    uint64_t act_ms;            /* the last sign of a player: a move, a request (idle_end) */
+    uint64_t roster_ms;         /* the hall last heard of a change (roster_changed) ... */
+    int roster_due;             /* ... and another one waits */
     /* presence */
     int hall, slot, has_pose, menu;
     HubModel model;
@@ -71,8 +76,10 @@ typedef struct Prop {
     uint32_t pid, cid, game_id, from_sid, to_sid; int kind, state, from, to; uint64_t deadline;
     uint64_t ho_ms; int ho_pend; uint8_t ho_blob[HUB_BLOB_LEN];   /* the handoff relay's pace (handoff_flush) */
 } Prop;
-typedef struct Pre { double tok; uint64_t last, err_ms; } Pre;
+typedef struct Pre { uint8_t ip[4]; uint16_t port; double tok; uint64_t last, err_ms; } Pre;
+typedef struct Bucket { double tok; uint64_t last; } Bucket;
 typedef struct Decl { uint8_t from[16], to[16]; uint64_t until; } Decl;
+typedef struct Idle { uint8_t id[16]; uint64_t until; } Idle;
 typedef struct Ban { int hide; uint8_t id[16]; int64_t expiry; int has_ip; uint8_t iph[16]; } Ban;
 
 static HubConfig cfg;
@@ -83,8 +90,11 @@ static Hall halls[257];         /* by number 1..256 */
 static Game* games;
 static Prop* props;
 static Pre pres[PRE_N];
+static Bucket auth_ip[PRE_N], prop_ip[PRE_N];   /* per address (addr_ok): its AUTHs, its players' proposals */
 static Decl decls[DECL_N];
 static int ndecl;
+static Idle idles[IDLE_N];
+static int idle_at;
 static Ban* bans;
 static int nbans, bans_cap, bans_dirty;
 static double all_hello, all_out;
@@ -169,7 +179,6 @@ static double bucket(double v, uint64_t* at, uint64_t now, double rate, double c
     *at = now;
     return v > capv ? capv : v;
 }
-static uint32_t ip4(const RdvAddr* a) { return (uint32_t)a->ip[0] << 24 | (uint32_t)a->ip[1] << 16 | (uint32_t)a->ip[2] << 8 | a->ip[3]; }
 static int same_addr(const RdvAddr* a, const RdvAddr* b) { return a->port == b->port && !memcmp(a->ip, b->ip, 4); }
 static int64_t unix_s(uint64_t now) { return (int64_t)(hub_proc.started_at + ((double)now - (double)hub_proc.start_ms) / 1000.0); }
 static void ip_hash(const RdvAddr* a, uint8_t out16[16])   /* keyed with the ban file's salt: never the address itself on disk */
@@ -187,25 +196,58 @@ static void send_raw(const RdvAddr* to, const uint8_t* b, int n)
     out(to, b, n);
 }
 
-/* the pre-session budget of an address (HELLO, AUTH, ERROR answers, sealed datagrams from an
-   address that is not the session's own): hello_per_sec, bursts of 2 s. Addresses whose bucket collides share it
-   (the hash is public: a refill on a collision would let alternating sources each get a full burst). `all`: the
-   budget of all addresses together as well, charged only by an AUTH whose cookie holds (on_auth): a forged source
-   cannot have one, so spoofed datagrams cannot lock everyone out; the rest costs one hash or MAC each */
+/* a bucket's index for an address (and port, 0: any): keyed with the per-run secret, so nobody can aim at another's */
+static uint32_t slot_of(const RdvAddr* a, uint16_t port)
+{
+    uint8_t m[6], h[2];
+    memcpy(m, a->ip, 4);
+    m[4] = (uint8_t)port; m[5] = (uint8_t)(port >> 8);
+    crypto_blake2b_keyed(h, 2, secret, 32, m, 6);
+    return ((uint32_t)h[0] | (uint32_t)h[1] << 8) % PRE_N;
+}
+/* the pre-session budget (HELLO, ERROR answers, sealed datagrams from an address that is not the session's own):
+   hello_per_sec, bursts of 2 s, per address and port, so datagrams forged in a player's address do not use up what its
+   game's port gets. All of these cost a hash or a MAC and get at most one reply of their own size, so another address in
+   the bucket simply takes it over, full: a flood of forged sources fills no bucket a real player then finds empty */
 static Pre* pre_of(const RdvAddr* a, uint64_t now)
 {
-    Pre* e = &pres[ip4(a) * 2654435761u >> 20 & (PRE_N - 1)];
-    if (!e->last) { e->tok = 2.0 * cfg.hello_per_sec; e->last = now; }
+    Pre* e = &pres[slot_of(a, a->port)];
+    if (!e->last || e->port != a->port || memcmp(e->ip, a->ip, 4)) {
+        memset(e, 0, sizeof(*e));
+        memcpy(e->ip, a->ip, 4);
+        e->port = a->port;
+        e->tok = 2.0 * cfg.hello_per_sec;
+        e->last = now;
+    }
     return e;
 }
-static int pre_ok(const RdvAddr* a, int all, uint64_t now)
+static int pre_ok(const RdvAddr* a, uint64_t now)
 {
     Pre* e = pre_of(a, now);
     e->tok = bucket(e->tok, &e->last, now, cfg.hello_per_sec, 2.0 * cfg.hello_per_sec);
-    if (all) all_hello = bucket(all_hello, &all_hello_f, now, cfg.hello_total_per_sec, 2.0 * cfg.hello_total_per_sec);
-    if (e->tok < 1 || (all && all_hello < 1)) { st.drop_hello_rate++; return 0; }
+    if (e->tok < 1) { st.drop_hello_rate++; return 0; }
     e->tok -= 1;
-    if (all) all_hello -= 1;
+    return 1;
+}
+/* a budget of an address that proved itself (a valid cookie, a session), whatever its ports: a second, capv saved.
+   Addresses whose bucket collides share it */
+static int addr_ok(Bucket* tab, const RdvAddr* a, double rate, double capv, uint64_t now)
+{
+    Bucket* e = &tab[slot_of(a, 0)];
+    if (!e->last) { e->tok = capv; e->last = now; }
+    e->tok = bucket(e->tok, &e->last, now, rate, capv);
+    if (e->tok < 1) return 0;
+    e->tok -= 1;
+    return 1;
+}
+/* an AUTH whose cookie holds: its address's hello_per_sec (apart from the HELLOs anyone can forge in its name), then the
+   total of all addresses. A forged source cannot have a cookie, so spoofed datagrams lock nobody out */
+static int auth_ok(const RdvAddr* a, uint64_t now)
+{
+    if (!addr_ok(auth_ip, a, cfg.hello_per_sec, 2.0 * cfg.hello_per_sec, now)) { st.drop_hello_rate++; return 0; }
+    all_hello = bucket(all_hello, &all_hello_f, now, cfg.hello_total_per_sec, 2.0 * cfg.hello_total_per_sec);
+    if (all_hello < 1) { st.drop_hello_rate++; return 0; }
+    all_hello -= 1;
     return 1;
 }
 /* ERROR: at most once a second per address and only to a datagram at least as large (24 <= every request) */
@@ -351,6 +393,7 @@ static void hall_leave(Sess* s, uint64_t now)
     s->hall = 0;
     s->dirty = 0;
     s->has_pose = 0;
+    s->roster_due = 0;
 }
 /* (M6, HUB.md 2.4) players never open halls, the hub does: halls_min stay open (clamped to `halls`), and one more
    opens whenever the players in the halls open to newcomers fill halls_open_at percent of their places together (the
@@ -395,28 +438,35 @@ static int auto_hall(int except)   /* D9 placement (HUB.md 2.4); 0: every hall f
     }
     return best;
 }
+/* s starts over in its hall: INSTANCE, the whole roster, its next pose at a spawn point */
+static void hall_start(Sess* s, uint64_t now)
+{
+    Hall* h = &halls[s->hall];
+    HubMsg m;
+    int i;
+    s->has_pose = 0;
+    s->pose_fails = 0;
+    s->dirty = 0;
+    for (i = 0; i < 32; i++)
+        if (h->m[i] && i != s->slot) s->dirty |= 1u << i;
+    memset(&m, 0, sizeof(m));
+    m.type = HUB_INSTANCE; m.hall = (uint16_t)s->hall; m.slot = (uint8_t)s->slot; m.count = (uint8_t)h->count; m.hall_rev = HUB_HALL_REV;
+    msg(s, &m, 0, now);
+    s->dirty |= 1u << s->slot;   /* itself too: the client sees its own entry (name, model as the hub has them) */
+}
 static void hall_enter(Sess* s, int num, uint64_t now)
 {
     Hall* h = &halls[num];
-    HubMsg m;
-    int slot, i;
+    int slot;
     for (slot = 0; h->m[slot]; slot++) ;   /* count < players_per_hall: a slot below it is free */
     h->m[slot] = idx(s) + 1;
     h->count++;
     st.players_in_halls++;
     s->hall = num;
     s->slot = slot;
-    s->has_pose = 0;
-    s->pose_fails = 0;
     s->full_ms = 0;
-    s->dirty = 0;
-    for (i = 0; i < 32; i++)
-        if (h->m[i] && i != slot) s->dirty |= 1u << i;   /* the whole roster (and the others hear of this slot) */
-    roster_dirty_all(h, slot, idx(s));
-    memset(&m, 0, sizeof(m));
-    m.type = HUB_INSTANCE; m.hall = (uint16_t)num; m.slot = (uint8_t)slot; m.count = (uint8_t)h->count; m.hall_rev = HUB_HALL_REV;
-    msg(s, &m, 0, now);
-    s->dirty |= 1u << slot;   /* itself too: the client sees its own entry (name, model as the hub has them) */
+    roster_dirty_all(h, slot, idx(s));   /* the others hear of this slot */
+    hall_start(s, now);
 }
 
 /* the roster entry of slot i of hall h */
@@ -450,16 +500,23 @@ static void roster_flush(Sess* s, uint64_t now)   /* the dirty slots as ROSTER m
         if (!msg(s, &m, 0, now)) return;
     }
 }
-static void roster_changed(Sess* s)   /* name/model/flags of s changed: the hall hears it */
+/* name/model/flags of s changed: the hall hears it, at once or, when it heard of s within ROSTER_GAP_MS, once that is over
+   (sess_tick; the entry is state: the last one counts), so no request a client repeats floods a hall with updates */
+static void roster_changed(Sess* s)
 {
-    if (s->hall) roster_dirty_all(&halls[s->hall], s->slot, -1);
+    if (!s->hall) return;
+    if (s->roster_ms && cur_now - s->roster_ms < ROSTER_GAP_MS) { s->roster_due = 1; return; }
+    s->roster_due = 0;
+    s->roster_ms = cur_now;
+    roster_dirty_all(&halls[s->hall], s->slot, -1);
 }
 
 /* a look change (MODEL, HUB.md 3.6) goes to every member of the hall as a reliable ROSTER entry, so it has a budget of
    its own besides msgs_per_sec: MODEL_RATE a second, bursts of MODEL_BURST. One over it is not dropped but held (the
    last one wins) and applied when the budget refilled (sess_tick): a player browsing looks costs the hall at most one
    roster update every 2 s, and the look it ends on always arrives. (The game itself sends its look once, when the
-   locker's choice is confirmed, and at most one every 3 s: hub_glue.c own_look.) */
+   locker's choice is confirmed, and at most one every 3 s: hub_glue.c own_look.) The look an ENTER into its own hall
+   brings costs the same budget (on_enter) */
 #define MODEL_RATE 0.5
 #define MODEL_BURST 3.0
 static void model_apply(Sess* s, uint64_t now)
@@ -575,6 +632,31 @@ static void sess_end(Sess* s, int bye, uint64_t now, const char* why)
     crypto_wipe(s, sizeof(*s));
     nss--;
     st.sessions = nss;
+}
+
+/* every place taken (a hall's, or max_players): for the player `id` the session idle longest gives its own up, once
+   nothing came from its player for idle_timeout (0: never): no step, no request, only the client's keepalives and the same
+   pose. Not one with a game listed or a proposal open: it waits for others. Its index, -1 none. BYE TIMEOUT: a game still
+   there connects again by itself and waits for a free place; for idle_timeout it pushes nobody out in turn (its ID is
+   kept here), or one newcomer sent every idle player through a reconnect, one after the other */
+static int idle_end(int in_hall, const uint8_t id[16], uint64_t now)
+{
+    int i, best = -1;
+    for (i = 0; i < IDLE_N; i++)
+        if (idles[i].until > now && !memcmp(idles[i].id, id, 16)) return -1;
+    for (i = 0; cfg.idle_timeout && i < cfg.max_players; i++) {
+        const Sess* s = &ss[i];
+        if (!s->sid || s->game || s->prop || now - s->act_ms < (uint64_t)cfg.idle_timeout * 1000) continue;
+        if (in_hall && (!s->hall || halls[s->hall].closing || halls[s->hall].count > pph())) continue;   /* (its place would not be free) */
+        if (best < 0 || s->act_ms < ss[best].act_ms) best = i;
+    }
+    if (best >= 0) {
+        memcpy(idles[idle_at].id, ss[best].card.id, 16);
+        idles[idle_at].until = now + (uint64_t)cfg.idle_timeout * 1000;
+        idle_at = (idle_at + 1) % IDLE_N;
+        sess_end(&ss[best], HUB_B_TIMEOUT, now, "idle, its place was needed");
+    }
+    return best;
 }
 
 static void acked(Sess* s, uint32_t ack, uint32_t bits, uint64_t now)
@@ -754,7 +836,7 @@ static void on_auth(const RdvAddr* from, const uint8_t* buf, int n, HubMsg* q, u
         if (!crypto_verify16(ck, q->cookie) && (eph[0].minute == mi || eph[1].minute == mi)) epk = eph[0].minute == mi ? eph[0].sk : eph[1].sk;
     }
     if (!epk) { st.drop_cookie++; send_error(from, HUB_E_COOKIE, 0, q->nonce, now); V("AUTH with a stale cookie%s%s", WHO(from)); return; }
-    if (!pre_ok(from, 1, now)) return;   /* (the cookie first: only an address that got the CHALLENGE pays, and the total) */
+    if (!auth_ok(from, now)) return;   /* (the cookie first: only an address that got the CHALLENGE pays, and the total) */
     for (i = 0; i < cfg.max_players; i++)   /* a repeated AUTH (its WELCOME was lost): the same WELCOME */
         if (ss[i].sid && !crypto_verify32(ss[i].epk, q->epk)) {   /* ponytail: a scan, AUTH is rate-limited; an index if it shows */
             HubMsg r;
@@ -788,6 +870,7 @@ static void on_auth(const RdvAddr* from, const uint8_t* buf, int n, HubMsg* q, u
         if (!ss[i].sid) { if (free_i < 0) free_i = i; continue; }
         if (!memcmp(ss[i].addr.ip, from->ip, 4)) same_ip++;
     }
+    if (free_i < 0 && same_ip < cfg.sessions_per_ip) free_i = idle_end(0, id, now);
     if (free_i < 0 || same_ip >= cfg.sessions_per_ip) {
         st.drop_busy++;
         crypto_wipe(&keys, sizeof(keys));
@@ -814,7 +897,7 @@ static void on_auth(const RdvAddr* from, const uint8_t* buf, int n, HubMsg* q, u
         memcpy(s->build, q->auth.build, HUB_BUILD_LEN);
         s->coop_ver = q->auth.coop_ver; s->rdv_ver = q->auth.rdv_ver; s->plat = q->auth.plat;
         s->restricted = ban_find(1, id, iph, unix_s(now)) != NULL;
-        s->last_rx = s->last_tx = s->created = now;
+        s->last_rx = s->last_tx = s->created = s->act_ms = now;
         s->t_msg = 2.0 * cfg.msgs_per_sec; s->t_in = 2048.0 * cfg.in_kbps; s->t_out = 2048.0 * cfg.out_kbps; s->t_pose = 1.5 * cfg.pose_hz;
         s->t_list = cfg.list_per_min; s->t_prop = cfg.proposals_per_min; s->t_model = MODEL_BURST;
         s->f_msg = s->f_in = s->f_out = s->f_pose = s->f_list = s->f_prop = s->f_model = now;
@@ -883,6 +966,7 @@ static void on_pose(Sess* s, HubMsg* q, uint64_t now)
         else if (d <= ALLOW && now - s->allow_ms >= 5000) s->allow_ms = now;
         else { pose_fail(s, 1, now); return; }
     }
+    if (!s->has_pose || p.x != s->pose.x || p.y != s->pose.y || p.z != s->pose.z || p.ay != s->pose.ay) s->act_ms = now;
     if (!!(p.flags & HUB_PF_MENU) != s->menu) { s->menu = !!(p.flags & HUB_PF_MENU); roster_changed(s); }
     s->pose = p;
     s->pose_ms = now;
@@ -893,10 +977,21 @@ static void on_enter(Sess* s, HubMsg* q, uint64_t now)
 {
     int target = q->hall, was = s->hall;
     if (!hub_model_ok(&q->model)) { st.drop_invalid++; return; }
+    if (was && target == was) {   /* its own hall again (a refresh: the game's pose jumped). It alone starts over and hears
+                                     the roster again, at its own cost; the others keep its entry, and a new look in it
+                                     goes the way of a MODEL (its budget, or a repeated ENTER told the whole hall each time) */
+        if (memcmp(&s->model, &q->model, sizeof(s->model))) {
+            s->model_next = q->model;
+            s->model_pend = 1;
+            model_apply(s, now);
+            if (s->model_pend) st.model_held++;
+        }
+        hall_start(s, now);
+        return;
+    }
     s->model = q->model;
     if (was) {   /* a switch (HUB.md 2.4) */
         uint64_t cd = (uint64_t)cfg.switch_cooldown * 1000;
-        if (target == was) { hall_leave(s, now); hall_enter(s, was, now); return; }   /* its own hall: a refresh */
         if (now - s->switch_win >= 60000) { s->switch_win = now; s->switches = 0; }
         if (now - s->switch_ms < cd) { st.switch_rate++; fail(s, HUB_E_RATE, (uint32_t)((cd - (now - s->switch_ms) + 999) / 1000), now); return; }
         if (s->switches >= cfg.switches_per_min) {
@@ -912,7 +1007,10 @@ static void on_enter(Sess* s, HubMsg* q, uint64_t now)
         target = HUB_HALL_AUTO;
     }
     halls_balance(now);   /* (the tick keeps the threshold; this spares a newcomer the wait for it) */
-    if (target == HUB_HALL_AUTO) target = auto_hall(was);
+    if (target == HUB_HALL_AUTO) {
+        target = auto_hall(was);
+        if (!target && !was && idle_end(1, s->card.id, now) >= 0) target = auto_hall(0);
+    }
     else if (target > 256 || !halls[target].open || halls[target].closing || halls[target].count >= pph()) {
         if (was) st.switch_full++;
         fail(s, HUB_E_HALL_FULL, 0, now);
@@ -1106,6 +1204,8 @@ static void on_propose(Sess* s, HubMsg* q, uint64_t now)
     if (s->restricted) { result(s, &pr, HUB_A_RESTRICTED, NULL, now); return; }
     s->t_prop = bucket(s->t_prop, &s->f_prop, now, cfg.proposals_per_min / 60.0, cfg.proposals_per_min);
     if (s->t_prop < 1) { fail(s, HUB_E_RATE, q->cid, now); return; }
+    /* (and twice that for all players of its address together: a new session or a new ID is no new budget) */
+    if (!addr_ok(prop_ip, &s->addr, 2 * cfg.proposals_per_min / 60.0, 2 * cfg.proposals_per_min, now)) { fail(s, HUB_E_RATE, q->cid, now); return; }
     s->t_prop -= 1;
     if (s->prop) { result(s, &pr, HUB_A_BUSY, NULL, now); return; }
     if (q->kind == HUB_K_JOIN) {
@@ -1260,10 +1360,10 @@ static void on_sealed(const RdvAddr* from, const uint8_t* buf, int n, HubMsg* q,
     int t;
     if (!s) {   /* unknown or expired (a hub restart): the client reconnects */
         st.drop_auth++;
-        if (pre_ok(from, 0, now)) send_error(from, HUB_E_SESSION, 0, 0, now);
+        if (pre_ok(from, now)) send_error(from, HUB_E_SESSION, 0, 0, now);
         return;
     }
-    if (!same_addr(&s->addr, from) && !pre_ok(from, 0, now)) return;   /* another address pays its own budget for the crypto */
+    if (!same_addr(&s->addr, from) && !pre_ok(from, now)) return;   /* another address pays its own budget for the crypto */
     k = (HubSeal){ s->cs, 0, 0, 0 };
     t = hub_parse(buf, n, q, &k);
     if (t == HUB_BAD_SEAL) { st.drop_auth++; return; }
@@ -1286,6 +1386,7 @@ static void on_sealed(const RdvAddr* from, const uint8_t* buf, int n, HubMsg* q,
         if (!hub_reliable(t)) { st.drop_invalid++; return; }
         s->ack_due = 1;
         if (!rx_new(s, q->rseq)) return;   /* a duplicate: acknowledged again, not done again */
+        s->act_ms = now;   /* (a request: its player did something) */
     } else if (hub_reliable(t)) { st.drop_invalid++; return; }
     switch (t) {
     case HUB_KEEPALIVE:
@@ -1327,14 +1428,14 @@ void hub_input(const RdvAddr* from, const uint8_t* buf, int n, uint64_t now)
     st.bytes_in += n;
     t = hub_parse(buf, n, &q, NULL);
     if (t == HUB_BAD_VERSION && n >= HUB_ERROR_LEN && buf[6] == HUB_HELLO) {   /* another HUB_VERSION: told at once (frozen ERROR) */
-        if (pre_ok(from, 0, now)) send_error(from, HUB_E_VERSION, 0, n >= 12 ? (uint32_t)(buf[8] | buf[9] << 8 | buf[10] << 16 | (uint32_t)buf[11] << 24) : 0, now);
+        if (pre_ok(from, now)) send_error(from, HUB_E_VERSION, 0, n >= 12 ? (uint32_t)(buf[8] | buf[9] << 8 | buf[10] << 16 | (uint32_t)buf[11] << 24) : 0, now);
         V("a client of hub protocol %d%s%s", buf[4] | buf[5] << 8, WHO(from));
         return;
     }
     if (t < 0) { st.drop_invalid++; return; }
     if (hub_reserved(t) && !by_sid(q.sid)) { st.drop_reserved++; return; }
     switch (t) {
-    case HUB_HELLO: if (pre_ok(from, 0, now)) on_hello(from, &q, now); return;
+    case HUB_HELLO: if (pre_ok(from, now)) on_hello(from, &q, now); return;
     case HUB_AUTH: on_auth(from, buf, n, &q, now); return;   /* (charged there, after its cookie) */
     case HUB_STATUS: if (from->ip[0] == 127) status_reply(from, &q, now); return;   /* this machine only: no amplification */
     case HUB_OPER: if (from->ip[0] == 127) oper_reply(from, &q, now); return;
@@ -1352,6 +1453,7 @@ static void sess_tick(Sess* s, uint64_t now)
     if (rto < 150) rto = 150;
     if (rto > 1000) rto = 1000;
     if (now - s->last_rx >= (uint64_t)cfg.session_timeout * 1000) { sess_end(s, HUB_B_TIMEOUT, now, "timed out"); return; }
+    if (s->roster_due) roster_changed(s);
     if (s->hall && s->dirty) roster_flush(s, now);
     for (i = 0; i < s->nq && s->sid; i++) {
         Rel* r = &s->q[i];
@@ -1447,6 +1549,7 @@ void hub_defaults(HubConfig* c)
     c->in_kbps = 8; c->out_kbps = 24; c->total_out_kbps = 25600;
     c->list_per_min = 30; c->proposals_per_min = 6; c->pending_per_target = 4; c->proposal_timeout = 60;
     c->handoff_timeout = 120; c->decline_cooldown = 120; c->games_per_ip = 2; c->max_games = 4096; c->session_timeout = 10;
+    c->idle_timeout = 600;
     c->stats_s = 3600;
 }
 
@@ -1516,6 +1619,9 @@ void hub_free(void)
     nss = nbans = bans_cap = bans_dirty = ndecl = 0;
     memset(halls, 0, sizeof(halls));
     memset(pres, 0, sizeof(pres));
+    memset(auth_ip, 0, sizeof(auth_ip));
+    memset(idles, 0, sizeof(idles));
+    memset(prop_ip, 0, sizeof(prop_ip));
     memset(&st, 0, sizeof(st));
     last_sec = rate_ms = rate_bytes = 0;
     crypto_wipe(secret, 32);
