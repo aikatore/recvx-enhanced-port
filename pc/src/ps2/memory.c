@@ -270,13 +270,14 @@ void ps2_dma_thread_stack(void)
 /* blocks of host memory outside the window that DMA reads (textures of our own: lang_glue.c), above the window
    (never a physical PS2 address below 0x10000000), which ps2_dma_ptr passes through as host pointers. One per
    slot; a new one replaces the slot's last. 64-bit: anywhere, slot k's DMA addresses are the handles
-   0x30000000 + k * 64 MB (DMA_BLK_EE). */
+   0x30000000 + k * 16 MB (DMA_BLK_EE). */
+#define DMA_SLOTS 16   /* (the plates, a file page, a font per language: lang_glue.c) */
 #if UINTPTR_MAX == 0xFFFFFFFFu
-static struct { uint32_t base, len; } dma_host[4];
+static struct { uint32_t base, len; } dma_host[DMA_SLOTS];
 #define DMA_BLK_HOST(i) ((void*)(uintptr_t)dma_host[i].base)
 #else
-static struct { uint32_t base, len; void* host; } dma_host[4];
-#define DMA_BLK_EE(i) (0x30000000u + ((uint32_t)(i) << 26))
+static struct { uint32_t base, len; void* host; } dma_host[DMA_SLOTS];
+#define DMA_BLK_EE(i) (0x30000000u + ((uint32_t)(i) << 24))
 #define DMA_BLK_HOST(i) (dma_host[i].host)
 #endif
 static void dma_unmap(void* p, uint32_t len)
@@ -291,7 +292,7 @@ static void dma_unmap(void* p, uint32_t len)
 void* ps2_dma_alloc(int slot, uint32_t len)
 {
     void* p;
-    if (slot < 0 || slot >= 4) return NULL;
+    if (slot < 0 || slot >= DMA_SLOTS) return NULL;
     if (dma_host[slot].base) {
         uint32_t n = dma_host[slot].len;
         dma_host[slot].len = 0;
@@ -300,7 +301,7 @@ void* ps2_dma_alloc(int slot, uint32_t len)
     }
     if (!len) return NULL;
 #if UINTPTR_MAX > 0xFFFFFFFFu
-    if (len > 1u << 26) return NULL;   /* (its handle range) */
+    if (len > 1u << 24) return NULL;   /* (its handle range) */
 #endif
 #ifdef _WIN32
     p = VirtualAlloc(NULL, len, MEM_COMMIT | MEM_RESERVE | MEM_TOP_DOWN, PAGE_READWRITE);
@@ -328,9 +329,9 @@ static void* dma_region_ptr(uint32_t addr);
 void* ps2_dma_ptr(uint32_t addr)
 {
 #if UINTPTR_MAX == 0xFFFFFFFFu
-    for (int i = 0; i < 4; i++) if (addr - dma_host[i].base < dma_host[i].len) return (void*)(uintptr_t)addr;
+    for (int i = 0; i < DMA_SLOTS; i++) if (addr - dma_host[i].base < dma_host[i].len) return (void*)(uintptr_t)addr;
 #else
-    for (int i = 0; i < 4; i++) if (addr - dma_host[i].base < dma_host[i].len) return (char*)dma_host[i].host + (addr - dma_host[i].base);
+    for (int i = 0; i < DMA_SLOTS; i++) if (addr - dma_host[i].base < dma_host[i].len) return (char*)dma_host[i].host + (addr - dma_host[i].base);
 #endif
     if (addr & 0x80000000u) return (void*)(uintptr_t)(ps2_spr_base | (addr & (PS2_SPR_SIZE - 1)));   /* SPR bit */
     if ((addr & 0xF0000000u) == PS2_SPR_EE) return (void*)(uintptr_t)(ps2_spr_base | (addr & (PS2_SPR_SIZE - 1)));   /* an EE scratchpad address */
@@ -355,7 +356,7 @@ void* ps2_dma_ptr(uint32_t addr)
    There is no address window on 64-bit, so a host pointer the game hands the DMA (PS2_DMA_ADDR) becomes a handle:
    the regions registered here (the image's data, the heaps, the game thread's stack: ps2_dma_region) get handle
    ranges from 0x10000000 up, 16-byte steps kept (a quadword's address is a quadword's handle). The scratchpad's
-   handle is its EE address, the ps2_dma_alloc blocks' are 0x30000000 + k * 64 MB; an EE scratchpad address given as
+   handle is its EE address, the ps2_dma_alloc blocks' are 0x30000000 + k * 16 MB; an EE scratchpad address given as
    a constant (0x70000000, the SPR bit) is one already. Anything else is fatal where it is converted. */
 static struct { uintptr_t host; uint32_t len, ee; } dma_reg[16];
 static int dma_reg_n;
@@ -381,7 +382,7 @@ uint32_t ps2_dma_addr(const void* p)
     for (int i = 0; i < dma_reg_n; i++)
         if (a - dma_reg[i].host < dma_reg[i].len) return dma_reg[i].ee + (uint32_t)(a - dma_reg[i].host);
     if (a - ps2_spr_base < PS2_SPR_SIZE) return PS2_SPR_EE | (uint32_t)(a & (PS2_SPR_SIZE - 1));
-    for (int i = 0; i < 4; i++)
+    for (int i = 0; i < DMA_SLOTS; i++)
         if (a - (uintptr_t)dma_host[i].host < dma_host[i].len) return dma_host[i].base + (uint32_t)(a - (uintptr_t)dma_host[i].host);
     if (a <= 0xFFFFFFFFu) {   /* an EE scratchpad address as a constant: 0x70000000 + off, the SPR bit (+ 0x70000000) + off */
         uint32_t e = (uint32_t)a & ~(0x80000000u | (PS2_SPR_SIZE - 1));
