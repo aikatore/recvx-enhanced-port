@@ -328,7 +328,13 @@ static int read_config(CONFIGFILE* c)
     if (!(f = pc_fopen(path, "rb"))) return 0;
     n = (int)fread(c, 1, sizeof(*c), f);
     fclose(f);
-    return n == SAVE_CONFIG_BYTES && c->Check_Sam == (unsigned int)MemoryCardGetSum((unsigned char*)c, offsetof(CONFIGFILE, Check_Sam));
+    if (n != SAVE_CONFIG_BYTES || c->Check_Sam != (unsigned int)MemoryCardGetSum((unsigned char*)c, offsetof(CONFIGFILE, Check_Sam))) return 0;
+    /* the sum says nothing about who wrote the file: the key type indexes pad_type[4] and the screens' ButtonDef[3]
+       (pad.c, adv.c), the screen position is the options menu's -10..10. Another value: the default */
+    if (c->keytype < 0 || c->keytype > 2) c->keytype = 0;
+    if (c->adjust_x < -10 || c->adjust_x > 10) c->adjust_x = 0;
+    if (c->adjust_y < -10 || c->adjust_y > 10) c->adjust_y = 0;
+    return 1;
 }
 
 /* the boot's system file (ExecuteStateSysLoadScreenSysLoad): options, clear flags and best times */

@@ -576,3 +576,395 @@ int pc_room_items(const uint8_t* d, uint32_t n, PcRoomItem* out, int max)
     }
     return k;
 }
+
+/* ---------------------------------------------------------------- room files (decomp room.c bhSetRoom, bhFinishRoom)
+   The loader was written for the disc: every offset of the file becomes a pointer, every count a loop, every id an
+   index. Here each of them is held against the file and against the array the game indexes with it. */
+#define RM_DEPTH 64        /* child levels of a model (the matrix stack has 128) */
+#define RM_PARTS 16        /* models of an enemy (BH_PWORK mdl[16], skp[16]) */
+#define RM_KEYS 1024       /* (type, model version, part) keys of a room's enemies */
+typedef struct Rm { const uint8_t* d; uint32_t n; char* why; int wn; } Rm;
+typedef struct RmMlb { uint32_t b, oo, on, ntex, tex; } RmMlb;   /* b: what its offsets count from; tex: it has a texture list */
+#define RM_NO(...) no(r->why, r->wn, __VA_ARGS__)
+
+/* a model's polygon chunks at p, to the end chunk (ps2_NinjaCnk.c pCnkFuncTbl: 76 handlers, each with its own length;
+   a type past the table was a call through what lies behind it). Strips are copied to a buffer of 200 vertices
+   (NaCnkStrBufTop: plain strips whole, translucent UV strips whole) from the vertex work buffer by index; the vertex
+   chunk types (32..55) have no place in a polygon list (they write the vertex work buffer unchecked). */
+static int rm_plist(const Rm* r, uint32_t p, uint32_t ntex)
+{
+    static const uint8_t cm[7] = { 4, 4, 8, 4, 8, 8, 12 };   /* material chunks 17..23: D, A, DA, S, DS, AS, DAS */
+    const uint8_t* d = r->d;
+    for (;;) {
+        uint32_t t, sz, adv;
+        if (!pc_range_ok(p, 2, r->n)) return 0;
+        t = d[p];
+        if (t == 255) return 1;
+        if (t == 0) { p += 2; continue; }
+        if (!pc_range_ok(p, 4, r->n)) return 0;
+        sz = pc_rd16(d + p + 2);
+        if (t <= 3) adv = 4;
+        else if (t == 8) {
+            if ((sz & 0xFFF) >= ntex) return 0;   /* njSetTextureNumSys: an entry of the texture list */
+            adv = 4;
+        } else if (t >= 17 && t <= 23) adv = 4 + cm[t - 17];
+        else if (t <= 31 || (t >= 57 && t <= 63) || (t >= 67 && t <= 75)) adv = 4 + 2 * sz;
+        else if (t == 56 || (t >= 64 && t <= 66)) {   /* a shadow volume's triangles (3 indices and the user words each; one at
+                                                         least: njCnkCoP3 reads the last one's vertex); strips: plain (2 bytes
+                                                         a vertex, user words from the third on), UV, UV (6 bytes) */
+            uint32_t q = p + 4, hd, ns, user, per = t == 64 || t == 56 ? 2 : 6;
+            if (!pc_range_ok(q, 2, r->n)) return 0;
+            hd = pc_rd16(d + q);
+            ns = hd & 0x3FFF; user = 2 * (hd >> 14);
+            if ((user && t != 64 && t != 56) || (t == 56 && !ns)) return 0;
+            q += 2;
+            while (ns--) {
+                uint32_t k = 3;
+                if (t != 56) {
+                    if (!pc_range_ok(q, 2, r->n)) return 0;
+                    k = pc_rd16(d + q);
+                    if (k & 0x8000) k = 0x10000 - k;   /* (negative: the other winding) */
+                    q += 2;
+                    if (k < 3 || k > (t == 64 ? 200u : 194u)) return 0;
+                }
+                if (!pc_range_ok(q, (uint64_t)per * k + (uint64_t)user * (k - 2), r->n)) return 0;
+                for (uint32_t v = 0; v < k; v++, q += per) {
+                    if (pc_rd16(d + q) >= PC_ROOM_VERTS) return 0;
+                    if (v >= 2) q += user;
+                }
+            }
+            adv = q - p;
+        } else return 0;
+        if (!pc_range_ok(p, adv, r->n)) return 0;
+        p += adv;
+    }
+}
+
+/* the MLB at o (binfunc.c bhMlbBinRealize; the 64-bit build's pc/glue/disc64.c): a chunk model whose objects form a
+   tree of forward links (no cycles, RM_DEPTH levels), each model's vertex chunk (types 34, 41, 51: what the draws read) and
+   polygon chunks inside the file, not yet relocated (r < 0: a model with r >= 0 has its two offsets taken as addresses).
+   ctx: the texture list entries its polygons can name when it has no list of its own (an enemy's later parts) */
+static int rm_mlb(const Rm* r, uint32_t o, uint32_t ctx, RmMlb* m, const char* what)
+{
+    const uint8_t* d = r->d;
+    uint32_t to, len, st[RM_DEPTH + 2], sp = 0, seen = 0;
+    memset(m, 0, sizeof(*m));
+    if (!pc_range_ok(o, 16, r->n) || memcmp(d + o, "MDL", 3) || pc_rd16(d + o + 4) > r->n - o) return RM_NO("%s: no model at %#x", what, o);
+    m->b = o + pc_rd16(d + o + 4);
+    len = r->n - m->b;
+    m->on = pc_rd16(d + o + 6); to = pc_rd32(d + o + 8); m->oo = pc_rd32(d + o + 12);
+    m->ntex = ctx;
+    if (to != NONE) {   /* NJS_TEXLIST: textures, count; 12 bytes per texture */
+        if (to % 4 || !pc_range_ok(to, 8, len) || pc_rd32(d + m->b + to + 4) > 256 || pc_rd32(d + m->b + to) % 4 ||
+            !pc_range_ok(pc_rd32(d + m->b + to), 12ull * pc_rd32(d + m->b + to + 4), len))
+            return RM_NO("%s: bad texture list", what);
+        m->ntex = pc_rd32(d + m->b + to + 4);
+        m->tex = 1;
+    }
+    if (m->oo == NONE) { m->on = 0; return 1; }
+    if (!(d[o + 3] & 0x80)) return RM_NO("%s: not a chunk model", what);
+    if (!m->on || (m->b + m->oo) % 4 || !pc_range_ok(m->oo, (uint64_t)m->on * OBJ, len)) return RM_NO("%s: bad object table (%u objects)", what, m->on);
+    for (uint32_t i = 0; i < m->on; i++) {
+        const uint8_t* ob = d + m->b + m->oo + OBJ * i;
+        uint32_t mo = pc_rd32(ob + 4), link[2] = { pc_rd32(ob + 44), pc_rd32(ob + 48) }, vl, pl;
+        float rad;
+        for (int k = 0; k < 2; k++)   /* child, sibling: a later object */
+            if (link[k] != NONE && (link[k] < m->oo || (link[k] - m->oo) % OBJ || (link[k] - m->oo) / OBJ <= i || (link[k] - m->oo) / OBJ >= m->on))
+                return RM_NO("%s: object %u: bad link", what, i);
+        if (mo == NONE) continue;
+        if (mo % 4 || !pc_range_ok(mo, 24, len)) return RM_NO("%s: object %u: bad model", what, i);
+        vl = pc_rd32(d + m->b + mo); pl = pc_rd32(d + m->b + mo + 4);
+        memcpy(&rad, d + m->b + mo + 20, 4);
+        if (!(rad < 0)) return RM_NO("%s: object %u: bad model", what, i);
+        if (vl != NONE) {   /* 51: a 64-byte header, 32 bytes per vertex; 41: 8, 24; 34 (a shadow volume's, njCnkCvVMod): 8, 12.
+                               Index offset + count within the work buffer */
+            const uint8_t* v = pc_range_ok(vl, 8, len) ? d + m->b + vl : NULL;
+            uint32_t cnt;
+            if (!v || (v[0] != 34 && v[0] != 41 && v[0] != 51) || pc_rd16(v + 4) + (cnt = pc_rd16(v + 6)) > PC_ROOM_VERTS ||
+                !pc_range_ok(vl, v[0] == 51 ? 64 + 32ull * cnt : 8 + (v[0] == 41 ? 24ull : 12ull) * cnt, len))
+                return RM_NO("%s: object %u: bad vertex chunk", what, i);
+        }
+        if (pl != NONE && (pl >= len || !rm_plist(r, m->b + pl, m->ntex))) return RM_NO("%s: object %u: bad polygon chunks", what, i);
+    }
+    st[sp++] = 0;   /* the tree from object 0, as the game walks it: every object once, RM_DEPTH levels */
+    while (sp) {
+        uint32_t x = st[--sp], lv = x >> 16;
+        const uint8_t* ob = d + m->b + m->oo + OBJ * (x & 0xFFFF);
+        if (++seen > m->on || lv >= RM_DEPTH) return RM_NO("%s: bad object tree", what);
+        if (pc_rd32(ob + 48) != NONE) st[sp++] = lv << 16 | (pc_rd32(ob + 48) - m->oo) / OBJ;
+        if (pc_rd32(ob + 44) != NONE) st[sp++] = (lv + 1) << 16 | (pc_rd32(ob + 44) - m->oo) / OBJ;
+    }
+    return 1;
+}
+
+/* the skin data s (to end) of the model m (njplus.c npSkinConvert): per object without the 0x20000000 flag, in the
+   tree's order, a flag word; with it a bone number (np.cobj[128], np.sktp[128], np.op[128]), and with bit 1 a table of
+   nb words: one per vertex of that object's 51 vertex chunk, which bit 0 of this or a later object reads and moves */
+static int rm_skin(const Rm* r, const RmMlb* m, uint32_t s, uint32_t end)
+{
+    const uint8_t* d = r->d;
+    uint8_t def[128];   /* per bone: 0 not set, 1 set without a table for its vertices, 2 set */
+    memset(def, 0, sizeof(def));
+    if (!m->on) return 1;
+    for (int pass = 0; pass < 2; pass++) {
+        uint32_t st[RM_DEPTH + 2], sp = 0, q = s;
+        st[sp++] = 0;
+        while (sp) {
+            const uint8_t* ob = d + m->b + m->oo + OBJ * st[--sp];
+            if (pc_rd32(ob + 48) != NONE) st[sp++] = (pc_rd32(ob + 48) - m->oo) / OBJ;
+            if (pc_rd32(ob + 44) != NONE) st[sp++] = (pc_rd32(ob + 44) - m->oo) / OBJ;
+            if (pc_rd32(ob) & 0x20000000) continue;
+            uint32_t flg, mno, nb;
+            if (q > end || end - q < 4) return 0;
+            flg = pc_rd32(d + q); q += 4;
+            if (!flg) continue;
+            if (end - q < 4 || (mno = pc_rd32(d + q)) >= 128) return 0;
+            q += 4;
+            if (flg & 2) {
+                uint32_t mo = pc_rd32(ob + 4), vl, cnt = 0;
+                if (end - q < 4 || (nb = pc_rd32(d + q)) > (end - q - 4) / 4) return 0;
+                q += 4 + 4 * nb;
+                if (mo != NONE && (vl = pc_rd32(d + m->b + mo)) != NONE && d[m->b + vl] == 51) cnt = pc_rd16(d + m->b + vl + 6);
+                else nb = 0, cnt = 1;   /* (no 51 vertex chunk to move) */
+                if (!pass) def[mno] = cnt <= nb ? 2 : 1;
+            }
+            if (pass && (flg & 1) && def[mno] != 2) return 0;   /* a bone no object of this model set (the last model's), without
+                                                                   vertices, or with a table shorter than its vertices */
+        }
+    }
+    return 1;
+}
+
+/* a texture list at l (ps2_texture.c bhSetMemPvpTexture): 32-byte chunk headers (code, size) to an end code or an
+   unknown one, or to the file's end (the disc's last list: the caller ends it). PLI: the palette words of the next
+   pictures (pal[64]); TIM2: an extended header (the picture header at 0x80, pixels at 0x100, then the CLUT), copied
+   whole into the texture heap (TotalSize + 128 bytes), pixels of over 128 x 128 through a 1 MB buffer, its CLUT changed
+   in place. A picture of a shared palette (PictFormat 5..8) writes each palette to its bank in palbuf[4096] and gives a
+   texture per palette with flag 0. *ntex: the texture list entries it fills */
+static int rm_texlist(const Rm* r, uint32_t l, uint32_t* ntex)
+{
+    const uint8_t* d = r->d;
+    uint32_t p = l, pal = 0, pn = 0, k = 0;
+    *ntex = 0;
+    if (l > r->n) return 0;
+    while (r->n - p >= 8) {
+        uint32_t code = pc_rd32(d + p), sz = pc_rd32(d + p + 4), a = p + 32;
+        if (code == 0x00494C50u) {   /* "PLI" */
+            if (!pc_range_ok(a, sz, r->n)) return 0;
+            if (sz) {
+                if (sz < 4 || (pn = pc_rd32(d + a)) > 27 || sz - 4 < 8 * pn) return 0;   /* (27: the header's PalData) */
+                pal = a + 4;
+            }
+        } else if (code == 0x324D4954u) {   /* "TIM2" */
+            uint32_t total, clut, img, it, w, h, ct;
+            if (!pc_range_ok(a, sz, r->n) || !pc_range_ok(a, 0x100, r->n)) return 0;
+            total = pc_rd32(d + a + 0x80); clut = pc_rd32(d + a + 0x84); img = pc_rd32(d + a + 0x88);
+            it = d[a + 0x93]; w = pc_rd16(d + a + 0x94); h = pc_rd16(d + a + 0x96);
+            ct = it == 4 ? 16 : 256;
+            if (d[a + 5] != 1 || (it != 4 && it != 5) || !w || !h || w > 1024 || h > 1024 || img < (w * h * (it == 4 ? 4 : 8) + 7) / 8 ||
+                img > 1u << 20 || clut > 1u << 20 || pc_rd16(d + a + 0x8C) != 0x80 || !pc_range_ok(a, 128ull + total, r->n) ||
+                0x80ull + img + clut > total || 4u * pc_rd16(d + a + 0x8E) > clut)
+                return RM_NO("texture list at %#x: picture %u is not a 4/8-bit picture of its size", l, k);
+            k++;
+            if (d[a + 0x90] >= 5 && d[a + 0x90] <= 8) {
+                for (uint32_t i = 0; i < pn; i++) {
+                    const uint8_t* e = d + pal + 8 * i + 4;
+                    uint32_t bank = e[1] == 255 ? 63 : e[1];   /* (255: a free bank below 64) */
+                    if ((bank / 64) * 1024 + (bank & 63) * 16 + pc_rd16(e + 2) + ct > 4096 ||
+                        !pc_range_ok((uint64_t)a + 256 + img + (uint64_t)i * ct * (it == 4 ? 8 : 4), it == 4 ? 96 : 1024, r->n))
+                        return RM_NO("texture list at %#x: picture %u: bad palette %u", l, k - 1, i);
+                    *ntex += !e[0];
+                }
+            } else ++*ntex;
+        } else return 1;   /* -1, or a code the game ends at too */
+        p = a + sz;
+    }
+    return 1;
+}
+
+/* a motion set at s (room.c bhSetEneMtn: 512 MN_WORK): (size, MNB) entries to -1. An MNB (binfunc.c bhMnbBinRealize):
+   its motion, the key pointer pair per object, each key array (12 bytes a frame, 6) and the attribute array (2) */
+static int rm_motions(const Rm* r, uint32_t s)
+{
+    const uint8_t* d = r->d;
+    for (uint32_t k = 0, p = s;; k++) {
+        uint32_t sz, top, mt, md, fr, on, at;
+        if (!pc_range_ok(p, 4, r->n)) return 0;
+        sz = pc_rd32(d + p); p += 4;
+        if (sz == NONE) return 1;
+        if (k == 512) return 0;
+        if (!sz) continue;
+        if (sz < 16 || !pc_range_ok(p, sz, r->n)) return 0;
+        top = p + pc_rd16(d + p + 4); on = pc_rd16(d + p + 6); at = pc_rd32(d + p + 12);
+        if (!pc_range_ok((uint64_t)top + pc_rd32(d + p + 8), 12, r->n)) return 0;
+        mt = top + pc_rd32(d + p + 8);
+        md = pc_rd32(d + mt); fr = pc_rd32(d + mt + 4);
+        if (fr > 0x7FFF || !pc_range_ok((uint64_t)top + md, 8ull * on, r->n) || (at != NONE && !pc_range_ok((uint64_t)top + at, 2ull * fr, r->n))) return 0;
+        for (uint32_t i = 0; i < 2 * on; i++) {
+            uint32_t ko = pc_rd32(d + top + md + 4 * i);
+            if (ko != NONE && !pc_range_ok((uint64_t)top + ko, (i & 1 ? 6ull : 12ull) * fr, r->n)) return 0;
+        }
+        p += sz;
+    }
+}
+
+int pc_room_check(const uint8_t* d, uint32_t n, PcRoom* out, char* why, int wn)
+{
+    /* the room block's 16 sections with a count: their index among the 14 counts, record size and most records (the
+       arrays and byte-wide indices the game has for them: docs/modding/ROOM_FORMAT.md "Records") */
+    static const struct { uint8_t ptr, cnt; uint16_t size; uint32_t max; const char* name; } sec[] = {
+        { 0, 0, 0x2A8, 255, "cameras" }, { 1, 1, 0xE0, 256, "lights" }, { 2, 2, 0x24, 128, "enemies" }, { 3, 3, 0x24, 32, "objects" },
+        { 4, 4, 0x24, 32, "items" }, { 5, 5, 0x44, 256, "effects" }, { 6, 6, 0x24, 32767, "walls" }, { 7, 7, 0x24, 256, "triggers" },
+        { 8, 8, 0x24, 256, "floors" }, { 9, 9, 0x10, 128, "positions" }, { 10, 10, 0x24, 255, "routes" }, { 13, 11, 0x808, 256, "event cameras" },
+        { 15, 13, 0xE0, 128, "event lights" } };
+    Rm rm = { d, n, why, wn }, *r = &rm;
+    uint32_t keys[RM_KEYS], kt[RM_KEYS], nk = 0, ids[256], ni;
+    uint32_t rw, h1, h2, h3, h4, cnt[14], ptr[16], nm = 1, m = 1, tx, lists = 0, nt;
+    float ver;
+    RmMlb ml;
+    memset(out, 0, sizeof(*out));
+    if (n < 0x80) return RM_NO("too short");
+    memcpy(&ver, d, 4);
+    if (ver < 1.72f) { out->old = 1; return 1; }   /* (the game's "RDT version error" screen: nothing else of it is read) */
+    if (!(ver >= 1.72f)) return RM_NO("bad version");
+    rw = pc_rd32(d + 0x10); h1 = pc_rd32(d + 0x14); h2 = pc_rd32(d + 0x18); h3 = pc_rd32(d + 0x1C); h4 = pc_rd32(d + 0x20);
+    if (rw % 4 || !pc_range_ok(rw, 0x3EC, n)) return RM_NO("bad room block");
+    for (int i = 0; i < 16; i++) ptr[i] = pc_rd32(d + rw + 4 * i);   /* (12, evtp, is not used: the header's hed03 is) */
+    for (int i = 0; i < 14; i++) cnt[i] = pc_rd32(d + rw + 0x80 + 4 * i);
+    for (size_t i = 0; i < sizeof(sec) / sizeof(sec[0]); i++)
+        if (cnt[sec[i].cnt] > sec[i].max || ptr[sec[i].ptr] % 4 || !pc_range_ok(ptr[sec[i].ptr], (uint64_t)cnt[sec[i].cnt] * sec[i].size, n))
+            return RM_NO("%u %s (%u at most, inside the file)", cnt[sec[i].cnt], sec[i].name, sec[i].max);
+    for (uint32_t i = 0; i < cnt[0]; i++) {   /* a camera's areas (0x20 bytes each) */
+        const uint8_t* c = d + ptr[0] + 0x2A8 * i;
+        if (pc_rd32(c + 4) % 4 || !pc_range_ok(pc_rd32(c + 4), 0x20u * c[3], n)) return RM_NO("camera %u: areas outside the file", i);
+    }
+    if (!pc_range_ok(ptr[11], (uint64_t)cnt[10] * cnt[10], n)) return RM_NO("route table outside the file");
+    for (uint32_t i = 0; i < cnt[11]; i++)   /* an event camera's key frames: 16 */
+        if (pc_rd16(d + ptr[13] + 0x808 * i + 6) > 16) return RM_NO("event camera %u: bad key frames", i);
+    if (cnt[12]) {   /* the messages: a count, their offsets, each text with its end */
+        uint32_t mc;
+        if (ptr[14] % 4 || !pc_range_ok(ptr[14], 4, n) || (mc = pc_rd32(d + ptr[14])) > 4096 || !pc_range_ok((uint64_t)ptr[14] + 4, 4ull * mc, n))
+            return RM_NO("bad message table");
+        for (uint32_t i = 0; i < mc; i++) {
+            uint32_t o = pc_rd32(d + ptr[14] + 4 + 4 * i);
+            if ((o & 1) || o >= n - ptr[14] || !pc_mes_len(d + ptr[14] + o, (n - ptr[14] - o) / 2)) return RM_NO("message %u has no end", i);
+        }
+    }
+    /* the records: an enemy's work number and type (ene[], bhJumpEnemy[100], sys->emtp[128]), an object's and an item's
+       id (sys->ot_lp[1300], it_lp[200]), an effect's id (sys->efm[450]) and link (room.c bhSetEffectLink: kinds 0..5) */
+    for (uint32_t i = 0; i < cnt[2]; i++) {
+        const uint8_t* e = d + ptr[2] + 0x24 * i;
+        if (e[10] == 255 || pc_rd16(e + 4) >= 100) return RM_NO("enemy record %u: type %u, work %u", i, pc_rd16(e + 4), e[10]);
+        nm += pc_rd32(e) & 1;
+    }
+    for (uint32_t i = 4; i < cnt[3]; i++) if (pc_rd16(d + ptr[3] + 0x24 * i + 4) >= 1300) return RM_NO("object record %u: id %u", i, pc_rd16(d + ptr[3] + 0x24 * i + 4));
+    for (uint32_t i = 0; i < cnt[4]; i++) if (pc_rd16(d + ptr[4] + 0x24 * i + 4) >= 200) return RM_NO("item record %u: id %u", i, pc_rd16(d + ptr[4] + 0x24 * i + 4));
+    for (uint32_t i = 0; i < cnt[5]; i++) {
+        const uint8_t* e = d + ptr[5] + 0x44 * i;
+        if (pc_rd16(e + 4) >= 450 || pc_rd32(e + 40) > 5 || pc_rd32(e + 44) > 0x7FFFFFFF || pc_rd32(e + 48) > 0x7FFFFFFF) return RM_NO("effect record %u: id %u or its link", i, pc_rd16(e + 4));
+    }
+    for (int k = 0; k < 2; k++)   /* a light's link (light.c: kinds 1..5; another kind is none): an enemy slot, an object, an item, an effect */
+        for (uint32_t i = 0; i < cnt[k ? 13 : 1]; i++) {
+            const uint8_t* e = d + ptr[k ? 15 : 1] + 0xE0 * i;
+            static const uint16_t most[6] = { 0, 0, 255, 32, 32, 256 };
+            uint32_t kind = pc_rd32(e + 12);
+            if (kind >= 2 && kind <= 5 && (pc_rd32(e + 16) >= most[kind] || pc_rd32(e + 20) > 0xFFFF)) return RM_NO("%slight %u: bad link", k ? "event " : "", i);
+        }
+    /* the model table: the room's, one per enemy record with flag 1, per object from 4, per item; the texture table:
+       a count, the room model's list, then one per owner in the order bhSetRoom reads them */
+    nm += (cnt[3] > 4 ? cnt[3] - 4 : 0) + cnt[4];
+    if (h1 % 4 || !pc_range_ok(h1, 4ull * nm, n)) return RM_NO("model table outside the file");
+    if (h4 % 4 || !pc_range_ok(h4, 8, n)) return RM_NO("texture table outside the file");
+    tx = h4 + 8;
+#define RM_LIST(cap, what, i) do { /* the next list of the texture table: its textures within the owner's list */ \
+        if (!pc_range_ok(tx, 4, n) || !rm_texlist(r, pc_rd32(d + tx), &nt)) return why && *why ? 0 : RM_NO("%s %u: bad texture list", what, (unsigned)(i)); \
+        if (nt > (cap)) return RM_NO("%s %u: %u textures for %u texture list entries", what, (unsigned)(i), nt, (unsigned)(cap)); \
+        tx += 4; } while (0)
+    if (why && wn > 0) *why = 0;
+    if (!rm_mlb(r, pc_rd32(d + h1), 0, &ml, "room model")) return 0;
+    if (ml.tex) {
+        if (!rm_texlist(r, pc_rd32(d + h4 + 4), &nt)) return why && *why ? 0 : RM_NO("room model: bad texture list");
+        if (nt > ml.ntex) return RM_NO("room model: %u textures for %u texture list entries", nt, ml.ntex);
+        lists++;
+    }
+    for (uint32_t i = 0; i < cnt[2]; i++) {   /* an enemy's parts (room.c bhSetEneMdl): (size, MASK / SKIN / MLB) to -1 */
+        const uint8_t* e = d + ptr[2] + 0x24 * i;
+        uint32_t p, parts = 0, tp = 0, skin = 0, send = 0, ctx = 0, own[RM_PARTS], no_ = 0;
+        char what[32];
+        if (!(pc_rd32(e) & 1)) continue;
+        snprintf(what, sizeof(what), "enemy record %u", i);
+        for (p = pc_rd32(d + h1 + 4 * m++);;) {
+            uint32_t dt;
+            if (!pc_range_ok(p, 4, n)) return RM_NO("%s: model list outside the file", what);
+            dt = pc_rd32(d + p); p += 4;
+            if (dt == NONE) break;
+            if (!dt) continue;
+            if (dt < 4 || !pc_range_ok(p, dt, n) || parts == RM_PARTS) return RM_NO("%s: bad model list (%u parts)", what, parts);
+            if (pc_rd32(d + p) == 0x4B53414Du) {}   /* "MASK" (face.c: read by the types above 90) */
+            else if (pc_rd32(d + p) == 0x4E494B53u) { skin = p + 4; send = p + dt; }   /* "SKIN": the next model's */
+            else {
+                if (!rm_mlb(r, p, ctx, &ml, what)) return 0;
+                if (skin && !rm_skin(r, &ml, skin, send)) return RM_NO("%s: bad skin data", what);
+                skin = 0;
+                if (ml.tex) {   /* the first of its (type, model version, part) owns a list; the others share its textures */
+                    uint32_t key = (uint32_t)pc_rd16(e + 4) << 16 | (uint32_t)e[9] << 8 | tp++, j = nk;
+                    if (e[9] < 64) for (j = 0; j < nk && keys[j] != key; j++) {}   /* (a version past the tables owns its own: room.c pc_et_lp) */
+                    if (j == nk) {
+                        if (nk == RM_KEYS) return RM_NO("too many enemy models");
+                        keys[nk] = key; kt[nk++] = ml.ntex;
+                        own[no_++] = ml.ntex;
+                    } else if (ml.ntex > kt[j]) return RM_NO("%s: more textures than the model it shares them with", what);
+                    ctx = e[9] < 64 ? kt[j] : 0;   /* (past the tables its later parts get no list) */
+                }
+                parts++;
+            }
+            p += dt;
+        }
+        for (uint32_t k = 0; k < no_; k++) { RM_LIST(own[k], what, k); lists++; }
+    }
+    for (int pass = 0; pass < 2; pass++) {   /* objects 4.., then items: the first textured record of an id owns the next list */
+        uint32_t first = pass ? 0 : 4, last = cnt[pass ? 4 : 3];
+        ni = 0;
+        for (uint32_t i = first; i < last; i++) {
+            uint32_t o = pc_rd32(d + h1 + 4 * m++), id = pc_rd16(d + ptr[pass ? 4 : 3] + 0x24 * i + 4), j;
+            char what[32];
+            snprintf(what, sizeof(what), "%s record %u", pass ? "item" : "object", i);
+            if (!pass && pc_range_ok(o, 8, n) && memcmp(d + o, "MDL", 3)) {   /* (skin size, u32, the skin, MLB) */
+                uint32_t sz = pc_rd32(d + o);
+                if (!pc_range_ok((uint64_t)o + 8, sz, n) || !rm_mlb(r, o + 8 + sz, 0, &ml, what)) return why && *why ? 0 : RM_NO("%s: bad skin data", what);
+                if (!rm_skin(r, &ml, o + 8, o + 8 + sz)) return RM_NO("%s: bad skin data", what);
+            } else if (!rm_mlb(r, o, 0, &ml, what)) return 0;
+            if (!ml.tex) continue;
+            for (j = 0; j < ni && ids[j] != id; j++) {}
+            if (j < ni) continue;
+            ids[ni++] = id;
+            RM_LIST(ml.ntex, what, i);
+            lists++;
+        }
+    }
+    if (lists > 256) return RM_NO("%u texture lists (256 at most)", lists);
+    ni = 0;
+    for (uint32_t i = 0; i < cnt[5]; i++) {   /* effects 30..99 and 400..: the first of an id loads the next list into sys->ef_tex */
+        uint32_t id = pc_rd16(d + ptr[5] + 0x44 * i + 4), j;
+        if (!((id >= 30 && id < 100) || id >= 400)) continue;
+        for (j = 0; j < ni && ids[j] != id; j++) {}
+        if (j < ni) continue;
+        ids[ni++] = id;
+        RM_LIST(450, "effect record", i);
+        out->eftex += nt;
+    }
+#undef RM_LIST
+    /* the motion table: one per enemy record, the room's, the mouth and lip data; the scripts' table */
+    if (h2 % 4 || !pc_range_ok(h2, 4ull * (cnt[2] + 3), n)) return RM_NO("motion table outside the file");
+    for (uint32_t i = 0; i < cnt[2] + 3; i++) {
+        uint32_t o = pc_rd32(d + h2 + 4 * i);
+        if (o && (o >= n || (i <= cnt[2] && !rm_motions(r, o)))) return RM_NO("motion set %u: bad", i);
+    }
+    if (h3 % 4 || !pc_range_ok(h3, 8, n)) return RM_NO("script table outside the file");
+    for (uint32_t i = 0, first = pc_rd32(d + h3); 4 * i < first; i++) {   /* scd0, scd1, the events: up to the first script */
+        uint32_t v;
+        if (!pc_range_ok((uint64_t)h3 + 4 * i, 4, n) || (v = pc_rd32(d + h3 + 4 * i)) >= n - h3) return RM_NO("script %u outside the file", i);
+        if (v && v < first) first = v;
+    }
+    return 1;
+}

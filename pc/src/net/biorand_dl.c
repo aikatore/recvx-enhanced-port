@@ -258,14 +258,15 @@ out:
     return ok;
 }
 #else
-/* the system's curl, else wget: their TLS and certificates, https only (file:// for the test aid) */
+/* the system's curl, else wget: their TLS and certificates, https only (file:// for the test aid). -q first: curl
+   reads no ~/.curlrc, whose options (a proxy, --insecure, an output file) are not this download's */
 int brdl_fetch(BrdlJob* j, const char* url, const char* file, int max, int api)
 {
     char mx[24];
     int r;
     SDL_snprintf(mx, sizeof(mx), "%lld", (long long)max);
     {
-        const char* curl[] = { "curl", api ? "-sSL" : "-fsSL", "--proto", j->allow_file ? "=https,file" : "=https", "--proto-redir", "=https",
+        const char* curl[] = { "curl", "-q", api ? "-sSL" : "-fsSL", "--proto", j->allow_file ? "=https,file" : "=https", "--proto-redir", "=https",
                                "--tlsv1.2", "--max-redirs", "5", "--connect-timeout", "20", "--speed-time", "60", "--speed-limit", "1",
                                "--max-filesize", mx, "-A", UA, "-H", api ? "Accept: application/vnd.github+json" : "Accept: */*",
                                "-o", file, "--", url, NULL };

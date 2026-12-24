@@ -128,6 +128,22 @@ void pc_lang_banks(const uint8_t* l, uint32_t nl, uint64_t keep, uint64_t* banks
 typedef struct PcRoomItem { uint16_t id; uint32_t moff, mlen, toff, tlen; } PcRoomItem;
 int pc_room_items(const uint8_t* d, uint32_t n, PcRoomItem* out, int max);
 
+/* ---------------------------------------------------------------- room files (decomp room.c, docs/modding/ROOM_FORMAT.md)
+   d: an expanded room file (n bytes), before room.c bhSetRoom reads it. Everything the loader (bhSetRoom,
+   bhFinishRoom and what they call: the models' and motions' relocation, the skin conversion, the texture uploads)
+   takes from the file as an offset, a count or an index is checked: the header's sections, the room block's record
+   arrays and their counts, the cameras' areas, the messages, the ids and links of the records, the model table (chunk
+   models: object trees, vertex and polygon chunks with every strip index and texture id), the skin data, the motion
+   sets with their key arrays, the scripts' table, and the texture table as the loader replays it (each list's chunks,
+   palettes and pictures). Not checked: what the scripts do (their operands index the records), the face and mouth
+   data, a motion against the model it later plays on. 0 with the reason in why. */
+#define PC_ROOM_VERTS 12288       /* the vertex work buffer (pc_prelude.h PC_VERTEX_ENTRIES) */
+typedef struct PcRoom {
+    uint32_t eftex;   /* textures its effects load into sys->ef_tex[450], after the game's own */
+    int old;          /* a version below 1.72: the game shows its version screen and reads nothing else of it */
+} PcRoom;
+int pc_room_check(const uint8_t* d, uint32_t n, PcRoom* out, char* why, int wn);
+
 #ifdef __cplusplus
 }
 #endif
