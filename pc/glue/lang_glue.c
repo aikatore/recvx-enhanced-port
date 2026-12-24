@@ -357,7 +357,7 @@ void pc_tex_keep_original(int texno);
 extern int PatId[4];
 extern unsigned int Ps2_current_texbreak;
 void* ps2_dma_alloc(int slot, uint32_t len);
-enum { DMA_PLATES, DMA_FONT, DMA_FPAGE, DMA_FONT2 };
+enum { DMA_PLATES, DMA_FPAGE, DMA_FONT /* + the language */ };
 
 static void tex_set(NJS_TEXNAME* name, NJS_TEXMEMLIST* mem, void* tim)
 {
@@ -429,11 +429,11 @@ static void font_colours(unsigned char* d, uint32_t n, unsigned char** tims, int
 
 /* fonts of other languages than the loaded one's: a subtitle's in another language, and our texts' right after the
    Language setting changed (the game loads that font with the next screen). The first textures of the language's
-   SYSTEM.AFS/1 (as bhSetFontTexture finds them), outside the address window; two kept (the subtitles' and our
-   texts' languages), each in its own DMA slot. */
-typedef struct { int lang, n; NJS_TEXNAME name[4]; NJS_TEXMEMLIST mem[4]; NJS_TEXLIST list; } XFont;
-static XFont xf[2] = { { -1 }, { -1 } };
-static int xf_last;   /* the one used last (a third language replaces the other) */
+   SYSTEM.AFS/1 (as bhSetFontTexture finds them), outside the address window. Each stays once
+   loaded, in its own DMA slot: a screen can show more than two (names in Arabic, Korean and Russian letters), and the
+   letters queued this frame still point into it. */
+typedef struct { int tried, n; NJS_TEXNAME name[4]; NJS_TEXMEMLIST mem[4]; NJS_TEXLIST list; } XFont;
+static XFont xf[LANG_COUNT];
 
 int cdvd_find_file(const char* path, uint32_t* lsn, uint32_t* size);
 /* the US font (English: the disc's SYSTEM.AFS/1, past the mods and language folders) into DMA slot `slot`; its size */
@@ -453,18 +453,18 @@ static XFont* other_font(int l)
     long n = 0;
     unsigned char *b = NULL, *dp, *tims[4];
     uint32_t sz;
-    int k = xf[0].lang == l ? 0 : xf[1].lang == l ? 1 : -1;
     XFont* x;
-    if (k >= 0) { xf_last = k; return xf[k].n ? &xf[k] : NULL; }
-    x = &xf[xf_last ^= 1];
-    memset(x, 0, sizeof(*x));
-    x->lang = l;
-    snprintf(p, sizeof(p), "%s/SYSTEM.AFS/1", l == LANG_EN ? "(disc)" : lang_dir(l) ? lang_dir(l) : "");
-    if (l == LANG_EN) n = us_font(xf_last ? DMA_FONT2 : DMA_FONT, &b);   /* (the Latin letters of Arabic texts) */
-    else if (!lang_dir(l)) return NULL;
+    const char* dir = l == LANG_EN ? "(disc)" : lang_dir(l);
+    if (l < 0 || l >= LANG_COUNT) return NULL;
+    x = &xf[l];
+    if (x->tried) return x->n ? x : NULL;
+    if (!dir) return NULL;   /* (not installed: it may be imported later) */
+    x->tried = 1;
+    snprintf(p, sizeof(p), "%s/SYSTEM.AFS/1", dir);
+    if (l == LANG_EN) n = us_font(DMA_FONT + l, &b);   /* (the Latin letters of Arabic texts) */
     else if ((f = pc_fopen(p, "rb"))) {
         if (fseek(f, 0, SEEK_END) || (n = ftell(f)) < 64 || n > (16 << 20) || fseek(f, 0, SEEK_SET) ||
-            !(b = ps2_dma_alloc(xf_last ? DMA_FONT2 : DMA_FONT, (uint32_t)n)) || fread(b, 1, n, f) != (size_t)n) n = 0;
+            !(b = ps2_dma_alloc(DMA_FONT + l, (uint32_t)n)) || fread(b, 1, n, f) != (size_t)n) n = 0;
         fclose(f);
     }
     if (n) {   /* (page aligned as the game's buffer: the stream is aligned to 32 bytes from it) */

@@ -114,6 +114,7 @@ int cast_imports_now(const struct EnemyOpts* o);   /* cast_glue.c: the imports c
    SV_GAME_*, IMPORT's "Show in Model Lists": one setting, actors.h g_import_hidden, ini import_<key>_shown, unchecked at first):
    the games with models in the lists' order (Umbrella Chronicles, Outbreak File 2, Code: Veronica (Dreamcast); import.h sources
    into src, at most 3; the count), a game's name (English, tr), checked, check it (saved, logged), its row drawn, the help line */
+enum { CAST_GAMES = 4 };                 /* cast_list_games' most: src has room for them all */
 int cast_list_games(int* src);
 const char* cast_list_game_name(int s);
 int cast_list_game_on(int s);

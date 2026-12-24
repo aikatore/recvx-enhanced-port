@@ -1706,7 +1706,10 @@ static BH_PWORK* shadow_step(Shadow* s, BH_PWORK* src, int from)
     MN_WORK *set = src->mnwP, *own;
     int mtn = src->mtn_no, i, k;
     long frm = actor_frame(src);   /* (after its advance a motion's last frame has wrapped to its first) */
-    if (!set || mtn < 0 || mtn >= 512 || !set[mtn].datP || set[mtn].obj_num > 22 || sm->obj_num < 22) return NULL;
+    /* (the player's own set: bhInitPlayer's 12288 bytes, 307 entries on 64-bit; a jump out of a scene keeps the number of
+       the room set's motion, e.g. 411) */
+    if (!set || mtn < 0 || mtn >= (set == src->mnwPb ? (int)(12288 / sizeof(MN_WORK)) : 512) ||
+        !set[mtn].datP || set[mtn].obj_num > 22 || sm->obj_num < 22) return NULL;
     own = &set[mtn];
     if (set == src->mnwPb) {   /* base and weapon motions: the same number */
         if (s->mth[mtn].datP && s->mth[mtn].obj_num <= 22) set = s->mth;

@@ -1527,7 +1527,7 @@ in function, as the fallback.
   Type BioRand, or the legacy BIORAND screen). Both words are cut from the title texture's plates as BIORAND was:
   LEGACY's L of LOAD GAME, E G A of GAME, C of MODE SELECT (v 160), Y of EASY (`lobby_glue.c bl_letters`). Four rows
   (with BATTLE GAME) are set as the title menu's five-row layout (`ex_row_y`), above the copyright; three rows as before.
-- The native screen (`pc/glue/brn_menu.c`): a row screen of its own (`MS_RANDO`, title mode 30 `nb_screen`, both menu
+- (Replaced on 2026-12-24 by the tabbed screen, [MENUS.md](MENUS.md).) The native screen (`pc/glue/brn_menu.c`): a row screen of its own (`MS_RANDO`, title mode 30 `nb_screen`, both menu
   styles), RUN (`menu_layout.c`: Seed 0..2^31-1, RANDOM SEED, GENERATE locked "Not ready yet") and up to six categories
   `MC_RANDO_P1..P6` named and filled from the definition at the screen's open (`g_brn_rows`, `ML_RANDO` rows that
   `ui_rows.c` lists after `menu_rows[]`; GAME SETUP's virtual-row calls `setup_get` etc. pass them to `brn_row_*`).
@@ -1653,7 +1653,11 @@ game as the disc has it, so a run is a **vanilla-equivalent mod** (in preparatio
 **M5 (2026-12-19): the start inventory and the items.** The first playable native run: GENERATE writes the rooms whose
 items changed and a start inventory; key items and doors stay as the disc has them (M6, M8).
 
-- **The options** (`pc/biorand/data/cvx_options.json`, staging's ids; 115 options on 5 pages; `tr_table.inc` rows):
+- **The options** (`pc/biorand/data/cvx_options.json`, staging's ids; 115 options on 5 pages; `tr_table.inc` rows).
+  Since 0.7.0 one "Starting Weapons" replaces PRIMARY and SECONDARY WEAPON: `inventory/weapons/count` (Random, 0, 1, 2),
+  `inventory/weapons/pool/<kind>` (one tick per weapon), `inventory/weapons/ammo/min|max` (for each of them); Random is
+  the old draw with "none" possible in both slots, so the default runs stay the same. `items/hidden/keys` is gone (nothing
+  read it). Old profiles are read as the new options (`brn_config.c` `old_value`):
   - INVENTORY: Starting Inventory (Knife Random/Never/Always, Min./Max. Starting Items 0..8), PRIMARY WEAPON and
     SECONDARY WEAPON (None + the 12 CVX weapons, `inventory/<slot>/none`, `inventory/<slot>/weapon/<kind>`), STARTING
     AMMO (`inventory/<slot>/ammo/min|max`, 0..800% of a full load, step 10%, default 100% / 200%), STARTING ITEMS
@@ -2184,8 +2188,9 @@ the key route and the items then work on that layout; the room files get the new
 - **The run's own seeds and options** (`mod.ini [run]`; `brn_seed`, `brn_opt`): appearance, cast, enemies and voices
   have a seed each (the generator's streams `seeds/*`), and `enemies`, `enemies_selection`, `enemies_extra`, `cast`,
   `voices`, `appearance` come from the run's options. In a native run `enemy_opts()` returns the user's options with the
-  run's over them; the lists (which models, which looks, Custom rates, types per room) stay the user's. A run's switch
-  that is off is off, except Random Look, which leaves the user's own setting. A co-op guest plays the host's options
+  run's over them; the lists (types per room) stay the user's; since generator 0.7.0 the looks, the enemy models and
+  the Custom rates are the run's too ([BIORAND_NATIVE.md](BIORAND_NATIVE.md) "Looks"). A run's switch that is off is off; Claire and
+  Chris on Original leave the user's own look. A co-op guest plays the host's options
   as ever (`EV_EOPTS`, now `enemy_opts()`), without a protocol change. The pause menu's summary shows the run's values.
 - **Co-op step 1** (COOP.md "BioRand"): no protocol bump: `PoseExt.br` 1, `br_seed` = `COOP_BR_RUN` (bit 31) | the
   seed, `br_id` = the run id's low 32 bits. The partner takes the run when it is in its `biorand-runs`; else it stays in

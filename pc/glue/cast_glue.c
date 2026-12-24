@@ -26,6 +26,7 @@
 #include "../src/host/actors.h"
 #include "../src/host/cast.h"
 #include "../src/host/enemies.h"
+#include "../src/host/enemymdl.h"
 #include "../src/host/brn.h"
 #include "../src/host/modpack.h"
 #include "../src/host/fileio.h"
@@ -40,6 +41,7 @@ extern int cast_n;                      /* actor_glue.c: hooks run while > 0 */
 unsigned coop_partner_import_id(void);  /* coop_glue.c: the partner's cast_import_id, 0 none */
 int coop_look_model(int c);             /* coop_glue.c: the player's look for Claire or Chris as a model, -1 themselves */
 void coop_stall(void);                  /* coop_glue.c: a co-op session kept alive during a long frame */
+int look_index(int chr, int own);       /* coop_look.c: look chr as an actor index, -1 the game's own */
 int pc_appear_separate(void);           /* biorand_glue.c: Claire and Chris have looks of their own */
 static void voice_end(const char* by);    /* "Randomize Voice Lines": the line's end (below) */
 static void voice_room(void);
@@ -132,13 +134,23 @@ static unsigned voice_seed(const EnemyOpts* o) { return brn_seed(RUN_VOICES, (un
 static int cast_want(const EnemyOpts* o, int room, int k, int id, int ver, int imports, int* c, const char** why)
 {
     unsigned scene = o->cast_assign ? (unsigned)room + 1 : 0;
-    int j, m;
+    int j, m, look;
     if ((*c = cast_character(id, ver)) < 0) *c = cast_creature(room, k, id);   /* (a creature only a cutscene shows) */
     if (*c < 0 && cast_scene_zombie(room, k, id)) *c = CAST_CROWD;   /* (a zombie only a cutscene shows) */
+    if (*c >= CAST_CHARACTERS && (look = brn_enemy_looks(EM_CATS)) >= 0) {   /* (a native BioRand run says it: one model per creature, a zombie each) */
+        unsigned each = pack_ini()->looks_each ? (unsigned)room + 1 : 0;
+        if (look) look = brn_enemy_look(EM_CATS, each * 256 + (unsigned)*c, *c == CAST_CROWD ? (unsigned)k : 0);
+        return look > 0 ? look_index(look, -1) : -1;
+    }
     if (*c < 0 || (*c >= CAST_CHARACTERS && !enemy_cast_creatures(o))) return -1;
-    if (*c >= 2 && *c < CAST_CHARACTERS && !o->cast) return own_look(*c, id);   /* (the cast off: the character's own look) */
+    look = *c >= 2 && *c < CAST_CHARACTERS ? brn_look(*c, room) : -1;   /* (a native BioRand run says who it is: before the cast, also without it) */
+    if (*c >= 2 && *c < CAST_CHARACTERS && !o->cast && look < 0) return own_look(*c, id);   /* (the cast off: the character's own look) */
     for (j = 0; j < (int)(sizeof(kept) / sizeof(kept[0])); j++)
         if (kept[j].room == room && kept[j].rec == k) { *why = kept[j].why; return -1; }
+    if (look >= 0) {
+        m = look_index(look, -1);
+        return m >= ACTOR_PART && m < ACTOR_PART + 4 && g_appear_face ? appear_actor(appear_played(COOP_CHR_CINE, m - ACTOR_PART)) : m;   /* (with a moving face, as the doubles) */
+    }
     m = *c < 2 ? coop_look_model(*c) : *c == CAST_CROWD ? cast_crowd_model(cast_seed(o), scene, id, ver, o->cast_all, enemy_cast_off(), o->cast_enemy, o->cast_enemy_off)
         : cast_model(cast_seed(o), scene, *c, o->cast_all, imports, enemy_cast_off(), o->cast_enemy, o->cast_enemy_off);   /* (Claire's, Chris's: never cast) */
     return m >= 0 || *c < 2 || *c >= CAST_CHARACTERS ? m : own_look(*c, id);   /* (a character the cast leaves as itself: its own look) */
@@ -160,7 +172,7 @@ void cast_room(const EnemyOpts* o)
     voice_room();   /* (the sounds said: this room's from now) */
     if (o && o->voices && voices_want()) plan_want(o);   /* "Randomize Voice Lines": the lines for the room files now (read at the start
         already, else now), the plan for them */
-    if (!o || !rom || (!o->cast && !pc_appear_separate() && !enemy_cast_creatures(o) && own_look(2, 93) < 0)) { cast_release(); return; }   /* (separate looks: Claire's and
+    if (!o || !rom || (!o->cast && !pc_appear_separate() && !enemy_cast_creatures(o) && own_look(2, 93) < 0 && !brn_looks_key())) { cast_release(); return; }   /* (separate looks: Claire's and
         Chris's without the cast; "Cutscene Monsters" alone: the creatures') */
     imports = import_count(o);
     for (k = 0; k < rom->ene_n && k < RECS; k++) {
@@ -203,7 +215,7 @@ void cast_room(const EnemyOpts* o)
     if (o->cast_all == 2) snprintf(custom, sizeof(custom), "custom models: %d checked", cast_custom_count(0, enemy_cast_off(), imports, NULL));
     snprintf(enemies, sizeof(enemies), "enemy models: %s", o->cast_enemy == CAST_ENEMY_SAME ? "same as cast" : o->cast_enemy == CAST_ENEMY_ALL ? "all enemies" : o->cast_enemy == CAST_ENEMY_OFF ? "off" : "");
     if (o->cast_enemy == CAST_ENEMY_CUSTOM) snprintf(enemies, sizeof(enemies), "enemy models: %d checked", cast_custom_count(2, o->cast_enemy_off, 0, NULL));
-    if (!o->cast) { host_log("cast: room %04d: %d records drawn as your look for Claire or Chris (separate looks) or as other monsters (%s, without the cast)\n", room, n, enemies); return; }
+    if (!o->cast) { host_log("cast: room %04d: %d records drawn as your look for Claire or Chris (separate looks)%s or as other monsters (%s, without the cast)\n", room, n, brn_looks_key() ? ", as this BioRand run says" : "", enemies); return; }
     host_log("cast: room %04d: %d records drawn as other models in cutscenes (seed %d, %s, %s%s, %s)\n", room, n, (int)cast_seed(o),
              o->cast_assign ? "random per cutscene" : "fixed", o->cast_all == 2 ? custom : o->cast_all ? "all models" : "cutscene models", imports ? ", imported models" : "", enemies);
 }
@@ -753,6 +765,10 @@ static int quiet(int sp, int ms)
     return -1;
 }
 
+/* co-op, and model m an import while the two sides' lists of them differ: only a native run's look brings one there (brn_look;
+   the cast draws none then). The other side may show the original, so its line stays on both, and the plan is the same */
+static int voice_one_side(int m) { return m >= ACTOR_MODELS && m < ACTOR_PART && coop_on && coop_partner_import_id() != cast_import_id(); }
+
 int pc_voice_on(int vid, int kind, int rec, const unsigned char* next, int* ptid)
 {
     static int logged, unplanned;
@@ -808,6 +824,7 @@ int pc_voice_on(int vid, int kind, int rec, const unsigned char* next, int* ptid
         vl.part = 1;
         return -1;
     }
+    if (own >= 2 && voice_one_side(m)) KEEP("an imported model the partner may not have");
     if (own >= 0 && chr < 0) {   /* shown as an enemy: its sounds, for a group's first part once for all the parts (gpart: the later ones quiet) */
         unsigned short gh = cv && cv->next != 0xFFFF && !(cv->flags & VOICE_PART) ? cv->next : 0xFFFF;
         if (gh != 0xFFFF) voice_parts();   /* (group_ms) */
@@ -923,7 +940,7 @@ static void plan_room(int room, const unsigned char* d, int n, void* ud)
         p->room = room; p->v = v[i]; p->m = -1;
         if (v[i].own < 0 || sp < 0 || sp >= RECS) continue;
         if (v[i].own < 2) p->m = coop_look_model(v[i].own);   /* (Claire's, Chris's records: the player's look; played, the double's, the same) */
-        else if (slot[sp] >= 0) p->m = want[sp];
+        else if (slot[sp] >= 0) p->m = voice_one_side(want[sp]) ? -1 : want[sp];
         else p->why = why[sp];
     }
 }
@@ -1016,6 +1033,7 @@ static unsigned plan_key(const EnemyOpts* o)
     const unsigned char* b;
     size_t i;
     if (!v[0]) return 0;
+    if (brn_looks_key()) h = ((h ^ brn_looks_key()) * 16777619u ^ cast_import_id()) * 16777619u ^ (unsigned)voice_one_side(ACTOR_MODELS);   /* (a native run's looks; else the key as ever) */
     for (b = (const unsigned char*)v, i = 0; i < sizeof v; i++) h = (h ^ b[i]) * 16777619u;
     for (b = o->cast_enemy_off, i = 0; i < sizeof o->cast_enemy_off; i++) h = (h ^ b[i]) * 16777619u;
     for (b = enemy_cast_off(), i = 0; i < CAST_OFF_BYTES; i++) h = (h ^ b[i]) * 16777619u;

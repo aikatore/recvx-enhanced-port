@@ -664,6 +664,13 @@ humanoids, every imported `.cvxm`).
 | Cerberus, Black Widow, Giant Black Widow, bats, moths, ants, albinoids, fish, the Spotter, the Gulp Worm, tentacles, Alexia's second and third forms | none | not shaped like a person: nothing to pose a person's model from. A model *of the same kind* would need the same skeleton: Code: Veronica has one model per kind (the Giant Black Widow is another type with another skeleton), and Umbrella Chronicles' dogs, crows and spiders are exported as glTF only ([IMPORT_UMBRELLA.md](IMPORT_UMBRELLA.md) "Next steps"), not as `.cvxm`. Not possible for now |
 | Nosferatu, Alexia's first form, Monster Steve, Alfred, the knights | none | bosses whose fights show linked parts (Nosferatu's heart, his weak point, is a record linked to his chest: drawn as a model it would vanish; Monster Steve's claw and axe arm are linked enemies, and his variant has its own model) or are scripted around their model |
 
+### In a native BioRand run
+
+EXTRA > BIORAND > ENEMIES > Enemy Models sets the same six rows for the run (`looks/enemy/*`, [BIORAND_NATIVE.md](BIORAND_NATIVE.md)
+"Looks"). In such a run the run's choices count instead of the settings (`enemymdl_glue.c wanted`, `pick`), which stay as they
+are and count again afterwards; both co-op players have them from the run, nothing more is sent. `cast/monsters` does the same for
+Cutscene Monsters. A model that is not imported here: the enemy stays itself.
+
 ### Choices
 
 Each row: **Original**; a **random group**, each enemy of the row one of its models: Random Code: Veronica Zombie (the

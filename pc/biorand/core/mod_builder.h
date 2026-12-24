@@ -27,6 +27,7 @@ namespace brn
         std::map<std::string, Given> Slots;
         int LugersRounds = 0;              // the Gold Lugers' rounds at their pickup (mod.ini [run] gold_lugers), 0 none placed
         std::set<std::string> KeySlots;   // the slots the key stage decided (a key, or its own key kept): not the item stage's
+        std::string LookLines;                // mod.ini [run]'s looks (brn_looks_ini), "" none
         std::vector<std::string> LockLines;   // mod.ini [locks] (host/modpack.h): "<rdt>:<trigger> = key <item> <flag> <hold>", ...
         // the door randomizer (core/doors.cpp; the room writer cvx/doors.cpp writes them): on, and each door whose exit
         // leads elsewhere now. A door is the map's (data/cvx_map.json, as the generator read it): its room's key and its

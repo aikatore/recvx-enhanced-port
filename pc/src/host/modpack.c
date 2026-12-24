@@ -102,7 +102,9 @@ int modini_parse(const char* text, size_t n, ModIni* m)
             else if (!SDL_strcasecmp(l, "ignore")) SDL_strlcpy(m->ignore, v, sizeof(m->ignore));
         } else if (sec == S_RUN) {
             char* e;
-            if (!SDL_strcasecmp(l, "generator")) SDL_strlcpy(m->generator, v, sizeof(m->generator));
+            int look = brn_looks_line(&m->looks, &m->looks_each, l, v);
+            if (look) bad += look < 0;
+            else if (!SDL_strcasecmp(l, "generator")) SDL_strlcpy(m->generator, v, sizeof(m->generator));
             else if (!SDL_strcasecmp(l, "config")) SDL_strlcpy(m->config, v, sizeof(m->config));
             else if (!SDL_strcasecmp(l, "rooms_size")) {
                 unsigned long long s = strtoull(v, &e, 10);
@@ -133,6 +135,12 @@ int modini_parse(const char* text, size_t n, ModIni* m)
                 long r = strtol(v, &e, 10);
                 if (!*v || *e || r < 0 || r > 8) bad++;
                 else m->opt[RUN_EXTRA] = (signed char)r;
+            } else if (!SDL_strcasecmp(l, "enemy_rates")) {
+                if (v[strspn(v, "0123456789.:v ")] || strlen(v) >= sizeof(m->enemy_rates)) bad++;
+                else SDL_strlcpy(m->enemy_rates, v, sizeof(m->enemy_rates));
+            } else if (!SDL_strcasecmp(l, "cast_monsters")) {
+                if (strcmp(v, "0") && strcmp(v, "1")) bad++;
+                else m->opt[RUN_MONSTERS] = (signed char)(*v - '0');
             } else if (!SDL_strcasecmp(l, "enemies") || !SDL_strcasecmp(l, "cast") || !SDL_strcasecmp(l, "voices") || !SDL_strcasecmp(l, "appearance")) {
                 int i = l[0] == 'e' || l[0] == 'E' ? RUN_ENEMIES : l[0] == 'c' || l[0] == 'C' ? RUN_CAST : l[0] == 'v' || l[0] == 'V' ? RUN_VOICES : RUN_APPEARANCE;
                 if (strcmp(v, "0") && strcmp(v, "1")) bad++;
@@ -144,6 +152,7 @@ int modini_parse(const char* text, size_t n, ModIni* m)
             }
         }
     }
+    brn_looks_draw(&m->looks, 0, m->look);
     return bad;
 }
 

@@ -84,6 +84,7 @@ static struct {
     int show_picks;      /* in game: the preview lists this game's cast picks (D17; off: no spoilers; not saved) */
 } gs;
 
+int look_index(int chr, int own);   /* coop_look.c: look chr as an actor index, -1 the game's own */
 static int ctx(void) { return g_setup_ctx >= SC_LOBBY_HOST ? g_setup_ctx : pc_in_game() ? SC_INGAME : SC_NEWGAME; }
 /* a co-op guest's view: the host's values, read-only (the lobby's, and the pause menu's in a guest's game) */
 static int guest(void) { return ctx() == SC_LOBBY_GUEST || (ctx() == SC_INGAME && coop_is_guest()); }
@@ -295,7 +296,7 @@ int setup_row_shown(const MenuRow* m, int shown)
         case SV_GAME_UC: case SV_GAME_DSC: case SV_GAME_OB: case SV_GAME_DC: return (actor_import_sources() >> game_of(m->arg)) & 1;   /* (while it has models) */
         case SV_DIFFICULTY: return ctx() != SC_LOBBY_GUEST;   /* (the guest: in Start From, the host's words) */
         case SV_START_FROM: return lobby();
-        case SV_SHOW_PICKS: return ctx() == SC_INGAME && story_now();
+        case SV_SHOW_PICKS: return ctx() == SC_INGAME && (story_now() || brn_looks_key());
         }
     if (m->kind != ML_SET) return shown;
     if (!strcmp(r, "Character Model")) return look == 1 && !g_appear_per;
@@ -385,7 +386,6 @@ int setup_custom_list(const MenuRow* m)
 int setup_choice(const MenuRow* m, int* n)
 {
     int i = bio_at(m), ids[4];
-    if (m->kind == ML_RANDO) return brn_row_choice(m, n);   /* (EXTRA > BIORAND's rows: brn_menu.c) */
     if (i >= 0) {
         const BioOpt* d = &biorand_opt[i];
         *n = d->type == BO_BOOL ? 2 : d->type == BO_ENUM ? d->hi - d->lo + 1 : 0;
@@ -405,7 +405,6 @@ int setup_choice(const MenuRow* m, int* n)
 void setup_range(const MenuRow* m, int* lo, int* hi)
 {
     int i = bio_at(m), n;
-    if (m->kind == ML_RANDO) { brn_row_range(m, lo, hi); return; }
     if (i >= 0) { *lo = biorand_opt[i].lo; *hi = biorand_opt[i].hi; return; }
     setup_choice(m, &n);
     *lo = 0; *hi = n - 1;
@@ -414,7 +413,6 @@ void setup_range(const MenuRow* m, int* lo, int* hi)
 int setup_get(const MenuRow* m)
 {
     int i = bio_at(m);
-    if (m->kind == ML_RANDO) return brn_row_get(m);
     if (i >= 0) return biorand_opt_get(bio(), i);
     switch (m->arg) {
     case SV_GAME_TYPE: return guest() ? coop_run_host() ? 2 : coop_biorand() == 1 : ctx() == SC_INGAME ? (brn_playing() ? 2 : biorand_active()) : gs.type;
@@ -435,7 +433,6 @@ int setup_get(const MenuRow* m)
 void setup_set(const MenuRow* m, int v)
 {
     int i = bio_at(m);
-    if (m->kind == ML_RANDO) { brn_row_set(m, v); return; }
     if (i >= 0) {
         biorand_opt_set(&gs.bio, i, v);
         bio_saved();
@@ -478,7 +475,6 @@ void setup_step(const MenuRow* m, int dir)
 const char* setup_name(const MenuRow* m, int v, char* buf, int n)
 {
     int i = bio_at(m), ids[4];
-    if (m->kind == ML_RANDO) return brn_row_name(m, v, buf, n);
     if (i >= 0) {
         const BioOpt* d = &biorand_opt[i];
         if (d->type == BO_BOOL) snprintf(buf, n, "%s", tr(v ? "On" : "Off"));
@@ -504,7 +500,6 @@ const char* setup_name(const MenuRow* m, int v, char* buf, int n)
 int setup_default(const MenuRow* m, int* d)
 {
     int i = bio_at(m), v;
-    if (m->kind == ML_RANDO) return brn_row_default(m, d);
     if (i >= 0) { *d = biorand_opt[i].def; return strcmp(m->ref, "Seed") != 0; }   /* (the seed has none) */
     switch (m->arg) {
     case SV_GAME_TYPE: case SV_DIFFICULTY: case SV_PRESET: case SV_LOOK_MODE: case SV_GAME_UC: case SV_GAME_DSC: case SV_GAME_OB: case SV_GAME_DC: case SV_SHOW_PICKS: *d = 0; return 1;
@@ -595,7 +590,6 @@ int setup_action(const MenuRow* m)
     case SA_BIO_PASTE: __atomic_store_n(&g_lobby_io.paste_req, 1, __ATOMIC_RELEASE); gs.pasting = 1; CallSystemSe(0, 3); return UR_STAY;
     case SA_BIO_CHECK: gs.flow = 2; pc_biorand_flow_open(2, 0); CallSystemSe(0, 3); return UR_FLOW;
     case SA_BIO_IMPORT: gs.flow = 4; pc_biorand_flow_open(4, 0); CallSystemSe(0, 3); return UR_FLOW;
-    case SA_BRN_RANDOM: case SA_BRN_GENERATE: case SA_BRN_COPY: case SA_BRN_PASTE: case SA_BRN_HINTS: return brn_action(m);   /* (EXTRA > BIORAND: brn_menu.c) */
     }
     return UR_STAY;
 }
@@ -724,7 +718,7 @@ static void who_is_who(float x, float y, float w)
     int look = look_now(), mon = mon_id(o->cast, o->cast_enemy, enemy_cast_alone(o)), sep = look == 2 ? look_mode() : g_appear_per, row = 0;
     static const char* const st[] = { "original", "swapped", "any model", "custom looks" };
     static const char* const mt[] = { "original", "any monster", "like story characters", "custom" };
-    const int picks = ctx() == SC_INGAME && gs.show_picks && story_now() && !o->cast_assign;   /* (D17: this game's picks, one per character) */
+    const int picks = ctx() == SC_INGAME && gs.show_picks && (story_now() || brn_looks_key()) && !o->cast_assign && !pack_ini()->looks_each;   /* (D17: this game's picks, one per character) */
     pc_ui_text(x, y, tr(picks ? "THIS GAME'S LOOKS" : "IN CUTSCENES THIS GAME"), 0.46f, C_GOLD);
     y += 16;
     if (picks) {   /* the story characters' picks, two a line, in place of Claire's and Chris's lines (they follow YOU) */
@@ -732,7 +726,7 @@ static void who_is_who(float x, float y, float w)
         t[0] = 0;
         for (int c = 2; c < CAST_CHARACTERS; c++) {
             char* p, u[200];
-            int mdl = cast_model(brn_seed(RUN_CAST, (unsigned)o->seed), 0, c, o->cast_all, imports, enemy_cast_off(), o->cast_enemy, o->cast_enemy_off);
+            int run = brn_look(c, -1), mdl = run >= 0 ? look_index(run, -1) : !story_now() ? -1 : cast_model(brn_seed(RUN_CAST, (unsigned)o->seed), 0, c, o->cast_all, imports, enemy_cast_off(), o->cast_enemy, o->cast_enemy_off);
             snprintf(b, sizeof(b), "%s", mdl >= 0 ? cast_entry_name(mdl) : "original");
             if ((p = strstr(b, " (Cutscene Model)"))) *p = 0;   /* (short: on the English name, then translated) */
             lang_join(a, sizeof(a), tr(cast_name(c)), ": ", tr(b));
@@ -752,7 +746,8 @@ static void who_is_who(float x, float y, float w)
             snprintf(t, sizeof(t), tr("Chris: your look (%s)"), look_name(1, b, sizeof(b)));
             line_at(x, y + 11 * row++, w, t, 0.4f, C_HELP);
         }
-        snprintf(t, sizeof(t), tr("Others: %s%s"), tr(st[story_now()]), story_now() ? tr(o->cast_assign ? ", new each scene" : ", whole game") : "");
+        if (brn_looks_key()) snprintf(t, sizeof(t), "%s", tr("Others: as the BioRand run says"));
+        else snprintf(t, sizeof(t), tr("Others: %s%s"), tr(st[story_now()]), story_now() ? tr(o->cast_assign ? ", new each scene" : ", whole game") : "");
         line_at(x, y + 11 * row++, w, t, 0.4f, C_HELP);
     }
     snprintf(t, sizeof(t), tr("Monsters: %s; voices %s"), tr(mt[mon]), tr(o->voices ? "match the used character" : "original"));

@@ -76,7 +76,8 @@ __attribute__((constructor)) static void opts_env(void)
 }
 
 /* a native BioRand run's (docs/BIORAND_INGAME.md "M9"): the run decides the randomizer, its selection, the extra enemies,
-   the cast, the voices and the enemies' seed; the rest (types per room, "Custom" rates and lists ...) stays the user's */
+   its "Custom" rates, the cast, the voices and the enemies' seed; the rest (types per room, lists ...) stays the user's */
+static void rates_apply(const char* t, unsigned char* rate);
 static const EnemyOpts* run_opts(void)
 {
     static EnemyOpts run;
@@ -90,6 +91,10 @@ static const EnemyOpts* run_opts(void)
     if (v >= 0 && v != o.variety) {
         o.variety = v;
         if (v < 2) enemy_rate_preset(o.rate, v);
+    }
+    if (v == 2 && pack_ini()->enemy_rates[0]) {   /* (a kind the run has no rate for, a mod's variant, never comes) */
+        memset(o.rate, 0, sizeof(o.rate));
+        rates_apply(pack_ini()->enemy_rates, o.rate);
     }
     if (memcmp(&run, &o, sizeof(run))) run = o;   /* (written only when it changes: the teleport list's thread reads it too) */
     return &run;
@@ -627,7 +632,7 @@ void enemy_rate_preset(unsigned char* rate, int variety)
    mods file changed) keeps the preset of the file's Enemy Selection. Read before the variants are loaded, applied after. */
 static int rates_ready;
 void enemy_rates_ini(const char* text) { snprintf(rates_ini, sizeof(rates_ini), "%s", text); }
-static void rates_apply(const char* t)
+static void rates_apply(const char* t, unsigned char* rate)
 {
     int id, look, r, n, i, v;
     while (t && *t) {
@@ -638,15 +643,15 @@ static void rates_apply(const char* t)
         t += strspn(t, " ");
         if (r < 0 || r > ENEMY_RATE_MAX) continue;
         for (i = 0; !v && i < KINDS; i++)
-            if (kinds[i].id == id && (look < 0 || kinds[i].look == look)) g_enemy_opts.rate[i] = (unsigned char)(look < 0 && kinds[i].look > 0 ? r / 2 : r);
-        for (i = 0; v && i < variant_count() && vrate(i) >= 0; i++) if (variant_at(i)->id == id) g_enemy_opts.rate[vrate(i)] = (unsigned char)r;
+            if (kinds[i].id == id && (look < 0 || kinds[i].look == look)) rate[i] = (unsigned char)(look < 0 && kinds[i].look > 0 ? r / 2 : r);
+        for (i = 0; v && i < variant_count() && vrate(i) >= 0; i++) if (variant_at(i)->id == id) rate[vrate(i)] = (unsigned char)r;
     }
 }
 void enemy_rates_load(void)
 {
     enemy_rate_preset(g_enemy_opts.rate, g_enemy_opts.variety);   /* (Custom without a line: Wild's) */
-    rates_apply(rates_ini);
-    rates_apply(getenv("RECVX_ENEMY_RATES"));   /* test aid, as the ini line */
+    rates_apply(rates_ini, g_enemy_opts.rate);
+    rates_apply(getenv("RECVX_ENEMY_RATES"), g_enemy_opts.rate);   /* test aid, as the ini line */
     rates_ready = 1;
 }
 /* into t (sizeof(rates_ini) bytes): its own buffer for each caller, as the game thread logs the host's rates

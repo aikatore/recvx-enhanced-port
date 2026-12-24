@@ -33,6 +33,7 @@
 #include "../src/host/coop.h"
 #include "../src/host/actors.h"
 #include "../src/host/menu_mouse.h"
+#include "../src/host/touch.h"
 #include "../src/host/lobby.h"
 #include "../src/host/settings.h"
 #include "../src/host/enemies.h"
@@ -50,6 +51,7 @@ int hubc_error(uint32_t* detail);       /* hub_client.h: why the hub's connectio
 #include "../src/host/lang.h"
 #include "../src/host/bindings.h"
 #include "../src/host/textgrid.h"
+#include "lobby_pick.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -431,6 +433,7 @@ static float ex_row_h(void) { return ex.n >= 4 ? title_row_h(ex.n + 1) : 32.0f; 
 void pc_brn_flow_close(void);           /* brn_menu.c */
 int  pc_brn_flow(void);
 int  pc_brn_regen(const char* code, int go, char* ver, int vern);
+int  pc_brn_code_locks(const char* code);
 static int run_wait(int r);
 static int br_screen;                   /* mode 30 is the BioRand screen (biorand_menu.c), not the lobby */
 static int gs_screen;                   /* ... GAME SETUP (setup_glue.c, the new menu): NEW GAME, EXTRA > BIORAND LEGACY */
@@ -1238,6 +1241,7 @@ static struct {
 static const Setting* mp_set;
 static int mp_end;
 static __typeof__(lb) mp_keep;
+static PickList* mp_list;   /* ... or its caller's own list (pc_lobby_pick; mp_set is set then too) */
 
 static int session_on(void) { return g_coop.state != COOP_OFF; }
 static int hosting(void) { return session_on() && g_coop.host; }
@@ -1864,24 +1868,29 @@ enum { BTN_L1 = 0x4, BTN_R1 = 0x8 };   /* Pad[] bits */
 #define PICK_ROWS 11
 /* the new menu's look picker (GAME SETUP's look rows, the new lobby's Your Character; mockup 09): the list from the left
    third (the model on its left), more rows, no BACK row (Cancel goes back) */
-static int pick_nl(void) { return gs_screen || (g_new_menu && !br_screen); }
+static int pick_nl(void) { return mp_list || gs_screen || (g_new_menu && !br_screen); }
 static int pick_rows(void) { return pick_nl() ? 13 : PICK_ROWS; }
 static float pick_y0(void) { return pick_nl() ? 92.0f : ROW_Y0; }
 static float pick_x(void) { return pick_nl() ? 232.0f : ROW_X; }
 #define PICK_BACK_Y (pick_y0() + pick_rows() * PICK_H + GAP)
 #define PICK_BAR_X 627.0f               /* the scroll bar, right of the names */
 
-static int pick_src[3];
-static int pick_g(void) { return cast_list_games(pick_src); }   /* the games' rows (positions -g .. -1) */
+static int pick_src[CAST_GAMES];
+static int pick_g(void) { return mp_list ? 0 : cast_list_games(pick_src); }   /* the games' rows (positions -g .. -1) */
+/* the list's entries: the game's looks, or the caller's (mp_list) */
+static int pick_n(void) { return mp_list ? mp_list->n : appear_count(); }
+static int pick_chr(int i) { return mp_list ? mp_list->row[i].chr : appear_at(i); }
+static const char* pick_name(int i) { return mp_list ? mp_list->row[i].name : appear_name(appear_at(i)); }
+static const char* pick_group(int i) { return mp_list ? mp_list->row[i].group : appear_group(appear_at(i)); }
 #define PICK_NONE (-9999)               /* pick_at: no row */
-static int pick_max_top(void) { int n = appear_count(); return n + pick_g() > pick_rows() ? n - pick_rows() : -pick_g(); }
+static int pick_max_top(void) { int n = pick_n(); return n + pick_g() > pick_rows() ? n - pick_rows() : -pick_g(); }
 /* the current model's position (the BioRand screen's: its row's) */
-static int pick_cur(void) { return mp_set ? settings_get(mp_set) : appear_pos(appear_choice(g_coop.chr, lb.pick_c)); }
+static int pick_cur(void) { return mp_list ? mp_list->cur : mp_set ? settings_get(mp_set) : appear_pos(appear_choice(g_coop.chr, lb.pick_c)); }
 
 /* the first shown position moved by d (clamped), the cursor kept on the page */
 static void pick_scroll(int d)
 {
-    int n = appear_count(), was = lb.pick;
+    int n = pick_n(), was = lb.pick;
     lb.top += d;
     if (lb.top > pick_max_top()) lb.top = pick_max_top();
     if (lb.top < -pick_g()) lb.top = -pick_g();
@@ -1892,7 +1901,7 @@ static void pick_scroll(int d)
 /* the cursor to position i (clamped to the list, or wrapping through BACK); the page follows it */
 static void pick_to(int i, int wrap)
 {
-    int n = appear_count(), g = pick_g();
+    int n = pick_n(), g = pick_g();
     if (wrap) i = (i + g + n + g + !pick_nl()) % (n + g + !pick_nl()) - g;   /* (through BACK; the new look has none) */
     else i = i < -g ? -g : i >= n ? n - 1 : i;
     if (i != lb.pick) CallSystemSe(0, 2);
@@ -1924,9 +1933,10 @@ static void pick_open(int c)
     lb.step = 6;
     lb.pick_c = g_appear_per ? c : 0;
     lb.pick = pick_cur();   /* the current model, in the middle of the page */
+    if (mp_list && lb.pick < 0) lb.pick = 0;
     lb.top = lb.pick - pick_rows() / 2;
     pick_scroll(0);
-    host_log("lobby: model page (%d models)\n", appear_count());
+    host_log("lobby: model page (%d %s)\n", pick_n(), mp_list ? "rows" : "models");
     CallSystemSe(0, 3);
 }
 
@@ -1938,10 +1948,11 @@ static void pick_take(void)
         if (s >= 0) cast_list_game_set(s, !cast_list_game_on(s));
         CallSystemSe(0, 3);
         pick_scroll(0);
-        host_log("lobby: model page: %s %s (%d models)\n", cast_list_game_name(s), cast_list_game_on(s) ? "checked" : "unchecked", appear_count());
+        host_log("lobby: model page: %s %s (%d models)\n", cast_list_game_name(s), cast_list_game_on(s) ? "checked" : "unchecked", pick_n());
         return;
     }
-    if (lb.pick >= appear_count()) { back(); return; }
+    if (lb.pick >= pick_n()) { back(); return; }
+    if (mp_list) { mp_end = mp_list->take(lb.pick); CallSystemSe(0, 3); return; }
     if (mp_set) {   /* the BioRand screen's row: set as ENHANCED SETTINGS does */
         settings_set(mp_set, lb.pick);
         host_log("lobby: model page for the BioRand screen: %s = %s\n", mp_set->label, appear_name(appear_at(lb.pick)));
@@ -1962,20 +1973,20 @@ static void pick_take(void)
 static int pick_hides(void) { return (actor_import_sources() & ~g_import_hidden) != 0; }   /* the toggle hides (else shows) */
 static void pick_sources(void)
 {
-    int n = appear_count(), chr = lb.pick < n ? appear_at(lb.pick) : -1;
+    int n = pick_n(), chr = lb.pick < n ? appear_at(lb.pick) : -1;
     appear_sources_toggle();
     settings_save_later();
     CallSystemSe(0, 3);
-    lb.pick = chr >= 0 ? appear_pos(chr) : lb.pick < 0 ? lb.pick : appear_count();
+    lb.pick = chr >= 0 ? appear_pos(chr) : lb.pick < 0 ? lb.pick : pick_n();
     lb.top = lb.pick - pick_rows() / 2;
     pick_scroll(0);
-    host_log("lobby: model page: imported models %s (%d models)\n", pick_hides() ? "shown" : "hidden", appear_count());
+    host_log("lobby: model page: imported models %s (%d models)\n", pick_hides() ? "shown" : "hidden", pick_n());
 }
 
-/* the position under the pointer (appear_count(): BACK; < 0 a game's check box), PICK_NONE none */
+/* the position under the pointer (pick_n(): BACK; < 0 a game's check box), PICK_NONE none */
 static int pick_at(float x, float y)
 {
-    int n = appear_count(), i;
+    int n = pick_n(), i;
     if (x < pick_x() - 8 || x > 636) return PICK_NONE;
     if (!pick_nl() && y >= PICK_BACK_Y - 3 && y < PICK_BACK_Y + PICK_H - 3) return n;
     if (y < pick_y0() - 3) return PICK_NONE;
@@ -1983,9 +1994,41 @@ static int pick_at(float x, float y)
     return i < pick_rows() && lb.top + i < n ? lb.top + i : PICK_NONE;
 }
 
+/* the next game's first entry, or this one's and the one's before (mp_list) */
+static void pick_jump(int d)
+{
+    int i = lb.pick, n = pick_n();
+    #define FIRST(i) ((i) <= 0 || strcmp(pick_group(i), pick_group((i) - 1)))
+    if (d < 0) for (i--; i > 0 && !FIRST(i); i--) ;
+    else { for (i++; i < n && !FIRST(i); i++) ; if (i >= n) return; }
+    #undef FIRST
+    pick_to(i, 0);
+    lb.top = lb.pick;   /* (the game's name at the top) */
+    pick_scroll(0);
+}
+
+/* a finger on BIORAND's lists (mp_list), as on its tabs (ui_case.c): it scrolls the list up and down, and a tap chooses when it
+   is lifted; 1: the finger has this frame */
+static int mp_finger, mp_top0;   /* 0 none, 1 down on a row, 2 scrolling; the list's top when it came down */
+static float mp_y0;
+static int pick_finger(int hit)
+{
+    if (!mp_list || !touch_available()) return 0;
+    if (mt.left && hit != PICK_NONE) { mp_finger = 1; mp_top0 = lb.top; mp_y0 = mt.y; }
+    if (!mp_finger) return 0;
+    if (mp_finger == 1 && fabsf(mt.y - mp_y0) > 9) mp_finger = 2;
+    if (mp_finger == 2) pick_scroll(mp_top0 + (int)((mp_y0 - mt.y) / PICK_H) - lb.top);
+    else if (hit != PICK_NONE) lb.pick = hit;
+    if (g_menu_mouse.held & 1) return 1;
+    hit = mp_finger == 1 && hit != PICK_NONE;
+    mp_finger = 0;
+    if (hit) pick_take();
+    return 1;
+}
+
 static void pick_input(unsigned int press, unsigned int rept, unsigned int ok, unsigned int cancel)
 {
-    int n = appear_count(), page = pick_rows() - 1, hit;
+    int n = pick_n(), page = pick_rows() - 1, hit;
     while (g_lobby_io.tail != __atomic_load_n(&g_lobby_io.head, __ATOMIC_ACQUIRE)) {   /* lobby_io.c: list_on */
         int k = g_lobby_io.keys[g_lobby_io.tail & 63];
         lobby_key_done();
@@ -2001,12 +2044,14 @@ static void pick_input(unsigned int press, unsigned int rept, unsigned int ok, u
         return;
     }
     hit = pick_at(mt.x, mt.y);
+    if (pick_finger(hit)) return;
     if (hit != PICK_NONE && (mt.moved || mt.left || mt.wheel) && hit != lb.pick) { lb.pick = hit; CallSystemSe(0, 2); }
     if (mt.left && hit != PICK_NONE) { pick_take(); return; }
     if (mt.right) { back(); return; }
-    if ((press & 0x10) && actor_import_sources()) { pick_sources(); return; }   /* (Triangle) */
+    if ((press & 0x10) && !mp_list && actor_import_sources()) { pick_sources(); return; }   /* (Triangle) */
     if (rept & BTN_UP) pick_to(lb.pick - 1, 1);
     else if (rept & BTN_DOWN) pick_to(lb.pick + 1, 1);
+    else if (mp_list && rept & (BTN_L1 | BTN_R1)) pick_jump(rept & BTN_L1 ? -1 : 1);
     else if (rept & (BTN_L1 | BTN_LEFT)) pick_to(lb.pick - page, 0);
     else if (rept & (BTN_R1 | BTN_RIGHT)) pick_to(lb.pick + page, 0);
     else if (press & ok) pick_take();
@@ -2015,29 +2060,43 @@ static void pick_input(unsigned int press, unsigned int rept, unsigned int ok, u
 
 static void draw_models(void)
 {
-    int n = appear_count(), cur = pick_cur(), i, g = pick_g();
+    int n = pick_n(), cur = pick_cur(), i, g = pick_g();
     float right = n + g > pick_rows() ? PICK_BAR_X - 6 : 634;   /* the names stop before the scroll bar */
-    char pos[24];
+    char pos[48];
     if (!pick_nl()) text(pick_x() - 4, HEAD_Y, heading(), 0.5f, 0xFFFFE080);
     snprintf(pos, sizeof(pos), "%d / %d", (lb.pick >= 0 && lb.pick < n ? lb.pick : cur) + 1, n);
+    if (mp_list) {   /* the game the cursor is in, and how many are ticked */
+        if (mp_list->count[0]) snprintf(pos, sizeof(pos), "%s", mp_list->count);
+        if (n) text(pick_x() - 4, HEAD_Y, pick_group(lb.pick), 0.48f, 0xFFD6B668);
+    }
     text(634 - text_w(pos, 0.45f), HEAD_Y + 2, pos, 0.45f, 0xFFA0A0A0);
     for (i = lb.top < -g ? -g : lb.top; i < n && i < lb.top + pick_rows(); i++) {
         float y = pick_y0() + (i - lb.top) * PICK_H, w, sc, lim = right;
         if (i < 0) { cast_list_game_draw(pick_x(), right, y, PICK_H, ROW_SC, pick_src[g + i], i == lb.pick, i == lb.top || i == -g); continue; }
-        const char* nm = appear_name(appear_at(i));
-        const char* grp = appear_group(appear_at(i));
-        unsigned int col = i == cur ? 0xFFFFE080 : i == lb.pick ? 0xFFFFFFFF : 0xFFB0B0B0;   /* the current one: gold, with an arrow */
-        if (i == lb.top || i == 0 || strcmp(grp, appear_group(appear_at(i - 1)))) {   /* a group's first row (and the page's): its name on the right */
-            float gw = text_w(grp, 0.35f);
+        const char* nm = pick_name(i);
+        const char* grp = pick_group(i);
+        const PickRow* pr = mp_list ? &mp_list->row[i] : NULL;
+        float x0 = pick_x() + 12;
+        unsigned int col = i == cur ? 0xFFFFE080 : i == lb.pick ? 0xFFFFFFFF : pr && pr->away ? 0xFF7C7C78 : 0xFFB0B0B0;   /* the current one: gold, with an arrow */
+        if (i == lb.top || i == 0 || strcmp(grp, pick_group(i - 1)) || (pr && pr->right[0])) {   /* a group's first row (and the page's): its name on the right */
+            float gw;
+            if (pr && pr->right[0]) grp = pr->right;
+            gw = text_w(grp, 0.35f);
             if (i > lb.top) rect(pick_x() - 8, y - 3, right, y - 2, 0x60FFE080, Z_FRONT);
             text(right - gw - 2, y + 4, grp, 0.35f, 0xFFC8A860);
             lim = right - gw - 10;
         }
         if (i == lb.pick) rect(pick_x() - 8, y - 2, right, y + PICK_H - 3, 0x50FFFFFF, Z_FRONT);
         if (i == cur) arrow(pick_x() + 4, y + 9, 1, col);
+        if (pr && pr->on >= 0) {   /* (as cast_list.c's box; some of a game's: a bar) */
+            rect(x0 - 8, y + 3, x0 + 4, y + 15, col, Z_FRONT + 0.001f);
+            rect(x0 - 7, y + 4, x0 + 3, y + 14, 0xFF202024, Z_FRONT + 0.002f);
+            if (pr->on) rect(x0 - 5, y + (pr->on > 1 ? 8 : 6), x0 + 1, y + (pr->on > 1 ? 10 : 12), 0xFFFFE080, Z_FRONT + 0.003f);
+            x0 += 10;
+        }
         w = text_w(nm, ROW_SC);
-        sc = w > lim - pick_x() - 18 ? ROW_SC * (lim - pick_x() - 18) / w : ROW_SC;   /* a long name: narrower */
-        text(pick_x() + 12, y + (ROW_SC - sc) * 14, nm, sc, col);
+        sc = w > lim - x0 - 6 ? ROW_SC * (lim - x0 - 6) / w : ROW_SC;   /* a long name: narrower */
+        text(x0, y + (ROW_SC - sc) * 14, nm, sc, col);
     }
     if (n + g > pick_rows()) {   /* the scroll bar: the page's share of the list, where it is */
         float y0 = pick_y0() - 2, h = pick_rows() * PICK_H - 1, th = h * pick_rows() / (n + g), ty;
@@ -2176,10 +2235,11 @@ static void draw_previews(void)
        few frames (scrolling through the list) */
     int chr;
     if (g_appear_per && (lb.step == 6 || lb.row == R_CHAR || lb.row == R_CHAR2)) played = lb.step == 6 ? lb.pick_c : lb.row == R_CHAR2;   /* Claire's or Chris's being chosen: as that one */
-    chr = lb.step == 6 && lb.pick >= 0 && lb.pick < appear_count() ? appear_at(lb.pick) : appear_choice(g_coop.chr, played);   /* (a game's row: the look in use) */
+    chr = mp_list ? pick_chr(lb.pick) : lb.step == 6 && lb.pick >= 0 && lb.pick < appear_count() ? appear_at(lb.pick) : appear_choice(g_coop.chr, played);   /* (a game's row: the look in use) */
     if (lb.step != 6 && !mp_set && joining() && pc_biorand_appear(played) >= 0) chr = pc_biorand_appear(played);   /* a guest's random look (D19): the host's seed + its slot */
     if (chr != lb.want_chr || played != lb.want_ply) { lb.want_chr = chr; lb.want_ply = played; lb.chr_stable = 0; }
-    if (++lb.chr_stable >= 8 || pv[pv_hub].chr < 0) pv_set(pv_hub, appear_played(lb.want_chr, lb.want_ply), lb.want_ply);   /* ("As played (cutscene)": that character's cutscene model) */
+    if (mp_list && lb.want_chr < 0) pv_set(pv_hub, -1, 0);   /* (no model: Random, one that is not imported) */
+    else if (++lb.chr_stable >= 8 || pv[pv_hub].chr < 0) pv_set(pv_hub, appear_played(lb.want_chr, lb.want_ply), lb.want_ply);   /* ("As played (cutscene)": that character's cutscene model) */
     if (pv_hub) sx[1] = sx[0];   /* (the hub's locker: ours in slot 1, where ours stands at the title) */
     else {   /* (an import: only one we have too, coop_glue.c coop_partner_look) */
         int c = g_coop.peer_lchr;
@@ -2310,11 +2370,21 @@ void pc_lobby_models(const Setting* s, int c)
     pick_open(c);
 }
 
+/* ... and with a list of the caller's own (lobby_pick.h), over the native BIORAND screen */
+void pc_lobby_pick(PickList* p)
+{
+    static const Setting any;
+    mp_list = p;
+    mp_finger = 0;
+    pc_lobby_models(&any, 0);
+}
+
 static void mp_close(void)
 {
     for (int k = pv_hub; k < 2; k++) pv_release(&pv[k], k);   /* (the lobby's loads its own again; the hub's: slot 1 alone) */
     lb = mp_keep;
     mp_set = NULL;
+    mp_list = NULL;
     g_lobby_io.list_on = 0;
     host_log("lobby: model page for the BioRand screen closed\n");
 }
@@ -2343,17 +2413,20 @@ static void mp_frame_new(void)
 {
     const char* head = !g_appear_per ? "YOUR LOOK" : lb.pick_c ? "CHRIS'S LOOK" : "CLAIRE'S LOOK";
     float x;
-    if (gs_screen) pc_title_word_newgame(320.0f, 6.0f, 0xFFFFFFFF, 192);
+    const char* from = mp_list ? "BIORAND" : gs_screen ? "GAME SETUP" : "MULTIPLAYER";
+    const char* tab = mp_list ? mp_list->tab : "CHARACTERS";
+    if (mp_list) { head = mp_list->head; pc_title_word_br(320.0f, 6.0f, 0xFFFFFFFF, 192); }
+    else if (gs_screen) pc_title_word_newgame(320.0f, 6.0f, 0xFFFFFFFF, 192);
     else mp_word(320.0f, 6.0f, 0xFFFFFFFF, 192, 1.0f);
     rect(0, 62, 640, 480, 0x90000000, Z_DIM + 0.0005f);
     rect(20, 60, 620, 61, 0x80FFFFFF, Z_FRONT);
     rect(214, 66, 215, 374, 0x60FFFFFF, Z_FRONT);
-    x = 20 + text_w(tr(gs_screen ? "GAME SETUP" : "MULTIPLAYER"), 0.45f);   /* the breadcrumb */
-    text(20, 44, gs_screen ? "GAME SETUP" : "MULTIPLAYER", 0.45f, 0xFFA0A09B);
+    x = 20 + text_w(tr(from), 0.45f);   /* the breadcrumb */
+    text(20, 44, from, 0.45f, 0xFFA0A09B);
     arrow(x + 12, 51, 1, 0xFFA0A09B);
     x += 20;
-    text(x, 44, "CHARACTERS", 0.45f, 0xFFA0A09B);
-    x += text_w(tr("CHARACTERS"), 0.45f);
+    text(x, 44, tab, 0.45f, 0xFFA0A09B);
+    x += text_w(tr(tab), 0.45f);
     arrow(x + 12, 51, 1, 0xFFA0A09B);
     text(x + 20, 44, head, 0.45f, 0xFFA0A09B);
     mp_page(0);
@@ -2363,7 +2436,8 @@ static void mp_frame_new(void)
    first, as the hub's locker draws it under the hub page's own heading) */
 static void mp_page(int bands)
 {
-    int n = appear_count(), chr = lb.pick >= 0 && lb.pick < n ? appear_at(lb.pick) : -1;
+    int n = pick_n(), chr = lb.pick >= 0 && lb.pick < n ? pick_chr(lb.pick) : -1;
+    const PickRow* pr = mp_list ? &mp_list->row[lb.pick] : NULL;
     char g[40];
     float x;
     if (bands) {
@@ -2372,23 +2446,29 @@ static void mp_page(int bands)
         rect(214, 66, 215, 374, 0x60FFFFFF, Z_FRONT);
     }
     draw_previews();
-    if (chr >= 0) text_c(112, 70, appear_name(chr), 0.5f, 0xFFFFFFFF);
+    if (chr >= 0) {
+        float w = text_w(pick_name(lb.pick), 0.5f);
+        text_c(112, 70, pick_name(lb.pick), mp_list && w > 200 ? 0.5f * 200 / w : 0.5f, 0xFFFFFFFF);   /* (the game's name begins next to it) */
+    }
     draw_models();
     rect(20, 386, 620, 387, 0x80FFFFFF, Z_FRONT);
-    if (chr >= 0) {
-        float w = text_w(appear_name(chr), 0.55f);
-        text(20, 390, appear_name(chr), w > 380 ? 0.55f * 380 / w : 0.55f, 0xFFFFFFFF);
-        look_preview(chr, 412, 390);
+    if (chr >= 0 || pr) {
+        float w = text_w(pick_name(lb.pick), 0.55f);
+        text(20, 390, pick_name(lb.pick), w > 380 ? 0.55f * 380 / w : 0.55f, 0xFFFFFFFF);
+        if (pr && pr->away) {
+            text(412, 390, "Not Imported", 0.5f, 0xFFFFB060);
+            text_wrap(412, 406, 208, "The original appears instead.", 0.44f, 0xFFC8C8C2, 3);
+        } else if (chr >= 0 && (!pr || mp_list->look)) look_preview(chr, 412, 390);
     }
-    text_wrap(20, 408, 380, lb.pick < 0 ? cast_list_game_help()
+    text_wrap(20, 408, 380, pr ? mp_list->help : lb.pick < 0 ? cast_list_game_help()
                             : pv_hub ? "Your look here and in your next games. Other players see it when their game has it (an import of yours they lack shows as Claire)."
                             : "Your look in play and in cutscenes; your partner sees it too. Confirm: use this look. Cancel: keep the one you have.",
               0.42f, 0xFFC8C8C2, 3);
     rect(20, 452, 620, 453, 0x80FFFFFF, Z_FRONT);
-    x = ui_hint(20, 458, ui_glyph(UG_OK, g, sizeof(g)), "Use This Look", 0);
+    x = ui_hint(20, 458, ui_glyph(UG_OK, g, sizeof(g)), mp_list ? mp_list->ok : "Use This Look", 0);
     x = ui_hint(x, 458, ui_glyph(UG_BACK, g, sizeof(g)), "Back", 0);
-    x = ui_hint(x, 458, ui_glyph(UG_CAT, g, sizeof(g)), "Page", 0);
-    if (actor_import_sources()) ui_hint(x, 458, ui_glyph(UG_TRI, g, sizeof(g)), pick_hides() ? "Hide Imported Models" : "Show Imported Models", 0);
+    x = ui_hint(x, 458, ui_glyph(UG_CAT, g, sizeof(g)), mp_list ? "Game" : "Page", 0);
+    if (!mp_list && actor_import_sources()) ui_hint(x, 458, ui_glyph(UG_TRI, g, sizeof(g)), pick_hides() ? "Hide Imported Models" : "Show Imported Models", 0);
     AdvEasySetTextureList(0);
 }
 
@@ -3155,7 +3235,8 @@ static int nm_frame(void)
         __atomic_store_n(&g_lobby_io.paste_req, 0, __ATOMIC_RELEASE);
         if (coop_run_missing(&seed) && nm.sub == NS_NONE) {
             const char* why = !pc_brn_regen(g_lobby_io.paste, 0, ver, sizeof(ver)) ? ver[0] ? "This run code is another version's: both players need the same version." : "The clipboard has no run code." :
-                              strtoul(g_lobby_io.paste + strspn(g_lobby_io.paste, " \t\r\n"), NULL, 10) != seed ? "That run code is not the host's game." : NULL;
+                              strtoul(g_lobby_io.paste + strspn(g_lobby_io.paste, " \t\r\n"), NULL, 10) != seed ? "That run code is not the host's game." :
+                              pc_brn_code_locks(g_lobby_io.paste) ? "This run code uses locked doors, which this version does not offer yet." : NULL;
             if (why) { say(why); CallSystemSe(0, 1); }
             else if (pc_brn_regen(g_lobby_io.paste, 1, ver, sizeof(ver))) nm.sub = NS_RUN;
         }
@@ -3361,6 +3442,8 @@ int pc_lobby(void)
     }
     if (nb_screen) {   /* the native BIORAND screen (brn_menu.c): 1 back to the menu */
         title_font();
+        if (mp_set && mp_end) mp_close();
+        if (mp_set) { mp_frame(); return 0; }   /* (a model row's page, pc_lobby_pick) */
         if ((r = pc_brn_menu())) nb_screen = 0;
         return r;
     }

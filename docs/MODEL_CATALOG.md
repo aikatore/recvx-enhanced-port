@@ -3,7 +3,8 @@
 Every character model, the game's own and those of every importer, has one **permanent ID**, the same for every player
 and in every version. The game's own numbers cannot do that: an imported model's number depends on what else is
 imported and in what order. The IDs are for things that leave one PC: the BioRand website, run settings, later co-op
-and saves. **Today nothing in the game selects a model by it.**
+and saves. A native BioRand run selects by it
+([BIORAND_NATIVE.md "Looks"](BIORAND_NATIVE.md#looks)); everything else still uses the game's own numbers.
 
 - `pc/src/host/catalog_models.inc`: the table. Our own names and IDs only, nothing of a disc.
 - `pc/src/host/catalog.h`, `catalog.c`: lookups. `catalog_find("umbrella/jill-stars")` gives the row, `catalog_chr(row)` the

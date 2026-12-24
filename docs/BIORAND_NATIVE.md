@@ -31,7 +31,7 @@ seed + configuration + the disc image  ->  <mods>/biorand-runs/<id>/
   `pc/src/host/brn.h`: 1); a run takes 360 to 400 MB and can always be made again.
 - The game plays the folder as a [mod pack](modding/README.md#mod-packs) (`pc/src/host/modpack.h`), before `mods/`.
   `mod.ini` holds `[behaviours]` (all five on), `[run]` (id, seed, the seeds and options of the game's own
-  randomizers, the Gold Lugers' rounds) and `[locks]`.
+  randomizers, the Gold Lugers' rounds, [who looks like whom](#looks)) and `[locks]`.
 
 ## Where things are
 
@@ -45,6 +45,7 @@ seed + configuration + the disc image  ->  <mods>/biorand-runs/<id>/
 | `pc/biorand/tool/main.cpp` | the command-line tool |
 | `pc/src/host/brn.c` | the game's side: loads the module, generates on a thread, plays, prunes, `runs.ini` |
 | `pc/glue/brn_menu.c` | the EXTRA > BIORAND screen, the generator's dialog, run codes |
+| `pc/src/host/brn_ui.c` | the screen's model without a window: tabs, Simple, pairs, item shares, changes, profile files, the lock gate |
 | `pc/glue/doorlock_glue.c` | the locks while playing |
 | `pc/glue/biorand_glue.c`, `coop_glue.c`, `enemyopt_glue.c` | saves; the co-op check; enemies, cast, voices and looks of a run |
 
@@ -103,6 +104,12 @@ free bit of the game's saved event flags, so locks are saved and reach the co-op
 stays in the bag while another of its locks is still shut; the last one takes it. The generic keys are the catalogue's
 items with `discard`. The game's own locks are never touched.
 
+**Only with `--dev` for now.** Without it the game hides Randomize Locks and its amount (`bu_gated`) and generates every new
+run with `locks/random` false, whatever `biorand-native.json` or a profile says (`bu_gate`, called where the options go to
+the generator in `brn_menu.c`). A pasted run code with locks on is refused, because without them it would be another
+run. A save's run is made again with its own options, locks included. The generator, its CLI and the definition know nothing of
+this.
+
 ## Determinism
 
 The same seed, options and generator version must give the same run everywhere: run codes, saves and co-op depend on it.
@@ -124,13 +131,23 @@ another game.
 ## Options
 
 `data/cvx_options.json` is in the format of common's `RandomizerConfigurationDefinition`: pages, groups, items with
-`id`, `label`, `description`, `type` (`switch`, `range`, `percent`, `dropdown`), `min`, `max`, `step`, `options`, `default`.
+`id`, `label`, `description`, `type` (`switch`, `range`, `percent`, `dropdown`, `model`), `min`, `max`, `step`, `options`, `default`.
 The menu, the defaults and the checks all come from it. One extension of ours: `internal.requires` names the switch
-an option needs; the menu greys the row while it is off.
+an option needs; the menu greys the row while it is off. The type `model` is ours too: a text value, see [Looks](#looks).
 
 `brn_config_normalize` turns any configuration into the canonical one: unknown ids dropped, missing ones defaulted,
 values clamped and snapped to their step, keys sorted. Only that form reaches the generator and the run id. The player's
 last settings are in `<save>/biorand-native.json`.
+
+**Profiles** (`brn_profile_read`, `brn_profile_write`, `core/brn_config.h`): a configuration with a name and a description as
+JSON, for exchange with the BioRand website. Read are our own form (`name`, `description`, `config`), any other object
+with a `config` member (`profileName`, `profileDescription` are used, the rest skipped) and a bare `{"option": value}`.
+The text is untrusted: at most 1 MB, unknown and missing options counted for the menu, bad values defaulted.
+`recvx-biorand --export-profile` writes one. The game keeps them in `<save>/biorand/profiles/` (`brn_ui.c`;
+[MENUS.md](MENUS.md)).
+
+**Where the screen shows an option** follows from its id and its page (`brn_ui.c`): a new one gets a row on its page's tab by
+itself. ctest `brn_ui` fails when an option of the definition is on no tab, or on two.
 
 ### Adding an option
 
@@ -142,6 +159,49 @@ last settings are in `<save>/biorand-native.json`.
 4. Bump `BRN_GENERATOR_VERSION`, always: run codes count the options in the definition's order, and the id covers
    every value. Update `kGolden`.
 5. Run the tests below. `biorand_sweep` moves each item option by one step and fails when it moves an unrelated decision.
+
+## Looks
+
+The `looks/` options say who looks like whom, by the permanent IDs of the [model catalog](MODEL_CATALOG.md)
+(`core/brn_looks.c`, used by the generator and the game).
+
+| Option | Meaning |
+|---|---|
+| `looks/claire`, `looks/chris` | the look in the whole game, also in cutscenes where the other one is played |
+| `looks/steve`, `wesker`, `alfred`, `alexia`, `rodrigo` | the character's look in cutscenes |
+| `cast/monsters` | the monsters only cutscenes show: original (off) or drawn from `looks/enemy/pool` |
+| `looks/pool` | what the characters on `random` are drawn from; this game's persons unless set |
+| `looks/unique` | nobody gets the model or person another role has (on) |
+| `looks/change` | `Whole Game`, or `New Each Scene`: Steve to Rodrigo are drawn again in every room |
+| `looks/enemy/zombie`, `anatomist`, `hunter`, `sweeper`, `bandersnatch`, `tyrant` | the enemy's model ([ENEMIES.md](ENEMIES.md) "Enemy models"): display only |
+| `looks/enemy/pool` | what the enemies on `random` and `cast/monsters` are drawn from; this game's zombies and monsters unless set |
+
+- **A value** is `default`, `original`, `random`, one ID, or a list to draw from: IDs, `@character`, `#human` `#zombie` `#monster`
+  `#voice` `#own-motion`, `darkside/*`; `-` in front takes away. Unknown words are left out; a value with nothing known in it
+  is `default`. At most 32768 letters.
+- **The draw** knows the catalog's numbers and the pool, never what is imported, so everybody gets the same IDs (a model
+  that is not imported shows the original; why the default pools hold this game's models only). Each candidate gets a hash of
+  seed, role, scene and number, the highest wins. Chosen models are taken first, then the roles
+  draw in order. Doubles, hidden, `no-random` and `own-motion` models are never drawn. Steve and Wesker as the character
+  played keep today's behaviour, and playable characters keep their look in every scene.
+- **`original`** is the default of every character and enemy, and written into the run for the seven characters: the game's own
+  look, on every PC, whatever GAME SETUP, the lobby or "Dreamcast Steve" say. A look chosen in game still replaces Claire's and
+  Chris's. For these options `default` means the same. A run without `look_*` lines (made earlier) leaves the player's own look.
+- **An enemy on `random`** gets one of a few models per room, by seed, room and slot, so a save shows the same ones each time and both
+  co-op players see the same. An empty pool (`original`) leaves everybody as they are.
+- **Old profiles**: `appearance/random` on is Random for Claire and Chris, `cast/random` on Random for the others and the monsters.
+- **In `mod.ini`** `[run]`: `looks_seed`, `looks_unique`, `looks_each`, `look_<role> = <ID> | original` and, with New Each Scene,
+  `pool_<role> = <hex, a bit per number>`. The enemies are roles too; `cast_monsters` (0 / 1) says that the
+  run decides the enemies' looks at all (a run without it leaves the player's own Enemy Models), and `enemy_rates` holds the rates
+  of Enemy Selection: Custom (`enemies/rate/*`), as recvx.ini's.
+- **In a run code** a single model is its number, hand-picked models are one bit per permanent number, groups stay groups.
+  Every option changed and every role and pool with a full list make a code of 1891 letters (`BRN_CODE_MAX` 4096).
+- **In the game** `brn_look(character, room)` (`pc/src/host/brn.c`) is the one answer: `pc_biorand_appear` asks it for the
+  player and Claire's and Chris's records, `cast_want` for the others, also with the cast off. A model that is not imported
+  is the original look, once in the log. A look chosen in game drops the run's for the player (`BR_APPEAR_DROP` in the save).
+- **Co-op**: both sides play the host's run and draw the same IDs. A side without a model sees the original. While the two
+  import lists differ, a story character with an imported model keeps the original voice line on both sides, so the
+  lines' lengths agree. Nothing new is on the wire.
 
 ## The map
 
@@ -184,7 +244,8 @@ row COPY RUN CODE (there once START GAME made the run) and the partner's PASTE R
 | ctest | Checks |
 |---|---|
 | `biorand_routing` | the router: common's own tests ported, golden routes |
-| `brn_config` | JSON, options, canonical configurations, run codes |
+| `brn_config` | JSON, options, canonical configurations, run codes, profiles, looks: values, golden draws, round trips |
+| `brn_ui` | the screen's model: every option on exactly one tab, Simple, Min and Max, shares, the lock gate, profile names and files (bad names, broken, huge, foreign, round trip) |
 | `biorand_golden` | the whole pipeline without a disc: one digest, equal on every platform; retries, cancel, folders |
 | `biorand_keys`, `biorand_locks`, `biorand_doors`, `biorand_doors_locks` | many seeds each; a second, independent walk must reach every key and the end |
 | `biorand_sweep` | one option one step: what moves, and that nothing unrelated does |

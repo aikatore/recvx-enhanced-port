@@ -76,7 +76,7 @@ const char* give_list_help(void);
 void give_list_release(void);
 uint64_t SDL_GetTicks(void);
 
-enum { P_UP = 0x1000, P_RIGHT = 0x2000, P_DOWN = 0x4000, P_LEFT = 0x8000, P_START = 0x800, P_SELECT = 0x100, P_L1 = 0x4, P_R1 = 0x8,
+enum { P_UP = 0x1000, P_RIGHT = 0x2000, P_DOWN = 0x4000, P_LEFT = 0x8000, P_START = 0x800, P_SELECT = 0x100, P_L2 = 0x1, P_L1 = 0x4, P_R1 = 0x8,
        P_TRI = 0x10, P_CIRCLE = 0x20, P_CROSS = 0x40, P_SQUARE = 0x80 };   /* Pad[] bits */
 enum { SC_F = 9, SC_ESC = 41, SC_SLASH = 56, SC_HOME = 74, SC_PGUP = 75, SC_DEL = 76, SC_END = 77, SC_PGDN = 78, SC_LCTRL = 224, SC_RCTRL = 228 };   /* SDL scancodes (bind_keys) */
 
@@ -146,7 +146,7 @@ static struct {
     int search, typing;               /* SETTINGS' search (Ctrl+F, /): on; the query is being typed */
     char query[32];
     int search_sel, search_top;       /* the category's row before the search */
-} st = { .last = { -1, -1, -1, -1, -1 }, .only = -1 };
+} st = { .last = { -1, -1, -1, -1 }, .only = -1 };
 
 void import_menu_open(int cat, const char* root);   /* import_menu.c: the IMPORT screen on category cat (MC_IMPORT_*) */
 int  import_menu_run(int port, int flag);           /* ... per frame, drawn on the host's background: 1 left */
@@ -164,17 +164,11 @@ static void text_fit(float x, float y, const char* s, float sc, float w, unsigne
 }
 static void say(const char* m) { snprintf(st.msg, sizeof(st.msg), "%s", tr(m)); st.msg_t = 150; }
 
-/* the layout's rows, then the native BIORAND screen's (brn_menu.c, from its option definition) */
-static int all_n(void) { return menu_rows_n + g_brn_rows_n; }
-static const MenuRow* layout_row(int i) { return i < menu_rows_n ? &menu_rows[i] : &g_brn_rows[i - menu_rows_n]; }
-
 static int setting_of(const MenuRow* m)   /* cached menu_setting(m->ref) */
 {
     static short map[512];
     static int done;
-    int i;
-    if (m->kind == ML_RANDO) return -1;   /* (no table row; the screen's rows are not in menu_rows[]) */
-    i = (int)(m - menu_rows);
+    int i = (int)(m - menu_rows);
     if (!done) { for (int k = 0; k < menu_rows_n && k < 512; k++) map[k] = (short)menu_setting(menu_rows[k].ref); done = 1; }
     return i < 512 ? map[i] : menu_setting(m->ref);   /* (a table grown past the map: looked up) */
 }
@@ -188,20 +182,19 @@ static int top_cat(int c) { while (menu_cats[c].parent >= 0) c = menu_cats[c].pa
 static int is_bind_cat(int c) { return c == MC_BIND_KB || c == MC_BIND_PAD; }
 static int heading(const Row* r) { return r->kind == R_GROUP || r->kind == R_INFO; }   /* (never selected) */
 static int in_setup(const MenuRow* m) { return m && menu_cats[m->cat].screen == MS_SETUP; }   /* GAME SETUP's rows: setup_glue.c has a say */
-static int virt(const MenuRow* m) { return m->kind == ML_VAR || m->kind == ML_BIO || m->kind == ML_RANDO; }   /* a GAME SETUP value of its own (setup_get) */
+static int virt(const MenuRow* m) { return m->kind == ML_VAR || m->kind == ML_BIO; }   /* a GAME SETUP value of its own (setup_get) */
 /* why the row cannot change here and now (GAME SETUP's reasons first: read-only in game or for a co-op guest), else NULL */
 static const char* lock_of(const Row* r)
 {
     const Setting* s = row_set(r);
-    const char* l = r->kind == R_ITEM && in_setup(r->m) ? setup_row_lock(r->m)
-                    : r->kind == R_ITEM && r->m && menu_cats[r->m->cat].screen == MS_RANDO ? brn_row_lock(r->m) : NULL;
+    const char* l = r->kind == R_ITEM && in_setup(r->m) ? setup_row_lock(r->m) : NULL;
     return l ? tr(l) : s ? settings_locked(s) : NULL;   /* (GAME SETUP's reasons are English: tr here) */
 }
 /* a seed row: Confirm types a number */
 static int seed_row(const Row* r)
 {
     const Setting* s = row_set(r);
-    return r->kind == R_ITEM && (((r->m->kind == ML_BIO && !strcmp(r->m->ref, "Seed")) || (r->m->kind == ML_RANDO && !strcmp(r->m->ref, BRN_SEED_ID))) || (s && s->val == &g_enemy_opts.seed));
+    return r->kind == R_ITEM && ((r->m->kind == ML_BIO && !strcmp(r->m->ref, "Seed")) || (s && s->val == &g_enemy_opts.seed));
 }
 
 /* ---------------------------------------------------------------- the game's own OPTION rows and the merged ones */
@@ -254,7 +247,7 @@ static const char* value_text(const Row* r, char* buf, int n)
     const MenuRow* m = r->m;
     const Setting* s = row_set(r);
     switch (m->kind) {
-    case ML_VAR: case ML_BIO: case ML_RANDO: return setup_name(m, setup_get(m), buf, n);
+    case ML_VAR: case ML_BIO: return setup_name(m, setup_get(m), buf, n);
     case ML_SHORTCUT:
         if (setup_value(m, buf, n)) return buf;
         /* fall through */
@@ -297,7 +290,7 @@ static int changed(const Row* r)
     int d;
     if (r->kind != R_ITEM) return 0;
     switch (r->m->kind) {
-    case ML_VAR: case ML_BIO: case ML_RANDO: return setup_default(r->m, &d) && setup_get(r->m) != d;
+    case ML_VAR: case ML_BIO: return setup_default(r->m, &d) && setup_get(r->m) != d;
     case ML_SET: case ML_MERGED:
         if (!s || !menu_default(r->set, &d)) return 0;
         if (r->m->flags & MLF_VIBRATION) return vib_get() != d;
@@ -317,7 +310,7 @@ static int reset_row(const Row* r)
     if (!changed(r)) return 0;
     if (lock_of(r)) { say(lock_of(r)); return -1; }
     switch (r->m->kind) {
-    case ML_VAR: case ML_BIO: case ML_RANDO: if (!setup_default(r->m, &d)) return 0; setup_set(r->m, d); return 1;
+    case ML_VAR: case ML_BIO: if (!setup_default(r->m, &d)) return 0; setup_set(r->m, d); return 1;
     case ML_SET: case ML_MERGED:
         if (!menu_default(r->set, &d)) return 0;
         if (r->m->flags & MLF_VIBRATION) { settings_set(s, d); if (vib_unit()) vib_set(s, d); }
@@ -423,8 +416,8 @@ static void build_rows(void)
         }
         rows[nrows++] = (Row){ R_BIND_RESET, NULL, -1, 0 };
     } else {
-        for (int i = 0; i < all_n() && nrows < MAX_ROWS - 4; i++) {
-            const MenuRow* m = layout_row(i);
+        for (int i = 0; i < menu_rows_n && nrows < MAX_ROWS - 4; i++) {
+            const MenuRow* m = &menu_rows[i];
             int set = setting_of(m);
             if (m->cat != st.cat) continue;
             if (m->group) g = m->group;
@@ -440,7 +433,7 @@ static void build_rows(void)
             if (in_setup(m) && setup_custom_list(m) >= 0) rows[nrows++] = (Row){ R_CUSTOM, m, -1, setup_custom_list(m) };   /* "Custom": its list's row under it */
             if (m->kind == ML_SET && set >= 0 && g_settings[set].val == &g_enemy_opts.variety && g_enemy_opts.variety == 2) rows[nrows++] = (Row){ R_RATES, m, -1, 0 };
         }
-        if (!st.depth && menu_cats[st.cat].parent < 0 && menu_cats[st.cat].screen != MS_CHEATS && st.cat != MC_OVERVIEW && st.cat != MC_RANDO) rows[nrows++] = (Row){ R_RESET_CAT, NULL, -1, 0 };
+        if (!st.depth && menu_cats[st.cat].parent < 0 && menu_cats[st.cat].screen != MS_CHEATS && st.cat != MC_OVERVIEW) rows[nrows++] = (Row){ R_RESET_CAT, NULL, -1, 0 };
     }
     if (st.go) {   /* ui_rows_goto's row */
         for (int i = 0; i < nrows; i++) if (rows[i].kind == R_ITEM && rows[i].m == st.go) { st.sel[st.cat] = i; st.top[st.cat] = 0; }
@@ -479,8 +472,7 @@ static void move_sel(int dir, int sound)
 static int cat_listed(int c)
 {
     if (st.only >= 0) return c == st.only;
-    return menu_cats[c].screen == st.screen && menu_cats[c].parent < 0 && (st.screen != MS_SETUP || setup_cat_shown(c))
-           && menu_cats[c].name[0];   /* (a native BIORAND page the definition does not have: no name) */
+    return menu_cats[c].screen == st.screen && menu_cats[c].parent < 0 && (st.screen != MS_SETUP || setup_cat_shown(c));
 }
 
 static void set_cat(int c)
@@ -574,9 +566,9 @@ static void edit_begin(const Row* r)
         else tg_open("Player Name", g_coop.name, COOP_NAME_MAX - 1, TGK_NAME, 0);
         return;
     }
-    if (r->m->kind == ML_BIO || r->m->kind == ML_RANDO) setup_range(r->m, &lo, &top); else top = settings_of(&g_enemy_opts.seed)->hi;
+    if (r->m->kind == ML_BIO) setup_range(r->m, &lo, &top); else top = settings_of(&g_enemy_opts.seed)->hi;
     /* a seed: a new number (empty: OK keeps the old one); as many digits as the highest, set clamps */
-    tg_open(r->m->kind == ML_BIO || r->m->kind == ML_RANDO ? "Seed" : "Enemy Randomizer Seed", "", snprintf(hi, sizeof(hi), "%d", top), TGK_DIGITS, 0);
+    tg_open(r->m->kind == ML_BIO ? "Seed" : "Enemy Randomizer Seed", "", snprintf(hi, sizeof(hi), "%d", top), TGK_DIGITS, 0);
 }
 static void edit_end(int accept)
 {
@@ -588,7 +580,7 @@ static void edit_end(int accept)
     } else if (accept && t[0]) {
         int64_t v = strtoll(t, NULL, 10);   /* (ten digits: past INT_MAX clamped, not wrapped) */
         if (v > 0x7FFFFFFF) v = 0x7FFFFFFF;
-        if (st.edit->kind == ML_BIO || st.edit->kind == ML_RANDO) setup_set(st.edit, (int)v);
+        if (st.edit->kind == ML_BIO) setup_set(st.edit, (int)v);
         else settings_set(settings_of(&g_enemy_opts.seed), (int)v);
     }
     if (accept) settings_save_later();
@@ -630,7 +622,7 @@ static void change(const Row* r, int dir)
     if (r->kind == R_BIND) { st.slot = (dir > 0) != rtl; CallSystemSe(0, 2); return; }
     if (r->kind != R_ITEM) return;
     switch (r->m->kind) {
-    case ML_VAR: case ML_BIO: case ML_RANDO:
+    case ML_VAR: case ML_BIO:
         if (lock_of(r)) { CallSystemSe(0, 1); say(lock_of(r)); return; }
         setup_step(r->m, dir);
         CallSystemSe(0, 2);
@@ -713,7 +705,7 @@ static int activate(const Row* r)
     case ML_ACTION:
         if (lock_of(r)) { CallSystemSe(0, 1); say(lock_of(r)); return UR_STAY; }
         return setup_action(r->m);
-    case ML_VAR: case ML_BIO: case ML_RANDO: {
+    case ML_VAR: case ML_BIO: {
         int n;
         if (setup_choice(r->m, &n)) change(r, 1);
         else CallSystemSe(0, 1);   /* (a number: left / right) */
@@ -749,8 +741,8 @@ static int activate(const Row* r)
 static void reset_category(void)
 {
     int n = 0, locked = 0;
-    for (int i = all_n() - 1; i >= 0; i--) {   /* (last first: a row another one turns on comes after it, "Turn on ... first") */
-        const MenuRow* m = layout_row(i);
+    for (int i = menu_rows_n - 1; i >= 0; i--) {   /* (last first: a row another one turns on comes after it, "Turn on ... first") */
+        const MenuRow* m = &menu_rows[i];
         Row r = { R_ITEM, m, setting_of(m), 0 };
         if (m->kind == ML_RETIRED || m->kind == ML_PRESET || top_cat(m->cat) != st.cat) continue;
         if (in_setup(m) && !setup_row_shown(m, 1) && m->kind != ML_MERGED) continue;   /* (GAME SETUP: what this context does not show) */
@@ -1026,7 +1018,7 @@ static float glyph_run(const char* g, float x, float y, int draw)
 static const char* pad_glyph(unsigned int mask, char* buf, int n)   /* the gamepad input bound to a DS2 button */
 {
     static const struct { unsigned int bit; int row; } m[] = { { P_CROSS, B_CROSS }, { P_CIRCLE, B_CIRCLE }, { P_SQUARE, B_SQUARE }, { P_TRI, B_TRIANGLE },
-                                                              { P_L1, B_L1 }, { P_R1, B_R1 }, { P_START, B_START } };
+                                                              { P_L1, B_L1 }, { P_R1, B_R1 }, { P_START, B_START }, { P_SELECT, B_SELECT } };
     for (int i = 0; i < (int)(sizeof(m) / sizeof(m[0])); i++)
         if (mask & m[i].bit) {
             int c = bind_get(m[i].row, BIND_PAD, 0) ? bind_get(m[i].row, BIND_PAD, 0) : bind_get(m[i].row, BIND_PAD, 1);
@@ -1073,6 +1065,8 @@ const char* ui_glyph(int which, char* buf, int n)
     case UG_DEFAULT: return st.pad ? pad_glyph(st.def, buf, n) : "Del";
     case UG_START: return st.pad ? pad_glyph(P_START, buf, n) : kb_glyph(B_START, buf, n);
     case UG_TRI: return st.pad ? pad_glyph(P_TRI, buf, n) : kb_glyph(B_TRIANGLE, buf, n);
+    case UG_MODE: return st.pad ? pad_glyph(P_SELECT, buf, n) : "Tab";
+    case UG_GO: return st.pad ? pad_glyph(P_START, buf, n) : "G";
     case UG_SCROLL:
         if (st.pad) { snprintf(buf, n, "%c%c%c%c", GL_PAD, GP_UP, GL_PAD, GP_DOWN); return buf; }
         return "Up\tDown";

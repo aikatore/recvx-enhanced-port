@@ -63,6 +63,19 @@ int main(int argc, char** argv)
     CHECK(parse("[run]\ncast_seed = 2147483648\nenemies_seed = -1\nvoices_seed =\nenemies = 2\nenemies_selection = odd\nenemies_extra = 9\n", &m) == 6);
     CHECK(m.have_seed == 0 && m.opt[RUN_ENEMIES] == -1 && m.opt[RUN_SELECTION] == -1 && m.opt[RUN_EXTRA] == -1);
     CHECK(parse("[run]\nlook_seed = 3\n", &m) == 0 && m.have_seed == 0);   /* (an unknown seed: skipped as newer) */
+    /* who looks like whom (biorand/core/brn_looks.h; the game's brn.c brn_look) */
+    CHECK(!brn_looks_any(&m.looks) && !m.look[BRN_ROLE_PLAYER] && !m.look[BRN_ROLE_WESKER]);
+    CHECK(parse("[run]\nseed = 7\nlooks_seed = 9\nlooks_each = 1\nlook_player = umbrella/jill-stars\nlook_steve = original\n", &m) == 0);
+    CHECK(m.seed == 7 && m.looks.seed == 9 && m.looks_each == 1 && brn_looks_any(&m.looks));
+    CHECK(m.look[BRN_ROLE_PLAYER] == brn_look_num("umbrella/jill-stars") && m.look[BRN_ROLE_STEVE] == BRN_DRAW_ORIGINAL &&
+          m.look[BRN_ROLE_WESKER] == BRN_DRAW_DEFAULT);
+    CHECK(parse("[run]\nlook_player = umbrella/nobody\nlook_steve =\npool_wesker = xyz\nlooks_unique = 7\n", &m) == 4 &&
+          !m.look[BRN_ROLE_PLAYER] && !m.look[BRN_ROLE_STEVE] && !m.look[BRN_ROLE_WESKER]);
+    /* the enemies: whether the run says how they look, and the "Custom" rates */
+    CHECK(m.opt[RUN_MONSTERS] == -1 && !m.enemy_rates[0]);
+    CHECK(parse("[run]\ncast_monsters = 0\nenemy_rates = 1:5 5.0:2 v1:1\nlook_zombie = cvx/steve\n", &m) == 0 && m.opt[RUN_MONSTERS] == 0 &&
+          !strcmp(m.enemy_rates, "1:5 5.0:2 v1:1") && m.look[BRN_ROLE_ENEMY] == brn_look_num("cvx/steve"));
+    CHECK(parse("[run]\ncast_monsters = 2\nenemy_rates = 1:5 %n\n", &m) == 2 && m.opt[RUN_MONSTERS] == -1 && !m.enemy_rates[0]);
     /* [locks] (native BioRand M7: pc/glue/doorlock_glue.c): the four kinds, hex rooms, bad lines counted and skipped */
     CHECK(m.nlocks == 0);
     CHECK(parse("[locks]\n1000:3 = side 470\n10E0:12 = key 84 463 717\n7050:0 = unlock 470\nA1F0:254 = blocked\n1040:1 = key 67 464 0\n", &m) == 0);

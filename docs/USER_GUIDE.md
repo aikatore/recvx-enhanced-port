@@ -740,9 +740,11 @@ Start with BIORAND. The rest of this section is about it; BIORAND LEGACY is desc
 
 ### Make a game
 
-1. **EXTRA > BIORAND**. Left / right on the page row changes the page: RUN, DOORS, INVENTORY, ITEMS, ENEMIES, CHARACTERS.
-2. The options are ready to play as they are. A grey row says which switch it needs.
-3. On RUN: type a **Seed** or take **RANDOM SEED**, choose the **Difficulty**, then **GENERATE**. It takes about ten seconds
+1. **EXTRA > BIORAND**. L1 / R1 (keyboard: Q / W) change the page: RUN, DOORS, ITEMS, STARTING GEAR, ENEMIES, CHARACTERS,
+   CHANGES.
+2. The options are ready to play as they are. The right side explains the marked row and says what a grey one needs.
+3. On RUN: type a **Seed** or take **RANDOM SEED**, choose the **Difficulty**, then **GENERATE** (on every page: START, or
+   G). It takes about ten seconds
    on a desktop computer, longer on a tablet; CANCEL stops it. Then the new game starts.
 
 The same seed with the same options gives the same game again. **NEW GAME** with **Game Type: BioRand** in GAME SETUP does
@@ -750,18 +752,57 @@ the same with the settings you left here.
 
 Only the newest generated game stays on your disk. Older ones are deleted, and made again when you load their save.
 
+### Change the options
+
+| | Gamepad | Keyboard |
+|---|---|---|
+| change the marked value (hold for faster) | left / right | left / right |
+| switch between Min and Max, tick a box | Confirm | Enter |
+| back to the default | hold Triangle / Y | Delete |
+| show everything, or only the main options | Select | Tab |
+| generate | START | G |
+
+With the mouse or a finger, drag the handles. Min cannot be higher than Max.
+
+- **ITEMS** has a row for every item. The number at its end is its share of the pickups. The game places the
+  rarest items first and the most frequent ones get the places left, so raising a rate a little can even lower that
+  item's own share: go by the numbers.
+- **CHANGES** lists everything that is not at its default. Confirm resets one row, **RESET ALL OPTIONS** all of them.
+
+### Save your options: profiles
+
+1. On RUN: **SAVE OPTIONS AS...**, then take the suggested name or type your own.
+2. To use it again, choose its name, then **LOAD**. You see what it changes first; **USE THESE OPTIONS** takes it.
+
+A profile holds the options, not the seed. Its page can also overwrite, rename and delete it. Profiles are files in the save
+folder, `biorand/profiles/`. Put a file you got from somebody else there (**OPEN PROFILE FOLDER** opens it) and it shows
+in the list.
+
 ### Options worth knowing
 
 - **Randomize Doors** (on): the doors of the game lead to other rooms. **Number of Segments** cuts the game into parts at
   points of the story; a part never needs a key item from an earlier part. **Number of Rooms** is how much of the game
   you see: less is shorter.
-- **Randomize Locks** (off): doors that were open in the original now need a key. The original locks stay. With
-  Randomize Doors off, amounts of 65 % and more cannot be made; GENERATE then says so.
-- **Randomize Items** (on): ammo, health items, ink ribbons, weapons and key items change places. **Hidden Key Items** lets key
-  items lie where they are hard to see. The game can always be finished; the generator checks it. Randomize Doors and
-  Randomize Locks need this option on.
-- **ENEMIES** and **CHARACTERS** (off): random enemies and extra enemies, another cutscene cast, matching voices, a random look
-  for you. While you play, GAME SETUP shows the enemy, cast and voice settings greyed: this game was made with them.
+- **Randomize Items** (on): ammo, health items, ink ribbons, weapons and key items change places. The game can always be finished; the generator checks it. Randomize Doors
+  needs this option on.
+- **Starting Weapons** (Random): how many weapons you start with besides the knife. Random: none, one or two; 0, 1 and 2
+  exactly that many. They are drawn from the weapons ticked under Can Start With. If too few are ticked, you start with
+  fewer, and the screen says so.
+- **ENEMIES** (off): random enemies and extra enemies. With **Enemy Selection: Custom** you set how often each enemy
+  comes under Enemy Rates. While you play, GAME SETUP shows the enemy, cast and voice settings greyed: this game was made
+  with them.
+- **CHARACTERS**: **Character Models** decides for all: **Original**, **Random** (everybody gets a random model) or **Choose
+  Individually**, which shows a row per character: Original, Random or a model. Confirm on a character opens a list with
+  a 3D view; L1 / R1 jump to the next game there. Claire's and Chris's look counts in
+  the whole game, the others' in cutscenes. Original is the game's own look, also if you
+  set another one in GAME SETUP before. A look you choose there during the game replaces it.
+- **Enemy Models** (on ENEMIES): the same for Zombies, Hunters, the Tyrant and others. Only the look changes; dogs, spiders and
+  bats cannot be changed. **Monsters** on CHARACTERS does it for the monsters only cutscenes show.
+- **Voices Match Used Character** (on): a character shown as somebody else speaks with that one's voice. Off: the original voices.
+- **Models to Draw From**: the models Random may take, one list for characters and one for enemies. Tick single models or a whole game
+  on its name. The same run gives everybody the same models. Whoever has not imported a model sees the original there.
+- **Keep Their Look** can give the story characters a new look in every room. Choosing another look for yourself while you
+  play still works.
 
 ### Doors and locks while you play
 
@@ -771,8 +812,6 @@ Only the newest generated game stays on your disk. Older ones are deleted, and m
 | "It's locked from the other side." | reach the other side and open it there |
 | "The door is locked. I can't open it." | it leads nowhere in this game; forget it |
 | "You've unlocked the door." | it stays open from now on |
-
-A key can fit several doors. It stays with you while one of them is still locked and is used up at the last one.
 
 ### Spoiler log and hint sheet
 
@@ -811,7 +850,8 @@ names the version that made the save. Finish a BioRand game before updating if y
 ### Known limits
 
 - The disc must be the US release (SLUS-20184), as for the game itself.
-- Your list of enemy rates (Enemy Selection Custom) and your chosen models are not part of the run code.
+- Your list of enemy rates (Enemy Selection Custom) and the models checked in GAME SETUP's lists are not part of the run
+  code; the models chosen on the BIORAND screen are.
 - At most one of each health item can be in the start inventory.
 - With the old menus (Menu Style Legacy), the OPTIONS menu's ENEMIES page shows your own settings during a BioRand game,
   not the game's.

@@ -29,7 +29,7 @@ namespace fs = std::filesystem;
 static int fails;
 #define CHECK(c) ((c) ? (void)0 : (void)(fails++, printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c)))
 
-static const uint64_t kGolden = 0x21c0b3090d608295ull;   // all cases' run.json, digested in order (printed on a mismatch)
+static const uint64_t kGolden = 0x53204324a574ce44ull;   // all cases' run.json, digested in order (printed on a mismatch)
 
 static std::string Slurp(const fs::path& p)
 {
@@ -54,8 +54,8 @@ static std::string Value(const std::string& json, const char* key)   // a decisi
 
 static std::string Canon(const char* cfg)
 {
-    char out[BRN_CFG_MAX];
-    return brn_config_normalize(cfg, out, sizeof(out)) < 0 ? std::string() : std::string(out);
+    std::vector<char> out(BRN_CFG_MAX);
+    return brn_config_normalize(cfg, out.data(), (int)out.size()) < 0 ? std::string() : std::string(out.data());
 }
 
 // a made-up disc: SLUS_201.84 (or not) and an RDX_LNK.AFS of the 205 room files, all empty but room 0/0: a header, an
@@ -116,7 +116,7 @@ int main(int argc, char** argv)
     static const uint32_t seeds[] = {1, 2, 3, 42, 123456};
     static const char* const cfgs[] = {"{}", "{\"doors/random\":false}", "{\"locks/random\":true,\"locks/ratio\":0.5}",
                                        "{\"items/distribution/ammo/handgun\":1,\"items/distribution/health/g\":0,\"enemies/random\":true,"
-                                       "\"inventory/primary/none\":false,\"inventory/max\":2}",
+                                       "\"inventory/weapons/count\":\"2\",\"inventory/max\":2}",
                                        "{\"items/random\":false,\"inventory/weapon/knife\":\"Random\"}"};
     uint64_t h = 0xCBF29CE484222325ull;
     std::string all;
@@ -150,6 +150,38 @@ int main(int argc, char** argv)
     CHECK(Decisions(1, "{}").find("\"seeds/enemies\":") != std::string::npos && Decisions(1, "{\"doors/random\":false}").find("\"doors\":\"vanilla\"") != std::string::npos);
     CHECK(Value(Decisions(1, "{}"), "seeds/enemies") == Value(Decisions(1, "{\"enemies/random\":true,\"doors/random\":true}"), "seeds/enemies"));   // (independent)
 
+    // Starting Weapons: a number gives exactly that many different ones, too few ticks fewer; Random may leave either slot empty
+    {
+        auto two = [&](uint32_t s, const std::string& cfg) {
+            std::string j = Decisions(s, cfg.c_str());
+            auto item = [&](const char* slot) {
+                size_t a = j.find(std::string("\"inventory/") + slot + "\":{"), p = j.find("\"item\":", a);
+                return a == std::string::npos || p > j.find('}', a) ? 0 : atoi(j.c_str() + p + 7);
+            };
+            return std::make_pair(item("primary"), item("secondary"));
+        };
+        std::string none = "{", smg;
+        for (const char* w : {"handgun", "glock17", "shotgun", "bowgun", "grenadelauncher", "magnum", "sniperrifle", "assaultrifle", "smg", "m1p", "rocketlauncher", "linearlauncher"})
+            none += std::string("\"inventory/weapons/pool/") + w + "\":false,";
+        smg = none + "\"inventory/weapons/pool/smg\":true,";   // (the last of a doubled key counts)
+        int seen = 0;
+        for (uint32_t s = 1; s <= 120; s++)
+        {
+            for (int want = 0; want < 3; want++)
+            {
+                std::string count = "\"inventory/weapons/count\":\"" + std::to_string(want) + "\"}";
+                auto [a, b] = two(s, "{" + count);
+                CHECK((a > 0) == (want > 0) && (b > 0) == (want > 1) && (!a || a != b));
+                CHECK(two(s, none + count) == std::make_pair(0, 0));
+                CHECK(two(s, smg + count) == std::make_pair(want ? 34 : 0, 0));
+            }
+            auto [a, b] = two(s, "{}");
+            seen |= 1 << ((a > 0) + 2 * (b > 0));
+            CHECK(!a || a != b);
+        }
+        CHECK(seen == 15);
+        CHECK(Decisions(5, "{\"inventory/primary/none\":false,\"inventory/secondary/none\":false,\"items/hidden/keys\":true}") == Decisions(5, "{\"inventory/weapons/count\":\"2\"}"));
+    }
     // door rando without the item randomizer: the doors stay (no key route proves the layout finishable)
     CHECK(Value(Decisions(1, "{\"items/random\":false,\"doors/random\":true}"), "doors") == "\"doors\":\"vanilla\"");
     // a stack is never above the item's own maximum (the BOW Gas Rounds': 6), whatever the least one asked for

@@ -130,7 +130,7 @@ extern uintptr_t ps2_spr_base;    /* where it is mapped (16 KB aligned; docs/ARC
 void  ps2_memory_init(void);
 void  ps2_memory_report(void);   /* logs a moved scratchpad (after the log is open) */
 void* ps2_dma_ptr(uint32_t addr);
-void* ps2_dma_alloc(int slot, uint32_t len);   /* host memory DMA reads, above the window (slot 0..3, replaces its last; 0: none) */
+void* ps2_dma_alloc(int slot, uint32_t len);   /* host memory DMA reads, above the window (slot 0..15, replaces its last; 0: none) */
 #if UINTPTR_MAX > 0xFFFFFFFFu
 uint32_t ps2_dma_addr(const void* p);           /* a host pointer's DMA address (pc_prelude.h PS2_DMA_ADDR) */
 int   ps2_dma_region(const void* p, uint32_t len);   /* memory the DMA reads gets DMA addresses (0: none left) */
