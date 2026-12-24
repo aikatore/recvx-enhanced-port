@@ -156,6 +156,25 @@ unsigned int modern_pad(unsigned int pad)
     return pad;
 }
 
+/* pad.c bhSetPad, after tps_pad and modern_pad: against something that can be pushed or turned, a run of the modern
+   controls is a walk. The game pushes only from its walk (player.c bhCPM2_act_wlk: a box; objitm.c bhObj007: the
+   turning statue of 0/15), which was no choice with a button for the run; a stick pushed all the way always runs. The
+   game's own contact tests say when: plp->psh_ct (hitchk.c: a box's face ahead; from the run it is reset each frame
+   and counted once) and push_touch. The walk is kept for PUSH_HOLD frames after a contact: the frame that changes run
+   and walk makes no step, so it does not touch, and the run would come back every other frame. The original controls (Classic, Combined's d-pad) run in place as on the PS2. */
+#define PUSH_HOLD 4
+int push_touch;
+unsigned int push_pad(unsigned int pad)
+{
+    static int left;
+    if (push_touch || (plp && plp->psh_ct > 0)) left = PUSH_HOLD;
+    else if (left > 0) left--;
+    push_touch = 0;
+    if ((pad & 0x401) == 0x401 && (steer || tps_on) && plp && plp->mode0 == 1 && plp->mode1 == 0) return left ? pad & ~0x400 : pad;
+    left = 0;
+    return pad;
+}
+
 /* player.c bhControlPlayer, after the mode handler: turn towards the direction; not in the
    game's own turns (the quick turn, auto-aim) or special moves. Free aim (the "Aim (no auto-aim)"
    row, pad.c; fixed cameras, any controls): the turn to a target that raising the weapon or

@@ -147,7 +147,7 @@ By default nothing waits for the clock. `RECVX_AUDIO_DUMP=/dev/null` takes the v
 sound driver's clock is the sample count) and `RECVX_DISPLAY_HZ=2000` the render thread's: the 541 scenes take
 7 to 10 minutes with 6 workers instead of 83, with the same result for each scene (16 threads, an RTX 4090).
 `identity_check.sh` (but its movie: the decoder goes by the clock), `layout_check.sh`, `screens_check.sh`, `scene_grab_check.sh`, `hands_check.sh`, `retry_check.sh`,
-`room_ambience_check.sh`, `recommend_check.sh`, `test_voice_plan_game.py` and the `enemy_bounds`, `_door`, `_floor` and
+`room_ambience_check.sh`, `push_check.sh`, `recommend_check.sh`, `test_voice_plan_game.py` and the `enemy_bounds`, `_door`, `_floor` and
 `_revisit` checks run the same way (`enemy_rates_check.sh` not: its 36 games at once are held up by the machine, not the clock).
 
 What such a run cannot see (`--real-time` can): the sound device's callback thread and its races with the game, underruns,

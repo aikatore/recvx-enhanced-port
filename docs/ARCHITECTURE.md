@@ -1193,6 +1193,12 @@ village, collision. The render thread (GS emulation, replays: `r_exec`, `r_inter
   those bits to the game (tank controls), the stick past its dead zone wins over them. recvx.ini
   carries `fixed_cam_version = 1`; in a file without it a Modern `1` (the default then, always
   written) becomes Combined, a Classic `0` stays.
+  The game pushes only from its walk (`bhCPM2_act_wlk` a box, `bhObj007` the statue of 0/15), while a full stick runs:
+  `push_pad` (`bhSetPad`, after `modern_pad`, for the modern controls and third person) takes the run bit away while our
+  player runs into something to push: the box contact count `psh_ct`, or `push_touch` from `bhObj007`. The walk starts
+  the push itself, so the game's rules stay (which side, what blocks it). It holds for 4 frames without contact (the
+  frame that changes to the walk makes no step). The original controls run in place there, as on the PS2. Check:
+  `pc/tools/push_check.sh` (ctest `push_check`).
   With "Move While Aiming (Fixed Cameras)" (`fixed_aim_walk`) `modern_pad` hands the aim to
   `aim_walk_pad` instead ([THIRDPERSON.md](THIRDPERSON.md#moving-while-aiming) "Fixed cameras").
 - **Mouse In Menus** (`pc/glue/menu_glue.c`, hook at the end of `bhSetPad`;
