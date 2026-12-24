@@ -68,6 +68,11 @@ exits[]: an exit no door owns, kept as it is: rdt; at (script offset) or trigger
 
 
 # ---------------------------------------------------------------- ids
+# slots classic lacks: Claire's side of one it has in Chris's copy of the room (the same it_flg: taking the vanilla item
+# there made Chris's randomized one, maybe a key, count as taken)
+ITEM_ADD = {'5040': [{'id': 8, 'globalId': 256, 'type': 15, 'amount': 6}]}
+
+
 def rm(b):
     """BioRand's room id 'SRRV' -> the room file's 'SRRC' (RM_SRRC.RDX)"""
     return '%d%02d%s' % (int(b[0], 16) - 1, int(b[1:3], 16), b[3])
@@ -521,7 +526,7 @@ class Conv:
             for r in [r for r in room['rdts'] if r in self.c]:
                 for x in self.c[r].get('doors', []):
                     self.door(k, r, x)
-                for x in self.c[r].get('items', []):
+                for x in self.c[r].get('items', []) + ITEM_ADD.get(r, []):
                     self.item(k, r, x)
         self.door_rdts()
         self.cover_exits()

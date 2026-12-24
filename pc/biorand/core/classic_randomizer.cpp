@@ -110,6 +110,7 @@ namespace brn
         int checks = 0, deadends = 0;
         std::string firstDeadEnd;
         o.DebugDeadendCallback = [&](const rt::DeadEndInfo& info) {   // (CS/KeyRandomizer.cs: 1000 dead ends, then it gives up)
+            CheckCancel();   // (an attempt of many dead ends takes seconds)
             if (firstDeadEnd.empty())
                 firstDeadEnd = info.ToString();
             // a dead end no key is missing at (every stuck edge waits for a room or flag the route cannot reach, and no key

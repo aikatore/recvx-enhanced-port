@@ -137,6 +137,7 @@ namespace brn
             Vanilla("keys", "off");
             return;
         }
+        _mod.KeySlots.clear(), _mod.Erase("items");   // (a layout given up before this one kept other keys)
         const Catalogue cat = ReadCatalogue(Map());
         const std::vector<Slot> slots = ReadSlots(Map(), cat, DoorRando());
         const BjNode* rooms = bj_get(Map(), "rooms");

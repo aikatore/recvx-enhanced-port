@@ -29,7 +29,7 @@ namespace fs = std::filesystem;
 static int fails;
 #define CHECK(c) ((c) ? (void)0 : (void)(fails++, printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c)))
 
-static const uint64_t kGolden = 0x187929ca525f0f1eull;   // all cases' run.json, digested in order (printed on a mismatch)
+static const uint64_t kGolden = 0xa7a7d6f96886cc2dull;   // all cases' run.json, digested in order (printed on a mismatch)
 
 static std::string Slurp(const fs::path& p)
 {
@@ -147,6 +147,14 @@ int main(int argc, char** argv)
     CHECK(Decisions(1, "{}") == Decisions(1, d.c_str()));   // (a config and its canonical form are one run)
     CHECK(Decisions(1, "{}").find("\"seeds/enemies\":") != std::string::npos && Decisions(1, "{\"doors/random\":false}").find("\"doors\":\"vanilla\"") != std::string::npos);
     CHECK(Value(Decisions(1, "{}"), "seeds/enemies") == Value(Decisions(1, "{\"enemies/random\":true,\"doors/random\":true}"), "seeds/enemies"));   // (independent)
+
+    // door rando without the item randomizer: the doors stay (no key route proves the layout finishable)
+    CHECK(Value(Decisions(1, "{\"items/random\":false,\"doors/random\":true}"), "doors") == "\"doors\":\"vanilla\"");
+    // a stack is never above the item's own maximum (the BOW Gas Rounds': 6), whatever the least one asked for
+    {
+        std::string j = Decisions(1, "{\"items/stack/min/ammo/grenadelauncher\":12}");
+        CHECK(j.find("\"amount\":6,\"item\":37}") != std::string::npos && j.find("\"amount\":12,\"item\":37}") == std::string::npos);
+    }
 
     // retries: a failed attempt is logged and retried; MaxAttempts failures fail the run
     {

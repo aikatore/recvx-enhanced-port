@@ -1307,9 +1307,11 @@ namespace brn
     void ClassicRandomizer::Doors()
     {
         _doorMap.reset();
-        if (Option("doors/random") != 1)
+        // (with the item randomizer only, as the locks: the layout leaves rooms and their keys out, and the key route is
+        // what makes a moved game finishable - without it no such run reached the ending)
+        if (Option("doors/random") != 1 || !Switch("items/random"))
         {
-            Vanilla("doors", "off");
+            Vanilla("doors", Option("doors/random") == 1 ? "off: the door randomizer needs the item randomizer" : "off");
             return;
         }
         for (;; _doorAttempt++)
