@@ -65,7 +65,7 @@ struct FakeDisc
 {
     bool exe = true;
     std::string slus = std::string(1000, 'x'), afs, room0;
-    FakeDisc()
+    explicit FakeDisc(size_t at = 0, uint32_t bad = 0)   // (bad: a damaged word of the room file)
     {
         room0.assign(0x500, 0);
         auto put = [&](size_t o, uint32_t v) {
@@ -80,6 +80,8 @@ struct FakeDisc
         put(0x4C0, 1), put(0x4C4, 0x4F0);      // one texture list
         for (size_t i = 0x4D0; i < 0x500; i++)
             room0[i] = (char)i;
+        if (at)
+            put(at, bad);
         std::vector<uint8_t> packed(PC_PRS_PACKED(room0.size()));
         packed.resize(pc_prs_pack_literals((const uint8_t*)room0.data(), (uint32_t)room0.size(), packed.data()));
         std::string h(8 + 205 * 8, '\0');
@@ -295,6 +297,16 @@ int main(int argc, char** argv)
     CHECK(brn_generate(8, fc, FakeRead, &disc, runs.c_str(), &p, &cancel) == BRN_CANCELLED);
     snprintf(hex, sizeof(hex), "%016llx", (unsigned long long)brn_run_id(8, f.c_str()));
     CHECK(!fs::exists(dir / hex) && !fs::exists(dir / (std::string(".tmp-") + hex)) && !fs::exists(dir / (std::string("failed-") + hex)));
+
+    // a damaged room file: an error or a run, never a write or a loop outside it (offsets that wrap in 32 bits)
+    uint32_t bseed = 100;
+    for (size_t at : {0x10, 0x14, 0x18, 0x1C, 0x20, 0x80, 0x84, 0x88, 0x8C, 0x488, 0x490, 0x494, 0x4C0, 0x4C4})
+        for (uint32_t bad : {0xFFFFFFFFu, 0xFFFFFFF8u, 0xFFFFFF00u, 0x7FFFFFFFu, 0x4FCu})
+        {
+            FakeDisc broken(at, bad);
+            int got = brn_generate(bseed++, fc, FakeRead, &broken, (dir / "broken").string().c_str(), &p, nullptr);
+            CHECK(p.done && (got == BRN_OK || got == BRN_ERR_DISC || got == BRN_ERR_GEN));
+        }
 
     disc.exe = false;
     CHECK(brn_generate(9, fc, FakeRead, &disc, runs.c_str(), &p, nullptr) == BRN_ERR_DISC && strstr(p.msg, "NTSC-U"));
