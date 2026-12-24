@@ -159,7 +159,7 @@ EOF
         cat <<EOF
 - **Experimental Android build** (\`...-android-arm64_experimental.apk\`): Android 10 or later, arm64, OpenGL ES 3.0
   with 16-bit float render targets. Install the APK, then pick your disc image on the first start. Touch controls
-  or a gamepad; BioRand packs are generated on a PC and imported. See \`docs/ANDROID.md\`.
+  or a gamepad; BIORAND generates its games on the device, BIORAND LEGACY plays packs generated on a PC. See \`docs/ANDROID.md\`.
 EOF
     fi
     cat <<EOF

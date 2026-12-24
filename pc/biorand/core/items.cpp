@@ -440,7 +440,7 @@ namespace brn
             {
                 quota[(size_t)pr.Type]--;
                 const ItemDef& d = Of(cat, weights[(size_t)pr.Type].first);
-                int lo = std::max(1, Value(("items/stack/min/" + d.Kind).c_str(), 1, 1));
+                int lo = std::max(1, std::min(d.Max, Value(("items/stack/min/" + d.Kind).c_str(), 1, 1)));
                 int hi = std::max(lo, std::min(d.Max, Value(("items/stack/max/" + d.Kind).c_str(), 1, d.Max)));
                 give[(size_t)pr.Slot] = d.Id;
                 amount[(size_t)pr.Slot] = lo + (int)Rng(seed, {slots[(size_t)pr.Slot].Name, "amount"}).Below((uint32_t)(hi - lo + 1));

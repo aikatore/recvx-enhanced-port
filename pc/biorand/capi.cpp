@@ -160,8 +160,14 @@ namespace
     {
         log.Line("result: failed: " + why);
         log.Timing("all", NowMs() - t0);
-        if (w)
-            w->Failed(log.Text());
+        try
+        {
+            if (w)
+                w->Failed(log.Text());
+        }
+        catch (...)   // (called from a catch block: a disc that is gone must not end the game)
+        {
+        }
         return Finish(p, result, why);
     }
 }
@@ -284,7 +290,7 @@ BRN_EXPORT int brn_generate(uint32_t seed, const char* config, BrnRead rd, void*
             for (const std::string& l : mod.LockLines)
                 seeds += l + "\n";
         }
-        w->File("mod.ini", brn::ModWriter::ModIni(seed, id, kVersion, disc, seeds));
+        w->File("mod.ini", w->ModIni(seed, id, kVersion, disc, seeds));
         log.Line("into " + w->Folder());
         log.Timing("all", NowMs() - t0);
         log.Line("result: ok");

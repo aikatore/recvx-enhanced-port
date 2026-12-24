@@ -755,10 +755,11 @@ Only the newest generated game stays on your disk. Older ones are deleted, and m
 - **Randomize Doors** (on): the doors of the game lead to other rooms. **Number of Segments** cuts the game into parts at
   points of the story; a part never needs a key item from an earlier part. **Number of Rooms** is how much of the game
   you see: less is shorter.
-- **Randomize Locks** (off): doors that were open in the original now need a key. The original locks stay. High amounts
-  (75 % and more) mostly cannot be made; GENERATE then says so.
+- **Randomize Locks** (off): doors that were open in the original now need a key. The original locks stay. With
+  Randomize Doors off, amounts of 65 % and more cannot be made; GENERATE then says so.
 - **Randomize Items** (on): ammo, health items, ink ribbons, weapons and key items change places. **Hidden Key Items** lets key
-  items lie where they are hard to see. The game can always be finished; the generator checks it.
+  items lie where they are hard to see. The game can always be finished; the generator checks it. Randomize Doors and
+  Randomize Locks need this option on.
 - **ENEMIES** and **CHARACTERS** (off): random enemies and extra enemies, another cutscene cast, matching voices, a random look
   for you. While you play, GAME SETUP shows the enemy, cast and voice settings greyed: this game was made with them.
 

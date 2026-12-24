@@ -13,6 +13,7 @@
 #include "settings.h"
 #include "menu_layout.h"
 #include "biorand.h"
+#include "brn.h"
 #include "enemies.h"
 #include "../import/import.h"
 #include "../import/chd.h"
@@ -175,7 +176,7 @@ void host_quit(void)
 
 /* SDL_EVENT_QUIT (the window's close, the title's EXIT, SIGTERM/SIGINT through SDL, Android's end), one sequence for
    every platform: an update's file swap to its end, the background jobs and their child processes (curl, wget, tar,
-   biorand-cli) stopped and reaped, the game thread stopped at its frame hand-off, then the movie and sound threads;
+   biorand-cli) and native BioRand's generator stopped and reaped, the game thread stopped at its frame hand-off, then the movie and sound threads;
    exit()'s handlers (coop's goodbye, the settings save, the rumble off, the port mapping) then run with no other
    thread of ours left. ponytail: 2 s at most for the jobs and the game thread (a long disc read): after that it exits
    as before */
@@ -191,8 +192,9 @@ static void quit(void)
 #define BRZIP_BUSY 0
 #endif
     biorand_cli_quit();
+    brn_quit();
     parked = stream_park(2000);
-    while ((busy = update_quit() | biorand_cli_quit() | BRZIP_BUSY) && SDL_GetTicks() < until) SDL_Delay(10);
+    while ((busy = update_quit() | biorand_cli_quit() | brn_quit() | BRZIP_BUSY) && SDL_GetTicks() < until) SDL_Delay(10);
     if (parked) movie_close();   /* (the game thread's otherwise) */
     else host_log("quit: the game thread did not stop in time\n");
     if (busy) host_log("quit: a background job did not stop in time\n");

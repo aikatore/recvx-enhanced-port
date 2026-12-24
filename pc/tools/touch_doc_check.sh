@@ -21,6 +21,7 @@ if [ -z "$out" ]; then
 else
   mkdir -p "$(dirname "$out")" && mkdir "$out" || { echo "$out exists (or cannot be made); give a new folder"; exit 2; }
 fi
+out=$(realpath "$out"); iso=$(realpath "$iso")
 ng="90:down,93:-,100:cross,103:-,110:cross,113:-,160:cross,163:-,200:cross,203:-,240:cross,243:-,280:cross,283:-"
 # the default layout at 640x480 (window fractions): the d-pad's arrows right / left, CIRCLE, CROSS
 R=0.22:0.62; L=0.12:0.62; O=0.89:0.58; X=0.82:0.70
@@ -28,6 +29,7 @@ run() { # NAME EXIT INPUT TOUCH [env...]
   local d=$out/$1 x=$2 in=$3 t=$4; shift 4
   mkdir -p "$d/save" "$d/mods"
   printf 'show_fps = 0\ndifficulty_select = 0\n' > "$d/save/recvx.ini"
+  cd "$d" || return   # (recvx-crash.log goes to the working folder)
   env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy RECVX_SKIP_MOVIES=1 RECVX_UPDATE_CHECK=0 RECVX_MODS="$d/mods" \
     RECVX_TOUCH_SIM=1 RECVX_TOUCH_SCRIPT="$t" RECVX_INPUT="$ng${in:+,$in}" RECVX_EXIT_FRAME=$x "$@" \
     timeout -s KILL 300 "$bin" "$iso" --skip-intro --size 640x480 --save-dir "$d/save" > "$d/log.txt" 2>&1
@@ -49,5 +51,5 @@ check "doc: right, left, right turn the pages" "seq_in $d 'd-pad 2' 'document pa
 check "doc: CIRCLE leaves the reader, CROSS closes" "seq_in $d 'document page 1' 'control 2 down' 'mode 5' 'control 1 down' 'mode 2'"
 check "closeup: the waiting script takes the d-pad" "seq_in $c 'test: event 13' 'touch: frame .* mode 6'"
 check "closeup: CIRCLE goes back to play" "seq_in $c 'mode 6' 'control 2 down' 'mode 2'"
-check "no crash" "[ ! -e $out/doc/save/recvx-crash.log ] && [ ! -e $out/closeup/save/recvx-crash.log ]"
+check "no crash" "[ ! -e $out/doc/recvx-crash.log ] && [ ! -e $out/closeup/recvx-crash.log ] && grep -aq 'test: exit at frame' $d && grep -aq 'test: exit at frame' $c"
 exit $fail

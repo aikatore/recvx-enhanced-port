@@ -29,7 +29,7 @@ namespace fs = std::filesystem;
 static int fails;
 #define CHECK(c) ((c) ? (void)0 : (void)(fails++, printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c)))
 
-static const uint64_t kGolden = 0x187929ca525f0f1eull;   // all cases' run.json, digested in order (printed on a mismatch)
+static const uint64_t kGolden = 0xa7a7d6f96886cc2dull;   // all cases' run.json, digested in order (printed on a mismatch)
 
 static std::string Slurp(const fs::path& p)
 {
@@ -65,7 +65,7 @@ struct FakeDisc
 {
     bool exe = true;
     std::string slus = std::string(1000, 'x'), afs, room0;
-    FakeDisc()
+    explicit FakeDisc(size_t at = 0, uint32_t bad = 0)   // (bad: a damaged word of the room file)
     {
         room0.assign(0x500, 0);
         auto put = [&](size_t o, uint32_t v) {
@@ -80,6 +80,8 @@ struct FakeDisc
         put(0x4C0, 1), put(0x4C4, 0x4F0);      // one texture list
         for (size_t i = 0x4D0; i < 0x500; i++)
             room0[i] = (char)i;
+        if (at)
+            put(at, bad);
         std::vector<uint8_t> packed(PC_PRS_PACKED(room0.size()));
         packed.resize(pc_prs_pack_literals((const uint8_t*)room0.data(), (uint32_t)room0.size(), packed.data()));
         std::string h(8 + 205 * 8, '\0');
@@ -147,6 +149,14 @@ int main(int argc, char** argv)
     CHECK(Decisions(1, "{}") == Decisions(1, d.c_str()));   // (a config and its canonical form are one run)
     CHECK(Decisions(1, "{}").find("\"seeds/enemies\":") != std::string::npos && Decisions(1, "{\"doors/random\":false}").find("\"doors\":\"vanilla\"") != std::string::npos);
     CHECK(Value(Decisions(1, "{}"), "seeds/enemies") == Value(Decisions(1, "{\"enemies/random\":true,\"doors/random\":true}"), "seeds/enemies"));   // (independent)
+
+    // door rando without the item randomizer: the doors stay (no key route proves the layout finishable)
+    CHECK(Value(Decisions(1, "{\"items/random\":false,\"doors/random\":true}"), "doors") == "\"doors\":\"vanilla\"");
+    // a stack is never above the item's own maximum (the BOW Gas Rounds': 6), whatever the least one asked for
+    {
+        std::string j = Decisions(1, "{\"items/stack/min/ammo/grenadelauncher\":12}");
+        CHECK(j.find("\"amount\":6,\"item\":37}") != std::string::npos && j.find("\"amount\":12,\"item\":37}") == std::string::npos);
+    }
 
     // retries: a failed attempt is logged and retried; MaxAttempts failures fail the run
     {
@@ -287,6 +297,16 @@ int main(int argc, char** argv)
     CHECK(brn_generate(8, fc, FakeRead, &disc, runs.c_str(), &p, &cancel) == BRN_CANCELLED);
     snprintf(hex, sizeof(hex), "%016llx", (unsigned long long)brn_run_id(8, f.c_str()));
     CHECK(!fs::exists(dir / hex) && !fs::exists(dir / (std::string(".tmp-") + hex)) && !fs::exists(dir / (std::string("failed-") + hex)));
+
+    // a damaged room file: an error or a run, never a write or a loop outside it (offsets that wrap in 32 bits)
+    uint32_t bseed = 100;
+    for (size_t at : {0x10, 0x14, 0x18, 0x1C, 0x20, 0x80, 0x84, 0x88, 0x8C, 0x488, 0x490, 0x494, 0x4C0, 0x4C4})
+        for (uint32_t bad : {0xFFFFFFFFu, 0xFFFFFFF8u, 0xFFFFFF00u, 0x7FFFFFFFu, 0x4FCu})
+        {
+            FakeDisc broken(at, bad);
+            int got = brn_generate(bseed++, fc, FakeRead, &broken, (dir / "broken").string().c_str(), &p, nullptr);
+            CHECK(p.done && (got == BRN_OK || got == BRN_ERR_DISC || got == BRN_ERR_GEN));
+        }
 
     disc.exe = false;
     CHECK(brn_generate(9, fc, FakeRead, &disc, runs.c_str(), &p, nullptr) == BRN_ERR_DISC && strstr(p.msg, "NTSC-U"));

@@ -25,12 +25,31 @@ namespace brn
         _final = runs_dir + "/" + _hex;
     }
 
+    // the bytes of the room files in dir (mod.ini's rooms_size: one missing or cut short changes it)
+    static uint64_t RoomsSize(const std::string& dir)
+    {
+        std::error_code ec, ec2;
+        uint64_t n = 0;
+        for (fs::directory_iterator e(P(dir), ec), end; !ec && e != end; e.increment(ec))
+            if (e->path().extension() == ".RDX")
+            {
+                uint64_t k = fs::file_size(e->path(), ec2);
+                n += ec2 ? 0 : k;
+            }
+        return n;
+    }
+
     bool ModWriter::Exists(const std::string& runs_dir, uint64_t id)
     {
-        std::ifstream f(P(runs_dir + "/" + Hex64(id) + "/mod.ini"), std::ios::binary);
+        const std::string dir = runs_dir + "/" + Hex64(id);
+        std::ifstream f(P(dir + "/mod.ini"), std::ios::binary);
         std::stringstream ss;
         ss << f.rdbuf();
-        return f && ss.str().find("\nid = " + Hex64(id) + "\n") != std::string::npos;
+        const std::string ini = ss.str();
+        if (!f || ini.find("\nid = " + Hex64(id) + "\n") == std::string::npos)
+            return false;
+        // (a run made before the size was written counts as whole)
+        return ini.find("\nrooms_size = ") == std::string::npos || ini.find("\nrooms_size = " + std::to_string(RoomsSize(dir)) + "\n") != std::string::npos;
     }
 
     void ModWriter::Begin()
@@ -83,7 +102,7 @@ namespace brn
         f << log;
     }
 
-    std::string ModWriter::ModIni(uint32_t seed, uint64_t id, const std::string& version, const DiscId& disc, const std::string& seeds_ini)
+    std::string ModWriter::ModIni(uint32_t seed, uint64_t id, const std::string& version, const DiscId& disc, const std::string& seeds_ini) const
     {
         std::string s;
         s += "; A run of the native BioRand (docs/BIORAND_INGAME.md \"Native BioRand\"), generated from your own disc.\n";
@@ -94,7 +113,7 @@ namespace brn
         // amounts), the Nosferatu cure, key items in the box, no weapon a script hands over that the bag lacks (a
         // weapon's spot may hold another item), and a co-op guest's start inventory from room 0/0's block
         s += "[behaviours]\nrifle_ammo_stack = 1\nnosferatu_cure = 1\nbox_key_items = 1\nscript_weapon_skip = 1\nstart_kit = 1\n";
-        s += "[run]\ngenerator = " + version + "\nseed = " + std::to_string(seed) + "\nid = " + Hex64(id) + "\nconfig = run.json\n";
+        s += "[run]\ngenerator = " + version + "\nseed = " + std::to_string(seed) + "\nid = " + Hex64(id) + "\nconfig = run.json\nrooms_size = " + std::to_string(RoomsSize(_tmp)) + "\n";
         s += seeds_ini;
         return s;
     }
@@ -119,7 +138,7 @@ namespace brn
             gone.push_back(runs[i].second);
         int n = 0;
         for (const auto& p : gone)
-            n += fs::remove_all(p, ec) > 0;
+            n += fs::remove_all(p, ec) > 0 && !ec;   // (an error: the largest count)
         return n;
     }
 }

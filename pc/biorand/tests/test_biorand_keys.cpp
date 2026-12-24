@@ -498,6 +498,12 @@ int main(int argc, char** argv)
             for (const char* bad : {" stale exit", " self-loop", " one-sided", " two visits", " the door map"})
                 if (why.find(bad) != std::string::npos)
                     hard = why;
+            std::set<std::string> kept;   // (a key kept in a slot the run's map does not have: a given up layout's)
+            for (const brn::Slot& x : dm ? brn::ReadSlots(dm, brn::ReadCatalogue(dm), true) : std::vector<brn::Slot>())
+                kept.insert(x.Name);
+            for (const auto& [name, val] : mod.Decisions())
+                if (dm && val.find("a key nothing requires") != std::string::npos && !kept.count(name))
+                    hard += " stale " + name;
             if (!hard.empty())
             {
                 printf("FAIL seed %d: doors:%s\n", s, hard.c_str());

@@ -185,7 +185,7 @@ static int flow_frame(void)
     const char* btn = st == BRN_BUSY ? "CANCEL" : "OK";
     menu_mouse_take(&fl.mt);
     StopAdvScreenSaver(0);   /* (generating is no idle screen) */
-    if (st == BRN_DONE) {
+    if (st == BRN_DONE && !fl.cancelling) {
         fl.on = 0;
         brn_play(m);
         brn_runs_note(fl.code);
@@ -197,7 +197,7 @@ static int flow_frame(void)
         host_log("biorand: the game starts with run %s, difficulty %d\n", m, fl.d);
         return 2;
     }
-    if (st == BRN_STOPPED || st == BRN_IDLE) { fl.on = 0; return 1; }
+    if (st == BRN_STOPPED || st == BRN_IDLE || st == BRN_DONE) { fl.on = 0; return 1; }   /* (done: cancelled at its last moment) */
     if (st == BRN_FAILED && !fl.failed) {
         tr_snprintf(b->msg, sizeof(b->msg), tr("BioRand could not generate this game: %s"), m);
         fl.failed = 1;
@@ -408,13 +408,13 @@ const char* brn_row_lock(const MenuRow* m)
 {
     static char why[160];
     int i;
-    if ((i = item_of(m)) < 0 || !b->def.item[i].needs) return NULL;
-    {
-        int k = brn_def_find(&b->def, b->def.item[i].needs);
-        if (k < 0 || b->v[k]) return NULL;
-        tr_snprintf(why, sizeof(why), tr("Turn on %s first."), tr(b->def.item[k].label));
+    if ((i = item_of(m)) < 0) return NULL;
+    for (int n = 0; n < 4 && i >= 0 && b->def.item[i].needs; n++) {   /* (up the chain: the door settings, the doors, the items) */
+        if ((i = brn_def_find(&b->def, b->def.item[i].needs)) < 0 || b->v[i]) continue;
+        tr_snprintf(why, sizeof(why), tr("Turn on %s first."), tr(b->def.item[i].label));
         return why;
     }
+    return NULL;
 }
 
 int brn_action(const MenuRow* m)

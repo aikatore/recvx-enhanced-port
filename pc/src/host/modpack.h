@@ -53,6 +53,7 @@ typedef struct ModIni {
     char generator[48], config[64];       /* [run] */
     uint32_t seed;
     uint64_t id;
+    uint64_t rooms_size;                  /* [run] rooms_size: the bytes of its room files (brn.c rooms_whole), 0 not given */
     int run;                              /* [run] has a seed or an id */
     int gold_lugers;                      /* [run] gold_lugers: the Gold Lugers' rounds at their pickup (1..255), 0 none */
     uint32_t seed_of[RUN_SEEDS];          /* [run] <what>_seed (RUN_APPEARANCE ...) */

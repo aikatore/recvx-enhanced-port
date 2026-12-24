@@ -51,6 +51,8 @@ int main(int argc, char** argv)
     /* the Gold Lugers' rounds (native BioRand M6): 1..255, else malformed and 0 */
     CHECK(parse("[run]\ngold_lugers = 14\n", &m) == 0 && m.gold_lugers == 14);
     CHECK(parse("[run]\ngold_lugers = 0\ngold_lugers = 256\ngold_lugers = x\n", &m) == 3 && m.gold_lugers == 0);
+    CHECK(parse("[run]\nrooms_size = 8589934592\n", &m) == 0 && m.rooms_size == 8589934592ull);
+    CHECK(parse("[run]\nrooms_size = -1\nrooms_size = 5x\nrooms_size =\n", &m) == 3 && m.rooms_size == 0);
     /* M9: the run's seeds and options of the port's randomizers */
     CHECK(parse("[run]\nseed = 5\n", &m) == 0 && m.have_seed == 0 && m.opt[RUN_ENEMIES] == -1 && m.opt[RUN_EXTRA] == -1);
     CHECK(parse("[run]\nappearance_seed = 1\ncast_seed = 2\nenemies_seed = 2147483647\nvoices_seed = 4\nenemies = 1\ncast = 0\n"

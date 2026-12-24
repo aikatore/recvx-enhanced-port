@@ -402,7 +402,7 @@ namespace brn
     void WriteDoorsInPlace(std::vector<uint8_t>& d, const std::string& rdt, DoorEdits& e)
     {
         auto at = [&](uint32_t o, size_t n) {
-            if (o + n > d.size())
+            if ((uint64_t)o + n > d.size())
                 Misfit(rdt, "no script at " + std::to_string(o));
             return &d[o];
         };
@@ -425,7 +425,7 @@ namespace brn
             {
                 uint32_t o = s[i], next = i + 1 < s.size() ? s[i + 1] : (uint32_t)d.size();
                 std::vector<uint32_t> ends;
-                while (o < next)
+                while (o < next && o < d.size())
                 {
                     while (!ends.empty() && ends.back() <= o)
                         ends.pop_back();
@@ -545,7 +545,7 @@ namespace brn
     // padding; each block is padded to 64 bytes here so the file behind it keeps its alignment (as the start inventory).
     void InsertDoorBlocks(std::vector<uint8_t>& d, const std::string& rdt, const DoorEdits& e)
     {
-        uint32_t hed03 = d.size() >= 0x20 ? pc_rd32(&d[0x1C]) : 0, first = hed03 + 8 <= d.size() ? pc_rd32(&d[hed03]) : 0, procs = 0;
+        uint32_t hed03 = d.size() >= 0x20 ? pc_rd32(&d[0x1C]) : 0, first = (uint64_t)hed03 + 8 <= d.size() ? pc_rd32(&d[hed03]) : 0, procs = 0;
         for (uint32_t k = 0; k * 4 < first && hed03 + 4 * k + 4 <= d.size(); k++, procs++)   // (the table: up to the first code)
             if (pc_rd32(&d[hed03 + 4 * k]) && pc_rd32(&d[hed03 + 4 * k]) < first)
                 first = pc_rd32(&d[hed03 + 4 * k]);

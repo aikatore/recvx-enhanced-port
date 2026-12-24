@@ -217,6 +217,7 @@
   ],
   "internal": {
     "requires": {
+      "doors/random": "items/random",
       "doors/segments": "doors/random",
       "doors/rooms": "doors/random",
       "locks/random": "items/random",

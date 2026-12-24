@@ -1776,7 +1776,8 @@
       "items": [
         {"itFlg": 253, "id": 3, "record": 0, "type": 21, "amount": 1},
         {"itFlg": 254, "id": 4, "record": 1, "type": 21, "amount": 1},
-        {"itFlg": 255, "id": 5, "record": 2, "type": 12, "amount": 15}
+        {"itFlg": 255, "id": 5, "record": 2, "type": 12, "amount": 15},
+        {"itFlg": 256, "id": 8, "record": 3, "type": 15, "amount": 6}
       ]
     },
     "5050": {

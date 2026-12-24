@@ -1938,7 +1938,7 @@ which the key route then places.
   default ratio 0.4): 0 failed, all 10,000 re-checked by the walk: 0 not reached**; 22 locks per seed; softlock checks
   545,274, at most 183 steps (seed 1968), mean 129; the first lock layout and key attempt held on 8,676 seeds, the
   worst seed took 81 key attempts over 5 lock layouts (5956); i686 and x86_64 the same line for line. Below the
-  default: at ratio 0.5 (100 seeds) 0 failed, worst 141 attempts; a ratio of 0.75 or more leaves no layout a route
+  default: at ratio 0.5 (100 seeds) 0 failed, worst 141 attempts; a ratio of 0.65 or more leaves no layout a route
   (100 of 100 failed before the lock retries; generation then fails after 20 layouts with the key stage's reason).
   `biorand_sweep` (lock part, 10 seeds): +0.05 moves 10 lock decisions per run (32 at most, a run whose layout moved),
   17 key slots and 16 other slots on average (all through the keys); staging's "Keep Original Locks" off moved

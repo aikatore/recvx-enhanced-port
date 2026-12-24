@@ -165,6 +165,8 @@ unwritten = sorted({n.split('/')[1].split(':')[0] for n, v in dec.items() if re.
                                                               for f in os.listdir(RUN) if re.match(r'^RM_\d{4}\.RDX$', f)})
 for k in unwritten:
     leaks.append('%s: a door of it moved, but none of its room files is in the run' % k)
+if not files:
+    leaks.append('no room file in %s' % RUN)
 for l in leaks:
     print('LEAK', l)
 print('%d room files, %d exits checked: %s' % (files, checked, '%d leaks' % len(leaks) if leaks else 'no leaks'))

@@ -759,6 +759,7 @@ set(RECVX_LICENSES
     bcdec ${bcdec_SOURCE_DIR}/LICENSE
     SMAA ${CMAKE_CURRENT_SOURCE_DIR}/licenses/SMAA.txt
     BioRand ${CMAKE_CURRENT_SOURCE_DIR}/licenses/BioRand.txt
+    BioRand-common ${CMAKE_CURRENT_SOURCE_DIR}/biorand/routing/LICENSE
     Arm-optimized-routines ${CMAKE_CURRENT_SOURCE_DIR}/licenses/Arm-optimized-routines.txt)
 if(RECVX_VENDORED_SDL)   # SDL and what it bundles under a licence of its own
     list(APPEND RECVX_LICENSES SDL3 ${sdl3_SOURCE_DIR}/LICENSE.txt SDL3-yuv2rgb ${sdl3_SOURCE_DIR}/src/video/yuv2rgb/LICENSE)
