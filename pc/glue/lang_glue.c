@@ -178,7 +178,8 @@ int lang_sub(void)
 }
 const char* lang_dir(int l) { return l > 0 && lang_installed(l) ? info[l].dir : NULL; }
 int lang_picture(int adv) { return adv >= 0 && adv < 64 ? adv_lang[adv] : LANG_EN; }
-int lang_eu_picture(int adv) { int l = lang_picture(adv); return l == LANG_FR || l == LANG_DE || l == LANG_ES || l == LANG_TR || l == LANG_AR || l == LANG_IT; }
+static int eu_disc(int l) { return l == LANG_FR || l == LANG_DE || l == LANG_ES || l == LANG_TR || l == LANG_AR || l == LANG_IT; }
+int lang_eu_picture(int adv) { return eu_disc(lang_picture(adv)); }
 static int data_lang(void) { return lang_installed(g_lang) ? g_lang : LANG_EN; }
 
 /* ---------------------------------------------------------------- the executable's texts */
@@ -862,9 +863,30 @@ const unsigned short* pc_lang_room_text(const char* room, uint32_t i, uint32_t* 
     return shows(t) ? t : NULL;
 }
 
-/* every frame: Subtitles changed in this room */
+/* The European disc's movies run at 25 frames a second and its subtitles over them count those; ours are the US
+   disc's, at 29.97, as the Japanese, Korean, Russian and Brazilian ones count. A page there ends at the movie's frame
+   that shows the same moment (lang.h lang_eu_wait), counted from the message's first page: nothing adds up over a
+   movie, and lost game frames are caught up. The real-time scenes' subtitles stay as they are. */
+static struct { int on, start, eu; } mv_mes;   /* the message: over a movie in European frames, from its frame, frames so far */
+
+int pc_mes_tim(int tim)
+{
+    int now = pc_movie_frame();
+    if ((unsigned char*)sys->mes_dp == (unsigned char*)rom->mesp + rom->mesp[sys->mes_idx]) {   /* its first page */
+        mv_mes.on = now >= 0 && eu_disc(built_sub) && built_room >= 0 && rom->mesp == built_out && built_out != built_us;
+        mv_mes.start = now;
+        mv_mes.eu = 0;
+    }
+    if (!mv_mes.on || now < 0 || !tim) return tim;   /* (0: until a button) */
+    mv_mes.eu += tim + 1;   /* (a wait of n shows the page n + 1 frames) */
+    return lang_eu_wait(mv_mes.start, mv_mes.eu, now);
+}
+
+/* every frame: the page over a movie kept to the movie; Subtitles changed in this room */
 void lang_frame(void)
 {
+    int now = mv_mes.on ? pc_movie_frame() : -1;
+    if (now >= 0 && sys->mes_tim > 1) sys->mes_tim = lang_eu_wait(mv_mes.start, mv_mes.eu, now);
     if (built_room >= 0 && built_sub != lang_sub() && rom->mesp == built_out) rom->mesp = build(built_us, built_room);   /* (also from or to the US table) */
 }
 

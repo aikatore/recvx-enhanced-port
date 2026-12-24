@@ -30,6 +30,15 @@ extern const char* const lang_names[LANG_COUNT];   /* in the language itself (UT
 #define LANG_OTHER(l, c) (LANG_OTHER_BASE + ((l) << 11) + (c))   /* (11 languages below 0xD800, at most 15 below 0xF800: clear of the control codes from 0xFE00) */
 #define LANG_OTHER_SPACE 0x7FF
 
+/* a subtitle page over a movie that ends `eu` European frames (25 a second) after the message began at our movie frame
+   `start` (30000/1001 a second): the wait to set at frame `now` (it shows the page one frame longer), at least 1 (0
+   waits for a button); pc_mes_tim */
+static inline int lang_eu_wait(int start, int eu, int now)
+{
+    int w = start + (int)((eu * 1200LL + 500) / 1001) - now - 1;
+    return w > 1 ? w : 1;
+}
+
 /* the setting (ini language, LANG_*; English when the language is not installed) and Subtitles (ini subtitles:
    0 Off, 1 the game language's (older ini files), 2 + LANG_* that language's) */
 extern int g_lang, g_subtitles;

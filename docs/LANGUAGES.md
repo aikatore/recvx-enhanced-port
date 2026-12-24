@@ -449,7 +449,9 @@ and looked at; job folder `langmovies/`: `hash.sh`, `mvdump.c`, `scan.py`):
 | Korean (SLPM-65022) | none against the clean Japanese disc | the Japanese logo, no Korean | no |
 
 No disc has subtitles burnt into a movie: the dialogue under the movies is the rooms' messages (`MessageSet` after
-`MovieStart`, e.g. `RM_0000` 49 under the opening's `MV_000`), the Subtitles setting's as everywhere.
+`MovieStart`, e.g. `RM_0000` 49 under the opening's `MV_000`), the Subtitles setting's as everywhere. The European
+disc's (and so its fan translations') pages there count the PAL movies' 25 frames a second, the Japanese, Korean,
+Russian and Brazilian ones 29.97: `pc_mes_tim` (`lang_glue.c`) shows the European ones by our movie's frame.
 
 **The opening's text crawl** (the story so far and "3 months later..." before the first movie) is not a movie: the
 game draws it in `RM_0000` from three of the room's textures (85..87, 512x512, the text written into them). The

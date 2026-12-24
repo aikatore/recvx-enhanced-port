@@ -160,6 +160,9 @@ void termAll(void)
 
 int pc_movie_on(void) { return rmi.iMovieState != 0; }   /* a movie is set up or playing (view_glue.c pc_menu_smooth) */
 
+/* the frame on screen: it follows the sound, stands still while paused and goes on without sound */
+int pc_movie_frame(void) { return rmi.iMovieState == MOVIE_STAT_PLAYING ? frame_shown : -1; }
+
 /* vblanks until the playing movie of `frames` pictures would end by itself (readMpeg's end test),
    all of it before it plays; a skipped ending adds them to the play time (sdfunc.c) */
 int pc_movie_vblanks_left(int frames)
