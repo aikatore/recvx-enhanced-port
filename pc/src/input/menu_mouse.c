@@ -41,7 +41,7 @@ void menu_mouse_event(const void* e)
     }
     switch (ev->type) {
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
-        if (ev->button.button == SDL_BUTTON_LEFT) ADD(left, 1);
+        if (ev->button.button == SDL_BUTTON_LEFT) { __atomic_or_fetch(&g_menu_mouse.held, 1, __ATOMIC_RELAXED); ADD(left, 1); }   /* (held first: a drag begins with both) */
         if (ev->button.button == SDL_BUTTON_RIGHT) ADD(right, 1);
         break;
     case SDL_EVENT_MOUSE_BUTTON_UP:

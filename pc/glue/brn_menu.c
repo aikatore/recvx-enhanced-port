@@ -820,8 +820,8 @@ static void change(const CaseEvent* e)
         b->ui.drag = 0;
         b->need = item;
         i = need_of(item);
-        tr_snprintf(t, sizeof(t), tr("Turn on %s first."), tr(b->def.item[i].label));
-        case_ask(&b->ui, ASK_NEED, tr(r->text), t, tr("TURN IT ON"), tr("CANCEL"), 1);
+        tr_snprintf(t, sizeof(t), tr("This needs %s. Turn it on now?"), tr(b->def.item[i].label));
+        case_ask(&b->ui, ASK_NEED, tr(r->text), t, tr("YES"), tr("NO"), 1);
         CallSystemSe(0, 1);
         return;
     }
