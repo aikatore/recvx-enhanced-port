@@ -3,6 +3,7 @@
 #include "update.h"
 #include "net.h"
 #include "../ps2_platform.h"
+#include "../host/test_env.h"
 #include <SDL3/SDL.h>
 #ifndef _WIN32   /* (not windows.h: ps2_platform.h's PS2 names clash with it; biorand_dl.c has the Windows parts) */
 #include <sys/stat.h>
@@ -40,7 +41,7 @@ static int env_off(void) { const char* e = SDL_getenv("RECVX_UPDATE_CHECK"); ret
 /* one request to GitHub's API: 1 and newest (and asset) from its release list */
 static int ask_github(void)
 {
-    const char* url = SDL_getenv("RECVX_UPDATE_GITHUB_TEST");
+    const char* url = TEST_ENV(SDL_getenv("RECVX_UPDATE_GITHUB_TEST"));
     char file[1100];
     char* body = NULL;
     size_t len = 0;
@@ -62,7 +63,7 @@ static int ask_github(void)
 /* one request to the project's server: 1 and newest */
 static int ask_server(void)
 {
-    const char* url = SDL_getenv("RECVX_UPDATE_URL_TEST");
+    const char* url = TEST_ENV(SDL_getenv("RECVX_UPDATE_URL_TEST"));
     char host[128], hp[140], path[256], req[512], buf[4096];
     const char* why = NULL;
     NetAddr a;

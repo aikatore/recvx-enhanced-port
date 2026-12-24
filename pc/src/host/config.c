@@ -29,6 +29,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <errno.h>
+#ifndef _WIN32
+#include <sys/stat.h>   /* fchmod */
+#endif
 
 static int cast_custom_set;   /* 1: the cutscene cast's "Custom" list is its cast_custom_off lines (0: cast_default) */
 static int enemy_custom_set;  /* 1: "Enemy Models"' list is its enemy_custom_off lines (0: its characters unchecked too, cast_default) */
@@ -195,6 +198,9 @@ static const struct { const char* key; int* val; int lo, hi; } keys[] = {
 
 static void default_name(void);
 static int player_id(void);
+static void key_load(const char* ini, int ini_keys);
+static void key_save(void);
+static int key_line(const char* l) { l += strspn(l, " \t"); return !strncmp(l, "coop_player_key", 15) || !strncmp(l, "hub_identity", 12); }
 
 /* the cutscene cast's "Custom" list as it starts (cast.h cast_off_default: the models with voice lines checked), once: in
    a file without cast_custom_set (a first start, or a file from before it) with no cast_custom_off line (had: it has one,
@@ -290,7 +296,7 @@ void config_load(void)
     char p[1100], line[1100], k[64], val[128];
     int v;
     long long ll[2];   /* (chd_iso_*) */
-    int combined_seen = 0, server_seen = 0, choice = -1, had_off = 0, migrate, enemy = g_enemy_opts.cast_enemy;
+    int combined_seen = 0, server_seen = 0, choice = -1, had_off = 0, migrate, enemy = g_enemy_opts.cast_enemy, ini_keys = 0;
     unsigned rec_seen = 0;
     FILE* f;
     appear_in_use = look_in_use;
@@ -305,12 +311,14 @@ void config_load(void)
         import_registry_load();
         cast_default(0);
         default_name();
+        key_load(p, 0);   /* (a recvx.ini deleted: the hub identity stays) */
         player_id();
         return;
     }
     g_enemy_opts.cast_enemy = -1;   /* (absent: a file from before "Enemy Models", below; else the default, or RECVX_CAST_ENEMY's) */
     while (fgets(line, sizeof(line), f))
         if (rec_ini_line(line, &rec_seen), 0) continue;   /* (the keys a first start's detection may set: recommend.h) */
+        else if (ini_keys |= key_line(line), 0) continue;   /* (a file from before recvx.key: key_load) */
         else if (sscanf(line, " coop_join = %127s", g_coop.join) == 1) continue;
         else if (sscanf(line, " fixed_cam_version = %d", &v) == 1) { combined_seen = 1; continue; }
         else if (sscanf(line, " coop_server_version = %d", &v) == 1) { server_seen = 1; continue; }
@@ -341,7 +349,7 @@ void config_load(void)
         else if (sscanf(line, " biorand_appear = %d", &g_biorand_appear) == 1) { g_biorand_appear = g_biorand_appear == 2 ? 2 : g_biorand_appear != 0; continue; }   /* "Randomize Played as" (biorand_opts.h) */
         else if (sscanf(line, " dev_cutscene_overlay = %d", &g_devcine_show) == 1) { g_devcine_show = g_devcine_show != 0; continue; }   /* --dev cutscene log (devcine.h) */
         else if (!strncmp(line, "cast_custom_off =", 17) || !strncmp(line, "appear_custom_off =", 19) || !strncmp(line, "enemy_custom_off =", 18)) continue;   /* (below, once the imports are listed) */
-        else if (sscanf(line, " %63[a-z_0-9] = %127[^\r\n]", k, val) == 2 && hub_ini_line(k, trim(val))) continue;   /* the hub identity, mute and hide lists (hub_client.h) */
+        else if (sscanf(line, " %63[a-z_0-9] = %127[^\r\n]", k, val) == 2 && hub_ini_line(k, trim(val))) continue;   /* the hub identity, mute and hide lists, custom hubs' keys (hub_client.h) */
         else if (sscanf(line, " %63[a-z_0-9] = %127[^\r\n]", k, val) == 2 && bind_ini_line(k, trim(val))) continue;
         else if (sscanf(line, " %63[a-z_0-9] = %127[^\r\n]", k, val) == 2 && touch_ini_line(k, val)) continue;   /* the touch layout (touch.h) */
         else if (sscanf(line, " %63[a-z_0-9] = %127[^\r\n]", k, val) == 2 && wpn_ini_line(k, val)) continue;   /* weapon shortcuts (weapons.h) */
@@ -385,27 +393,84 @@ void config_load(void)
     g_enemy_opts.cast = g_enemy_opts.cast == 1 || g_enemy_opts.cast == 3;   /* the cutscene cast had 1 Characters, 2 Enemies, 3 Both: the characters' on */
     if (g_legacy_menu) g_menu_style = 0;   /* (an older ini's legacy_menu = 1: Legacy, both keys written so) */
     default_name();
+    key_load(p, ini_keys);
     player_id();
 }
 
+/* recvx.key beside recvx.ini: the co-op secret (coop_player_key) and the hub identity's seed (hub_identity), in the ini's
+   format, readable by the owner alone. Not in recvx.ini, the file players post when they ask for help. They stay in the
+   ini (key_in_ini) only while recvx.key cannot be written. */
+static unsigned char key_file[64];   /* what recvx.key holds: the secret, the seed */
+static int key_in_ini;
+static int write_key(FILE* f, void* ud)
+{
+    (void)ud;
+#ifndef _WIN32
+    fchmod(fileno(f), 0600);   /* (Android: the shared storage has no modes; the app's folder there is its own) */
+#endif
+    if (nonzero(g_coop.pkey, 32)) { fprintf(f, "coop_player_key = "); hex(f, g_coop.pkey, 32); fprintf(f, "\n"); }
+    hub_ini_write(f, 1);
+    return 0;
+}
+static void key_save(void)
+{
+    unsigned char now[64];
+    char p[1100];
+    memcpy(now, g_coop.pkey, 32);
+    memcpy(now + 32, g_hub.seed, 32);
+    if (g_config_readonly || (!key_in_ini && !memcmp(now, key_file, 64))) return;
+    SDL_snprintf(p, sizeof(p), "%s/recvx.key", g_config.save_dir);
+    key_in_ini = pc_save_file(p, "w", write_key, NULL) != 0;
+    if (key_in_ini) host_log("config: cannot write %s: the keys stay in recvx.ini\n", p);
+    else memcpy(key_file, now, 64);
+}
+/* config_load, after the ini: recvx.key's values (they win). ini_keys: an ini from before it, with the two lines: they go
+   to recvx.key and out of the ini, whose other lines stay byte for byte (not config_save: not everything is loaded yet) */
+static void key_load(const char* ini, int ini_keys)
+{
+    char p[1100], tmp[1100], line[1100], k[64], val[128];
+    FILE *f, *out;
+    SDL_snprintf(p, sizeof(p), "%s/recvx.key", g_config.save_dir);
+    if ((f = pc_fopen(p, "r"))) {
+        while (fgets(line, sizeof(line), f))
+            if (sscanf(line, " coop_player_key = %127s", val) == 1) { if (!unhex(val, g_coop.pkey, 32)) memset(g_coop.pkey, 0, 32); }
+            else if (sscanf(line, " %63[a-z_0-9] = %127[^\r\n]", k, val) == 2) hub_ini_line(k, trim(val));
+        fclose(f);
+        memcpy(key_file, g_coop.pkey, 32);
+        memcpy(key_file + 32, g_hub.seed, 32);
+    }
+    if (!ini_keys || g_config_readonly) return;   /* (unreadable(): nothing written this run) */
+    key_in_ini = 1;   /* (so written even when recvx.key had the same) */
+    key_save();
+    if (key_in_ini || !(f = pc_fopen(ini, "r"))) return;
+    if ((out = pc_open_temp(ini, "w", tmp, sizeof(tmp)))) {
+        int ok;
+        while (fgets(line, sizeof(line), f)) if (!key_line(line)) fputs(line, out);
+        ok = !ferror(f);
+        fclose(f);   /* (Windows: before the rename over it) */
+        if (pc_replace_file(out, ok, tmp, ini) != 0) host_log("config: cannot write %s\n", ini);
+    } else fclose(f);
+}
+
 /* Co-op: this installation's player id and secret (docs/COOP.md "Saved partner inventories"),
-   drawn once from the OS's randomness and written to recvx.ini at once. The host keeps a
+   drawn once from the OS's randomness and written to recvx.ini and recvx.key at once. The host keeps a
    partner's items under its id; the secret makes the rejoin tags (rdv_rejoin_tag) that let only
    this player take its own place back. (Two copies of the game sharing a save folder are one player.) */
 static int player_id(void)
 {
-    if (nonzero(g_coop.pid, 16) && nonzero(g_coop.pkey, 32)) return 1;
-    if (!rdv_random(g_coop.pid, 16) || !rdv_random(g_coop.pkey, 32)) { host_log("config: no randomness for the co-op player id\n"); return 0; }
-    config_save();
+    int have = nonzero(g_coop.pid, 16);
+    if (have && nonzero(g_coop.pkey, 32)) return 1;
+    if ((!have && !rdv_random(g_coop.pid, 16)) || (!nonzero(g_coop.pkey, 32) && !rdv_random(g_coop.pkey, 32))) { host_log("config: no randomness for the co-op player id\n"); return 0; }
+    if (have) key_save();   /* (recvx.key lost: a new secret for the same id, recvx.ini as it is) */
+    else config_save();     /* (a first start, or recvx.ini lost: a new id, recvx.key's secret kept) */
     return 1;
 }
 
-/* the co-op name before one is chosen: the login name; only what the game's font can show */
+/* the co-op name before one is chosen: "Player" (not the login name: strangers in a lobby or the hub would read it);
+   only what the game's font can show */
 static void default_name(void)
 {
-    const char* u = SDL_getenv("USER");
-    if (!u || !*u) u = SDL_getenv("USERNAME");
-    if (!g_coop.name[0]) SDL_snprintf(g_coop.name, sizeof(g_coop.name), "%s", u && *u ? u : "Player");
+    if (!g_coop.name[0]) SDL_strlcpy(g_coop.name, "Player", sizeof(g_coop.name));
     for (char* d = g_coop.name; *d; d++)
         if (!(SDL_isalnum((unsigned char)*d) || strchr(" -_.!?'()+", *d))) *d = '_';
 }
@@ -431,12 +496,12 @@ static int write_ini(FILE* f, void* ud)
     fprintf(f, "coop_server = %s\n", g_coop.server);   /* the server in effect: what an older version reads */
     fprintf(f, "coop_server_version = 1\n");   /* an empty coop_server is a choice (config_load) */
     if (g_coop.name[0]) fprintf(f, "coop_name = %s\n", g_coop.name);
-    if (nonzero(g_coop.pid, 16)) {   /* who we are in co-op: made once; the key never leaves this file */
+    if (nonzero(g_coop.pid, 16)) {   /* who we are in co-op: made once; its secret is in recvx.key (key_save) */
         fprintf(f, "coop_player_id = "); hex(f, g_coop.pid, 16);
-        fprintf(f, "\ncoop_player_key = "); hex(f, g_coop.pkey, 32);
         fprintf(f, "\n");
     }
-    hub_ini_write(f);   /* hub_identity (made on the first hub contact; the key never leaves this file), hub_mute, hub_hide */
+    if (key_in_ini) write_key(f, NULL);   /* (recvx.key cannot be written: here as before, this file the owner's alone too) */
+    hub_ini_write(f, 0);   /* hub_mute, hub_hide, hub_key (hub_identity, made on the first hub contact: recvx.key) */
     if (g_chd_iso.active) fprintf(f, "iso = %s\n", g_chd_iso.chd);   /* (the CHD chosen, played from its ISO this run: host.c) */
     else if (g_config.iso_path[0]) fprintf(f, "iso = %s\n", g_config.iso_path);
     if (g_chd_iso.chd[0] && g_chd_iso.iso[0]) {
@@ -483,6 +548,7 @@ void config_save(void)
     if (g_config_readonly) return;
     if (g_bench_hold) { g_bench_save_skipped = 1; return; }   /* the benchmark's temporary settings (bench_glue.c): written when they are back */
     SDL_CreateDirectory(g_config.save_dir);
+    key_save();   /* (recvx.key, when its keys are new) */
     path(p, sizeof(p));
     if (pc_save_file(p, "w", write_ini, NULL) != 0) host_log("config: cannot write %s\n", p);
 }

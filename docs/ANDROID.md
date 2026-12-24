@@ -48,7 +48,7 @@ storage under that path; some file managers hide `Android/data`):
 
 | | |
 |---|---|
-| `save/` | settings (`recvx.ini`) and saves, as in the desktop builds' `save/` folder: copy it to or from a computer to move your saves |
+| `save/` | settings (`recvx.ini`), your co-op and hub identity (`recvx.key`: never share it) and saves, as in the desktop builds' `save/` folder: copy it to or from a computer to move your saves |
 | `mods/` | mods and HD texture packs, as on the desktop ([USER_GUIDE.md](USER_GUIDE.md)) |
 | `recvx.log` | the log of the last run (also in logcat: `adb logcat -s recvx`) |
 | `recvx-crash.log` | after a crash: attach it to a bug report |

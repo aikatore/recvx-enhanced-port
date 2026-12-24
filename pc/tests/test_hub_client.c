@@ -1128,7 +1128,8 @@ static void t_identity(void)
     CHECK(hub_ini_line("hub_key", "my.hub:48400 ff0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f") && g_hub.n_known == 1);   /* (the first counts) */
     CHECK(hub_ini_line("hub_key", "my.hub:48400") && hub_ini_line("hub_key", "other.hub:1 zz") && g_hub.n_known == 1);   /* (broken: ignored) */
     f = tmpfile();
-    hub_ini_write(f);
+    hub_ini_write(f, 1);
+    hub_ini_write(f, 0);
     rewind(f);
     memset(buf, 0, sizeof(buf));
     CHECK(fread(buf, 1, sizeof(buf) - 1, f) > 0);

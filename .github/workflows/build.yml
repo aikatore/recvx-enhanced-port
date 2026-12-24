@@ -56,13 +56,15 @@ jobs:
           restore-keys: ccache-${{ github.job }}-
       - name: Configure
         run: |
-          cmake -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/linux-i686.cmake -DCMAKE_BUILD_TYPE=RelWithDebInfo | tee configure.log
+          cmake -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/linux-i686.cmake -DCMAKE_BUILD_TYPE=RelWithDebInfo -DRECVX_TEST_OVERRIDES=OFF | tee configure.log
           # a game without these would only open the dummy video/audio drivers
           for b in 'Video drivers:.*wayland' 'Video drivers:.*x11' 'Audio drivers:.*alsa' 'Audio drivers:.*pipewire' 'Audio drivers:.*pulseaudio'; do
             grep -q "$b" configure.log || { echo "::error::SDL backend missing: $b"; exit 1; }
           done
       - name: Build
         run: cmake --build build && ccache -s
+      - name: Check the hardening flags
+        run: pc/tools/hardening_check.sh build/pc/recvx build/pc/librecvx_biorand.so
       - name: Check the glibc floor (2.34)
         run: |
           max=$(objdump -T build/pc/recvx build/pc/librecvx_biorand.so | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -n 1)
@@ -108,9 +110,12 @@ jobs:
           key: ccache-${{ github.job }}-${{ github.sha }}
           restore-keys: ccache-${{ github.job }}-
       - name: Configure
-        run: cmake -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-i686.cmake -DMINGW_PREFIX=/usr -DCMAKE_BUILD_TYPE=RelWithDebInfo
+        run: cmake -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-i686.cmake -DMINGW_PREFIX=/usr -DCMAKE_BUILD_TYPE=RelWithDebInfo -DRECVX_TEST_OVERRIDES=OFF
       - name: Build
         run: cmake --build build --target recvx && ccache -s
+      - name: Check the hardening flags
+        # (and that the stack protector brought no libssp-0.dll: the exe and the DLL import system DLLs only)
+        run: pc/tools/hardening_check.sh build/pc/recvx.exe build/pc/recvx_biorand.dll
       - name: Package
         run: MINGW_PREFIX=/usr pc/tools/package.sh dist --windows build
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
@@ -146,12 +151,14 @@ jobs:
           restore-keys: ccache-${{ github.job }}-
       - name: Configure
         run: |
-          cmake -B build -G Ninja -DRECVX_64BIT=ON -DCMAKE_BUILD_TYPE=RelWithDebInfo | tee configure.log
+          cmake -B build -G Ninja -DRECVX_64BIT=ON -DCMAKE_BUILD_TYPE=RelWithDebInfo -DRECVX_TEST_OVERRIDES=OFF | tee configure.log
           for b in 'Video drivers:.*wayland' 'Video drivers:.*x11' 'Audio drivers:.*alsa' 'Audio drivers:.*pipewire' 'Audio drivers:.*pulseaudio'; do
             grep -q "$b" configure.log || { echo "::error::SDL backend missing: $b"; exit 1; }
           done
       - name: Build
         run: cmake --build build && ccache -s
+      - name: Check the hardening flags
+        run: pc/tools/hardening_check.sh build/pc/recvx build/pc/librecvx_biorand.so
       - name: Check the glibc floor (2.34)
         run: |
           max=$(objdump -T build/pc/recvx build/pc/librecvx_biorand.so | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -n 1)
@@ -195,12 +202,14 @@ jobs:
           restore-keys: ccache-${{ github.job }}-
       - name: Configure
         run: |
-          cmake -B build -G Ninja -DRECVX_64BIT=ON -DCMAKE_BUILD_TYPE=RelWithDebInfo | tee configure.log
+          cmake -B build -G Ninja -DRECVX_64BIT=ON -DCMAKE_BUILD_TYPE=RelWithDebInfo -DRECVX_TEST_OVERRIDES=OFF | tee configure.log
           for b in 'Video drivers:.*wayland' 'Video drivers:.*x11' 'Audio drivers:.*alsa' 'Audio drivers:.*pipewire' 'Audio drivers:.*pulseaudio'; do
             grep -q "$b" configure.log || { echo "::error::SDL backend missing: $b"; exit 1; }
           done
       - name: Build
         run: cmake --build build && ccache -s
+      - name: Check the hardening flags
+        run: pc/tools/hardening_check.sh build/pc/recvx build/pc/librecvx_biorand.so
       - name: Check the glibc floor (2.34)
         run: |
           max=$(objdump -T build/pc/recvx build/pc/librecvx_biorand.so | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -n 1)
@@ -242,9 +251,12 @@ jobs:
           key: ccache-${{ github.job }}-${{ github.sha }}
           restore-keys: ccache-${{ github.job }}-
       - name: Configure
-        run: cmake -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-x86_64.cmake -DRECVX_64BIT=ON -DMINGW_PREFIX=/usr -DCMAKE_BUILD_TYPE=RelWithDebInfo
+        run: cmake -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-x86_64.cmake -DRECVX_64BIT=ON -DMINGW_PREFIX=/usr -DCMAKE_BUILD_TYPE=RelWithDebInfo -DRECVX_TEST_OVERRIDES=OFF
       - name: Build
         run: cmake --build build --target recvx && ccache -s
+      - name: Check the hardening flags
+        # (and that the stack protector brought no libssp-0.dll: the exe and the DLL import system DLLs only)
+        run: pc/tools/hardening_check.sh build/pc/recvx.exe build/pc/recvx_biorand.dll
       - name: Package
         run: MINGW_PREFIX=/usr pc/tools/package.sh dist --windows64 build
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
@@ -302,6 +314,7 @@ jobs:
           for so in libmain.so librecvx_biorand.so; do
             cp "app/build/intermediates/merged_native_libs/$v/merge${V}NativeLibs/out/lib/arm64-v8a/$so" "$RUNNER_TEMP/$n/"
           done
+          ../pc/tools/hardening_check.sh "$RUNNER_TEMP/$n/libmain.so" "$RUNNER_TEMP/$n/librecvx_biorand.so"
           tar -C "$RUNNER_TEMP" --owner=0 --group=0 --numeric-owner --sort=name -czf "../dist/$n.tar.gz" "$n"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
@@ -326,6 +339,7 @@ jobs:
           cmake -S pc/hub -B build-hub -DCMAKE_BUILD_TYPE=Release
           cmake --build build-hub
           build-hub/recvx-hub --version
+          pc/tools/hardening_check.sh build-server/recvx-server build-hub/recvx-hub
       - name: Allow user namespaces (rdv_nat)
         # Ubuntu 24.04 restricts unprivileged user namespaces through AppArmor; rdv_nat needs them (unshare -rn) and
         # netem/nftables, whose modules a user namespace cannot load. Where this works, rdv_nat must run (a skip fails)

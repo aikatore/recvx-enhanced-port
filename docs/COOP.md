@@ -111,7 +111,7 @@ drawn in the game's own style; your model turns in a 3D preview on the left. It 
 | Join, Via server | **SERVER**, **CODE** (the room code), **PASSWORD**, **RELAY**, NAME, MODELS, MODEL, ITEMS, FOLLOW, JOIN / LEAVE |
 
 * **NAME**: what your partner sees above your head and in the lobby. Up to 15 characters: letters,
-  digits, space and `-_.!?'()+`. Default: your login name.
+  digits, space and `-_.!?'()+`. Default: `Player`.
 * **MODEL** ("Character Model", see "You appear as"): shows your model's name and opens a page with
   the list of all models, in the order and with the names of the other menus. The list scrolls to
   your current model (gold, with an arrow); the 3D preview shows the one under the cursor, and a bar
@@ -823,8 +823,9 @@ while the offer is open and comes back if it is declined or taken back (**Withdr
 The host keeps each partner's items (inventory, item box, pending event items, weapons, health,
 status) per player, with its saves:
 
-* Every installation has a random **player id** and a **secret**, made once and kept in
-  `recvx.ini` (`coop_player_id`, `coop_player_key`). Keep them and do not give the key away. Separate
+* Every installation has a random **player id** and a **secret**, made once: the id in `recvx.ini`
+  (`coop_player_id`), the secret in `recvx.key` beside it (`coop_player_key`; readable by you alone, moved there
+  from an older `recvx.ini` at the first start). Keep both and do not give the key file away. Separate
   save folders are separate players.
 * While you play in the host's game, your items are sent to the host as they change (at most once a
   second). When the host saves, the records are written next to the save (removed when there are
@@ -956,7 +957,7 @@ and the APPEARANCE page's Character Models (Same for Both / Per Character) with 
 
 Kept in `recvx.ini` without a menu row of their own: `coop_join` (last address or room code),
 `coop_server_choice` (eu, us, custom, none; Co-op Server), `coop_server_custom` (Custom Server), `coop_server` (the server in effect, for older versions; with `coop_server_version`, see "Playing through a co-op server"), `coop_name`, `coop_items` (-3.., a save as in the ITEMS table), `coop_start` (0..2
-new game normal/easy/very easy, 3 + n save n: native number - 1 or card slot), `coop_player_id`, `coop_player_key`. The room password is never saved.
+new game normal/easy/very easy, 3 + n save n: native number - 1 or card slot), `coop_player_id` (`coop_player_key`: `recvx.key`). The room password is never saved.
 
 ---
 
@@ -2333,7 +2334,7 @@ bound into the session keys. Without a password a passive observer, including a 
 room password also protects against an actively malicious server. Details and the server's own
 limits: [SERVER.md](SERVER.md).
 
-**Rejoin and saved items**: the player secret never leaves `recvx.ini`; the rejoin tag is bound to
+**Rejoin and saved items**: the player secret never leaves `recvx.key`; the rejoin tag is bound to
 the session's code. A takeover needs a non-zero tag that matches.
 
 ## Determinism and limits
@@ -2424,7 +2425,7 @@ Environment variables for headless and scripted runs. Frames are co-op frames un
 | `RECVX_COOP_PARTNER_RAW=1` | The stand-in shows the partner's newest pose as it comes, as before "The partner's playout" (the comparison runs). With `RECVX_COOP_TRACE` every frame logs the pose shown ("coop: partner shown at frame ..."). |
 | `RECVX_COOP_ECHO=n` | Show our own pose n frames late as the partner, without a network. |
 | `RECVX_COOP_CODE=CODE` | Fix the host's join code (logged as a warning). |
-| `RECVX_COOP_E2E=0` | Server sessions without a password unencrypted (logged as a warning). |
+| `RECVX_COOP_E2E=0` | Server sessions without a password unencrypted (logged as a warning). Not in released builds (`RECVX_TEST_OVERRIDES=OFF`, BUILDING.md "CMake options"). |
 | `RECVX_COOP_FORCE_RELAY=1`, `RECVX_COOP_NO_PUNCH=1`, `RECVX_COOP_PUNCH_MS=ms` | Server path: always relay, no hole punching, punch duration. |
 | `RECVX_COOP_DROP="from:to,..."` | Send nothing in those frames; `RECVX_COOP_DROP_EVENTS` holds back only the events. |
 | `RECVX_COOP_LOSS=pct` | Drop that share of our datagrams at random. |

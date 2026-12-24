@@ -39,8 +39,35 @@ static char crash_head[256];
 static char crash_head[128];
 #endif
 
+/* the home folder (crash_init: HOME, Windows USERPROFILE): its name is the user's, often a real name, so the kept lines
+   say "~" for it. Windows: any case, either slash. Paths elsewhere (another drive, /run/media/NAME) stay as they are. */
+static char home[256];
+static size_t home_n;
+static void home_init(void)
+{
+#ifdef _WIN32
+    const char* h = SDL_getenv("USERPROFILE");
+#else
+    const char* h = SDL_getenv("HOME");
+#endif
+    if (h && strlen(h) > 1 && strlen(h) < sizeof(home)) home_n = SDL_strlcpy(home, h, sizeof(home));
+    while (home_n > 1 && (home[home_n - 1] == '/' || home[home_n - 1] == '\\')) home_n--;
+}
+static int home_at(const char* s)
+{
+    size_t i;
+    for (i = 0; i < home_n; i++)
+#ifdef _WIN32
+        if (SDL_tolower((unsigned char)s[i]) != SDL_tolower((unsigned char)home[i]) && !((s[i] == '/' || s[i] == '\\') && (home[i] == '/' || home[i] == '\\'))) return 0;
+#else
+        if (s[i] != home[i]) return 0;
+#endif
+    return home_n && !SDL_isalnum((unsigned char)s[i]);   /* (/home/ann, not /home/anna) */
+}
+
 /* host.c host_log: every message, also with --quiet (best effort across threads: each takes a slot of its own);
-   IPv4 addresses masked, so the report can be posted publicly (pc/src/net/net.c); the co-op server's name kept */
+   the home folder as "~" and IPv4 addresses masked, so the report can be posted publicly (pc/src/net/net.c); the co-op
+   server's name kept */
 const char* net_mask_addrs(const char* text, const char* const* hosts, const char* const* keep, char* out, int cap);
 void log_keep(const char* fmt, va_list ap)
 {
@@ -50,6 +77,9 @@ void log_keep(const char* fmt, va_list ap)
     memcpy(srv, (const void*)g_coop.server, sizeof(srv));   /* another thread may be editing it: a bounded copy */
     srv[sizeof(srv) - 1] = 0;
     SDL_vsnprintf(t, sizeof(t), fmt, ap);
+    for (char *r = t, *w = t;;)
+        if (home_at(r)) { *w++ = '~'; r += home_n; }
+        else if (!(*w++ = *r++)) break;
     net_mask_addrs(t, NULL, keep, last[i], LAST_W);
 }
 
@@ -131,7 +161,7 @@ static int backtrace(void** at, int max)
     return n;
 }
 /* one line a frame: the address, and the library and offset (llvm-addr2line -f -e libmain.so <offset>) */
-static void backtrace_symbols_fd(void* const* at, int n, int fd)
+static void backtrace_lines(void* const* at, int n, int fd)
 {
     for (int i = 0; i < n; i++) {
         Dl_info di;
@@ -204,6 +234,30 @@ static char* put_u(char* p, unsigned long v, unsigned base)
     return p;
 }
 
+#ifndef __ANDROID__
+/* one line a frame, as glibc's backtrace_symbols_fd writes it, but the file's name without its folders (the program's path
+   has the user's name in it): name(symbol+0xoffset) [0xaddress]; without a symbol the offset in the file. No stdio, as
+   the rest of the handler. */
+static void backtrace_lines(void* const* at, int n, int fd)
+{
+    for (int i = 0; i < n; i++) {
+        Dl_info di;
+        char line[400], *p = line;
+        if (dladdr(at[i], &di) && di.dli_fname) {
+            const char* s = strrchr(di.dli_fname, '/');
+            size_t len = strlen(s = s ? s + 1 : di.dli_fname);
+            memcpy(p, s, len > 128 ? 128 : len);
+            p = put_s(p + (len > 128 ? 128 : len), "(");
+            if (di.dli_sname && strlen(di.dli_sname) < 128) p = put_u(put_s(put_s(p, di.dli_sname), "+0x"), (unsigned long)((uintptr_t)at[i] - (uintptr_t)di.dli_saddr), 16);
+            else p = put_u(put_s(p, "+0x"), (unsigned long)((uintptr_t)at[i] - (uintptr_t)di.dli_fbase), 16);
+            p = put_s(p, ") ");
+        }
+        p = put_s(put_u(put_s(p, "[0x"), (unsigned long)(uintptr_t)at[i], 16), "]\n");
+        write_all(fd, line, (size_t)(p - line));
+    }
+}
+#endif
+
 /* what the game printed just before is still in the pipe (the tee thread dies with the process): into the log and the
    console now (async-signal-safe: the crash handler's too) */
 static void drain(void)
@@ -252,11 +306,11 @@ static void on_fatal(int sig, siginfo_t* si, void* uc)
     /* then the backtrace (backtrace() was primed at start: no library loading here) and the last messages */
     n = backtrace(frames, 64);
     write_all(console_fd, "backtrace:\n", 11);
-    backtrace_symbols_fd(frames, n, console_fd);
-    if (log_fd >= 0) { write_all(log_fd, "backtrace:\n", 11); backtrace_symbols_fd(frames, n, log_fd); fsync(log_fd); }
+    backtrace_lines(frames, n, console_fd);
+    if (log_fd >= 0) { write_all(log_fd, "backtrace:\n", 11); backtrace_lines(frames, n, log_fd); fsync(log_fd); }
     if (fd >= 0) {
         write_all(fd, "backtrace:\n", 11);
-        backtrace_symbols_fd(frames, n, fd);
+        backtrace_lines(frames, n, fd);
         last_dump(out_fd, &fd);
         fsync(fd);
         close(fd);
@@ -320,6 +374,7 @@ void crash_init(const char* version)
 #else
     SDL_snprintf(crash_head, sizeof(crash_head), "recvx-enhanced-port %s crashed (Linux; addresses: addr2line -f -e recvx)\n", version);
 #endif
+    home_init();
     pthread_key_create(&altstack_key, altstack_free);
     crash_thread_init();
     backtrace(&f, 1);   /* loads what backtrace needs now, not in the handler */
@@ -439,6 +494,7 @@ void crash_init(const char* version)
 #else
     snprintf(crash_head, sizeof(crash_head), "recvx-enhanced-port %s crashed (Windows; addresses: " CRASH_HEAD_ARCH "-w64-mingw32-addr2line -f -e recvx.exe)\n", version);
 #endif
+    home_init();
     SetUnhandledExceptionFilter(on_fatal);
     signal(SIGABRT, on_abort);
     crash_thread_init();

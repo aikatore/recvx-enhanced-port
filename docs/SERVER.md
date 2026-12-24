@@ -559,7 +559,7 @@ thread (long load, debugger) does not count as a lost room.
 ### Rejoin, KICK and member timeout
 
 - **Rejoin tag.** JOIN carries BLAKE2b keyed with the player's secret (`coop_player_key` in
-  recvx.ini) over `"recvx rejoin v1"` and the room code. A JOIN to a full room with the same
+  recvx.key) over `"recvx rejoin v1"` and the room code. A JOIN to a full room with the same
   non-zero tag replaces the stale member at once (its game crashed): new token, epoch, INTROs and
   keys. Otherwise: "The room is full". The password check comes first; a tag is useless in
   another room.

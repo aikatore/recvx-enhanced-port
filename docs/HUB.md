@@ -431,7 +431,7 @@ and only in answer to a datagram at least as large.
 
 ### 3.4 Identity
 
-* Each installation has one long-term **identity key**: 32 random bytes in `recvx.ini` as `hub_identity = <64 hex>`
+* Each installation has one long-term **identity key**: 32 random bytes in `recvx.key` (beside `recvx.ini`, mode 0600) as `hub_identity = <64 hex>`
   (drawn from the OS's randomness on the first hub contact, written at once, never sent, wiped from memory after
   deriving). Separate from `coop_player_id` / `coop_player_key`, which keep their jobs (saved partner inventories,
   rejoin tags) and are never sent to the hub.
@@ -449,7 +449,7 @@ and only in answer to a datagram at least as large.
 * **Card**: what one player's game needs to send the other a secret: `HubCard` (144 bytes): ID 16 at 0, identity
   public key 32 at 16, handoff public key 32 at 48, card signature 64 at 80. A receiver checks the ID is the hash of the
   key and the signature is valid (once per card, cached), whatever the hub says.
-* Losing `recvx.ini` gives a new ID (a fresh start for bans too: section 4).
+* Losing `recvx.key` gives a new ID (a fresh start for bans too: section 4).
 
 ### 3.5 Sealed frames and reliability
 
@@ -787,9 +787,9 @@ passwords it brokers, the players' games (memory safety), the hub's availability
 | Hub crash takes games down | Separate process and port; games never depend on it once joined; a hub restart only drops presence (2.5). |
 | Hostile datagrams crash the hub or game | Exact sizes, bounded counts, every field validated (3.11); fuzz ctest from M1a on (both directions), ASan/UBSan. |
 | Malicious partner after acceptance | The existing co-op hardening (COOP.md "Security": every datagram checked, allowlists, the hand-in checks) is now facing strangers; acceptance is explicit, Decline is the default button, the joining player confirms once more ("Do you really want to join ...'s lobby?"), and the address exposure after acceptance is documented (section 4, USER_GUIDE.md privacy notes from M5), not shown in the prompt (D10). |
-| Ban evasion by a new key | Free by design (a new `recvx.ini`); the operator can add the address hash to a ban. Accepted residual risk. |
+| Ban evasion by a new key | Free by design (a new `recvx.key`); the operator can add the address hash to a ban. Accepted residual risk. |
 | Replay of an old handoff | Bound to `pid` and both sessions' fresh handoff keys: an old blob does not open in a new proposal. |
-| Stolen `recvx.ini` | Gives the thief the ID (as for `coop_player_key`); no secret beyond that. The file is the user's own. |
+| Stolen `recvx.key` | Gives the thief the ID (as for `coop_player_key`); no secret beyond that. The file is the user's own. |
 
 Fail closed: without OS randomness or a valid key the game does not connect, the server refuses to start; secrets are
 wiped after use (`crypto_wipe`).
@@ -1035,7 +1035,7 @@ file, a catalogue entry by name, an import by `import:<source>/<id>`) announced 
 | No cheats, tools, windows | `cheat_glue.c cheat_frame`: every request of the F2 window and its keys refused ("Not in the hub."); `cheat_give` refuses; `pc_noclip`, `pc_unlock_held`, `pc_unlock_examine` off; `cheat_room_warp` refuses (every caller: F2, the test scenes, co-op's follow); `spawn_glue.c spawn` refuses (F2 and `RECVX_SPAWN`); `placer_frame` off; `overlay.cpp overlay_frame` closes the F2, F3, F6 and F9 windows however opened; `settings.c settings_locked`: the Cheats page locked ("Not in the hub."); PAUSE hides GAME SETUP, SPOILER LOG and CHEATS AND TOOLS |
 | No co-op | `coop_glue.c coop_frame` refuses every request but STOP |
 | Test aids only in a test | `cheat_frame` runs `scripted()` (the `RECVX_*` aids) in the hub only with `RECVX_HUB_TEST=1` |
-| No save written | none of the above can open a save screen; the save folder is byte for byte unchanged by a hub visit (`hub_sandbox_check.sh`; recvx.ini changes only on a first visit: the hub identity, a setting) |
+| No save written | none of the above can open a save screen; the save folder is byte for byte unchanged by a hub visit (`hub_sandbox_check.sh`; recvx.key and recvx.ini change only on a first visit: the hub identity, a setting) |
 
 **Leaving**: PAUSE > RETURN TO TITLE: at the title `hub_title` ends it (`hub_off`: LEAVE, BYE, the ghosts' models and
 skeleton freed, the room no longer served). `hub_leave_for(HUB_LEAVE_TITLE | HOST | JOIN | GAME)`: presence ends and

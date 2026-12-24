@@ -97,7 +97,8 @@ opengl32 loaded at run time, ...). `i686-w64-mingw32-strip recvx.exe` removes th
 The executable needs Windows 10 or later (or the Universal C Runtime update on 7/8.1) and an
 OpenGL 3.3 driver.
 
-The Windows build uses the same memory layout as Linux (image base `0x30000000`, ASLR off,
+The Windows build uses the same memory layout as Linux (image base `0x30000000`, ASLR off for the image: see
+[Hardening flags](#hardening-flags);
 GCC bitfield layout via `-mno-ms-bitfields`) and keeps frame pointers so the crash log can walk
 the stack. With a fixed image base, `i686-w64-mingw32-addr2line -f -e recvx.exe ADDR` resolves
 addresses from `recvx.log`.
@@ -359,7 +360,8 @@ cmake --build build-server
 ./build-server/recvx-server --help
 ```
 
-On Linux it is linked statically by default (`RECVX_SERVER_STATIC=ON`). A container build is
+On Linux it is linked statically by default (`RECVX_SERVER_STATIC=ON`), as a static PIE
+([Hardening flags](#hardening-flags)). A container build is
 in `pc/server/Dockerfile`, a systemd user unit in `pc/server/recvx-server.service`.
 
 The co-op hub server `recvx-hub` ([HUB.md](HUB.md) section 2) builds the same way from `pc/hub`
@@ -407,6 +409,41 @@ The launcher picks the archive for a PC by the words in its name (system, then `
 names in [Archive names and the updater](#archive-names-and-the-updater) suit it as they are: 64-bit Windows and Linux
 get the 64-bit archives, arm64 Linux the arm64 one; `-debug` and `server` archives and the APK are never taken for a PC.
 
+## Hardening flags
+
+`cmake/hardening.cmake` (included by the game's, the server's and the hub's `CMakeLists.txt`) states the exploit
+mitigations for every target and dependency instead of leaving them to the build machine's compiler (Ubuntu's GCC turns
+most of them on, Arch's some, mingw-w64 none). None of them changes what the game computes (`identity_check.sh`).
+
+| | Flags | Where |
+|---|---|---|
+| Stack protector | `-fstack-protector-strong` | everywhere |
+| Fortified libc calls | `-D_FORTIFY_SOURCE=3` (the NDK's headers: `2`) | everywhere but `Debug` builds and builds without a build type (it needs the optimizer) and the ASan/UBSan fuzzers (`-U_FORTIFY_SOURCE`: the sanitizer does the checking there) |
+| ASLR | `-fPIE -pie` | Linux; Android: the game is a shared library |
+| | `--dynamicbase`, x64 also `--high-entropy-va` | Windows |
+| No executable stack or data | `-z noexecstack`; `--nxcompat` | Linux, Android; Windows |
+| Full RELRO | `-z relro -z now` | Linux, Android |
+| Static PIE | `-static-pie` (where the C library has it: glibc 2.26, musl; else `-static`) | `recvx-server`, `recvx-hub` |
+
+Two exceptions, both by design:
+
+- **The 32-bit game has no ASLR for its own image** (`build/pc/recvx`, `build-win/pc/recvx.exe`): it is linked at
+  `0x30000000` (`-no-pie`, `--disable-dynamicbase`), because the EE's address aliases must be identities there
+  ([ARCHITECTURE.md](ARCHITECTURE.md), "Data model and memory"). Stack, heap and the system libraries are still
+  randomized, and it has every other flag. The 64-bit builds are relocated as a whole.
+- **Windows**: the stack protector's and the fortified calls' functions come from the compiler's static `libssp.a`
+  (or mingw-w64's own, from version 11), because every program and DLL we ship links with `-static`: no
+  `libssp-0.dll` is needed. GCC for Windows has no Control Flow Guard.
+
+`pc/tools/hardening_check.sh BINARY...` reads the built files (`readelf`, `objdump`, `strings`; nothing is run, so it
+takes Windows and Android binaries too), prints one row per file and fails when a flag is missing, when a Windows file
+imports a toolchain DLL, or when anything but the 32-bit game has a fixed address. Every CI job runs it on what it
+packages.
+
+```sh
+pc/tools/hardening_check.sh build/pc/recvx build/pc/librecvx_biorand.so build-win/pc/recvx.exe build-server/recvx-server
+```
+
 ## Continuous integration
 
 `.github/workflows/build.yml` runs on pushes to `main`, pull requests, `v*` tags and by hand:
@@ -436,7 +473,7 @@ The CI Windows build is not identical to the documented local one (Arch's `mingw
 | Threads | POSIX (winpthreads, static) | POSIX (winpthreads, static) |
 
 Both link statically, keep the image base `0x30000000` and the same flags; only system DLLs are
-imported. The game is tested with the UCRT build: report problems that only the release build shows.
+imported (`hardening_check.sh` fails the job on a toolchain DLL). The game is tested with the UCRT build: report problems that only the release build shows.
 
 ### The 64-bit jobs
 
@@ -514,6 +551,7 @@ its Java copied into `android/` (see [Android](#android); ctest `sdl_java` check
 | `RECVX_HUB_STATIC` | `ON` (Linux) | link `recvx-hub` statically |
 | `RECVX_LAYOUT_PAD` | `0` | test aid: bytes of padding before all code and data, for `pc/tools/layout_check.sh` (see [ARCHITECTURE.md](ARCHITECTURE.md#determinism)) |
 | `RECVX_GLES` | `ON` on Android, else `OFF` | OpenGL ES 3.0 in place of desktop OpenGL 3.3 core by default: `host.c` asks SDL for an ES context ([Android](#android)); elsewhere `RECVX_GLES=0/1` or `--gles` choose at run time either way ([ARCHITECTURE.md](ARCHITECTURE.md#opengl-es)) |
+| `RECVX_TEST_OVERRIDES` | `ON`; CI: `OFF` | test aids that would weaken a player's game: `RECVX_COOP_E2E=0`, the update redirects (`RECVX_UPDATE_GITHUB_TEST`, `RECVX_UPDATE_URL_TEST`) and BioRand's (`RECVX_BIORAND_API_TEST`, `RECVX_BIORAND_CLI_DIR_TEST`). `OFF`: these variables are ignored (`pc/src/host/test_env.h`), as in every released build; the ctest `biorand_dl` keeps them for itself |
 | `RECVX_VU_PORTABLE` | `OFF` | test aid: the VU's plain C path in place of SSE2 (x86) or NEON (arm64), for comparing it with the i686 build (see [ARCHITECTURE.md](ARCHITECTURE.md#determinism-across-architectures)) |
 | `MINGW_PREFIX` | `$MINGW_PREFIX` | mingw toolchain only: prefix of the cross compiler |
 | `AARCH64_PREFIX` | `aarch64-linux-gnu-` | `linux-aarch64.cmake` only: prefix of the cross compiler |
@@ -559,6 +597,7 @@ more):
 | `launcher_manifest` | (not Windows) `recomplauncher.json` against the sources, and at the top of every archive `package.sh` makes ([Release packages](#release-packages)); it sets none of the keys that mark `recvx.ini` as the game's own |
 | `recommend` | the first start's recommended settings: an existing `recvx.ini` (every combination of the six touched keys) is never changed, a launcher's partial one only in the keys it left out, a fresh install all; the model's picks for a weak, the reference and a strong GPU |
 | `recommend_check` | (disc, `RECVX_ISO`) the same with the real game: a fresh start detects, 64 existing files stay byte for byte, a launcher's keys are kept; the in-game benchmark leaves the save folder byte for byte and writes its report (`pc/tools/recommend_check.sh`) |
+| `privacy_check` | (disc, `RECVX_ISO`) an older `recvx.ini`'s `coop_player_key` and `hub_identity` move to `recvx.key` (mode 600, same values, the other lines byte for byte, a second start changes nothing); a crash report names the program without its folders and says `~` for the home folder (`pc/tools/privacy_check.sh`) |
 | `touch_doc_check` | (disc, `RECVX_ISO`) the Android touch controls in the desktop simulation: a document read page by page takes the d-pad (its arrows turn the pages, ○ closes), 1/09's close-up that waits for cancel takes it too and ○ leaves (`pc/tools/touch_doc_check.sh`, [ANDROID.md](ANDROID.md#screens-that-take-input)) |
 | `push_check` | (disc, `RECVX_ISO`) the analog stick pushed all the way turns the statue of 0/15 and pushes a box (fixed cameras' Modern, third and first person), and so do walking and the run button with Classic (`pc/tools/push_check.sh`, `modern_glue.c push_pad`) |
 | `room_ambience_check` | (disc, `RECVX_ISO`) a room's background sound starts although the room before still faded its own out at the door: Chris's airport office into the submarine dock, the palace passage's stairs into the residence's front garden (`pc/tools/room_ambience_check.sh`, `sdfunc.c PcStopFadingBgSe`) |

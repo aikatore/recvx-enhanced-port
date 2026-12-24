@@ -32,6 +32,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     endif()
 endif()
 
+include(cmake/hardening.cmake)   # stack protector, FORTIFY, PIE/ASLR, NX, RELRO: every target below
+
 set(RECVX_DECOMP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/decomp" CACHE PATH "recvx-decomp checkout")
 
 enable_testing()

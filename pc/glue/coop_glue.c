@@ -12,6 +12,7 @@
 #include "coop_int.h"
 #include "../src/host/brn.h"
 #include "../src/host/modpack.h"
+#include "../src/host/test_env.h"
 
 CoopState g_coop = { .port = COOP_DEFAULT_PORT, .join = "127.0.0.1:7140", .follow = 1, .upnp = 1, .nametag = 1, .items = COOP_ITEMS_HOST, .server = COOP_DEFAULT_SERVER, .server_choice = COOP_SRV_US, .trade_freeze = 1, .remember = 1, .peer_rec = -1,
                     .important = 1, .skip_sync = 1, .skip_detector = 1 };
@@ -4393,7 +4394,7 @@ static int rdv_begin(int host, const char* room)
     c.force_relay = g_coop.conn == COOP_CONN_SERVER || ((env = getenv("RECVX_COOP_FORCE_RELAY")) && atoi(env));
     c.no_punch = (env = getenv("RECVX_COOP_NO_PUNCH")) && atoi(env);
     c.punch_ms = (env = getenv("RECVX_COOP_PUNCH_MS")) ? atoi(env) : 0;
-    c.e2e = (env = getenv("RECVX_COOP_E2E")) ? atoi(env) : COOP_E2E;
+    c.e2e = (env = TEST_ENV(getenv("RECVX_COOP_E2E"))) ? atoi(env) : COOP_E2E;
     if (!c.e2e) host_log("coop: warning: RECVX_COOP_E2E=0, a test aid: server sessions without a password are not encrypted\n");
     if (!host) memcpy(c.rejoin, my_tag, 16);   /* our own place in the room is ours again after a crash */
     {

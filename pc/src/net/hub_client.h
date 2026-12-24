@@ -143,7 +143,7 @@ int  hub_fake_start(const char* host, int port, int n);
 void hub_fake_tick(uint64_t now_ms);
 void hub_fake_stop(void);
 
-/* ---------------------------------------------------------------- identity and local lists (recvx.ini) */
+/* ---------------------------------------------------------------- identity (recvx.key) and local lists (recvx.ini) */
 #define HUB_MARKS_MAX 512
 #define HUB_KNOWN_MAX 16
 #define HUB_KNOWN_HOST 60               /* "host:port" (a recvx.ini value holds it and the key) */
@@ -166,7 +166,7 @@ int  hub_marks(const uint8_t id[16]);                   /* HUB_MARK_* bits */
 void hub_set_mark(const uint8_t id[16], int mark, int on);   /* recvx.ini written soon (settings_save_later) */
 int  hub_my_id(uint8_t id[16]);                         /* our player ID (1), 0 before the identity exists */
 int  hub_ini_line(const char* key, const char* val);    /* config.c: 1 if it is a hub key (hub_identity, hub_mute, hub_hide, hub_key) */
-void hub_ini_write(FILE* f);
+void hub_ini_write(FILE* f, int key);                   /* key: recvx.key's line (hub_identity, the secret), else recvx.ini's (hub_mute, hub_hide, hub_key) */
 
 #ifdef __cplusplus
 }

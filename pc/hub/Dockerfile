@@ -9,7 +9,7 @@
 FROM alpine:3.20 AS build
 RUN apk add --no-cache build-base cmake ninja git linux-headers
 COPY CMakeLists.txt /src/
-COPY cmake/version.cmake cmake/licenses.cmake /src/cmake/
+COPY cmake/version.cmake cmake/hardening.cmake cmake/licenses.cmake /src/cmake/
 COPY pc/licenses /src/pc/licenses
 COPY pc/hub /src/pc/hub
 COPY pc/tests/test_hub.c pc/tests/test_hub_server.c pc/tests/fuzz_hub.c /src/pc/tests/
