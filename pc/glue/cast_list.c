@@ -41,13 +41,12 @@ enum { C_ALL, C_NONE, C_LIST };
 /* ---------------------------------------------------------------- the imported games' check boxes (also the look picker's,
    lobby_glue.c, and GAME SETUP > CHARACTERS', setup_glue.c SV_GAME_*): one setting, actors.h g_import_hidden (ini
    import_<key>_shown), unchecked at first */
-static const int game_order[] = { IMPORT_UMBRELLA, IMPORT_DARKSIDE, IMPORT_OUTBREAK2, IMPORT_DREAMCAST };
-#define GAMES ((int)(sizeof(game_order) / sizeof(game_order[0])))
+static const int game_order[CAST_GAMES] = { IMPORT_UMBRELLA, IMPORT_DARKSIDE, IMPORT_OUTBREAK2, IMPORT_DREAMCAST };
 int cast_list_games(int* src)
 {
     unsigned have = actor_import_sources();
     int n = 0;
-    for (int i = 0; i < GAMES; i++) if ((have >> game_order[i]) & 1) src[n++] = game_order[i];
+    for (int i = 0; i < CAST_GAMES; i++) if ((have >> game_order[i]) & 1) src[n++] = game_order[i];
     return n;
 }
 const char* cast_list_game_name(int s) { return s == IMPORT_UMBRELLA ? "Umbrella Chronicles" : s == IMPORT_DARKSIDE ? "Darkside Chronicles" : s == IMPORT_OUTBREAK2 ? "Outbreak File 2" : "Code: Veronica (Dreamcast)"; }
@@ -94,7 +93,7 @@ const char* cast_list_game_help(void)
 /* ---------------------------------------------------------------- the list */
 static short pos[CAST_CUSTOM_MAX];
 static int model[CAST_CUSTOM_MAX];
-static struct { int n, g, src[GAMES], cur, top, rows, list; float x0, x1, y0, h, sc; } cl;   /* list: 0 the cast's, 1 "Randomize Character Model"'s,
+static struct { int n, g, src[CAST_GAMES], cur, top, rows, list; float x0, x1, y0, h, sc; } cl;   /* list: 0 the cast's, 1 "Randomize Character Model"'s,
     2 "Enemy Models"'; g: the games' rows above the n entries (src, none for list 2: no imports) */
 
 static int imports(void) { return cl.list != 2 ? __atomic_load_n(&actor_import_n, __ATOMIC_ACQUIRE) : 0; }   /* (the checked games' only: cast_custom_list) */

@@ -33,6 +33,7 @@
 #include "../src/host/coop.h"
 #include "../src/host/actors.h"
 #include "../src/host/menu_mouse.h"
+#include "../src/host/touch.h"
 #include "../src/host/lobby.h"
 #include "../src/host/settings.h"
 #include "../src/host/enemies.h"
@@ -1874,7 +1875,7 @@ static float pick_x(void) { return pick_nl() ? 232.0f : ROW_X; }
 #define PICK_BACK_Y (pick_y0() + pick_rows() * PICK_H + GAP)
 #define PICK_BAR_X 627.0f               /* the scroll bar, right of the names */
 
-static int pick_src[3];
+static int pick_src[CAST_GAMES];
 static int pick_g(void) { return mp_list ? 0 : cast_list_games(pick_src); }   /* the games' rows (positions -g .. -1) */
 /* the list's entries: the game's looks, or the caller's (mp_list) */
 static int pick_n(void) { return mp_list ? mp_list->n : appear_count(); }
@@ -2006,6 +2007,25 @@ static void pick_jump(int d)
     pick_scroll(0);
 }
 
+/* a finger on BIORAND's lists (mp_list), as on its tabs (ui_case.c): it scrolls the list up and down, and a tap chooses when it
+   is lifted; 1: the finger has this frame */
+static int mp_finger, mp_top0;   /* 0 none, 1 down on a row, 2 scrolling; the list's top when it came down */
+static float mp_y0;
+static int pick_finger(int hit)
+{
+    if (!mp_list || !touch_available()) return 0;
+    if (mt.left && hit != PICK_NONE) { mp_finger = 1; mp_top0 = lb.top; mp_y0 = mt.y; }
+    if (!mp_finger) return 0;
+    if (mp_finger == 1 && fabsf(mt.y - mp_y0) > 9) mp_finger = 2;
+    if (mp_finger == 2) pick_scroll(mp_top0 + (int)((mp_y0 - mt.y) / PICK_H) - lb.top);
+    else if (hit != PICK_NONE) lb.pick = hit;
+    if (g_menu_mouse.held & 1) return 1;
+    hit = mp_finger == 1 && hit != PICK_NONE;
+    mp_finger = 0;
+    if (hit) pick_take();
+    return 1;
+}
+
 static void pick_input(unsigned int press, unsigned int rept, unsigned int ok, unsigned int cancel)
 {
     int n = pick_n(), page = pick_rows() - 1, hit;
@@ -2024,6 +2044,7 @@ static void pick_input(unsigned int press, unsigned int rept, unsigned int ok, u
         return;
     }
     hit = pick_at(mt.x, mt.y);
+    if (pick_finger(hit)) return;
     if (hit != PICK_NONE && (mt.moved || mt.left || mt.wheel) && hit != lb.pick) { lb.pick = hit; CallSystemSe(0, 2); }
     if (mt.left && hit != PICK_NONE) { pick_take(); return; }
     if (mt.right) { back(); return; }
@@ -2354,6 +2375,7 @@ void pc_lobby_pick(PickList* p)
 {
     static const Setting any;
     mp_list = p;
+    mp_finger = 0;
     pc_lobby_models(&any, 0);
 }
 
