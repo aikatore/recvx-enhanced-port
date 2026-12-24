@@ -411,16 +411,16 @@ static void head(const char* key, const char* value)
     CaseRow* r = case_row(&b->ui, CK_HEAD, -1, tr(upper(t, sizeof(t), key)));
     if (value) tr_snprintf(r->value, sizeof(r->value), "%s", value);
 }
-/* "Character Models", "Enemy Models" (brn_ui.h BuModels): what stands below them */
+/* "Other Characters", "Enemy Models" (brn_ui.h BuModels): what stands below them */
 static const char* const choice_name[] = { N_("Original"), N_("Random"), N_("Choose Individually") };   /* (BU_ORIGINAL ..) */
 static int group_of(int id) { return id == ID_ALLCAST ? 1 : id == ID_ALLFOES ? 2 : 0; }
-static const char* group_name(int group) { return tr(group == 1 ? N_("Character Models") : N_("Enemy Models")); }
+static const char* group_name(int group) { return tr(group == 1 ? N_("Other Characters") : N_("Enemy Models")); }
 static int choice(int group) { return bu_choice(&b->def, b->v, &b->models[group - 1], group); }
 static void choose(int group, int to)
 {
     bu_choose(&b->def, b->v, &b->models[group - 1], group, to);
     b->dirty = 20;
-    host_log("biorand: %s: %s\n", group == 1 ? "character models" : "enemy models", choice_name[to]);
+    host_log("biorand: %s: %s\n", group == 1 ? "other characters" : "enemy models", choice_name[to]);
 }
 static void loaded(void) { memset(b->models, 0, sizeof(b->models)); }   /* other values: the selectors follow them */
 static void choice_row(int group)
@@ -570,12 +570,13 @@ static void build(void)
         nlay = bu_layout(&b->def, page, b->all, b->v, b->keep, b->lay, &hidden);
         if (page == BT_CAST || page == BT_ENEMIES) {
             int g = page == BT_CAST ? 1 : 2;
-            choice_row(g);
             nlay = bu_shown(&b->def, b->v, g, choice(g), b->lay, nlay);
         }
         bu_shares(&b->def, b->v, share);
         if (nlay < BU_ROWS) b->lay[nlay].kind = BU_HEAD;   /* (option_row's sums end here) */
-        for (int i = 0; i < nlay; i++) option_row(&b->lay[i], share);
+        for (int i = 0; i < nlay; i++)
+            if (b->lay[i].kind == BU_SELECT) choice_row(page == BT_CAST ? 1 : 2);
+            else option_row(&b->lay[i], share);
         if (hidden) {
             tr_snprintf(t, sizeof(t), tr("SHOW %d MORE OPTIONS"), hidden);
             action(ID_MORE, t);
@@ -623,7 +624,7 @@ static void run_panel(CasePanel* p, int id)
         { ID_RENAME, N_("Give this profile another name.") },
         { ID_DELETE, N_("Delete this profile's file.") },
         { ID_USE, N_("Your options become the profile's. The seed stays.") },
-        { ID_ALLCAST, N_("Original: everyone looks as in the original game. Random: everyone gets a random model. Choose Individually: a row for each character.") },
+        { ID_ALLCAST, N_("Everyone you do not play as, and the monsters of the cutscenes. Original: as in the original game. Random: each gets a random model. Choose Individually: a row for each.") },
         { ID_ALLFOES, N_("Original, random models, or a row for each enemy. Only the look changes; moves, hits and sounds stay. Creatures not shaped like a person (dogs, spiders, bats) cannot be changed.") },
     };
     int n;

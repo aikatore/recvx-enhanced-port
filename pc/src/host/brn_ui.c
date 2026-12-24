@@ -157,26 +157,40 @@ int bu_layout(const BrnDef* d, int tab, int all, const int* v, const unsigned ch
 }
 
 static int on_random(const BrnDef* d, const int* v, int group);
+/* who the player is: rows of their own, no selector writes them */
+static int played(const BrnDef* d, int item) { const char* id = d->item[item].id; return !strcmp(id, "looks/claire") || !strcmp(id, "looks/chris"); }
+static int kind_of(const BrnDef* d, const int* v, int i)   /* one row of models: BU_*, BU_SINGLY a model */
+{
+    if (d->item[i].type != BRN_MODEL) return v[i] ? BU_RANDOM : BU_ORIGINAL;
+    switch (brn_cfg_look(&d->item[i], v[i])->kind) {
+        case BRN_LOOK_DEFAULT: case BRN_LOOK_ORIGINAL: return BU_ORIGINAL;
+        case BRN_LOOK_RANDOM: return BU_RANDOM;
+        default: return BU_SINGLY;
+    }
+}
 int bu_shown(const BrnDef* d, const int* v, int group, int choice, BuRow* r, int n)
 {
     BuRow t[BU_ROWS];
-    int out = 0, draw = choice == BU_RANDOM || (choice == BU_SINGLY && on_random(d, v, group));
+    int out = 0, sel = 0, voices = 0, draw = on_random(d, v, group) && (group == 1 || choice != BU_ORIGINAL);
+    for (int i = 0; i < d->n; i++) voices |= (played(d, i) || bu_models_of(d, i, 1)) && kind_of(d, v, i) != BU_ORIGINAL;
     memcpy(t, r, sizeof(*r) * (size_t)n);
     for (int first = 1; first >= 0; first--) {
         const char *head = NULL, *at = NULL;   /* a row's heading, and the one the row before it stands under */
         for (int i = 0; i < n; i++) {
             const char* id;
-            int model, rnd;
+            int model, rnd, pick;
             if (t[i].kind == BU_HEAD) { head = t[i].text; continue; }
             id = d->item[t[i].item[0]].id;
             model = bu_models_of(d, t[i].item[0], group);
             rnd = !strcmp(id, group == 2 ? "looks/enemy/pool" : "looks/pool") || !strcmp(id, "looks/unique") || !strcmp(id, "looks/change");
-            if ((model || rnd) != first || (model && choice != BU_SINGLY) || (rnd && !draw)) continue;
-            if (!strcmp(id, "voices/random") && choice == BU_ORIGINAL) continue;
+            if ((model || rnd || (group == 1 && played(d, t[i].item[0]))) != first) continue;
+            pick = model && !sel++;   /* (the selector stands over the group's first row, also when that one is not shown) */
+            if ((model && !pick && choice != BU_SINGLY) || (rnd && !draw) || (!strcmp(id, "voices/random") && !voices)) continue;
             if (group == 2 && first) head = rnd ? N_("RANDOM MODELS") : NULL;   /* (the selector is the heading of the enemies') */
-            if (head && head != at) r[out++] = (BuRow){ BU_HEAD, head, NULL, { -1, -1 } };
+            if (head && head != at && out < BU_ROWS) r[out++] = (BuRow){ BU_HEAD, head, NULL, { -1, -1 } };
             at = head;
-            r[out++] = t[i];
+            if (pick && out < BU_ROWS) r[out++] = (BuRow){ BU_SELECT, NULL, NULL, { -1, -1 } };
+            if ((!model || choice == BU_SINGLY) && out < BU_ROWS) r[out++] = t[i];
         }
     }
     return out;
@@ -212,20 +226,19 @@ int bu_group(const BrnDef* d, int item)
     if (d->item[item].type != BRN_MODEL || bu_is_pool(d, item)) return 0;
     return strncmp(d->item[item].id, "looks/enemy/", 12) ? 1 : 2;
 }
-int bu_models_of(const BrnDef* d, int item, int group) { return bu_group(d, item) == group || (group == 1 && !strcmp(d->item[item].id, "cast/monsters")); }
+int bu_models_of(const BrnDef* d, int item, int group)
+{
+    if (!strcmp(d->item[item].id, "cast/monsters")) return group == 1;
+    return bu_group(d, item) == group && !played(d, item);
+}
 int bu_kind(const BrnDef* d, const int* v, int group)
 {
     int k = -1;
     for (int i = 0; i < d->n; i++) {
         int one;
         if (!bu_models_of(d, i, group)) continue;
-        if (d->item[i].type != BRN_MODEL) one = v[i] ? BU_RANDOM : BU_ORIGINAL;
-        else switch (brn_cfg_look(&d->item[i], v[i])->kind) {
-            case BRN_LOOK_DEFAULT: case BRN_LOOK_ORIGINAL: one = BU_ORIGINAL; break;
-            case BRN_LOOK_RANDOM: one = BU_RANDOM; break;
-            default: return BU_SINGLY;
-        }
-        if (k >= 0 && k != one) return BU_SINGLY;
+        one = kind_of(d, v, i);
+        if (one == BU_SINGLY || (k >= 0 && k != one)) return BU_SINGLY;
         k = one;
     }
     return k < 0 ? BU_ORIGINAL : k;
