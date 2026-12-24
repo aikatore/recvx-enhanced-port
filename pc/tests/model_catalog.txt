@@ -277,7 +277,7 @@ version 1 models 471
 276 outbreak2/npc-man-light-suit outbreak2/N42
 277 outbreak2/npc-old-man-flat-cap outbreak2/N43
 278 outbreak2/npc-man-dark-suit outbreak2/N44
-279 outbreak2/npc-man-jumper-vest-zombie outbreak2/N45
+279 outbreak2/npc-man-jumper-vest-bloody outbreak2/N45
 280 outbreak2/npc-man-jumper-vest outbreak2/N46
 281 outbreak2/al-lester outbreak2/N47
 282 outbreak2/al-lester-masked outbreak2/N48
@@ -302,7 +302,7 @@ version 1 models 471
 301 outbreak2/npc-n72 outbreak2/N72
 302 outbreak2/npc-scientist-bald outbreak2/N73
 303 outbreak2/npc-man-blue-suit outbreak2/N80
-304 outbreak2/npc-man-blue-suit-zombie outbreak2/N81
+304 outbreak2/npc-man-blue-suit-bloody outbreak2/N81
 305 outbreak2/npc-old-man-flat-cap-zombie outbreak2/N82
 306 outbreak2/npc-scientist-older outbreak2/N83
 307 outbreak2/npc-woman-nightdress outbreak2/N86
@@ -405,7 +405,7 @@ version 1 models 471
 404 outbreak2/npc-hn42 outbreak2/HN42
 405 outbreak2/npc-hn43 outbreak2/HN43
 406 outbreak2/npc-hn44 outbreak2/HN44
-407 outbreak2/npc-man-jumper-vest-zombie-hd outbreak2/HN45
+407 outbreak2/npc-man-jumper-vest-bloody-hd outbreak2/HN45
 408 outbreak2/npc-man-jumper-vest-hd outbreak2/HN46
 409 outbreak2/al-lester-hd outbreak2/HN47
 410 outbreak2/hooded-apron-hd outbreak2/HN48
@@ -442,7 +442,7 @@ version 1 models 471
 441 outbreak2/npc-armored-gas-mask-2-hd outbreak2/HN78
 442 outbreak2/nicholai outbreak2/HN79
 443 outbreak2/npc-broken-man-in-suit outbreak2/HN80
-444 outbreak2/npc-man-blue-suit-zombie-hd outbreak2/HN81
+444 outbreak2/npc-man-blue-suit-bloody-hd outbreak2/HN81
 445 outbreak2/npc-hn82 outbreak2/HN82
 446 outbreak2/npc-scientist-older-hd outbreak2/HN83
 447 outbreak2/civilian-84 outbreak2/HN84
