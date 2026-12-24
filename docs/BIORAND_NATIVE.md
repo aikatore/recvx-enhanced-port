@@ -31,7 +31,7 @@ seed + configuration + the disc image  ->  <mods>/biorand-runs/<id>/
   `pc/src/host/brn.h`: 1); a run takes 360 to 400 MB and can always be made again.
 - The game plays the folder as a [mod pack](modding/README.md#mod-packs) (`pc/src/host/modpack.h`), before `mods/`.
   `mod.ini` holds `[behaviours]` (all five on), `[run]` (id, seed, the seeds and options of the game's own
-  randomizers, the Gold Lugers' rounds) and `[locks]`.
+  randomizers, the Gold Lugers' rounds, [who looks like whom](#looks)) and `[locks]`.
 
 ## Where things are
 
@@ -124,13 +124,19 @@ another game.
 ## Options
 
 `data/cvx_options.json` is in the format of common's `RandomizerConfigurationDefinition`: pages, groups, items with
-`id`, `label`, `description`, `type` (`switch`, `range`, `percent`, `dropdown`), `min`, `max`, `step`, `options`, `default`.
+`id`, `label`, `description`, `type` (`switch`, `range`, `percent`, `dropdown`, `model`), `min`, `max`, `step`, `options`, `default`.
 The menu, the defaults and the checks all come from it. One extension of ours: `internal.requires` names the switch
-an option needs; the menu greys the row while it is off.
+an option needs; the menu greys the row while it is off. The type `model` is ours too: a text value, see [Looks](#looks).
 
 `brn_config_normalize` turns any configuration into the canonical one: unknown ids dropped, missing ones defaulted,
 values clamped and snapped to their step, keys sorted. Only that form reaches the generator and the run id. The player's
 last settings are in `<save>/biorand-native.json`.
+
+**Profiles** (`brn_profile_read`, `brn_profile_write`, `core/brn_config.h`): a configuration with a name and a description as
+JSON, for exchange with the BioRand website. Read are our own form (`name`, `description`, `config`), any other object
+with a `config` member (`profileName`, `profileDescription` are used, the rest skipped) and a bare `{"option": value}`.
+The text is untrusted: at most 1 MB, unknown and missing options counted for the menu, bad values defaulted.
+`recvx-biorand --export-profile` writes one.
 
 ### Adding an option
 
@@ -142,6 +148,41 @@ last settings are in `<save>/biorand-native.json`.
 4. Bump `BRN_GENERATOR_VERSION`, always: run codes count the options in the definition's order, and the id covers
    every value. Update `kGolden`.
 5. Run the tests below. `biorand_sweep` moves each item option by one step and fails when it moves an unrelated decision.
+
+## Looks
+
+The `looks/` options say who looks like whom, by the permanent IDs of the [model catalog](MODEL_CATALOG.md)
+(`core/brn_looks.c`, used by the generator and the game).
+
+| Option | Meaning |
+|---|---|
+| `looks/player` | the player's look as Claire and Chris |
+| `looks/claire`, `looks/chris` | that character's own, before `looks/player`; also in cutscenes where the other one is played |
+| `looks/steve`, `wesker`, `alfred`, `alexia`, `rodrigo` | the character's look in cutscenes |
+| `looks/pool` | what `random` draws from; `#human -@outbreak-npc` unless set |
+| `looks/umbrella`, `darkside`, `dreamcast`, `outbreak2` | the draw may use that game's models (off) |
+| `looks/unique` | nobody gets the model or person another role has (on) |
+| `looks/change` | `Whole Game`, or `New Each Scene`: Steve to Rodrigo are drawn again in every room |
+
+- **A value** is `default`, `original`, `random`, one ID, or a list to draw from: IDs, `@character`, `#human` `#zombie` `#monster`
+  `#voice` `#own-motion`, `darkside/*`; `-` in front takes away. Unknown words are left out; a value with nothing known in it
+  is `default`. At most 32768 letters.
+- **The draw** knows the catalog's numbers and the ticked games, never what is imported, so everybody gets the same IDs. Each
+  candidate gets a hash of seed, role, scene and number, the highest wins. Chosen models are taken first, then the roles
+  draw in order. Doubles, hidden, `no-random` and `own-motion` models are never drawn. Steve and Wesker as the character
+  played keep today's behaviour, and playable characters keep their look in every scene.
+- **`default`** is the behaviour without the option: Random Player Look and Random Cutscene Cast, which draw from what is
+  imported on this PC. Only the `looks/` options are the same for everybody.
+- **In `mod.ini`** `[run]`: `looks_seed`, `looks_unique`, `looks_each`, `look_<role> = <ID> | original` and, with New Each Scene,
+  `pool_<role> = <hex, a bit per number>`.
+- **In a run code** a single model is its number, hand-picked models are one bit per permanent number, groups stay groups.
+  Every role and the pool with a full list make a code of 965 letters (`BRN_CODE_MAX` 4096).
+- **In the game** `brn_look(character, room)` (`pc/src/host/brn.c`) is the one answer: `pc_biorand_appear` asks it for the
+  player and Claire's and Chris's records, `cast_want` for the others, also with the cast off. A model that is not imported
+  is the original look, once in the log. A look chosen in game drops the run's for the player (`BR_APPEAR_DROP` in the save).
+- **Co-op**: both sides play the host's run and draw the same IDs. A side without a model sees the original. While the two
+  import lists differ, a story character with an imported model keeps the original voice line on both sides, so the
+  lines' lengths agree. Nothing new is on the wire.
 
 ## The map
 
@@ -184,7 +225,7 @@ row COPY RUN CODE (there once START GAME made the run) and the partner's PASTE R
 | ctest | Checks |
 |---|---|
 | `biorand_routing` | the router: common's own tests ported, golden routes |
-| `brn_config` | JSON, options, canonical configurations, run codes |
+| `brn_config` | JSON, options, canonical configurations, run codes, profiles, looks: values, golden draws, round trips |
 | `biorand_golden` | the whole pipeline without a disc: one digest, equal on every platform; retries, cancel, folders |
 | `biorand_keys`, `biorand_locks`, `biorand_doors`, `biorand_doors_locks` | many seeds each; a second, independent walk must reach every key and the end |
 | `biorand_sweep` | one option one step: what moves, and that nothing unrelated does |
