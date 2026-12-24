@@ -701,7 +701,7 @@ players can host and join it as any other. The host sends `br` 1, `br_seed` = `C
 **The next protocol** (not worth a bump alone; take it with the next change that needs one): `EV_RUNCFG`, the host's run
 code or configuration sent to the partner, so it is offered to generate it without the clipboard; a cap bit
 `COOP_CAP_BIORAND_NATIVE`; a value of its own in `PoseExt.br` for a native run instead of `br_seed`'s bit 31 (seed
-2147483647 reads as an unknown legacy pack today).
+2147483647 is sent without the bit today, or it would read as an unknown legacy pack).
 
 Stack Rifle Ammo is on for both while BioRand is on. Off, the game is the normal one for both, packs or not.
 
