@@ -190,6 +190,8 @@ void pc_native_strip(const unsigned short* idx_uv, int n, const VU1_STRIP_BUF* v
    computes (mean GS depth, clamped to 0..65534 per vertex). */
 extern uint32_t pc_cur_mesh, pc_cur_strip;
 uint32_t pc_menu_tag(unsigned int prim, int n, const NativeVertex* v, const NativeRawVertex* r);   /* view_glue.c */
+uint32_t pc_menu_strip(uint32_t tag);
+extern float pc_menu_cut[2];
 uint32_t pc_native_prim3d(unsigned int prim, const VU1_PRIM_BUF* in, int n, int deferred, float* zavg)
 {
     NativeVertex v[64];   /* what native_draw draws; the key is over all vertices */
@@ -260,7 +262,8 @@ uint32_t pc_native_prim(unsigned int prim, const unsigned int* dp, int n, int cl
     }
     if (!clip_3d_on && !pc_cur_mesh) {   /* 2D outside a mesh: in a menu, a tag of its look (smooth menus) */
         uint32_t tag = pc_menu_tag(prim, n, v, NULL);
-        if (tag) return native_defer(prim, v, n, tag, 0);
+        if (tag == NATIVE_MOVED) for (int i = 0; i < n; i++) { v[i].near_d = v[i].y - pc_menu_cut[0]; v[i].far_d = pc_menu_cut[1] - v[i].y; }
+        if (tag) return native_defer(prim, v, n, tag, pc_menu_strip(tag));
     }
     return native_defer(prim, v, n, deferred ? pc_cur_mesh : 0, pc_cur_mesh & 1 ? pc_cur_strip++ : pc_cur_strip);   /* an effect's polygons by number */
 }
@@ -301,7 +304,7 @@ uint32_t pc_native_prim_raw(unsigned int prim, const unsigned int* dp, int n, in
     }
     if (!tag && (pc_cur_mesh & 1))   /* an effect's sprites and lines: numbered with its polygons (pc_effect_tag) */
         return native_defer_raw(prim | (clip_3d_on ? NATIVE_RAW_3D : 0), v, n, deferred ? pc_cur_mesh : 0, pc_cur_strip++);
-    return native_defer_raw(prim | (clip_3d_on ? NATIVE_RAW_3D : 0), v, n, tag, tag ? 0 : NATIVE_NO_STRIP);
+    return native_defer_raw(prim | (clip_3d_on ? NATIVE_RAW_3D : 0), v, n, tag, tag ? pc_menu_strip(tag) : NATIVE_NO_STRIP);
 }
 
 /* Ps2AddPrim3D, Ps2AddPrim3DMod (ps2_dummy.c): the n vertices their VU0 code made, three qwords

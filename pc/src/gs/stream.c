@@ -772,7 +772,7 @@ void stream_exec(Frame* f)
 /* ---------------------------------------------------------------- interpolation */
 
 static uint64_t* prev_xyz; static float* prev_q; static uint8_t* has_prev; static size_t cap_prev;
-static int32_t* nat_prev; static size_t cap_nat;   /* per event of the matched frame: paired native strip in the previous one */
+static int32_t *nat_prev, *moved_by; static size_t cap_nat;   /* per event of the matched frame: paired native strip in the previous one */
 static const Frame* nat_prev_frame;
 
 /* Q (1/w) of a vertex, or 0 if it has no RGBAQ of its own */
@@ -1034,6 +1034,7 @@ static int view_cut(const Frame* p, const Frame* c)
    mesh stands still (inst_still; not parts of the player turning with the third-person camera).
    NAT_CAMERA in nat_prev. */
 #define NAT_CAMERA (-2)
+#define NAT_MOVED (-3)   /* a menu piece of a known way (NATIVE_MOVED): its group's strip */
 static float cam_a[9], cam_b[3];      /* view_prev = view_cur * A + b (row vectors) */
 static const float *cam_cur, *cam_prev;
 /* 1 if both frames have a camera and it differs; sets cam_a, cam_b */
@@ -1205,7 +1206,7 @@ int stream_match(const Frame* p, const Frame* c)
         has_prev = xrealloc(has_prev, cap_prev);
     }
     if (c->nvx) memset(has_prev, 0, c->nvx);
-    if (c->nev > cap_nat) { cap_nat = c->nev * 2; nat_prev = xrealloc(nat_prev, cap_nat * sizeof(*nat_prev)); }
+    if (c->nev > cap_nat) { cap_nat = c->nev * 2; nat_prev = xrealloc(nat_prev, cap_nat * sizeof(*nat_prev)); moved_by = xrealloc(moved_by, cap_nat * sizeof(*moved_by)); }
     for (size_t i = 0; i < c->nev; i++) nat_prev[i] = -1;
     if (p->nin > cap_order) {
         cap_order = p->nin * 2;
@@ -1225,6 +1226,15 @@ int stream_match(const Frame* p, const Frame* c)
         if (!b->ng) continue;
         if (b->ng > cap_pair) { cap_pair = b->ng * 2; pair = xrealloc(pair, cap_pair * sizeof(*pair)); }
         for (uint32_t k = 0; k < b->ng; k++) tagged[fx] += c->g[b->g0 + k].nv;
+        if (b->mesh == NATIVE_MOVED) {   /* its screen knows the way: nothing to look for */
+            for (uint32_t k = 0; k < b->ng; k++) {
+                const Group* g = &c->g[b->g0 + k];
+                nat_prev[g->v0] = NAT_MOVED;
+                moved_by[g->v0] = (int32_t)g->strip;
+                matched[fx] += g->nv;
+            }
+            continue;
+        }
         while (lo < hi) {   /* first instance of this mesh in p */
             size_t m = (lo + hi) / 2;
             if (p->in[order[m]].mesh < b->mesh) lo = m + 1; else hi = m;
@@ -1437,6 +1447,11 @@ void stream_replay(const Frame* r, float t)
                     bl[k].y = (uint16_t)(prv[k].y + ((float)cur[k].y - prv[k].y) * t + 0.5f);
                 }
                 gs_draw_raw((unsigned int)(e->v >> 32), bl, n);
+            } else if (nat_prev[i] == NAT_MOVED) {
+                NativeRawVertex bl[64];
+                int n = e->len > 64 ? 64 : (int)e->len;
+                for (int k = 0; k < n; k++) { bl[k] = cur[k]; bl[k].y = (uint16_t)(cur[k].y + moved_by[i] * (1.0f - t) + 0.5f); }
+                gs_draw_raw((unsigned int)(e->v >> 32), bl, n);
             } else
                 gs_draw_raw((unsigned int)(e->v >> 32), cur, (int)e->len);
             continue;
@@ -1446,12 +1461,16 @@ void stream_replay(const Frame* r, float t)
                this is the in-between camera and object transform) and attributes, then cull,
                clip and draw */
             const NativeVertex* cur = native_verts(r, (uint32_t)i);
-            if (nat_prev[i] >= 0 || nat_prev[i] == NAT_CAMERA) {
+            if (nat_prev[i] != -1) {
                 const NativeVertex* prv = nat_prev[i] >= 0 ? native_verts(nat_prev_frame, (uint32_t)nat_prev[i]) : NULL;
                 NativeVertex bl[64], pv;
                 int n = e->len > 64 ? 64 : (int)e->len;
                 for (int k = 0; k < n; k++) {
-                    if (!prv) pv = nv_camera(&cur[k]);
+                    if (nat_prev[i] == NAT_MOVED) {   /* (2D: w = 1; the clip distances are the list's edges, native_glue.c) */
+                        float d = moved_by[i] / 16.0f;
+                        pv = cur[k];
+                        pv.y += d; pv.near_d += d; pv.far_d -= d;
+                    } else if (!prv) pv = nv_camera(&cur[k]);
                     bl[k] = nv_blend_pos(prv ? &prv[k] : &pv, &cur[k], t);
                 }
                 native_draw((unsigned int)(e->v >> 32), bl, n, -1);

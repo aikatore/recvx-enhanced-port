@@ -42,6 +42,9 @@ int  pad_game_input_enabled(void);
 void pc_ui_arrow(float x, float y, int dir, unsigned int argb);
 void ui_dot(float x, float y);   /* ui_rows.c */
 uint64_t SDL_GetTicks(void);
+uint64_t stream_game_frames(void);
+int  pc_menu_moves(void);   /* view_glue.c */
+void pc_menu_moved(float dy, float y0, float y1);
 
 enum { P_UP = 0x1000, P_RIGHT = 0x2000, P_DOWN = 0x4000, P_LEFT = 0x8000, P_START = 0x800, P_SELECT = 0x100, P_L1 = 0x4, P_R1 = 0x8, P_TRI = 0x10 };
 enum { SC_G = 10, SC_ESC = 41, SC_TAB = 43, SC_HOME = 74, SC_PGUP, SC_DEL, SC_END, SC_PGDN };
@@ -436,10 +439,6 @@ static void draw_row(const CaseUi* c, int i)
         }
         return;
     }
-    if (sel) {
-        rect(X0, y0, X1, y0 + h, 0x38E8D9A8, Z_BG + 0.01f);
-        frame(X0, y0, X1, y0 + h, 1.4f, C_GOLD, Z_HI);
-    }
     if (r->changed) ui_dot(X0 + 8, y);
     if (r->icon) {
         int two = (itemdata[r->icon].type & 0x100) != 0;
@@ -491,6 +490,35 @@ static void draw_row(const CaseUi* c, int i)
         float a = r->kind == CK_CHOICE && sel && !r->locked ? 12 : 0, w = text(end - a, ty, r->value, 0.5f, end - 36 - x - lw, 1, col);
         if (a) { pc_ui_arrow(mx(rtl ? end - 2 : end - a - w - 12, 0) , y, -1, C_GOLD); pc_ui_arrow(mx(rtl ? end - a - w - 12 : end - 2, 0), y, 1, C_GOLD); }
     }
+}
+
+/* the rows, the light bar and the scroll bar. In the in-between images (Smooth Motion) the rows move as one after a scroll,
+   with those that left the list, and the light bar goes from row to row; another list, or a longer one, is there at once */
+static void draw_list(CaseUi* c, int smooth)
+{
+    int v = vis(), ptop = c->top, psel = c->sel, i0 = c->top, i1;
+    float h = row_h(), y = row_y(c, c->sel);
+    if (smooth && c->was.frame + 1 == stream_game_frames() && c->was.page == c->page && c->was.n == c->n && abs(c->was.top - c->top) < v) {
+        ptop = c->was.top; psel = c->was.sel;
+        if (ptop < i0) i0 = ptop;
+    }
+    i1 = (ptop > c->top ? ptop : c->top) + v;
+    if (c->sel < c->n && stop(&c->row[c->sel])) {
+        pc_menu_moved((psel - ptop - c->sel + c->top) * h, Y0, Y1);
+        rect(X0, y, X1, y + h, 0x38E8D9A8, Z_BG + 0.01f);
+        frame(X0, y, X1, y + h, 1.4f, C_GOLD, Z_HI);
+    }
+    pc_menu_moved((c->top - ptop) * h, Y0, Y1);
+    for (int i = i0; i < c->n && i < i1; i++) draw_row(c, i);
+    if (c->n > v) {
+        h = Y1 - Y0;
+        pc_menu_moved(0, 0, 0);
+        rect(BAR_X, Y0, BAR_X + 5, Y1, 0x40FFFFFF, Z_HI);
+        pc_menu_moved(h * (ptop - c->top) / c->n, Y0, Y1);
+        rect(BAR_X, Y0 + h * c->top / c->n, BAR_X + 5, Y0 + h * (c->top + v) / c->n, C_GOLD, Z_HI + 0.01f);
+    }
+    pc_menu_moved(0, 0, 0);
+    c->was.frame = stream_game_frames(); c->was.page = c->page; c->was.n = c->n; c->was.top = c->top; c->was.sel = c->sel;
 }
 
 static void draw_bar(const CaseUi* c, const CasePanel* p)
@@ -565,6 +593,7 @@ static void draw_panel(CaseUi* c, const CasePanel* p)
 void case_draw(CaseUi* c, const CasePanel* p)
 {
     float tx[CASE_TABS + 1], sc;
+    int smooth = pc_menu_moves();   /* (also what is drawn over it: a dialog, the character grid) */
     rtl = lang_rtl_text();
     pc_ui_raw(1);
     pc_ui_rect(0, TAB_Y0 - 4, 640, 480, 0xB8000000, Z_BG);
@@ -582,14 +611,8 @@ void case_draw(CaseUi* c, const CasePanel* p)
         pc_ui_dialog_place(c->q1, c->q2, 0.5f, 6, 0, &y0, &y1);
         pc_ui_dialog(y0, y1, 0.4f, c->q1, c->q2, 0.5f, C_HELP, 6, c->b0, c->b1, !c->yes, 0);
     } else if (p) {
-        int v = vis();
         rect(444, Y0, 445, GO_Y1, C_LINE, Z_HI);
-        for (int i = c->top; i < c->n && i < c->top + v; i++) draw_row(c, i);
-        if (c->n > v) {
-            float h = Y1 - Y0;
-            rect(BAR_X, Y0, BAR_X + 5, Y1, 0x40FFFFFF, Z_HI);
-            rect(BAR_X, Y0 + h * c->top / c->n, BAR_X + 5, Y0 + h * (c->top + v) / c->n, C_GOLD, Z_HI + 0.01f);
-        }
+        draw_list(c, smooth);
         draw_panel(c, p);
         draw_bar(c, p);
     } else memset(c->keys, 1, sizeof(c->keys));   /* (what is pressed in the dialog over it is no press here) */

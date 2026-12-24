@@ -122,6 +122,19 @@ int pc_menu_smooth(void)
     extern int pc_movie_on(void);   /* movie_glue.c: the title's intro movie keeps its timing */
     return pc_menu_smooth_on() && (sys->tk_flg & ~sys->ts_flg & MENUS) != 0 && !pc_movie_on();
 }
+/* A screen that knows how its pieces move says so, and nothing is guessed from their looks: in a table every row has the same
+   track, knob, boxes and "0.5", so after a scroll of one row each of those found its neighbour's in its own place and stood
+   still or went another way than the row's name. From pc_menu_moves to the end of the frame every 2D piece is drawn in the
+   in-between images as in the new frame (all that changes changes at once), except those drawn after pc_menu_moved(dy, y0, y1):
+   they were dy further down in the previous frame, and are cut at y0 and y1 (the list's edges, in 640x480), so that a row
+   goes out of the list instead of vanishing. The caller draws the rows that just left once more, outside the edges: the
+   frame itself does not show them. dy 0: still again. pc_menu_moves returns whether there are in-between images at all */
+static uint64_t moves_frame;
+static float moves_dy;
+float pc_menu_cut[2];   /* native_glue.c: the edges while pc_menu_tag gives NATIVE_MOVED, in GS pixels */
+int pc_menu_moves(void) { moves_frame = stream_game_frames() + 1; moves_dy = 0; return pc_menu_smooth(); }
+void pc_menu_moved(float dy, float y0, float y1) { moves_dy = pc_menu_smooth() ? dy : 0; pc_menu_cut[0] = 1808.0f + y0; pc_menu_cut[1] = 1808.0f + y1; }   /* (1808: ps2_NaDraw.c njDrawPolygon) */
+uint32_t pc_menu_strip(uint32_t tag) { return tag == NATIVE_MOVED ? (uint32_t)lroundf(moves_dy * 16.0f) : 0; }
 uint32_t pc_menu_tag(unsigned int prim, int n, const NativeVertex* v, const NativeRawVertex* r)
 {
     extern NJS_TEXLIST* Ps2_current_texlist;
@@ -130,6 +143,7 @@ uint32_t pc_menu_tag(unsigned int prim, int n, const NativeVertex* v, const Nati
     uint32_t h = 2166136261u;
     float x, y;
     if (!pc_menu_smooth() || n < 1) return 0;
+    if (moves_frame == stream_game_frames() + 1) return moves_dy != 0 ? NATIVE_MOVED : 0;
 #define MIX(k) (h = (h ^ (uint32_t)(k)) * 16777619u)
     MIX(prim & 0x7FF); MIX(n); MIX(v ? lroundf(v->z) : (long)r->z);
     if (prim & 0x10) MIX((uintptr_t)Ps2_now_tex);

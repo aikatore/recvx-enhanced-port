@@ -559,6 +559,12 @@ shows in-between images at the display rate:
   between frames. The depth must stay below the clamp (in the status screen's projection 2D z 1 and
   more is depth 65534 for all; 0.99 is 64875). The item icons get a depth below our cursor and marks
   drawn over them (`pc_item_icon` takes one); the game's letters stay at 65534, over our frames.
+  A screen that knows how its pieces move says so instead (`pc_menu_moves`, `pc_menu_moved`): in a list whose rows all have
+  the same track, boxes and values, looks alone paired pieces with the neighbouring row's, so after a scroll the names stood
+  in their new place while icons and tracks slid elsewhere. Its rows move as one (the rows that just left are drawn once
+  more, cut at the list's edges), its light bar goes from row to row, everything else changes at once with the new frame.
+  Used by the Case File screen (`ui_case.c draw_list`) and the model list (`lobby_glue.c draw_models`);
+  `pc/tools/menu_motion_check.sh BIN OUTDIR` checks it.
 - **Frame blend**: `PS2_swap` mixes each new frame 75% over the previous display image (a
   motion trail). Replays start from the display image as the frame found it, so the trail stays
   correct. With frame blend off the swap copies the frame instead (as during movies).

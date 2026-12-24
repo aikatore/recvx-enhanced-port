@@ -72,6 +72,7 @@ typedef struct CaseUi {
     int drag, moved;               /* 1 a knob, 2 the list by a finger, 3 the scroll bar, 4 a finger down, nothing decided */
     float dx, dy;                  /* where the drag began */
     int dtop;
+    struct { uint64_t frame; int page, n, top, sel; } was;   /* as last drawn (case_draw: the in-between images) */
 } CaseUi;
 #define CASE_PAGES 16
 
