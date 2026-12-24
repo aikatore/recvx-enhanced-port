@@ -136,7 +136,7 @@ int main(int argc, char** argv)
     save(2, 0);
     generate(2);
     CHECK(there(1) && there(2) && plays(1));
-    version = "0.8.0";
+    version = "0.8.1";
     generate(3);
     CHECK(there(1) && there(3));
     CHECK(!there(2));   /* (no save named it) */

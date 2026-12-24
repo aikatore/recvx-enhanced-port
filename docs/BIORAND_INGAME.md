@@ -2279,6 +2279,9 @@ the key route and the items then work on that layout; the room files get the new
 
   A carried weapon whose "can be found" switch is off now has its ammo placed too. Doors, locks, keys, the weapons'
   places, the starting items and the seeds of enemies, looks and voices are the same as in 0.7.0.
+- **Empty weapons** (generator 0.8.1): the map had no full load for the M-100P (142), so a starting pair always came with 0%;
+  now 100 rounds (`getbulletmax`) and its bullets (143) as extra ammo. A Sub Machine Gun (34) found by Claire was emptied by
+  retail's `GetItem`, as her Gold Lugers: `pc_pickup_rounds` gives the full 400 in a native run.
 
 ### The pack as a generic mod pack (2026-12-19, native BioRand milestone M3)
 

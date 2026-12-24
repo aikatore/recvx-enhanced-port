@@ -436,8 +436,10 @@ def catalogue(cdir, disc):
         mx = maxes.get(nm)
         if mx and mx != '0':
             e['max'] = int(mx)
+        if nm == 'M1P':   # (staging knows neither its load nor its ammo: a starting pair came with 0%)
+            e['ammo'] = [num['CalicoBullets']]
         # classic caps these at 255; the game's full load (getbulletmax, Normal) is more, so 100% would show 63% (user)
-        e['max'] = {'AssaultRifle': 300, 'SubMachineGun': 400, 'MGunBullets': 600}.get(nm, e.get('max'))
+        e['max'] = {'AssaultRifle': 300, 'SubMachineGun': 400, 'MGunBullets': 600, 'M1P': 100}.get(nm, e.get('max'))
         if e['max'] is None:
             del e['max']
         if sizes.get(nm) == '2':

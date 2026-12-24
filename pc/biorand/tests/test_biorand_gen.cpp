@@ -29,7 +29,7 @@ namespace fs = std::filesystem;
 static int fails;
 #define CHECK(c) ((c) ? (void)0 : (void)(fails++, printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c)))
 
-static const uint64_t kGolden = 0x002a5d86d480534cull;   // all cases' run.json, digested in order (printed on a mismatch)
+static const uint64_t kGolden = 0x63541ff3447b6f1bull;   // all cases' run.json, digested in order (printed on a mismatch)
 
 static std::string Slurp(const fs::path& p)
 {
@@ -181,6 +181,16 @@ int main(int argc, char** argv)
         }
         CHECK(seen == 15);
         CHECK(Decisions(5, "{\"inventory/primary/none\":false,\"inventory/secondary/none\":false,\"items/hidden/keys\":true}") == Decisions(5, "{\"inventory/weapons/count\":\"2\"}"));
+    }
+    // every starting weapon comes loaded at the default 100% and more (the M-100P's full load was missing in the map: 0%)
+    for (uint32_t s = 1; s <= 300; s++)
+    {
+        std::string j = Decisions(s, "{\"inventory/weapons/count\":\"2\"}");
+        for (const char* slot : {"\"inventory/primary\":{", "\"inventory/secondary\":{"})
+        {
+            size_t a = j.find(slot), p = j.find("\"load\":", a);
+            CHECK(a != std::string::npos && p < j.find('}', a) && atoi(j.c_str() + p + 7) > 0);
+        }
     }
     // door rando without the item randomizer: the doors stay (no key route proves the layout finishable)
     CHECK(Value(Decisions(1, "{\"items/random\":false,\"doors/random\":true}"), "doors") == "\"doors\":\"vanilla\"");

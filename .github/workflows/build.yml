@@ -6,7 +6,7 @@ name: build
 
 on:
   push:
-    branches: [main]
+    branches: [main, biorand]
     tags: ['v*']
   pull_request:
   workflow_dispatch:

@@ -88,9 +88,14 @@ void pc_biorand_stamp(void)
 
 /* sub1.c ItemBoxChange: BioRand places key items anywhere, so Claire may box the Security Card/File and Crystal, and take key items out of the box in the Antarctic mansion study (9/26) */
 int pc_biorand_box_any(void) { return pack_behaviour(BH_BOX_KEYS); }
-/* native BioRand (docs/BIORAND_INGAME.md "M6"): the rounds a Gold Lugers pickup (item 33) is loaded with, the run's
-   mod.ini [run] gold_lugers (retail empties Claire's; they fire as they are). 0 (retail) in any other game, legacy too */
-int pc_pickup_rounds(int item) { return item == 33 && brn_playing() ? pack_ini()->gold_lugers : 0; }
+/* native BioRand (docs/BIORAND_INGAME.md "M6"): the rounds a pickup is loaded with that retail empties for Claire: the
+   Gold Lugers (item 33; they fire as they are) the run's mod.ini [run] gold_lugers, the Sub Machine Gun (34) the full load
+   Steve gets. 0 (retail) in any other game, legacy too */
+int pc_pickup_rounds(int item)
+{
+    if (!brn_playing()) return 0;
+    return item == 33 ? pack_ini()->gold_lugers : item == 34 ? 400 : 0;
+}
 /* native BioRand: an item a script gives (Steve's handover, 40-odd map slots) has no floor record to hold its amount, so
    the generator writes it into the byte the game's "sb_id = item" instruction skips (0 on the whole disc: the game's own
    amount). Any other game, legacy too: retail */
