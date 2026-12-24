@@ -4,7 +4,7 @@
    ps2_texture.c bhSetMemPvpTexture, the chunk draw's handlers), without checks, in a copy of the file's exact size and
    with the game's arrays at their sizes: a read or an index the check let through is a sanitizer report.
      fuzz_room <iterations>            the built room
-     fuzz_room <iterations> disc       every room file of RECVX_ISO (RDX_LNK.AFS) is accepted and walked, then mutations
+     fuzz_room <iterations> disc       every room file of RECVX_ISO (RDX_LNK.AFS) is accepted (pc_room_fit) and walked, then mutations
                                        of them (77 without RECVX_ISO)
      fuzz_room file <RM_xxxx.RDX>...   room files (packed, as in the mods folder): accepted or the reason
    (FUZZ_SEED=n: other mutations) */
@@ -527,7 +527,7 @@ int main(int argc, char** argv)
         for (uint32_t i = 0; i < afs_n; i++) {   /* every room of the disc is accepted, and read without a report */
             uint8_t* x = afs_room(i, &n);
             if (!x) { printf("FAIL room file %u does not expand\n", i); return 1; }
-            if (!pc_room_check(x, n, &info, why, sizeof why)) printf("FAIL room file %u refused: %s\n", i, why);
+            if (!pc_room_fit(x, n, &info, why, sizeof why)) printf("FAIL room file %u refused: %s\n", i, why);
             else ok += (uint32_t)run(x, n);
             free(x);
         }
@@ -575,6 +575,10 @@ int main(int argc, char** argv)
     BAD(put16(b + pc_rd32(b + TEXTAB + 4) + 32 + 0x94, 2048)); BAD(put32(b + pc_rd32(b + TEXTAB + 4) + 32 + 0x80, 0x7FFFFFFF));
     BAD(put32(b + pc_rd32(b + TEXTAB + 4) + 32 + 0x88, 0x200000)); BAD(b[pc_rd32(b + TEXTAB + 4) + 32 + 0x93] = 3);
     { float nan = 0.0f / 0.0f; BAD(memcpy(b, &nan, 4)); }
+    /* one picture more than the model's list has entries: refused, and with the list ended before it accepted */
+    mk_room(b); put32(b + ROOM_MDL + 16 + 4, 0); put16(b + ROOM_MDL + 6, 0); put32(b + ROOM_MDL + 12, NONE);
+    CHECK(!pc_room_check(b, sn, &info, why, sizeof why) && info.cut == pc_rd32(b + TEXTAB + 4));
+    CHECK(pc_room_fit(b, sn, &info, why, sizeof why) && pc_rd32(b + pc_rd32(b + TEXTAB + 4)) == NONE && run(b, sn));
     mk_room(b); put32(b, 0); CHECK(pc_room_check(b, sn, &info, why, sizeof why) && info.old);   /* an old version: the game's screen */
     for (uint32_t n = 0; n <= sn; n++) { mk_room(b); run(b, n); }   /* every cut */
     for (long it = 0; it < iters; it++) {

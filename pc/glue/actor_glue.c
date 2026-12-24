@@ -1099,7 +1099,7 @@ int pc_room_from_disc(const char* name, unsigned char* memp, unsigned char* endp
 }
 
 /* system.c: the expanded room file (r bytes at memp: pc_prs_decode's result, or pc_room_from_disc's) held against
-   pc_parse.h pc_room_check before room.c bhSetRoom reads it. A file it refuses is not loaded: for the mods folder's the
+   pc_parse.h pc_room_fit before room.c bhSetRoom reads it. A file it refuses is not loaded: for the mods folder's the
    disc's is read and checked instead, else the result is PC_PRS_BROKEN (the game stops with its message). The effect
    textures it loads must fit sys->ef_tex behind the game's own. The disc's last texture list ends with the file, without
    its end code (the game then read what the arena held behind the file): the code is written there. A version below
@@ -1111,7 +1111,7 @@ int pc_room_checked(const char* name, unsigned char* memp, unsigned char* endp, 
         PcRoom info;
         char why[160];
         if ((size_t)(endp - memp) < (size_t)r + 8) return PC_PRS_FULL;
-        if (!pc_room_check(memp, (uint32_t)r, &info, why, sizeof(why))) {}
+        if (!pc_room_fit(memp, (uint32_t)r, &info, why, sizeof(why))) {}
         else if (sys->ef_ct < 0 || info.eftex > 450u - (unsigned)sys->ef_ct) snprintf(why, sizeof(why), "%u effect textures (%d free)", info.eftex, 450 - sys->ef_ct);
         else {
             if (info.old) memp[0x7F] = 0;

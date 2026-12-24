@@ -740,12 +740,13 @@ static int rm_skin(const Rm* r, const RmMlb* m, uint32_t s, uint32_t end)
    pictures (pal[64]); TIM2: an extended header (the picture header at 0x80, pixels at 0x100, then the CLUT), copied
    whole into the texture heap (TotalSize + 128 bytes), pixels of over 128 x 128 through a 1 MB buffer, its CLUT changed
    in place. A picture of a shared palette (PictFormat 5..8) writes each palette to its bank in palbuf[4096] and gives a
-   texture per palette with flag 0. *ntex: the texture list entries it fills */
-static int rm_texlist(const Rm* r, uint32_t l, uint32_t* ntex)
+   texture per palette with flag 0. *ntex: the texture list entries it fills; *cut: the chunk of the first picture past
+   cap entries (0: none) */
+static int rm_texlist(const Rm* r, uint32_t l, uint32_t cap, uint32_t* ntex, uint32_t* cut)
 {
     const uint8_t* d = r->d;
     uint32_t p = l, pal = 0, pn = 0, k = 0;
-    *ntex = 0;
+    *ntex = *cut = 0;
     if (l > r->n) return 0;
     while (r->n - p >= 8) {
         uint32_t code = pc_rd32(d + p), sz = pc_rd32(d + p + 4), a = p + 32;
@@ -776,6 +777,7 @@ static int rm_texlist(const Rm* r, uint32_t l, uint32_t* ntex)
                     *ntex += !e[0];
                 }
             } else ++*ntex;
+            if (*ntex > cap && !*cut) *cut = p;
         } else return 1;   /* -1, or a code the game ends at too */
         p = a + sz;
     }
@@ -819,7 +821,7 @@ int pc_room_check(const uint8_t* d, uint32_t n, PcRoom* out, char* why, int wn)
         { 15, 13, 0xE0, 128, "event lights" } };
     Rm rm = { d, n, why, wn }, *r = &rm;
     uint32_t keys[RM_KEYS], kt[RM_KEYS], nk = 0, ids[256], ni;
-    uint32_t rw, h1, h2, h3, h4, cnt[14], ptr[16], nm = 1, m = 1, tx, lists = 0, nt;
+    uint32_t rw, h1, h2, h3, h4, cnt[14], ptr[16], nm = 1, m = 1, tx, lists = 0, nt, cut;
     float ver;
     RmMlb ml;
     memset(out, 0, sizeof(*out));
@@ -877,14 +879,14 @@ int pc_room_check(const uint8_t* d, uint32_t n, PcRoom* out, char* why, int wn)
     if (h4 % 4 || !pc_range_ok(h4, 8, n)) return RM_NO("texture table outside the file");
     tx = h4 + 8;
 #define RM_LIST(cap, what, i) do { /* the next list of the texture table: its textures within the owner's list */ \
-        if (!pc_range_ok(tx, 4, n) || !rm_texlist(r, pc_rd32(d + tx), &nt)) return why && *why ? 0 : RM_NO("%s %u: bad texture list", what, (unsigned)(i)); \
-        if (nt > (cap)) return RM_NO("%s %u: %u textures for %u texture list entries", what, (unsigned)(i), nt, (unsigned)(cap)); \
+        if (!pc_range_ok(tx, 4, n) || !rm_texlist(r, pc_rd32(d + tx), cap, &nt, &cut)) return why && *why ? 0 : RM_NO("%s %u: bad texture list", what, (unsigned)(i)); \
+        if (nt > (cap)) return out->cut = cut, RM_NO("%s %u: %u textures for %u texture list entries", what, (unsigned)(i), nt, (unsigned)(cap)); \
         tx += 4; } while (0)
     if (why && wn > 0) *why = 0;
     if (!rm_mlb(r, pc_rd32(d + h1), 0, &ml, "room model")) return 0;
     if (ml.tex) {
-        if (!rm_texlist(r, pc_rd32(d + h4 + 4), &nt)) return why && *why ? 0 : RM_NO("room model: bad texture list");
-        if (nt > ml.ntex) return RM_NO("room model: %u textures for %u texture list entries", nt, ml.ntex);
+        if (!rm_texlist(r, pc_rd32(d + h4 + 4), ml.ntex, &nt, &cut)) return why && *why ? 0 : RM_NO("room model: bad texture list");
+        if (nt > ml.ntex) return out->cut = cut, RM_NO("room model: %u textures for %u texture list entries", nt, ml.ntex);
         lists++;
     }
     for (uint32_t i = 0; i < cnt[2]; i++) {   /* an enemy's parts (room.c bhSetEneMdl): (size, MASK / SKIN / MLB) to -1 */
@@ -965,6 +967,15 @@ int pc_room_check(const uint8_t* d, uint32_t n, PcRoom* out, char* why, int wn)
         uint32_t v;
         if (!pc_range_ok((uint64_t)h3 + 4 * i, 4, n) || (v = pc_rd32(d + h3 + 4 * i)) >= n - h3) return RM_NO("script %u outside the file", i);
         if (v && v < first) first = v;
+    }
+    return 1;
+}
+
+int pc_room_fit(uint8_t* d, uint32_t n, PcRoom* out, char* why, int wn)
+{
+    while (!pc_room_check(d, n, out, why, wn)) {   /* (each round turns one TIM2 chunk into an end; the whole file is checked again) */
+        if (!out->cut) return 0;
+        memset(d + out->cut, 0xFF, 4);
     }
     return 1;
 }

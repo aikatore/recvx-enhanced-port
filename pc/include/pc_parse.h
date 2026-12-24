@@ -141,8 +141,13 @@ int pc_room_items(const uint8_t* d, uint32_t n, PcRoomItem* out, int max);
 typedef struct PcRoom {
     uint32_t eftex;   /* textures its effects load into sys->ef_tex[450], after the game's own */
     int old;          /* a version below 1.72: the game shows its version screen and reads nothing else of it */
+    uint32_t cut;     /* refused for a list with more textures than its model has entries: the first such picture's chunk (else 0) */
 } PcRoom;
 int pc_room_check(const uint8_t* d, uint32_t n, PcRoom* out, char* why, int wn);
+/* the same, but a list with more textures than its model has entries ends before the first one too many (written into d):
+   no polygon can name those, and the loader would write their entries behind the list. One room of the Japanese disc
+   (SLPM-65022, which the desktop builds start too) has such a list */
+int pc_room_fit(uint8_t* d, uint32_t n, PcRoom* out, char* why, int wn);
 
 #ifdef __cplusplus
 }
