@@ -61,7 +61,7 @@ folders.
 | `save/recvx.ini` | settings, key bindings, the disc image path, your co-op name |
 | `save/saves/` | your saves, one file each |
 | `save/card0/`, `save/card1/` | the emulated memory cards in slot 1 and slot 2 (Save System: Memory Card only) |
-| `mods/` | mods and HD textures (`mods/textures/`) |
+| `mods/` | mods, HD textures (`mods/textures/`) and the game files BioRand makes (`mods/biorand-runs/`, `mods/biorand/`) |
 | `recvx.log`, `recvx-crash.log` | logs ([Troubleshooting](#troubleshooting)) |
 
 If the directory you start from has a `save/` folder, that directory is used instead (for `mods/`
@@ -88,10 +88,7 @@ They override the saved settings for that run. All options: ARCHITECTURE.md, "Co
 The title menu has **LOAD GAME**, **NEW GAME**, **OPTION**, **EXTRA**, **MULTIPLAYER**
 ([Co-op quick start](#co-op-quick-start)) and **EXIT**, which closes the game after asking.
 
-- **EXTRA** holds **BIORAND** (the built-in randomizer, in preparation: GENERATE starts a game with a random start
-  inventory and randomized items - ammo, health items, ink ribbons, weapons - by its seed and options; key items and
-  doors stay as they are for now; GAME SETUP's Game Type BioRand does the same), **BIORAND LEGACY** (the randomizer with BioRand's own program, modding/README.md, "Randomizer
-  (BioRand)"), **BATTLE GAME** and **IMPORT** (models and languages from other discs: characters from Resident Evil Outbreak File #2,
+- **EXTRA** holds **BIORAND** and **BIORAND LEGACY** (the two randomizers, [BioRand](#biorand)), **BATTLE GAME** and **IMPORT** (models and languages from other discs: characters from Resident Evil Outbreak File #2,
   The Umbrella Chronicles, The Darkside Chronicles and the Dreamcast release; the other editions' languages). BATTLE GAME appears once
   it is unlocked (a cleared game, or **Battle Game Unlocked** in Gameplay).
 - Choose with up/down and confirm, or point and click. Cancel or a right click goes back to the
@@ -726,6 +723,98 @@ HD texture packs made for the PCSX2 emulator for SLUS-20184 work as they come.
 
 How it works: HD_PACK.md.
 
+## BioRand
+
+BioRand makes a new game out of the one you know: other items in other places, doors that lead elsewhere, a random start
+inventory. It is based on [BioRand](https://github.com/biorand) by IntelOrca. EXTRA has two of them:
+
+| | **BIORAND** | **BIORAND LEGACY** |
+|---|---|---|
+| What it is | the randomizer built into the game | BioRand's own program, run by the game |
+| Works on | Windows, Linux and Android; ISO or CHD | Windows and Linux (64-bit), ISO only; Android plays imported packs |
+| Needs | nothing extra, no internet; about 400 MB | a 7 MB download once; about 4 GB free while generating |
+| Share a game with | a run code | a seed string |
+
+Start with BIORAND. The rest of this section is about it; BIORAND LEGACY is described in modding/README.md,
+"Randomizer (BioRand)".
+
+### Make a game
+
+1. **EXTRA > BIORAND**. Left / right on the page row changes the page: RUN, DOORS, INVENTORY, ITEMS, ENEMIES, CHARACTERS.
+2. The options are ready to play as they are. A grey row says which switch it needs.
+3. On RUN: type a **Seed** or take **RANDOM SEED**, choose the **Difficulty**, then **GENERATE**. It takes about ten seconds
+   on a desktop computer, longer on a tablet; CANCEL stops it. Then the new game starts.
+
+The same seed with the same options gives the same game again. **NEW GAME** with **Game Type: BioRand** in GAME SETUP does
+the same with the settings you left here.
+
+Only the newest generated game stays on your disk. Older ones are deleted, and made again when you load their save.
+
+### Options worth knowing
+
+- **Randomize Doors** (on): the doors of the game lead to other rooms. **Number of Segments** cuts the game into parts at
+  points of the story; a part never needs a key item from an earlier part. **Number of Rooms** is how much of the game
+  you see: less is shorter.
+- **Randomize Locks** (off): doors that were open in the original now need a key. The original locks stay. High amounts
+  (75 % and more) mostly cannot be made; GENERATE then says so.
+- **Randomize Items** (on): ammo, health items, ink ribbons, weapons and key items change places. **Hidden Key Items** lets key
+  items lie where they are hard to see. The game can always be finished; the generator checks it.
+- **ENEMIES** and **CHARACTERS** (off): random enemies and extra enemies, another cutscene cast, matching voices, a random look
+  for you. While you play, GAME SETUP shows the enemy, cast and voice settings greyed: this game was made with them.
+
+### Doors and locks while you play
+
+| The door says | It means |
+|---|---|
+| "It's locked." | it needs a key, one of the game's own door keys |
+| "It's locked from the other side." | reach the other side and open it there |
+| "The door is locked. I can't open it." | it leads nowhere in this game; forget it |
+| "You've unlocked the door." | it stays open from now on |
+
+A key can fit several doors. It stays with you while one of them is still locked and is used up at the last one.
+
+### Spoiler log and hint sheet
+
+**F8** shows where everything is, room by room, and with randomized doors a **DOOR MAP** with the shortest way to a room. It is
+closed in co-op. For a smaller help, **EXPORT HINT SHEET** on the RUN page saves a web page (`biorand-hints-<seed>.html` in
+the save folder). It works for the game you generated last with the settings shown.
+
+### Share a game: run codes
+
+**COPY RUN CODE** puts a short text on the clipboard: the seed, the generator's version and your options. A friend chooses
+**PASTE RUN CODE**, then GENERATE, and has your game. A code works only with the generator version it was made with, so
+both need a game version with the same one; the message names both if they differ.
+
+Share the code, never the generated files: they are made from your game disc.
+
+### With a co-op partner
+
+Both need the same generated game.
+
+1. Host: HOST GAME, Edit Game Setup, Game Type **BioRand**, then START GAME. The game is generated; the lobby stays open while
+   your partner does not have it.
+2. Host: choose **COPY RUN CODE**, now in the lobby, and send the text to your partner.
+3. Partner: copy the text, choose **PASTE RUN CODE** in the lobby. The same game is generated.
+4. Host: START GAME again.
+
+Meanwhile the lobby shows "Needs the run code" under the partner's model. You can also do it beforehand: copy the code on
+EXTRA > BIORAND's RUN page, and your partner pastes and generates it there. A Windows, a Linux and an Android player can
+play together. A game created at the hub's HUB TERMINAL offers only BioRand Legacy for now.
+
+### Saves
+
+A save remembers its BioRand game; load it like any other. If the generated files are gone, the game offers to make them
+again. That works as long as your version still has the same generator; after an update that changed it, the message
+names the version that made the save. Finish a BioRand game before updating if you want to be safe.
+
+### Known limits
+
+- The disc must be the US release (SLUS-20184), as for the game itself.
+- Your list of enemy rates (Enemy Selection Custom) and your chosen models are not part of the run code.
+- At most one of each health item can be in the start inventory.
+- With the old menus (Menu Style Legacy), the OPTIONS menu's ENEMIES page shows your own settings during a BioRand game,
+  not the game's.
+
 ## Mods
 
 Files in `mods/` replace disc files without touching your image. The log names each one. To remove a
@@ -807,8 +896,8 @@ is sent, nothing is stored apart from a skipped version (`update_skip` in `recvx
 Started from [RecompLauncher](#recomplauncher), the game never checks for updates or installs one: the
 launcher does. The title and **Check For Updates** say "RecompLauncher keeps this up to date".
 
-**BioRand updates**: the BioRand program (the randomizer's generator, downloaded on first use) is checked only
-when you use BioRand: when GAME SETUP shows Game Type BioRand Legacy (NEW GAME, EXTRA > BIORAND LEGACY, your co-op lobby
+**BioRand updates** concern BIORAND LEGACY only; BIORAND is part of the game and updates with it. The BioRand program
+(downloaded on first use) is checked only when you use it: when GAME SETUP shows Game Type BioRand Legacy (NEW GAME, EXTRA > BIORAND LEGACY, your co-op lobby
 as host), on the old BIORAND screen, and when you start a BioRand game. Then, at most once a day, the game asks
 GitHub in the background whether a newer BioRand is out; nothing waits for it, and no answer (offline, GitHub's
 limit) shows nothing. Only when there is a newer one does the BioRand screen ask: **YES** downloads it (verified,

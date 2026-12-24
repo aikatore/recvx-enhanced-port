@@ -36,12 +36,14 @@ Related: [../ACTORS.md](../ACTORS.md) (models, skeletons, motions, enemy records
   `mry.afs/12` serves `MRY.AFS/12`; on Linux the exact name is tried first, then the folder is searched).
 * The log shows `mods: <path> replaces the disc file (<size> bytes)` for every file it uses.
 * Files are read as from the disc (whole 2048-byte sectors, zero padded).
-* `mods/biorand/` is BioRand's pack, a [mod pack](#mod-packs) (`pc/src/host/biorand.h`): while BioRand
-  is on, a disc file is looked up there first, then in `mods/`; off, that folder is never read. BioRand
+* `mods/biorand/` is BIORAND LEGACY's pack, a [mod pack](#mod-packs) (`pc/src/host/biorand.h`): while such a game
+  plays, a disc file is looked up there first, then in `mods/`; off, that folder is never read. BioRand
   writes room files, `SYSTEM.AFS/10`, `SYSTEM.AFS/11`, `ADV.AFS/2` and `log_pl0.txt` there and replaces
   the folder whole on each generation, so other mods belong in `mods/` itself. Its title picture
   (`ADV.AFS/2`) is not used (its colours come out broken): the title stays the disc's, or the HD pack's. Its room
   conventions (item `type` and `wrk_no`, the start inventory): [ROOM_FORMAT.md](ROOM_FORMAT.md#enemies-objects-items).
+* `mods/biorand-runs/<id>/` is the game BIORAND generated last, also a mod pack, read only while that game plays. Older
+  runs in there are deleted after each GENERATE: keep nothing of yours in it.
 
 | Mods file | Replaces | Notes |
 |---|---|---|
@@ -68,8 +70,9 @@ A mod pack is a folder that holds a whole mod: the same files as the mods folder
 `<ARCHIVE>/<index>` entries such as `SYSTEM.AFS/10`, plain disc files) plus an optional `mod.ini`.
 While a game plays the pack, its folder comes before `mods/` in every lookup (`pc/src/host/modpack.h`;
 `adx.c mod_open_path`, `teleport.c room_files`, the HD census); otherwise it is never read. Which
-pack a game plays is the game's state: today the only pack is BioRand's `mods/biorand/` (a BioRand
-game, see below). Nothing in the lookup knows what made the pack.
+pack a game plays is the game's state: BIORAND LEGACY's `mods/biorand/` or a run of BIORAND
+(`mods/biorand-runs/<id>/`), see [below](#randomizer-biorand); there is no menu to choose another folder. Nothing in the
+lookup knows what made the pack.
 
 `mod.ini` says which of the port's game patches the pack needs. Lines are `key = value` under
 `[section]`; `;` starts a comment anywhere, `#` at the start of a line; names are in any case.
@@ -88,11 +91,14 @@ box_key_items = 1         ; every key item may go in the item box, and back out 
 script_weapon_skip = 1    ; a weapon a script puts in the hand that the bag does not hold is not put there
 start_kit = 1             ; a co-op guest gets the pack's start inventory (room 0/0's entry block)
 
-[run]                     ; a generated mod: read now, used by saves, co-op and the spoiler later
+[run]                     ; a generated mod: which run it is (saves and co-op compare id and seed)
 generator = 1.0.0+abc1234
 seed = 1234567            ; decimal
 id = 9f3a0c1d22e4b7aa     ; hex, up to 64 bits
 config = run.json
+enemies = 1               ; what the game itself randomizes, with its seed (also cast, voices, appearance,
+enemies_seed = 12345      ; enemies_selection, enemies_extra): the run's values count instead of the player's settings
+gold_lugers = 7           ; the Gold Lugers' rounds when picked up
 
 [locks]                   ; doors the game keeps shut (only while a native BioRand run plays)
 1060:8 = side 600         ; room file 1060 (the map's id: stage + 1, room, case), trigger 8: opens once ev_flg 600 is set
@@ -181,15 +187,43 @@ Run from the repository root. The disc image is taken from `--iso`, `$RECVX_ISO`
 
 ## Randomizer (BioRand)
 
-[BioRand](https://github.com/biorand/classic) randomizes items, the start inventory and, optionally,
+The title menu's **EXTRA** has two randomizers. Both are based on [BioRand](https://github.com/biorand) by Ted John
+(IntelOrca); how to play them is in [USER_GUIDE.md](../USER_GUIDE.md#biorand).
+
+- **BIORAND** is built into the game. See [below](#biorand-built-in).
+- **BIORAND LEGACY** runs BioRand's own program and plays the pack it writes, `mods/biorand/`. See
+  [below](#biorand-legacy-biorands-own-program).
+
+They do not mix: a game plays one of them or neither, and a save knows which.
+
+### BIORAND (built in)
+
+GENERATE makes a mod pack from your disc image and the seed and options, `mods/biorand-runs/<id>/`, and starts it. Nothing
+is downloaded or sent. For modding it matters that:
+
+- **The folder holds game data** (changed room files): do not share it. Share the **run code** (RUN page, COPY RUN CODE);
+  it holds only the seed, the generator's version and the options, and gives the same files on another computer.
+- The run's room files come before the ones in `mods/`. A modded room the run changes too is not used while it plays; the
+  generator reads the disc, not your mods.
+- `run.json` lists every decision and `generation.log` how it got there; `spoiler.txt` is what F8 shows.
+- Editing files in the folder works for a test: generating the same settings again plays the folder as it is. A co-op
+  partner has the unedited one.
+
+How the generator works, and how to add an option or correct a room: [BIORAND_NATIVE.md](../BIORAND_NATIVE.md).
+
+### BIORAND LEGACY (BioRand's own program)
+
+[BioRand classic](https://github.com/biorand/classic) randomizes items, the start inventory and, optionally,
 doors. It cannot randomize enemies in this game; the game's own randomizer does (RANDOMIZER on EXTRA
 OPTIONS). It reads your disc image and writes a pack for this game into `mods/biorand/`,
 with the spoiler log `log_pl0.txt`. You can make the pack in the game (below) or with BioRand's own
 program.
 
-### In the game: the BIORAND screen
+#### In the game
 
-On the title menu, choose **EXTRA**, then **BIORAND**. Keyboard, gamepad and mouse all work. Cancel
+On the title menu, choose **EXTRA**, then **BIORAND LEGACY**. It opens GAME SETUP with Game Type BioRand Legacy, where the
+same options are one category and START GAME generates and plays ([MENUS.md](../MENUS.md)); with **Menu Style** Legacy
+it opens the screen described here. Keyboard, gamepad and mouse all work. Cancel
 or a right click goes back to EXTRA.
 
 **The BioRand CLI.** The game uses BioRand's command-line program, the nightly build of
@@ -248,23 +282,23 @@ Nothing else is sent: no seed, no options, no game files and no personal data. T
 `User-Agent: recvx-enhanced-port`, and GitHub sees your IP address, as with any download. GitHub
 allows 60 such requests per hour from one address. Generating works offline.
 
-### With BioRand's own program
+#### With BioRand's own program
 
 1. In BioRand choose Code: Veronica, the PC version, your `.iso` as game data and this game's
    folder (with `recvx.exe` and `mods`) as the PC folder. Generate.
 2. In the game, EXTRA > BIORAND LEGACY > **START**.
 
-### Playing
+#### Playing
 
-- BioRand belongs to the game you play, not to a setting. Only START begins a BioRand game; NEW
-  GAME (and BATTLE GAME) always starts the original game, with or without a pack.
+- BioRand belongs to the game you play, not to a setting. START, or START GAME with Game Type BioRand Legacy, begins a
+  BioRand game; a Standard game and BATTLE GAME are the original game, with or without a pack.
 - Each generation replaces `mods/biorand/` completely; keep nothing else there.
 - A save remembers whether it is a BioRand game, and its pack. Loading a normal save plays normally;
   loading a BioRand save plays BioRand again. If its pack is no longer there (another seed or
   options, or none), the load asks first; loaded anyway, it plays the pack you have, or without
   BioRand when there is none.
-- **Co-op**: the host switches BIORAND in GAME RULES; the game it starts from the lobby is then a
-  BioRand game. The partner needs the same pack (same seed, options and BioRand build) to join.
+- **Co-op**: the host chooses Game Type BioRand Legacy in the lobby's Edit Game Setup (old lobby: BIORAND in GAME
+  RULES); the game it starts from the lobby is then a BioRand game. The partner needs the same pack (same seed, options and BioRand build) to join.
   - The host sends its seed string. A partner whose pack differs is asked at the title or in the
     lobby whether to generate it. If it has no CLI yet, it is asked to download one first. If its CLI
     is not the host's build, it is offered the newest. Once the pack is generated, it joins.

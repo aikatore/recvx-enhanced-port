@@ -179,7 +179,10 @@ as `mods/import/hub/RM_1900.hub` in the app's folder; nothing else is written th
 
 ## BioRand
 
-BioRand (the randomizer, [BIORAND_INGAME.md](BIORAND_INGAME.md)) is a desktop program: the app can neither
+**BIORAND** (EXTRA, or GAME SETUP > Game Type BioRand) generates its games on the device from your disc image, as on a
+computer: [USER_GUIDE.md "BioRand"](USER_GUIDE.md#biorand). Nothing below is needed for it.
+
+**BIORAND LEGACY** uses BioRand's own program, a desktop program: the app can neither
 download nor run it (an x64 Linux/Windows program; Android 10 and later run no downloaded program). So the app
 generates no packs; it plays a pack generated on a computer:
 
@@ -221,7 +224,7 @@ Copying the folder by hand into `Android/data/de.cvxenhanced.recvx/files/mods/bi
   github.com/aikatore/recvx-enhanced-port/releases in the browser, LATER, SKIP THIS VERSION). The app
   downloads and installs nothing itself: install the new APK over the app (that keeps your files when
   it is signed with the same key).
-- The BioRand generator does not run on Android: see [BioRand](#biorand).
+- BIORAND LEGACY's generator does not run on Android (BIORAND's does): see [BioRand](#biorand).
 - Imports (EXTRA > IMPORT): single-file images work (Outbreak File 2 and the language discs as `.iso` or
   `.chd`, Umbrella Chronicles `.rvz`, Dreamcast `.chd`); Dreamcast `.gdi`/`.cue` sheets do not (their track files are separate
   files the picker does not give).
