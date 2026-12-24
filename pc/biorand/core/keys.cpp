@@ -37,6 +37,9 @@
 //  - the back side of a no-return door (70A0 -> 7060: no exit on the disc) is no edge (staging's maps mark it blocked);
 //  - the other side of a door locked from one side (1080 -> 1090 locked; 1090 -> 1080 plain in the map) opens it from
 //    there only: staging's "unlock" (the map leaves it plain; as a plain two-way edge the locked side was passable);
+//  - a room's noItems (the map) are keys its slots never get: a script that reacts at once to the item in the bag would
+//    start in the pickup itself (the Hemostatic in 1000, Rodrigo's scene). Each such key has a group bit of its own, which
+//    every slot has but that room's;
 //  - the catalogue's CVX amount counts copies (ReCvItemHelper's GetItemQuantity), not a stack: a key only one
 //    character needs is required that many times at each use (the Wing Object: four), one both need once per
 //    character (the split gives the copies); a key slot gives one (the game's own amount), the Gold Lugers excepted:
@@ -226,6 +229,33 @@ namespace brn
             open.push_back(&s);
         }
 
+        // the keys some room's slots never get (noItems), a group bit each (behind the characters' 2 and 4), and a slot's
+        std::map<int, int> barBit;
+        for (const BjNode* r = rooms ? rooms->kid : nullptr; r; r = r->next)
+            for (const BjNode* n = Kids(r, "noItems"); n; n = n->next)
+            {
+                int id;
+                if (bj_fixed(n, 1, &id))
+                    throw GenFailure(std::string("The map's noItems of ") + r->key + " is no list of item ids");
+                barBit.emplace(id, 0x100 << barBit.size());
+            }
+        if (barBit.size() > 16)
+            throw GenFailure("The map's noItems name more keys than there are group bits");
+        auto slotBits = [&](const Slot& s) {
+            int bits = 0;
+            for (const auto& [id, bit] : barBit)
+                bits |= bit;
+            for (const auto& x : s.Entries)
+                for (const BjNode* n = Kids(bj_get(rooms, x.first.c_str()), "noItems"); n; n = n->next)
+                {
+                    int id;
+                    if (!bj_fixed(n, 1, &id))
+                        bits &= ~barBit.at(id);
+                }
+            return bits;
+        };
+        auto keyBit = [&](int id) { auto b = barBit.find(id); return b == barBit.end() ? 0 : b->second; };
+
         std::string routeLog;
         std::map<std::string, int> keyGive;   // slot name -> key item (the successful attempt's)
         Attempts("keys", [&](int attempt) {
@@ -243,7 +273,7 @@ namespace brn
                 // door rando's layouts a removable key's door often counted 0 and was walked through before any plate
                 // was placed - the independent walk found it, seed 504 - reported to IntelOrca. The game's plate is
                 // still removable, and door rando puts three in the game)
-                rt::Key made = gb.Key(name, 2 << ch, d.Kind == "key/removable" && !DoorRando() ? rt::KeyKind::Removable : rt::KeyKind::Reusuable);
+                rt::Key made = gb.Key(name, (2 << ch) | keyBit(id), d.Kind == "key/removable" && !DoorRando() ? rt::KeyKind::Removable : rt::KeyKind::Reusuable);
                 itemOfKey[made.Id] = id;
                 return keyOf[{id, ch}] = made;
             };
@@ -374,7 +404,7 @@ namespace brn
                         home = &x;
                 if (!reachable(home->second))
                     continue;
-                rt::Node item = gb.Item(s->Name, 2 << charOf(home->first), roomNodes[home->first], reqs(home->second, charOf(home->first)));
+                rt::Node item = gb.Item(s->Name, (2 << charOf(home->first)) | slotBits(*s), roomNodes[home->first], reqs(home->second, charOf(home->first)));
                 slotOfNode[item.Id] = s;
             }
             // a fixed key slot: its flag (reached: the key is in hand), behind the slot's requirements
@@ -416,7 +446,7 @@ namespace brn
                     for (const auto& [node, slot] : slotOfNode)
                         routed.insert(slot);
                     for (const Slot* s : open)
-                        if (!keyGive.count(s->Name) && routed.count(s))
+                        if (!keyGive.count(s->Name) && routed.count(s) && (slotBits(*s) & keyBit(id)) == keyBit(id))
                             free.push_back({Priority(_in.Seed, {"keys", "a" + std::to_string(attempt), "extra", id, s->Name}), s});
                     std::sort(free.begin(), free.end(), [](const auto& a, const auto& b) { return a.first != b.first ? a.first < b.first : a.second->Name < b.second->Name; });
                     for (int n = 0; n < extra && n < (int)free.size(); n++)
