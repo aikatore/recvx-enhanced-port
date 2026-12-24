@@ -181,12 +181,12 @@
         {
           "label": "Enemy Models",
           "items": [
-            { "id": "looks/enemy/zombie", "label": "Zombies", "description": "The model this enemy wears. Moves, hits and sounds stay.", "type": "model", "default": "default" },
-            { "id": "looks/enemy/anatomist", "label": "Anatomist Zombie", "description": "The model this enemy wears. Moves, hits and sounds stay.", "type": "model", "default": "default" },
-            { "id": "looks/enemy/hunter", "label": "Hunter", "description": "The model this enemy wears. Moves, hits and sounds stay.", "type": "model", "default": "default" },
-            { "id": "looks/enemy/sweeper", "label": "Sweeper", "description": "The model this enemy wears. Moves, hits and sounds stay.", "type": "model", "default": "default" },
-            { "id": "looks/enemy/bandersnatch", "label": "Bandersnatch", "description": "The model this enemy wears. Moves, hits and sounds stay.", "type": "model", "default": "default" },
-            { "id": "looks/enemy/tyrant", "label": "Tyrant", "description": "The model this enemy wears. Moves, hits and sounds stay.", "type": "model", "default": "default" },
+            { "id": "looks/enemy/zombie", "label": "Zombies", "description": "The model this enemy wears. Moves, hits and sounds stay.", "type": "model", "default": "original" },
+            { "id": "looks/enemy/anatomist", "label": "Anatomist Zombie", "description": "The model this enemy wears. Moves, hits and sounds stay.", "type": "model", "default": "original" },
+            { "id": "looks/enemy/hunter", "label": "Hunter", "description": "The model this enemy wears. Moves, hits and sounds stay.", "type": "model", "default": "original" },
+            { "id": "looks/enemy/sweeper", "label": "Sweeper", "description": "The model this enemy wears. Moves, hits and sounds stay.", "type": "model", "default": "original" },
+            { "id": "looks/enemy/bandersnatch", "label": "Bandersnatch", "description": "The model this enemy wears. Moves, hits and sounds stay.", "type": "model", "default": "original" },
+            { "id": "looks/enemy/tyrant", "label": "Tyrant", "description": "The model this enemy wears. Moves, hits and sounds stay.", "type": "model", "default": "original" },
             { "id": "looks/enemy/pool", "label": "Models to Draw From", "description": "The models the enemies on Random are drawn from.", "type": "model", "default": "#zombie #monster -umbrella/* -darkside/* -dreamcast/* -outbreak2/*" }
           ]
         },
@@ -215,18 +215,18 @@
         {
           "label": "Played by You",
           "items": [
-            { "id": "looks/claire", "label": "Claire", "description": "This character's model in the whole game, also in cutscenes.", "type": "model", "default": "default" },
-            { "id": "looks/chris", "label": "Chris", "description": "This character's model in the whole game, also in cutscenes.", "type": "model", "default": "default" }
+            { "id": "looks/claire", "label": "Claire", "description": "This character's model in the whole game, also in cutscenes.", "type": "model", "default": "original" },
+            { "id": "looks/chris", "label": "Chris", "description": "This character's model in the whole game, also in cutscenes.", "type": "model", "default": "original" }
           ]
         },
         {
           "label": "In Cutscenes",
           "items": [
-            { "id": "looks/steve", "label": "Steve", "description": "This character's model in cutscenes.", "type": "model", "default": "default" },
-            { "id": "looks/wesker", "label": "Wesker", "description": "This character's model in cutscenes.", "type": "model", "default": "default" },
-            { "id": "looks/alfred", "label": "Alfred", "description": "This character's model in cutscenes.", "type": "model", "default": "default" },
-            { "id": "looks/alexia", "label": "Alexia", "description": "This character's model in cutscenes.", "type": "model", "default": "default" },
-            { "id": "looks/rodrigo", "label": "Rodrigo", "description": "This character's model in cutscenes.", "type": "model", "default": "default" },
+            { "id": "looks/steve", "label": "Steve", "description": "This character's model in cutscenes.", "type": "model", "default": "original" },
+            { "id": "looks/wesker", "label": "Wesker", "description": "This character's model in cutscenes.", "type": "model", "default": "original" },
+            { "id": "looks/alfred", "label": "Alfred", "description": "This character's model in cutscenes.", "type": "model", "default": "original" },
+            { "id": "looks/alexia", "label": "Alexia", "description": "This character's model in cutscenes.", "type": "model", "default": "original" },
+            { "id": "looks/rodrigo", "label": "Rodrigo", "description": "This character's model in cutscenes.", "type": "model", "default": "original" },
             { "id": "cast/monsters", "label": "Monsters", "description": "The monsters only cutscenes show get a random model, from the enemies' models.", "type": "switch", "default": false }
           ]
         },

@@ -409,10 +409,19 @@ static void profiles(const BrnDef* d)
     CHECK(!READ("{\"name\": \"Old\", \"config\": {\"doors/random\": false, \"cast/random\": true, \"gone/key\": [1, {}]}}") && !strcmp(name, "Old") && got.ignored == 1 && got.missing == d->n - 7);
     CHECK(!w[brn_def_find(d, "doors/random")] && w[brn_def_find(d, "cast/monsters")]);
 #define LOOK(id) brn_cfg_look(&d->item[brn_def_find(d, id)], w[brn_def_find(d, id)])->kind
-    CHECK(LOOK("looks/claire") == BRN_LOOK_DEFAULT && LOOK("looks/steve") == BRN_LOOK_RANDOM && LOOK("looks/rodrigo") == BRN_LOOK_RANDOM && LOOK("looks/enemy/zombie") == BRN_LOOK_DEFAULT);
+    CHECK(LOOK("looks/claire") == BRN_LOOK_ORIGINAL && LOOK("looks/steve") == BRN_LOOK_RANDOM && LOOK("looks/rodrigo") == BRN_LOOK_RANDOM && LOOK("looks/enemy/zombie") == BRN_LOOK_ORIGINAL);
     CHECK(!READ("{\"config\": {\"appearance/random\": true, \"cast/random\": false, \"looks/chris\": \"cvx/steve\"}}") && got.ignored == 0 && got.missing == d->n - 8);
-    CHECK(LOOK("looks/claire") == BRN_LOOK_RANDOM && LOOK("looks/chris") == BRN_LOOK_MODEL && LOOK("looks/steve") == BRN_LOOK_DEFAULT && !w[brn_def_find(d, "cast/monsters")]);
+    CHECK(LOOK("looks/claire") == BRN_LOOK_RANDOM && LOOK("looks/chris") == BRN_LOOK_MODEL && LOOK("looks/steve") == BRN_LOOK_ORIGINAL && !w[brn_def_find(d, "cast/monsters")]);
 #undef LOOK
+    {   /* a standard run: every character written as original (else each PC would show its own GAME SETUP look or Dreamcast Steve), no enemy */
+        BrnLooks o;
+        char ini[BRN_LOOK_TEXT];
+        int each, k = 0;
+        CHECK(!brn_cfg_looks(d, def, 7, &o, &each) && brn_looks_ini(&o, each, ini, sizeof(ini)) > 0);
+        for (char* p = ini; (p = strstr(p, "look_")); p++) k += strstr(p, "= original") == strchr(p, '=');
+        CHECK(k == 7 && strstr(ini, "look_claire = original\n") && strstr(ini, "look_steve = original\n") && !strstr(ini, "look_zombie"));
+        CHECK(brn_cfg_model(&d->item[brn_def_find(d, "looks/claire")], "default") == 0);   /* (a profile's "default": Original) */
+    }
     {   /* the pools' defaults: this game's persons, its zombies and monsters */
         BrnSet p, q;
         BrnLook all = look("#human -@outbreak-npc"), en = look("#zombie #monster");

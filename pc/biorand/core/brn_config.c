@@ -174,7 +174,7 @@ static const BjNode* old_value(const BjNode* cfg, const char* id, BjNode* tmp)  
         if (!n[0] || n[0]->type != BJ_BOOL) return NULL;
         memset(tmp, 0, sizeof(*tmp));
         tmp->type = BJ_STR;
-        tmp->s = n[0]->b ? "random" : "default";
+        tmp->s = n[0]->b ? "random" : "original";
         return tmp;
     }
     if (!strncmp(id, "inventory/weapons/ammo/", 23)) {   /* (the first weapon's) */
@@ -288,6 +288,8 @@ int brn_cfg_looks(const BrnDef* d, const int* v, unsigned seed, BrnLooks* o, int
         snprintf(id, sizeof(id), "looks/%s%s", r < BRN_PERSONS ? "" : "enemy/", brn_role_name[r]);
         if ((k = brn_def_find(d, id)) < 0) return -1;
         role[r] = *brn_cfg_look(&d->item[k], v[k]);
+        if (r >= BRN_PERSONS && role[r].kind == BRN_LOOK_ORIGINAL) role[r].kind = BRN_LOOK_DEFAULT;   /* (no line: cast_monsters says that the run decides; a
+            character's is written, else GAME SETUP's look or "Dreamcast Steve" would show, on each PC its own) */
     }
     for (int i = 0; i < 5; i++) if ((at[i] = brn_def_find(d, rest[i])) < 0) return -1;
     if (v[at[4]] == 1) role[BRN_ROLE_MONSTERS].kind = BRN_LOOK_RANDOM;

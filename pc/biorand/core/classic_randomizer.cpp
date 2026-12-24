@@ -172,10 +172,10 @@ namespace brn
         {
             if (empty >> r & 1)
                 _log.Linef("looks/%s: no model to draw from is chosen: as without the option", brn_role_name[r]);
-            if (!num[r])
+            if (!num[r] || num[r] == BRN_DRAW_ORIGINAL)   // (as it always was: no decision)
                 continue;
             bool enemy = r >= BRN_PERSONS, room = (enemy || (each && r > BRN_ROLE_CHRIS)) && o.role[r].num == BRN_DRAW_POOL;
-            std::string t = room ? enemy ? "random" : "new in every room" : num[r] > 0 ? brn_look_id(num[r]) : "original";
+            std::string t = room ? enemy ? "random" : "new in every room" : brn_look_id(num[r]);
             std::string id = std::string(r == BRN_ROLE_MONSTERS ? "cast/" : enemy ? "looks/enemy/" : "looks/") + brn_role_name[r];
             _mod.SetText(id, t);
             _log.Linef("%s: %s", id.c_str(), t.c_str());

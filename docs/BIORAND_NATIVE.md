@@ -184,8 +184,9 @@ The `looks/` options say who looks like whom, by the permanent IDs of the [model
   seed, role, scene and number, the highest wins. Chosen models are taken first, then the roles
   draw in order. Doubles, hidden, `no-random` and `own-motion` models are never drawn. Steve and Wesker as the character
   played keep today's behaviour, and playable characters keep their look in every scene.
-- **`default`** (the menu's Original): the run says nothing about Claire and Chris, so the player's own look from GAME SETUP or the
-  lobby counts; for the others and the enemies it is the game's original.
+- **`original`** is the default of every character and enemy, and written into the run for the seven characters: the game's own
+  look, on every PC, whatever GAME SETUP, the lobby or "Dreamcast Steve" say. A look chosen in game still replaces Claire's and
+  Chris's. For these options `default` means the same. A run without `look_*` lines (made earlier) leaves the player's own look.
 - **An enemy on `random`** gets one of a few models per room, by seed, room and slot, so a save shows the same ones each time and both
   co-op players see the same. An empty pool (`original`) leaves everybody as they are.
 - **Old profiles**: `appearance/random` on is Random for Claire and Chris, `cast/random` on Random for the others and the monsters.

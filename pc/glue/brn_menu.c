@@ -341,7 +341,7 @@ static const char* upper(char* out, size_t n, const char* s)   /* ASCII capitals
 
 /* ---- values
    A looks/ option (a model) is chosen on the model page (pick_open), a list of models from a profile reads "%d models".
-   "default" is what the rows call Original: the run says nothing, so a played character keeps GAME SETUP's look */
+   Original: the game's own look, whatever GAME SETUP says ("default" is no value of these rows: brn_config.c pool_add) */
 static const char* const look_name[] = { N_("Original"), N_("Original"), N_("Random") };   /* (BRN_LOOK_DEFAULT ..) */
 static const char* model_val(int item, int v, char* buf, int n)
 {
@@ -412,7 +412,7 @@ static void head(const char* key, const char* value)
     if (value) tr_snprintf(r->value, sizeof(r->value), "%s", value);
 }
 /* "Set Everyone To", "Set All To": every row of the group (bu_group; the characters' with the cutscenes' monsters) at once.
-   BRN_LOOK_DEFAULT, BRN_LOOK_RANDOM, -1 they differ; picked: how many have a model somebody chose */
+   BRN_LOOK_ORIGINAL, BRN_LOOK_RANDOM, -1 they differ; picked: how many have a model somebody chose */
 static int all_look(int group, int* picked)
 {
     int k = -2;
@@ -420,17 +420,16 @@ static int all_look(int group, int* picked)
     for (int i = 0; i < b->def.n; i++) {
         int g = bu_group(&b->def, i), one;
         if (g != group && !(group == 1 && is_monsters(i))) continue;
-        one = !g ? b->v[i] ? BRN_LOOK_RANDOM : BRN_LOOK_DEFAULT : brn_cfg_look(&b->def.item[i], b->v[i])->kind;
-        if (one == BRN_LOOK_ORIGINAL) one = BRN_LOOK_DEFAULT;
+        one = !g ? b->v[i] ? BRN_LOOK_RANDOM : BRN_LOOK_ORIGINAL : brn_cfg_look(&b->def.item[i], b->v[i])->kind;
         *picked += one > BRN_LOOK_RANDOM;
         k = k == -2 || k == one ? one : -1;
     }
-    return k == BRN_LOOK_DEFAULT || k == BRN_LOOK_RANDOM ? k : -1;
+    return k == BRN_LOOK_ORIGINAL || k == BRN_LOOK_RANDOM ? k : -1;
 }
 static void set_look(int group, int kind)
 {
     for (int i = 0; i < b->def.n; i++)
-        if (bu_group(&b->def, i) == group) { b->v[i] = brn_cfg_model(&b->def.item[i], kind == BRN_LOOK_RANDOM ? "random" : "default"); touched(i); }
+        if (bu_group(&b->def, i) == group) { b->v[i] = brn_cfg_model(&b->def.item[i], kind == BRN_LOOK_RANDOM ? "random" : "original"); touched(i); }
         else if (group == 1 && is_monsters(i)) put(i, kind == BRN_LOOK_RANDOM);
 }
 static void all_row(int group)
@@ -862,7 +861,7 @@ static void pick_ticks(void)   /* the check boxes and counts from b->pool */
 static int pick_take(int i)
 {
     int num = b->entry[i].num, on, pool = bu_is_pool(&b->def, b->picking);
-    if (!pool) b->v[b->picking] = brn_cfg_model(&b->def.item[b->picking], num == PK_ORIGINAL ? "default" : num == PK_RANDOM ? "random" : brn_look_id(num));
+    if (!pool) b->v[b->picking] = brn_cfg_model(&b->def.item[b->picking], num == PK_ORIGINAL ? "original" : num == PK_RANDOM ? "random" : brn_look_id(num));
     else {
         on = num == PK_ALL || (num <= PK_GAME && b->entry[i].on != 1);
         if (num == PK_DEFAULT) bu_pool(&b->def, b->picking, b->def.item[b->picking].def, &b->pool);
@@ -895,7 +894,7 @@ static void pick_open(int item)
     p->help = pool ? foes ? N_("Enemies and Monsters on Random are drawn from the ticked models. On a game's name: all of its models at once.")
                           : N_("Characters on Random are drawn from the ticked models. On a game's name: all of its models at once.")
             : foes ? N_("Only the look changes: moves, hits and sounds stay.")
-            : !strcmp(it->id, "looks/claire") || !strcmp(it->id, "looks/chris") ? N_("The look in the whole game, also in cutscenes. Original: the look set in GAME SETUP, else the game's own.")
+            : !strcmp(it->id, "looks/claire") || !strcmp(it->id, "looks/chris") ? N_("The look in the whole game, also in cutscenes. Original: the game's own. A look chosen in GAME SETUP during the game replaces it.")
             : N_("The look in cutscenes. Original: the game's own.");
     if (pool) {
         pick_row(PK_ALL, "Select All", ""), pick_row(PK_NONE, "Deselect All", ""), pick_row(PK_DEFAULT, "Default", "");
@@ -933,7 +932,7 @@ static void change(const CaseEvent* e)
         else if (c->id == ID_SHOWN) set_all(!b->all);
         else if (c->id == ID_ALLCAST || c->id == ID_ALLFOES) {
             int g = c->id == ID_ALLCAST ? 1 : 2;
-            b->to = all_look(g, &i) == BRN_LOOK_RANDOM ? BRN_LOOK_DEFAULT : BRN_LOOK_RANDOM;
+            b->to = all_look(g, &i) == BRN_LOOK_RANDOM ? BRN_LOOK_ORIGINAL : BRN_LOOK_RANDOM;
             if (i) { case_ask(&b->ui, c->id == ID_ALLCAST ? ASK_CAST : ASK_FOES, c->label, tr("This replaces the models you chose. Go on?"), tr("YES"), tr("NO"), 0); CallSystemSe(0, 3); return; }
             set_look(g, b->to);
         }
