@@ -1594,6 +1594,13 @@ static void overlay_frame(void)
     else ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
     bool crosshair = g_tps.on && g_tps.crosshair && hud.crosshair;   /* first person: a dot when not aiming (the shown frame's, hud_glue.c) */
     const char* hint = lobby_hint();
+    static char nosound[512];
+    const char* pkg;
+    if (audio_silent(&pkg)) {   /* the first seconds of a game without a sound output */
+        if (pkg[0]) tr_snprintf(nosound, sizeof(nosound), tr("No sound: install %s, then start the game again."), pkg);
+        else SDL_strlcpy(nosound, tr("No sound output found. The game looks again when you return to its window."), sizeof(nosound));
+        hint = nosound;
+    }
     bool tag = coop_on && tag_flags && !cs.trade_open && (g_coop.nametag || cs.busy_kind || cs.trade_hint[0]);   /* co-op: the partner is drawn in the frame shown */
     bool ping = g_config.show_ping && coop_on && cs.state == COOP_CONNECTED;   /* co-op: next to the frame rate */
     if (!visible && !cheats_visible && !coop_visible && !import_visible && !devcine_on && !g_config.show_fps && !g_perf_graph && !ping && !crosshair && !hint && !tag && hud.a0 <= 0.0f && hud.a <= 0.0f) return;
@@ -1646,9 +1653,10 @@ static void overlay_frame(void)
     if (hint) {
         ImGui::SetNextWindowPos(ImVec2(10, ImGui::GetIO().DisplaySize.y - 10), ImGuiCond_Always, ImVec2(0, 1));
         ImGui::SetNextWindowBgAlpha(0.4f);
+        ImGui::SetNextWindowContentSize(ImVec2(fminf(ImGui::CalcTextSize(hint).x + 1, ImGui::GetIO().DisplaySize.x - 40), 0));   /* (the sound message is long: wrapped in a small window) */
         ImGui::Begin(tr("##coophint"), nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoInputs |
                                             ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoFocusOnAppearing);
-        ImGui::TextUnformatted(hint);
+        wrapped("%s", hint);
         ImGui::End();
     }
     if (g_config.show_fps || ping) {

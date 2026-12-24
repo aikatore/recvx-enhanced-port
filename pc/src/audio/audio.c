@@ -113,13 +113,89 @@ void audio_dump_vblank(void)
     fwrite(buf, 4, (size_t)n, dump);
 }
 
+/*
+ * The output: the first of SDL's audio backends that really opens a playback device. A list in SDL's own hint is not
+ * enough: SDL keeps the first backend whose server answers, and PipeWire answers without a single output where it only
+ * runs for screen sharing beside PulseAudio: the game was silent and never asked the next one. SDL_AUDIO_DRIVER
+ * chooses one backend by hand. missing_pkg: the package of a sound library that is not installed (a 32-bit build on a
+ * 64-bit system needs the 32-bit ones).
+ * After 0.8.1 PulseAudio was last: on one PipeWire desktop it opened and stayed silent while ALSA played. Its stream works
+ * against a real PipeWire server (suspended and moved sinks, buffers up to 8192, a build of those days too). What gives just
+ * that silence, without an error, is a mute, or a volume of 0, that the desktop's mixer remembers for the program:
+ * PipeWire and PulseAudio share the program's name there, ALSA has an entry of its own.
+ */
+static const struct { const char *name, *arch, *debian; } drivers[] = {
+#if defined(__linux__) && !defined(__ANDROID__)   /* (Android: AAudio, else OpenSL ES) */
+    { "pipewire", "pipewire", "libpipewire-0.3-0" },
+    { "pulseaudio", "libpulse", "libpulse0" },
+    { "alsa", NULL, NULL },   /* last: without a sound server it takes the first card, maybe a monitor's HDMI */
+#else
+    { NULL, NULL, NULL },     /* SDL's own order */
+#endif
+};
+static char missing_pkg[96];
+static uint64_t silent_since;   /* (main thread) SDL_GetTicks when no output opened; 0 there is one */
+
+static SDL_AudioDeviceID open_output(int log)
+{
+    static char chosen[64];   /* SDL_AUDIO_DRIVER */
+    static int asked;
+    const SDL_AudioSpec spec = { SDL_AUDIO_S16, 2, 48000 };
+    SDL_AudioSpec got = { 0 };
+    int n;
+    if (!asked) {   /* (before our own SDL_SetHint) */
+        const char* h = SDL_GetHint(SDL_HINT_AUDIO_DRIVER);
+        SDL_strlcpy(chosen, h ? h : "", sizeof(chosen));
+        asked = 1;
+    }
+    n = chosen[0] ? 1 : (int)SDL_arraysize(drivers);
+    missing_pkg[0] = 0;
+    for (int i = 0; i < n; i++) {
+        const char* name = chosen[0] ? chosen : drivers[i].name;
+        if (!chosen[0] && name) SDL_SetHint(SDL_HINT_AUDIO_DRIVER, name);
+        if (SDL_InitSubSystem(SDL_INIT_AUDIO)) {
+            SDL_AudioDeviceID d = SDL_OpenAudioDevice(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec);
+            if (d) {
+                const char* out = SDL_GetAudioDeviceName(d);
+                SDL_GetAudioDeviceFormat(d, &got, NULL);
+                host_log("audio: %s, output \"%s\", %d Hz, %d channels, %s\n", SDL_GetCurrentAudioDriver(), out ? out : "?",
+                         got.freq, got.channels, SDL_GetAudioFormatName(got.format));
+                return d;
+            }
+        }
+        if (log) host_log("audio: %s: no output: %s\n", name ? name : "default", SDL_GetError());
+        if (!chosen[0] && drivers[i].arch && SDL_strstr(SDL_GetError(), "Failed loading"))   /* (both: PulseAudio's is named, every sound server serves it) */
+            SDL_snprintf(missing_pkg, sizeof(missing_pkg), sizeof(void*) == 4 ? "lib32-%s (Arch, CachyOS) / %s:i386 (Ubuntu, Mint)" :
+                         "%s (Arch, CachyOS) / %s (Ubuntu, Mint)", drivers[i].arch, drivers[i].debian);
+        if (SDL_WasInit(SDL_INIT_AUDIO)) SDL_QuitSubSystem(SDL_INIT_AUDIO);
+    }
+    if (log) host_log("audio: no output, the game continues without sound%s%s\n", missing_pkg[0] ? "; missing: " : "", missing_pkg);
+    return 0;
+}
+
+/* the window got the focus (host.c, main thread): without an output look again (a headset plugged in, the sound server
+   started). Effects play at once, music from its next start.
+   ponytail: only then, not on a timer: a look can take a moment and the game would stutter */
+void audio_retry(void)
+{
+    if (!silent_since || !(dev = open_output(0))) return;
+    silent_since = 0;
+    snd_synth_attach(dev);
+}
+
+/* 1 in the first 20 s without a sound output: the player is told (overlay.cpp). *pkg: the package to install, "" none known */
+int audio_silent(const char** pkg)
+{
+    *pkg = missing_pkg;
+    return silent_since && SDL_GetTicks() - silent_since < 20000;
+}
+
 void audio_init(void)
 {
-    SDL_AudioSpec spec = { SDL_AUDIO_S16, 2, 48000 };
     lock = SDL_CreateMutex();   /* before the game thread starts */
     audio_dumping();
-    dev = SDL_OpenAudioDevice(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec);
-    if (!dev) host_log("audio: cannot open output device: %s (continuing silently)\n", SDL_GetError());
+    dev = open_output(1);
+    if (!dev) silent_since = SDL_GetTicks() | 1;
     snd_synth_init(dev);
     audio_apply_volumes();
 }

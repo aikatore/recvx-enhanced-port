@@ -74,7 +74,8 @@ objdump -T build/pc/recvx | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1   # GLI
 
 At run time the 32-bit glibc, a 32-bit OpenGL 3.3 driver and the 32-bit X11/Wayland and audio
 libraries must be installed (on Arch: `lib32-glibc`, `lib32-mesa`, `lib32-libx11` or
-`lib32-wayland`, `lib32-libpulse`).
+`lib32-wayland`, `lib32-libpulse` or `lib32-pipewire`). SDL takes the sound backends whose headers it finds at
+configure time (`Audio drivers:` in the output); `pc/src/audio/audio.c` tries PipeWire, PulseAudio, then ALSA.
 
 ## Windows
 

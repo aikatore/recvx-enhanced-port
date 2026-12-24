@@ -2182,6 +2182,7 @@ and game frames for game-state aids, as noted. Co-op test aids (`RECVX_COOP_*`,
 | `pc/tools/asm2c_ptr.py` | asm2c output: operand registers that are only base addresses as C pointers (ctest `asm2c_ptr`) |
 | `pc/tools/layout_check.sh` | determinism check (above) |
 | `pc/tools/identity_check.sh` | render and audio identity of two builds: stream hash per frame, audio sample for sample, frames (above) |
+| `pc/tools/audio_output_check.sh` | Linux: the search for a sound output with missing sound libraries, and a start without sound (silent) |
 | `pc/tools/compare_native.sh`, `compare_frames.py` | compare native and emulated rendering, frame dumps |
 | `pc/tools/profile.py` | summarise sampling profiles |
 | `pc/tools/decomp_warnings.py` | regenerate the lists in [dev/](dev/missing-returns.txt) |

@@ -9,7 +9,7 @@
   - Randomizes items, key items, doors, enemies, starting weapons, character and enemy models, and voices. Every game
     can be finished.
   - Choose who you play as, and pick any model from a list with a 3D preview.
-  - Save your options as **profiles**.
+  - Start from a ready-made profile (Relaxed, Survival or Chaos), change what you like and save it as your own.
   - A game stays on your disk as long as one of your saves needs it (about 400 MB each).
   - Share a game with a friend or co-op partner using COPY RUN CODE and PASTE RUN CODE.
   - Stuck? Open the spoiler log with its door map, or save a page of hints with EXPORT HINT SHEET.
@@ -20,6 +20,8 @@
 - **Windows**: the game no longer hangs at startup with some wired Xbox 360 controllers.
 - **Subtitles**: French, German, Spanish, Italian, Turkish and Arabic subtitles no longer run ahead of the speech in
   the pre-rendered movies.
+- **Linux**: fixed missing sound on some systems. If no sound output is found, the game now says so and names the package
+  to install.
 - **Model lists**: choosing a character model with several games imported could crash the game.
 - **Android**: documents can be read page by page and closed with the touch controls (the d-pad's arrows turn the
   pages, ○ closes); close-up views that wait for ○ or a direction (such as the Palace office's) can be left again, and
