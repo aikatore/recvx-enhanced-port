@@ -17,6 +17,8 @@
 ### Fixes
 
 - **Windows**: the game no longer hangs at startup with some wired Xbox 360 controllers.
+- **Subtitles**: French, German, Spanish, Italian, Turkish and Arabic subtitles no longer run ahead of the speech in
+  the pre-rendered movies.
 - **Model lists**: choosing a character model with several games imported could crash the game.
 - **Android**: documents can be read page by page and closed with the touch controls (the d-pad's arrows turn the
   pages, ○ closes); close-up views that wait for ○ or a direction (such as the Palace office's) can be left again, and
