@@ -49,6 +49,7 @@ static int load(void)
 {
     char path[1200];
     BrnApiVersionFn ver;
+    BrnGeneratorVersionFn gen;
 #ifdef __ANDROID__
     snprintf(path, sizeof(path), "%s", MODULE);
 #else
@@ -60,15 +61,17 @@ static int load(void)
         return 0;
     }
     ver = (BrnApiVersionFn)SDL_LoadFunction(g.so, "brn_api_version");
+    gen = (BrnGeneratorVersionFn)SDL_LoadFunction(g.so, "brn_generator_version");
     g.generate = (BrnGenerateFn)SDL_LoadFunction(g.so, "brn_generate");
     g.prune = (BrnPruneFn)SDL_LoadFunction(g.so, "brn_prune_runs");
     if (!ver || !g.generate || !g.prune || ver() != BRN_API_VERSION) {
         snprintf(g.msg, sizeof(g.msg), "%s: version %d, this game needs %d", MODULE, ver ? ver() : -1, BRN_API_VERSION);
-        SDL_UnloadObject(g.so);
-        g.so = NULL;
-        return 0;
-    }
-    return 1;
+    } else if (!gen || strcmp(gen(), BRN_GENERATOR_VERSION)) {   /* (its runs are not the ones our run codes and saves name) */
+        snprintf(g.msg, sizeof(g.msg), "%s: generator %s, this game needs %s", MODULE, gen ? gen() : "?", BRN_GENERATOR_VERSION);
+    } else return 1;
+    SDL_UnloadObject(g.so);
+    g.so = NULL;
+    return 0;
 }
 
 /* capi.h BrnRead over the disc image the game plays (its own handle on this thread: an ISO or a CHD) */
@@ -86,7 +89,7 @@ static int SDLCALL run(void* ud)
     if (!f) host_log("biorand: generator: the disc image %s: %s\n", iso, err);
     g.result = g.generate(g.seed, g.config, disc_read, f, g.runs, &g.p, &g.cancel);
     pc_disc_close(f);
-    if (g.result == BRN_OK || g.result == BRN_EXISTS) {
+    if ((g.result == BRN_OK || g.result == BRN_EXISTS) && !__atomic_load_n(&g.cancel, __ATOMIC_ACQUIRE)) {   /* (cancelled too late: the run played now stays) */
         const char* s = strrchr(g.p.msg, '/');
         snprintf(id, sizeof(id), "%s", s ? s + 1 : "");
         int n = g.prune(g.runs, BRN_KEEP_RUNS, id);
@@ -99,7 +102,8 @@ static int SDLCALL run(void* ud)
 int brn_gen_start(unsigned seed, const char* config)
 {
     if (!job && !(job = SDL_calloc(1, sizeof(*job)))) return 0;
-    if (g.state == BRN_BUSY) brn_gen_poll(NULL, NULL, 0);   /* (one left running when its screen closed) */
+    /* one left running when its screen closed: cancelled, it ends within a room file (about 0.1 s) */
+    while (brn_gen_poll(NULL, NULL, 0) == BRN_BUSY && __atomic_load_n(&g.cancel, __ATOMIC_ACQUIRE)) SDL_Delay(5);
     if (g.state == BRN_BUSY) { snprintf(g.msg, sizeof(g.msg), "still busy"); return 0; }
     memset(&g.p, 0, sizeof(g.p));
     g.msg[0] = 0;
@@ -156,6 +160,7 @@ int brn_gen_poll(int* stage, char* msg, int n)
 }
 
 void brn_gen_cancel(void) { if (job) __atomic_store_n(&g.cancel, 1, __ATOMIC_RELEASE); }
+int brn_quit(void) { brn_gen_cancel(); return job && g.state == BRN_BUSY && !__atomic_load_n(&g.finished, __ATOMIC_ACQUIRE); }
 
 void brn_game(int on)
 {
@@ -178,6 +183,25 @@ int brn_opt(int what, int fallback) { return brn_playing() && pack_ini()->opt[wh
 
 void brn_stop(void) { if (brn_playing()) { brn_game(0); biorand_scan(); } }
 
+/* the run's room files are all there and whole (mod.ini's rooms_size; 0: a run made before it). One that lost some would
+   play the disc's rooms in their place: doors and keys of the original game, no way through */
+static int rooms_whole(const char* dir)
+{
+    uint64_t sum = 0;
+    char path[1300];
+    int n = 0;
+    char** l = SDL_GlobDirectory(dir, "*.RDX", 0, &n);
+    SDL_PathInfo pi;
+    for (int i = 0; l && i < n; i++) {
+        snprintf(path, sizeof(path), "%s/%s", dir, l[i]);
+        if (SDL_GetPathInfo(path, &pi)) sum += pi.size;
+    }
+    SDL_free(l);
+    if (!pack_ini()->rooms_size || sum == pack_ini()->rooms_size) return 1;
+    host_log("biorand: %s: room files missing or damaged (%llu of %llu bytes): the run has to be made again\n", dir, (unsigned long long)sum, (unsigned long long)pack_ini()->rooms_size);
+    return 0;
+}
+
 int brn_play_named(unsigned seed, unsigned id)
 {
     char dir[1100], path[1200];
@@ -189,7 +213,7 @@ int brn_play_named(unsigned seed, unsigned id)
         if (strlen(l[i]) != 16 || BRN_SHORT(strtoull(l[i], NULL, 16)) != BRN_SHORT(id)) continue;
         snprintf(path, sizeof(path), "%s/%s", dir, l[i]);
         brn_play(path);
-        ok = pack_ini()->run && pack_ini()->seed == seed && BRN_SHORT(pack_ini()->id) == BRN_SHORT(id);
+        ok = pack_ini()->run && pack_ini()->seed == seed && BRN_SHORT(pack_ini()->id) == BRN_SHORT(id) && rooms_whole(path);
     }
     SDL_free(l);
     if (!ok) brn_stop();   /* (a folder of that name, not that run) */

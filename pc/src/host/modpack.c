@@ -104,7 +104,11 @@ int modini_parse(const char* text, size_t n, ModIni* m)
             char* e;
             if (!SDL_strcasecmp(l, "generator")) SDL_strlcpy(m->generator, v, sizeof(m->generator));
             else if (!SDL_strcasecmp(l, "config")) SDL_strlcpy(m->config, v, sizeof(m->config));
-            else if (!SDL_strcasecmp(l, "seed")) {
+            else if (!SDL_strcasecmp(l, "rooms_size")) {
+                unsigned long long s = strtoull(v, &e, 10);
+                if (!*v || *e || *v == '-') bad++;
+                else m->rooms_size = s;
+            } else if (!SDL_strcasecmp(l, "seed")) {
                 unsigned long long s = strtoull(v, &e, 10);
                 if (!*v || *e || *v == '-' || s > 0xFFFFFFFFull) bad++;
                 else m->seed = (uint32_t)s, m->run = 1;

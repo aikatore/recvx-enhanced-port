@@ -6,6 +6,7 @@
 #include "lz.h"
 #include "pc_parse.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <cstring>
 #include <map>
@@ -48,7 +49,8 @@ namespace brn
                         // relies on it; rdx.py insn_len, coop_insn_len_raw)
         }
 
-        uint32_t Rd32(const std::vector<uint8_t>& d, size_t o) { return o + 4 <= d.size() ? pc_rd32(d.data() + o) : 0; }
+        // (offsets and counts come from the file: a damaged one's must not wrap in 32 bits)
+        uint32_t Rd32(const std::vector<uint8_t>& d, size_t o) { return o < d.size() && d.size() - o >= 4 ? pc_rd32(d.data() + o) : 0; }
         void Wr32(std::vector<uint8_t>& d, size_t o, uint32_t v)
         {
             for (int k = 0; k < 4; k++)
@@ -74,10 +76,10 @@ namespace brn
         {
             uint32_t rom = Rd32(d, HED), itmp = Rd32(d, rom + ROM_PTR + 4 * P_ITM), nitm = Rd32(d, rom + ROM_CNT + 4 * P_ITM);
             auto record = [&](int r) {
-                size_t o = (size_t)itmp + (size_t)r * ETTY;
+                uint64_t o = itmp + (uint64_t)r * ETTY;
                 if (r < 0 || (uint32_t)r >= nitm || o + ETTY > d.size())
                     Misfit(rdt, "no item record " + std::to_string(r));
-                return o;
+                return (size_t)o;
             };
             for (const auto& [r, g] : e.Records)
             {
@@ -214,7 +216,7 @@ namespace brn
     std::string InsertBlock(std::vector<uint8_t>& d, int proc, const std::vector<uint8_t>& b, bool atEnd)
     {
         uint32_t size = (uint32_t)d.size(), rom = Rd32(d, HED), hed03 = Rd32(d, 0x1C), scd0 = Rd32(d, hed03);
-        if (size < 0x80 || rom + 0x100 > size || !hed03 || hed03 + 8 > size || scd0 < 8 || proc < 0 || (uint32_t)proc * 4 >= scd0)
+        if (size < 0x100 || rom > size - 0x100 || !hed03 || hed03 > size - 8 || scd0 < 8 || proc < 0 || (uint32_t)proc * 4 >= scd0)
             return "no room file";
         uint32_t at = Rd32(d, hed03 + 4 * (uint32_t)proc), x = hed03 + at;   // the procedure's head
         if (at < 8 || x >= size)
@@ -249,16 +251,18 @@ namespace brn
             if (p != P_EVT && v >= x && v < size)   // (evtp: unused, hed03 is the scripts')
                 return "the room block points behind the script";
         }
-        for (uint32_t c = 0, cut = Rd32(d, rom + ROM_PTR + 4 * P_CUT), nc = Rd32(d, rom + ROM_CNT); c < nc; c++)
+        for (uint32_t c = 0, cut = Rd32(d, rom + ROM_PTR + 4 * P_CUT), nc = std::min<uint32_t>(Rd32(d, rom + ROM_CNT), size / CUT); c < nc; c++)
             if (Rd32(d, cut + c * CUT + 4) >= x)
                 return "a camera's areas lie behind the script";
         uint32_t hed01 = Rd32(d, 0x14), hed02 = Rd32(d, 0x18), hed04 = Rd32(d, 0x20);
         uint32_t ene = Rd32(d, rom + ROM_CNT + 4 * P_ENE), obj = Rd32(d, rom + ROM_CNT + 12), itm = Rd32(d, rom + ROM_CNT + 4 * P_ITM);
+        if (hed04 < x || hed04 > size - 4)
+            return "the texture table is not behind the scripts";
+        if (ene > size / 4 || obj > size / 4 || itm > size / 4 || Rd32(d, hed04) > size / 4)
+            return "its tables do not fit into it";
         uint32_t models = 1 + (obj > 4 ? obj - 4 : 0) + itm, enep = Rd32(d, rom + ROM_PTR + 4 * P_ENE);
         for (uint32_t e = 0; e < ene; e++)
             models += Rd32(d, enep + e * ETTY) & 1;
-        if (hed04 < x || hed04 + 4 > size)
-            return "the texture table is not behind the scripts";
         for (uint32_t k = 0; k < models; k++)
             move(hed01 + 4 * k);
         for (uint32_t k = 0; k < ene + 3; k++)

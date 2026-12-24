@@ -11,7 +11,7 @@ extern "C" {
 #endif
 
 #define BRN_KEEP_RUNS 1   /* generated runs kept in <mods>/biorand-runs: only the current one (the user: no switching between seeds; a run
-                             is ~316 MB and regenerates byte-identical from its seed). Deleted after a GENERATE succeeds, so a
+                             is ~360-400 MB and regenerates byte-identical from its seed). Deleted after a GENERATE succeeds, so a
                              failed one keeps the old run. */
 
 enum { BRN_IDLE, BRN_BUSY, BRN_DONE, BRN_FAILED, BRN_STOPPED };
@@ -23,6 +23,7 @@ int  brn_gen_start(unsigned seed, const char* config);
    at the next brn_gen_start */
 int  brn_gen_poll(int* stage, char* msg, int n);
 void brn_gen_cancel(void);   /* (any thread) */
+int  brn_quit(void);         /* the program ends (host.c quit): cancelled; 1 while the thread still runs */
 /* this game plays the run in dir (its mod.ini's behaviours; nothing of the legacy BioRand); a title menu ends it
    (brn_game(0), and biorand_scan selects the legacy pack again) */
 void brn_play(const char* dir);

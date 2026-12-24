@@ -3,8 +3,10 @@
  - usage errors exit 2; an unreadable config 3; a disc image that is not there 4, with the failure's
    generation.log in RUNS/failed-<id>/;
  - with RECVX_ISO (the user's disc, read only): a run (mod.ini, run.json, generation.log and the room files its items
-   changed; ctest biorand_disc reads them back), "already generated" the second time.
+   changed; ctest biorand_disc reads them back), "already generated" the second time, made again when it is damaged,
+   every randomized item in its spoiler.
 Usage: test_biorand_tool.py TOOL WORK_DIR [EMULATOR...]"""
+import json
 import os
 import shutil
 import subprocess
@@ -60,6 +62,28 @@ def main():
             check("disc: SLUS_201.84" in log and "result: ok" in log and f"room files: {len(rooms)} changed" in log, "the log")
             code, out = run("--iso", iso, "--seed", "4242", "--config", cfg, "--out", runs)
             check(code == 0 and "already generated" in out, f"again: exit {code}: {out}")
+            # every randomized item is in the spoiler, at the place its decision names (door rando takes rooms out: a slot
+            # two rooms share is named after the one that stays)
+            with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "cvx_map.json")) as f:
+                rmap = json.load(f)["rooms"]
+            spoiler = open(os.path.join(folder, "spoiler.txt")).read()
+            made = {k: v for k, v in json.load(open(os.path.join(folder, "run.json")))["decisions"].items()
+                    if k.startswith("items/") and isinstance(v, dict) and "item" in v and "keep" not in v}
+            missing = []
+            for k in made:
+                _, room, slot = k.split("/")
+                spots = [f"{e.get('rdts', [room])[0]}:{e['id']}" for e in rmap[room]["items"]
+                         if slot in (str(e.get("itFlg")), f"g{e.get('globalId')}")]
+                if not any(f"Replaced {x} [" in spoiler for x in spots):
+                    missing.append(k)
+            check(len(made) > 100 and not missing, f"{len(made)} items randomized, not in the spoiler: {missing}")
+            # a run that lost a room file, or part of one, is made again
+            for damage in (os.remove, lambda f: open(f, "wb").close()):
+                room = os.path.join(folder, rooms[0])
+                size = os.path.getsize(room)
+                damage(room)
+                code, out = run("--iso", iso, "--seed", "4242", "--config", cfg, "--out", runs)
+                check(code == 0 and "already generated" not in out and os.path.getsize(room) == size, f"a damaged run: exit {code}: {out}")
     else:
         print("(RECVX_ISO not set: the disc's run skipped)")
     shutil.rmtree(work, ignore_errors=True)
