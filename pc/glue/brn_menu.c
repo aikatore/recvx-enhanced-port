@@ -643,8 +643,11 @@ static void run_panel(CasePanel* p, int id)
     tr_snprintf(p->title, sizeof(p->title), "%s", case_at(&b->ui)->label);
     for (size_t k = 0; k < sizeof(help) / sizeof(help[0]); k++) if (help[k].id == id) tr_snprintf(p->text, sizeof(p->text), "%s", tr(help[k].text));
     if (id >= ID_PROF && id < ID_PROF + PROF_MAX) tr_snprintf(p->text, sizeof(p->text), "%s", tr("A saved profile: load, overwrite, rename or delete it."));
-    if (id >= ID_PRESET && id < ID_OPT)
-        tr_snprintf(p->text, sizeof(p->text), "%s %s", preset(id - ID_PRESET, "description"), tr("Change what you like afterwards and save it under your own name."));
+    if (id >= ID_PRESET && id < ID_OPT) {
+        const char *d = preset(id - ID_PRESET, "description"), *t = tr("Change what you like afterwards and save it under your own name.");
+        int rtl = lang_rtl(d);   /* (Arabic is in display order: what is read first stands last) */
+        tr_snprintf(p->text, sizeof(p->text), "%s %s", rtl ? t : d, rtl ? d : t);
+    }
     if (id == ID_USE) {
         n = diff_rows(b->w, b->v, 0);
         tr_snprintf(p->line[0], sizeof(p->line[0]), tr("Options changed: %d"), n);
