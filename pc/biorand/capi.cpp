@@ -54,15 +54,13 @@ namespace
         return (uint64_t)std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
     }
 
-    // json -> values and canonical text; false: not JSON
+    // json (a configuration, or a profile holding one) -> values and canonical text; false: not JSON
     bool Normalize(const Def& def, const char* json, int* v, std::string& canon)
     {
         char err[160];
-        Tree t;
-        if (!def.ok || !(t.n = bj_parse(json, strlen(json), err, sizeof(err))))
+        if (!def.ok || brn_profile_read(&def.d, json, strlen(json), v, nullptr, 0, nullptr, 0, nullptr, err, sizeof(err)))
             return false;
-        brn_cfg_read(&def.d, t.n, v);
-        std::string buf(64 << 10, '\0');
+        std::string buf(BRN_CFG_MAX, '\0');
         int n = brn_cfg_write(&def.d, v, &buf[0], buf.size());
         if (n < 0)
             return false;
@@ -274,7 +272,7 @@ BRN_EXPORT int brn_generate(uint32_t seed, const char* config, BrnRead rd, void*
         std::string seeds;
         for (const char* k : {"appearance", "cast", "enemies", "voices"})
             seeds += std::string(k) + "_seed = " + mod.Decisions().at(std::string("seeds/") + k) + "\n";
-        seeds += RunOptions(def, v);
+        seeds += RunOptions(def, v) + mod.LookLines;
         w->Begin();
         uint64_t t1 = NowMs();
         brn::WriteRooms(brn::Disc{rd, ctx}, map.n, mod, log, *w, check);

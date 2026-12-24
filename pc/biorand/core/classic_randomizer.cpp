@@ -3,6 +3,8 @@
 #include "../capi.h"
 #include "rng.h"
 
+#include <cstring>
+
 namespace brn
 {
     void ClassicRandomizer::CheckCancel() const
@@ -156,15 +158,49 @@ namespace brn
         }
     }
 
+    // who looks like whom (brn_looks.h): the IDs for the whole game; with a new draw per room the game draws (LookLines)
+    void ClassicRandomizer::Looks(uint32_t seed)
+    {
+        BrnLooks o;
+        int each = 0;
+        int empty = _in.Def ? brn_cfg_looks(_in.Def, _in.Values, seed, &o, &each) : -1;
+        if (empty < 0 || (!brn_looks_any(&o) && !empty))
+            return;
+        short num[BRN_ROLES];
+        brn_looks_draw(&o, 0, num);
+        for (int r = 0; r < BRN_ROLES; r++)
+        {
+            if (empty >> r & 1)
+                _log.Linef("looks/%s: no model left to draw from (are the games ticked?): as without the option", brn_role_name[r]);
+            if (!num[r])
+                continue;
+            bool room = each && r != BRN_ROLE_PLAYER && o.role[r].num == BRN_DRAW_POOL;
+            std::string t = room ? "new in every room" : num[r] > 0 ? brn_look_id(num[r]) : "original";
+            _mod.SetText(std::string("looks/") + brn_role_name[r], t);
+            _log.Linef("looks/%s: %s", brn_role_name[r], t.c_str());
+        }
+        char ini[2048];
+        if (brn_looks_ini(&o, each, ini, sizeof(ini)) > 0)
+            _mod.LookLines = ini;
+    }
+
     // the seeds of the game's own randomizers (plan §5.5): one stream each, so changing one option moves no other
     void ClassicRandomizer::Seeds()
     {
-        static const char* const what[] = {"appearance", "cast", "enemies", "voices"};
+        static const char* const what[] = {"appearance", "cast", "enemies", "looks", "voices"};
+        uint32_t looks = 0;
         for (const char* w : what)
         {
             uint32_t s = (uint32_t)(Rng(_in.Seed, {"seeds", w}).Next64() >> 33);   // 0..2^31-1 (an int's range)
             _mod.SetNumber(std::string("seeds/") + w, s);
+            if (!strcmp(w, "looks"))
+            {
+                looks = s;
+                _log.Linef("seeds/looks: %u", s);
+                continue;
+            }
             _log.Linef("seeds/%s: %u (%s/random %s)", w, s, w, Option((std::string(w) + "/random").c_str()) == 1 ? "on" : "off");
         }
+        Looks(looks);
     }
 }

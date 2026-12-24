@@ -330,50 +330,42 @@ int prof_find(const char* dir, const char* name, char* found)
     return hit;
 }
 
-int prof_load(const char* dir, const char* name, const BrnDef* d, int* v, char* err, size_t errn)
+int prof_load(const char* dir, const char* name, const BrnDef* d, int* v, int* left, char* err, size_t errn)
 {
     char p[1400], *text;
     FILE* f = path_of(p, sizeof(p), dir, name) ? pc_fopen(p, "rb") : NULL;
     size_t n;
-    int bad, got[BRN_ITEMS], known = 0;
-    BjNode* root;
-    const BjNode* cfg;
+    int bad, got[BRN_ITEMS];
+    BrnCounts c = { 0, 0 };
+    *left = 0;
     if (errn) err[0] = 0;
     if (!f) return -1;
-    if (!(text = malloc(PROF_FILE_MAX + 1))) { fclose(f); return -1; }
-    n = fread(text, 1, PROF_FILE_MAX + 1, f);
-    bad = ferror(f);
+    if (!(text = malloc(BRN_PROFILE_IN + 1))) { fclose(f); return -1; }
+    n = fread(text, 1, BRN_PROFILE_IN + 1, f);
+    bad = ferror(f) ? -1 : n > BRN_PROFILE_IN ? -2 : 0;
     fclose(f);
-    if (bad || n > PROF_FILE_MAX) { free(text); return bad ? -1 : -2; }
-    root = bj_parse(text, n, err, errn);
+    if (!bad && (brn_profile_read(d, text, n, got, NULL, 0, NULL, 0, &c, err, errn) || c.missing == d->n)) bad = -3;   /* (none of the options: some other file, not "all at their default") */
     free(text);
-    if (!root) return -3;
-    cfg = bj_get(root, "config") ? bj_get(root, "config") : root;   /* (or the options alone) */
-    for (int i = 0; i < d->n; i++) known += bj_get(cfg, d->item[i].id) != NULL;
-    if (known) {
-        brn_cfg_defaults(d, got);
-        brn_cfg_read(d, cfg, got);
-        bu_order(d, got);
-        bu_gate(d, got);
-        memcpy(v, got, sizeof(int) * (size_t)d->n);
-    }
-    bj_free(root);
-    return known ? 0 : -3;   /* (none of the options: some other file, not "all at their default") */
+    if (bad) return bad;
+    bu_order(d, got);
+    bu_gate(d, got);
+    *left = c.ignored;
+    memcpy(v, got, sizeof(int) * (size_t)d->n);
+    return 0;
 }
 
 static int fill(FILE* f, void* ud) { return fputs((const char*)ud, f) < 0 ? -1 : 0; }
 int prof_save(const char* dir, const char* name, const BrnDef* d, const int* v)
 {
-    char p[1400], *t = malloc(BRN_CFG_MAX + 32);
+    char p[1400], *t = malloc(BRN_PROFILE_MAX);
     int r = -1;
-    if (t && path_of(p, sizeof(p), dir, name) && SDL_CreateDirectory(dir)) {
-        int k = snprintf(t, 32, "{\"config\":"), n = brn_cfg_write(d, v, t + k, BRN_CFG_MAX);
-        if (n >= 0) { strcpy(t + k + n, "}\n"); r = pc_save_file(p, "wb", fill, t); }
-    }
+    if (t && path_of(p, sizeof(p), dir, name) && SDL_CreateDirectory(dir) && brn_profile_write(d, v, name, "", t, BRN_PROFILE_MAX) >= 0)
+        r = pc_save_file(p, "wb", fill, t);
     free(t);
     return r;
 }
 
+/* (the file's own "name" stays the old one: the list goes by file names) */
 int prof_rename(const char* dir, const char* from, const char* to)
 {
     char a[1400], b[1400], other[PROF_NAME];

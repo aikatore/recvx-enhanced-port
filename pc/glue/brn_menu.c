@@ -66,6 +66,8 @@ static const char definition[] = {
 
 #define ICON_USER 32     /* pc_item_icons (1 trade .. 16 menu_glue.c) */
 
+#define N_(s) s   /* (translated where it is shown; ctest menu_tr reads them) */
+
 static struct Brn {
     BrnDef def;
     int v[BRN_ITEMS];
@@ -85,7 +87,7 @@ static struct Brn {
     int need;                        /* the option the "needs" question is about */
     char dir[1100];                  /* the profiles' folder */
     char names[PROF_MAX][PROF_NAME], prof[PROF_NAME], as[PROF_NAME];   /* prof: the one opened; as: the name to save under */
-    int nprof, w[BRN_ITEMS], bad;    /* w: the opened profile's options; bad: prof_load's answer */
+    int nprof, w[BRN_ITEMS], bad, left;   /* w: the opened profile's options; bad, left: prof_load's answer */
     uint64_t listed;                 /* when the folder was read */
 } *b;
 
@@ -93,12 +95,17 @@ static struct Brn {
 static int fill(FILE* f, void* ud) { return fputs((const char*)ud, f) < 0 ? -1 : 0; }
 static void save(void)
 {
-    char path[1100], cfg[BRN_CFG_MAX], out[BRN_CFG_MAX + 64];
-    if (!b || brn_cfg_write(&b->def, b->v, cfg, sizeof(cfg)) < 0) return;
+    char path[1100], *out;
+    int n;
+    if (!b || !(out = malloc(BRN_CFG_MAX + 80))) return;   /* (too large for a stack) */
     b->dirty = 0;
-    snprintf(out, sizeof(out), "{\"seed\":%d,%s\"config\":%s}\n", b->seed, b->all ? "\"everything\":true," : "", cfg);
-    voices_cache_path(path, sizeof(path), CFG_FILE);
-    if (pc_save_file(path, "wb", fill, out)) host_log("biorand: cannot write %s\n", path);
+    n = snprintf(out, 72, "{\"seed\":%d,%s\"config\":", b->seed, b->all ? "\"everything\":true," : "");
+    if (brn_cfg_write(&b->def, b->v, out + n, BRN_CFG_MAX) >= 0) {
+        strcat(out + n, "}\n");
+        voices_cache_path(path, sizeof(path), CFG_FILE);
+        if (pc_save_file(path, "wb", fill, out)) host_log("biorand: cannot write %s\n", path);
+    }
+    free(out);
 }
 static int new_seed(void)
 {
@@ -174,17 +181,17 @@ static struct {
 
 static void flow_begin(int d)
 {
-    char cfg[BRN_CFG_MAX];
+    char* cfg = malloc(BRN_CFG_MAX);
     if (d >= 0) bu_gate(&b->def, b->v);   /* (every new run passes here; a save's, d < 0, is made as it was) */
     fl.on = 1, fl.d = d, fl.cancelling = fl.failed = 0;
     fl.seed = (unsigned)b->seed;
     if (brn_code_write(&b->def, fl.seed, b->v, BRN_GENERATOR_VERSION, fl.code, sizeof(fl.code)) < 0) fl.code[0] = 0;
-    brn_cfg_write(&b->def, b->v, cfg, sizeof(cfg));
-    if (!brn_gen_start(fl.seed, cfg)) {
+    if (!cfg || brn_cfg_write(&b->def, b->v, cfg, BRN_CFG_MAX) < 0 || !brn_gen_start(fl.seed, cfg)) {
         brn_gen_poll(NULL, b->got, sizeof(b->got));
         tr_snprintf(b->msg, sizeof(b->msg), tr("The BioRand generator could not be loaded (%s). Reinstall the game."), b->got);
         fl.failed = 1;
     }
+    free(cfg);
     CallSystemSe(0, 3);
 }
 
@@ -304,7 +311,6 @@ int pc_brn_code_locks(const char* code)   /* (the lobby's guest, lobby_glue.c) *
 }
 
 /* ---------------------------------------------------------------- the screen */
-#define N_(s) s   /* (translated where it is shown; ctest menu_tr reads them) */
 enum { VW_TAB, VW_PROF /* one profile */, VW_LOAD /* what loading it changes */ };
 enum { TY_NONE, TY_SEED, TY_SAVE, TY_RENAME };
 enum { ASK_NEED = 1, ASK_RESET, ASK_SAVE /* over a profile of that name */, ASK_DELETE };
@@ -325,11 +331,56 @@ static const char* upper(char* out, size_t n, const char* s)   /* ASCII capitals
     return out;
 }
 
-/* ---- values */
+/* ---- values
+   A looks/ option (a model) steps through what one press can choose: a character Default, Original, Random and the listed
+   models of this game and of the imported games ticked; the random looks the groups below. Another value (a list from a
+   profile or a run code) reads Custom and stays until the row is changed. */
+static const char* const pool_name[] = { N_("Named People"), N_("All People"), N_("People and Zombies"), N_("People, Zombies and Monsters") };
+static const char* const pool_text[] = { "#human -@outbreak-npc", "#human", "#human #zombie", "#human #zombie #monster" };
+static const char* const look_name[] = { N_("Default"), N_("Original"), N_("Random") };
+static const char* const look_text[] = { "default", "original", "random" };   /* (BRN_LOOK_DEFAULT ..) */
+static int is_pool(const BrnItem* it) { return !strcmp(it->id, "looks/pool"); }
+static int model_step(int item, int dir)   /* the value one step on */
+{
+    const BrnItem* it = &b->def.item[item];
+    const BrnLook* l = brn_cfg_look(it, b->v[item]);
+    int kind = l->kind, own = l->num, n = 0, at = -1;
+    const char* t[BRN_LOOK_MODELS + 3];
+    if (is_pool(it)) {
+        for (; n < 4; n++) if (brn_cfg_model(it, t[n] = pool_text[n]) == b->v[item]) at = n;
+    } else {
+        for (; n < 3; n++) { t[n] = look_text[n]; if (kind == n) at = n; }
+        for (int m = 1; m <= brn_look_models(); m++) {
+            int g = brn_look_game(m), k;
+            char id[32];
+            if (!brn_look_listed(m)) continue;
+            snprintf(id, sizeof(id), "looks/%s", g < 0 ? "" : brn_game_name[g]);
+            if (g >= 0 && ((k = brn_def_find(&b->def, id)) < 0 || !b->v[k])) continue;
+            if (kind == BRN_LOOK_MODEL && own == m) at = n;
+            t[n++] = brn_look_id(m);
+        }
+    }
+    return brn_cfg_model(it, t[at < 0 ? (dir > 0 ? 0 : n - 1) : (at + dir + n) % n]);
+}
+static const char* model_val(const BrnItem* it, int v, char* buf, int n)
+{
+    const BrnLook* l = brn_cfg_look(it, v);
+    BrnSet s;
+    if (is_pool(it)) {
+        for (int k = 0; k < 4; k++) if (brn_cfg_model(it, pool_text[k]) == v) { tr_snprintf(buf, (size_t)n, "%s", tr(pool_name[k])); return buf; }
+        l = brn_cfg_look(it, v);   /* (a new value moves them) */
+    }
+    if (l->kind == BRN_LOOK_MODEL) return brn_look_name(l->num, buf, (size_t)n);
+    if (l->kind <= BRN_LOOK_RANDOM) { tr_snprintf(buf, (size_t)n, "%s", tr(look_name[l->kind])); return buf; }
+    brn_look_set(l, &s);
+    tr_snprintf(buf, (size_t)n, tr("Custom (%d models)"), brn_set_count(&s));
+    return buf;
+}
 static const char* val(int item, int v, char* buf, int n)
 {
     char t[64];
     const BrnItem* it = &b->def.item[item];
+    if (it->type == BRN_MODEL) return model_val(it, v, buf, n);
     brn_cfg_text(it, v, t, sizeof(t));
     tr_snprintf(buf, (size_t)n, "%s", it->type == BRN_SWITCH || it->type == BRN_DROPDOWN ? tr(t) : t);
     return buf;
@@ -556,6 +607,7 @@ static void run_panel(CasePanel* p, int id)
     if (id == ID_USE) {
         n = diff_rows(b->w, b->v, 0);
         tr_snprintf(p->line[0], sizeof(p->line[0]), tr("Options changed: %d"), n);
+        if (b->left) tr_snprintf(p->line[1], sizeof(p->line[1]), tr("Not known here, left out: %d"), b->left);
     }
     if (id == ID_LOAD && b->bad) tr_snprintf(p->why, sizeof(p->why), "%s", tr(b->bad == -1 ? N_("This file cannot be read.") : b->bad == -2 ? N_("This file is too large for a profile.") :
                                                                              N_("This file is damaged or no profile.")));
@@ -636,7 +688,7 @@ static void open_profile(const char* name)
 {
     char err[96] = "";
     snprintf(b->prof, sizeof(b->prof), "%s", name);
-    b->bad = prof_load(b->dir, name, &b->def, b->w, err, sizeof(err));
+    b->bad = prof_load(b->dir, name, &b->def, b->w, &b->left, err, sizeof(err));
     if (b->bad) host_log("biorand: the profile \"%s\" is not read (%d) %s\n", name, b->bad, err);
 }
 static void save_as(const char* name)
@@ -704,7 +756,8 @@ static void set_all(int on) { b->all = on; save(); }
 
 static void run_code(int id)   /* COPY RUN CODE, EXPORT HINT SHEET */
 {
-    char t[1300], code[BRN_CODE_MAX], path[1200];
+    static char code[BRN_CODE_MAX];
+    char t[1300], path[1200];
     int ok = brn_code_write(&b->def, (unsigned)b->seed, b->v, BRN_GENERATOR_VERSION, code, sizeof(code)) > 0;
     if (ok && id == ID_COPY) {
         snprintf(g_lobby_io.clip, sizeof(g_lobby_io.clip), "%s", code);
@@ -762,6 +815,12 @@ static void change(const CaseEvent* e)
         tr_snprintf(t, sizeof(t), tr("Turn on %s first."), tr(b->def.item[i].label));
         case_ask(&b->ui, ASK_NEED, tr(r->text), t, tr("TURN IT ON"), tr("CANCEL"), 1);
         CallSystemSe(0, 1);
+        return;
+    }
+    if (b->def.item[item].type == BRN_MODEL) {
+        b->v[item] = model_step(item, d);
+        touched(item);
+        CallSystemSe(0, 2);
         return;
     }
     if (c->kind == CK_CHECKS || c->kind == CK_CHOICE) {
@@ -899,18 +958,19 @@ static int frame(void)
 void pc_brn_menu_close(void);
 void pc_brn_menu_open(void)
 {
-    char cfg[BRN_CFG_MAX];
+    char* cfg = malloc(BRN_CFG_MAX);
     int used[BT_COUNT] = { [BT_RUN] = 1, [BT_CHANGES] = 1 };
     pc_brn_menu_close();
-    if (!state_open()) return;
+    if (!state_open()) { free(cfg); return; }
     voices_cache_path(b->dir, sizeof(b->dir), "biorand/profiles");
     refresh();
     case_open(&b->ui);
     for (int i = 0; i < b->def.n; i++) used[bu_tab_of(&b->def, i)] = 1;
     for (int t = 0; t < BT_COUNT; t++) if (used[t]) b->tab[b->ui.tabs++] = t;
     icons = pc_item_icons(ICON_USER, 1);
-    brn_cfg_write(&b->def, b->v, cfg, sizeof(cfg));
-    host_log("biorand: native screen open: %d pages, %d options; seed %d, config %s\n", b->def.npages, b->def.n, b->seed, cfg);
+    if (cfg && brn_cfg_write(&b->def, b->v, cfg, BRN_CFG_MAX) >= 0)   /* (its start: a list of models can be long) */
+        host_log("biorand: native screen open: %d pages, %d options; seed %d, config %.4000s\n", b->def.npages, b->def.n, b->seed, cfg);
+    free(cfg);
 }
 
 void pc_brn_menu_close(void)

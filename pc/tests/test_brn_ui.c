@@ -242,14 +242,16 @@ static void profile_files(const char* tmp)
     static const char* const no[] = { "broken", "empty", "list", "other", "binary", "deep", "gone" };
     char dir[1200], p[1400], s[PROF_NAME], *text;
     size_t n;
-    int r, seg = brn_def_find(&d, "doors/segments"), rooms = brn_def_find(&d, "doors/rooms"), items = brn_def_find(&d, "items/random");
+    int r, left, seg = brn_def_find(&d, "doors/segments"), rooms = brn_def_find(&d, "doors/rooms"), items = brn_def_find(&d, "items/random");
     snprintf(dir, sizeof(dir), "%s/biorand/profiles", tmp);
     for (int i = prof_list(dir, names, PROF_MAX); i-- > 0;) prof_delete(dir, names[i]);   /* (an earlier run's) */
     for (int i = 0; i < d.n; i++) w[i] = d.item[i].count - 1;   /* everything at its end */
+    w[brn_def_find(&d, "looks/wesker")] = brn_cfg_model(&d.item[brn_def_find(&d, "looks/wesker")], "darkside/krauser");
+    w[brn_def_find(&d, "looks/pool")] = brn_cfg_model(&d.item[brn_def_find(&d, "looks/pool")], "#human -@leon");
     CHECK(!prof_save(dir, "One", &d, w));
-    CHECK(!prof_load(dir, "One", &d, v, err, sizeof(err)) && !memcmp(v, w, sizeof(int) * (size_t)d.n));
+    CHECK(!prof_load(dir, "One", &d, v, &left, err, sizeof(err)) && !memcmp(v, w, sizeof(int) * (size_t)d.n));
     CHECK(!prof_save(dir, "\xc3\x84rger", &d, w));
-    CHECK(prof_save(dir, "../out", &d, w) && prof_save(dir, "", &d, w) && prof_load(dir, "../out", &d, v, err, sizeof(err)) == -1);
+    CHECK(prof_save(dir, "../out", &d, w) && prof_save(dir, "", &d, w) && prof_load(dir, "../out", &d, v, &left, err, sizeof(err)) == -1);
     CHECK(prof_find(dir, "oNE", s) && !strcmp(s, "One") && !prof_find(dir, "Two", s));
     snprintf(p, sizeof(p), "%s/One.json", dir);
     text = slurp(p, &n);
@@ -265,9 +267,9 @@ static void profile_files(const char* tmp)
     PUTS("list.json", "[1,2,3]");
     PUTS("other.json", "{\"hello\":\"world\"}");
     PUTS("binary.json", "\0\1\2\xff\xfe{}");
-    text = malloc(PROF_FILE_MAX + 1);
+    text = malloc(BRN_PROFILE_IN + 1);
     put_file(dir, "deep.json", memset(text, '[', 60000), 60000);
-    put_file(dir, "huge.json", memset(text, ' ', PROF_FILE_MAX + 1), PROF_FILE_MAX + 1);
+    put_file(dir, "huge.json", memset(text, ' ', BRN_PROFILE_IN + 1), BRN_PROFILE_IN + 1);
     free(text);
     PUTS("odd.json", "\xef\xbb\xbf{\"seed\":5,\"config\":{\"nobody/knows\":3,\"doors/segments\":99,\"doors/rooms\":\"many\",\"inventory/min\":7,\"inventory/max\":2,}}");
     PUTS("bare.json", "{\"doors/random\":false}");
@@ -277,16 +279,17 @@ static void profile_files(const char* tmp)
 #endif
     memcpy(v, w, sizeof(v));
     for (int i = 0; i < 7; i++) {
-        r = prof_load(dir, no[i], &d, v, err, sizeof(err));
+        r = prof_load(dir, no[i], &d, v, &left, err, sizeof(err));
         if (r != (i == 6 ? -1 : -3) || memcmp(v, w, sizeof(v))) printf("%s: %d\n", no[i], r), fails++;
     }
-    CHECK(prof_load(dir, "huge", &d, v, err, sizeof(err)) == -2 && !memcmp(v, w, sizeof(v)));
-    CHECK(!prof_load(dir, "odd", &d, v, err, sizeof(err)));
+    CHECK(prof_load(dir, "huge", &d, v, &left, err, sizeof(err)) == -2 && !memcmp(v, w, sizeof(v)));
+    CHECK(!prof_load(dir, "odd", &d, v, &left, err, sizeof(err)));
+    CHECK(left == 2);                               /* nobody/knows, and rooms' text */
     CHECK(v[seg] == d.item[seg].count - 1);         /* clamped */
     CHECK(v[rooms] == d.item[rooms].def);           /* no number: the default */
     CHECK(v[brn_def_find(&d, "inventory/min")] == v[brn_def_find(&d, "inventory/max")]);   /* never crossed */
     CHECK(v[items] == d.item[items].def);           /* missing */
-    CHECK(!prof_load(dir, "bare", &d, v, err, sizeof(err)) && v[brn_def_find(&d, "doors/random")] == 0);
+    CHECK(!prof_load(dir, "bare", &d, v, &left, err, sizeof(err)) && v[brn_def_find(&d, "doors/random")] == 0);
     r = prof_list(dir, names, PROF_MAX);
     CHECK(r == 10);
     for (int i = 0; i < r; i++) CHECK(!strchr(names[i], '\n') && !strchr(names[i], '\xff'));

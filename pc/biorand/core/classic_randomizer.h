@@ -119,6 +119,7 @@ namespace brn
         void Keys();
         void Items();
         void Seeds();
+        void Looks(uint32_t seed);
 
         const GenInput& _in;
         GenLog& _log;

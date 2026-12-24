@@ -51,13 +51,12 @@ int  bu_icon(const BrnDef* d, int item);                      /* the game's item
 
 #define PROF_NAME 128                                         /* a name's room, with its NUL */
 #define PROF_NAME_NEW 48                                      /* ... of one made here */
-#define PROF_FILE_MAX (64 * 1024)
 #define PROF_MAX 60
 void prof_clean(char* out, size_t n, const char* name);       /* a file name every system takes, never empty */
 int  prof_list(const char* dir, char (*names)[PROF_NAME], int cap);   /* sorted; what is no usable name is left out */
 int  prof_find(const char* dir, const char* name, char* found);       /* 1: a profile of that name is there (any case); its own spelling */
-/* v set from the file (a missing option: its default); 0, -1 not readable, -2 too large, -3 no profile (err: where) */
-int  prof_load(const char* dir, const char* name, const BrnDef* d, int* v, char* err, size_t errn);
+/* v set from the file (a missing option: its default; *left: how many of its values this version does not know); 0, -1 not readable, -2 too large, -3 no profile (err: where) */
+int  prof_load(const char* dir, const char* name, const BrnDef* d, int* v, int* left, char* err, size_t errn);
 int  prof_save(const char* dir, const char* name, const BrnDef* d, const int* v);   /* 0; the folder is made */
 int  prof_rename(const char* dir, const char* from, const char* to);  /* 0, 1 another one has that name, -1 failed */
 int  prof_delete(const char* dir, const char* name);          /* 0, -1 failed */
