@@ -31,7 +31,7 @@ check(m.get('version') == 1, 'version is not 1')
 cat, rooms = m['items'], m['rooms']
 RID = re.compile(r'^[1-9A][0-9A-F]{2}[0-9]$')
 KINDS = re.compile(r'^(weapon|ammo|health)/[a-z0-9]+$|^gunpowder/bowgun$|^(ink|document|special|none)$|^key/(consumable|reusable|removable)$')
-ROOM_F = {'name', 'rdts', 'twin', 'tags', 'requires2', 'nop', 'doors', 'items', 'exits'}
+ROOM_F = {'name', 'rdts', 'twin', 'tags', 'requires2', 'nop', 'noItems', 'doors', 'items', 'exits'}
 DOOR_F = {'id', 'altId', 'target', 'entranceId', 'kind', 'tags', 'segmentOrder', 'requires2', 'condition', 'randomize',
           'doorRando', 'offsets', 'rdts'}
 ITEM_F = {'itFlg', 'globalId', 'id', 'record', 'model', 'type', 'amount', 'offsets', 'nop', 'requires2', 'priority',
@@ -66,8 +66,10 @@ for k, r in rooms.items():
     check(set(r['tags']) <= {'begin', 'end', 'box', 'exclude', 'segment'}, 'room %s: tags %s' % (k, r['tags']))
     req_ok(r.get('requires2', []), k)
     check(set(r.get('nop', {})) <= set(r['rdts']), 'room %s: nop of another room file' % k)
+    check(all(cat.get(str(i), {}).get('kind', '').startswith('key/') for i in r.get('noItems', [])), 'room %s: noItems' % k)
 for be in m['beginEndRooms']:
     check(be['start'] in rooms and be['end'] in rooms, 'beginEndRooms %s' % be)
+check(rooms['1000'].get('noItems') == [104], "1000: the Hemostatic would start Rodrigo's scene in the pickup")
 check('begin' in rooms['1000']['tags'] and 'end' in rooms['A1E0']['tags'], 'begin / end tags')
 for a, b in (('1021', '1020'), ('1031', '1030'), ('5000', '5001'), ('5010', '5011'), ('7050', '7051')):
     check(seen_rdt.get(b) == a, 'the room files %s and %s are not one room (one place)' % (a, b))

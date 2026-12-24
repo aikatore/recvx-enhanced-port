@@ -48,7 +48,8 @@ items: the catalogue by item id. name (ReCvItemIds); kind: weapon/<k>, ammo/<k>,
 beginEndRooms: start and end room; doorRando filters (true: only with door rando, false: only without).
 rooms.<key>: name; rdts (every room file of the place, the key first: story cases, and Claire's/Chris's generator
   room); tags (begin, end, box, exclude = not door-randomized, segment = holds a segment end); requires2; nop
-  {rdt: [offset or "a-b"]} (script removed when doors are randomized); doors; items; exits.
+  {rdt: [offset or "a-b"]} (script removed when doors are randomized); noItems [item id] (keys never placed in the
+  room's slots: its script reacts at once to the item in the bag); doors; items; exits.
 doors[]: id (the trigger; 255 and up: a door that is script exits only, classic's 255); altId (a second trigger);
   target "ROOM:door" (the other side), or "ROOM"; entranceId (the entry position of its own room where a player
   coming through it appears); kind (locked: locked from this side, unblock, blocked, noreturn); tags (segment-end,
