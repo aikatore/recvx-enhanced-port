@@ -186,9 +186,15 @@ opens a tabbed screen of its own ("Case File", the same in both menu styles) und
   Random, then the models by game. It opens on the current choice; L1 / R1 go to the next game, Left / Right turn the page, a finger
   scrolls the list and a tap chooses.
   Models to Draw From opens the same page with check boxes: Select All, Deselect All, Default, and per game a row that
-  ticks all of it, with its count. A model not imported here is grey and says "Not Imported"; it can still be chosen. Set Everyone To
-  and Set All To write all rows below as Original or Random (Mixed: they differ) and ask before they replace a chosen model.
-  Rows without effect (a pool while nobody is on Random, Enemy Rates unless Enemy Selection is Custom) are grey and say why.
+  ticks all of it, with its count. A model not imported here is grey and says "Not Imported"; it can still be chosen. For enemies each game lists
+  its zombies and monsters first, then its people. Enemy Rates are grey unless Enemy Selection is Custom, and say so.
+- **Character Models** and **Enemy Models**, the first row of the two tabs, decide what stands below (`brn_ui.c` `bu_shown`):
+  Original, no model rows; Random, only the Random Models section (what is drawn from, and for characters Everyone
+  Different and Keep Their Look); Choose Individually, a row for each, and Random Models while somebody who draws from it is on Random.
+  The voices' row is there unless Character Models is Original, the enemy randomizer and its rates always. It is no option of the
+  definition: it is read from the rows (all Original, all Random, else Choose Individually), so profiles and run codes set it.
+  Choose Individually stays while the screen is open, and its choices come back after a look at Original or Random.
+  A group that is all Original or all Random is one line of CHANGES.
 - CHANGES lists what differs from the defaults, "old > new"; Confirm resets the row, RESET ALL OPTIONS all of them.
 
 Controls: Up / Down change the row and never a value. Left / Right change the value, held they repeat and then go in

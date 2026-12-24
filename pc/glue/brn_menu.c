@@ -92,7 +92,7 @@ static struct Brn {
     char names[PROF_MAX][PROF_NAME], prof[PROF_NAME], as[PROF_NAME];   /* prof: the one opened; as: the name to save under */
     int nprof, w[BRN_ITEMS], bad, left;   /* w: the opened profile's options; bad, left: prof_load's answer */
     uint64_t listed;                 /* when the folder was read */
-    int to;                          /* what the ASK_CAST / ASK_FOES question sets: BRN_LOOK_* */
+    BuModels models[2];              /* the characters', the enemies' selector */
     PickList page;                   /* the model page (lobby_pick.h): of option picking */
     PickRow entry[BRN_LOOK_MODELS + 16];
     int picking;
@@ -321,7 +321,7 @@ int pc_brn_code_locks(const char* code)   /* (the lobby's guest, lobby_glue.c) *
 /* ---------------------------------------------------------------- the screen */
 enum { VW_TAB, VW_PROF /* one profile */, VW_LOAD /* what loading it changes */ };
 enum { TY_NONE, TY_SEED, TY_SAVE, TY_RENAME };
-enum { ASK_NEED = 1, ASK_RESET, ASK_SAVE /* over a profile of that name */, ASK_DELETE, ASK_CAST, ASK_FOES };
+enum { ASK_NEED = 1, ASK_RESET, ASK_SAVE /* over a profile of that name */, ASK_DELETE };
 enum { ID_SEED = 1, ID_NEWSEED, ID_DIFF, ID_GO, ID_SHOWN, ID_RESET, ID_SAVE, ID_FOLDER, ID_COPY, ID_PASTE, ID_HINTS,
        ID_MORE, ID_LOAD, ID_OVER, ID_RENAME, ID_DELETE, ID_USE, ID_ALLCAST, ID_ALLFOES, ID_PROF = 100 /* + the profile */, ID_OPT = 1000 /* + the option */ };
 static const char* const tab_name[BT_COUNT] = { N_("RUN"), N_("DOORS"), N_("ITEMS"), N_("STARTING GEAR"), N_("ENEMIES"), N_("CHARACTERS"), N_("OTHER"), N_("CHANGES") };
@@ -411,32 +411,24 @@ static void head(const char* key, const char* value)
     CaseRow* r = case_row(&b->ui, CK_HEAD, -1, tr(upper(t, sizeof(t), key)));
     if (value) tr_snprintf(r->value, sizeof(r->value), "%s", value);
 }
-/* "Set Everyone To", "Set All To": every row of the group (bu_group; the characters' with the cutscenes' monsters) at once.
-   BRN_LOOK_ORIGINAL, BRN_LOOK_RANDOM, -1 they differ; picked: how many have a model somebody chose */
-static int all_look(int group, int* picked)
+/* "Character Models", "Enemy Models" (brn_ui.h BuModels): what stands below them */
+static const char* const choice_name[] = { N_("Original"), N_("Random"), N_("Choose Individually") };   /* (BU_ORIGINAL ..) */
+static int group_of(int id) { return id == ID_ALLCAST ? 1 : id == ID_ALLFOES ? 2 : 0; }
+static const char* group_name(int group) { return tr(group == 1 ? N_("Character Models") : N_("Enemy Models")); }
+static int choice(int group) { return bu_choice(&b->def, b->v, &b->models[group - 1], group); }
+static void choose(int group, int to)
 {
-    int k = -2;
-    *picked = 0;
-    for (int i = 0; i < b->def.n; i++) {
-        int g = bu_group(&b->def, i), one;
-        if (g != group && !(group == 1 && is_monsters(i))) continue;
-        one = !g ? b->v[i] ? BRN_LOOK_RANDOM : BRN_LOOK_ORIGINAL : brn_cfg_look(&b->def.item[i], b->v[i])->kind;
-        *picked += one > BRN_LOOK_RANDOM;
-        k = k == -2 || k == one ? one : -1;
-    }
-    return k == BRN_LOOK_ORIGINAL || k == BRN_LOOK_RANDOM ? k : -1;
+    bu_choose(&b->def, b->v, &b->models[group - 1], group, to);
+    b->dirty = 20;
+    host_log("biorand: %s: %s\n", group == 1 ? "character models" : "enemy models", choice_name[to]);
 }
-static void set_look(int group, int kind)
+static void loaded(void) { memset(b->models, 0, sizeof(b->models)); }   /* other values: the selectors follow them */
+static void choice_row(int group)
 {
-    for (int i = 0; i < b->def.n; i++)
-        if (bu_group(&b->def, i) == group) { b->v[i] = brn_cfg_model(&b->def.item[i], kind == BRN_LOOK_RANDOM ? "random" : "original"); touched(i); }
-        else if (group == 1 && is_monsters(i)) put(i, kind == BRN_LOOK_RANDOM);
-}
-static void all_row(int group)
-{
-    int n, k = all_look(group, &n);
-    CaseRow* r = case_row(&b->ui, CK_CHOICE, group == 1 ? ID_ALLCAST : ID_ALLFOES, tr(group == 1 ? N_("Set Everyone To") : N_("Set All To")));
-    tr_snprintf(r->value, sizeof(r->value), "%s", tr(k < 0 ? N_("Mixed") : look_name[k]));
+    CaseRow* r = case_row(&b->ui, CK_CHOICE, group == 1 ? ID_ALLCAST : ID_ALLFOES, group_name(group));
+    int k = choice(group);
+    tr_snprintf(r->value, sizeof(r->value), "%s", tr(choice_name[k]));
+    r->changed = k != BU_ORIGINAL;
 }
 static float frac(int item, int v) { int n = b->def.item[item].count; return n > 1 ? (float)v / (n - 1) : 0; }
 
@@ -491,21 +483,31 @@ static CaseRow* action(int id, const char* label)
     return r;
 }
 
-/* the options x and y (NULL: the defaults) have differently, a row for each: "y -> x"; add 0 only counts them */
+/* the options x and y (NULL: the defaults) have differently, a row for each: "y -> x"; add 0 only counts them. A
+   group of models that is all Original or all Random in x is one row, its selector's */
 static int diff_rows(const int* x, const int* y, int add)
 {
     static int def[BRN_ITEMS];
-    int n = 0;
+    int n = 0, one[2] = { bu_kind(&b->def, x, 1) != BU_SINGLY, bu_kind(&b->def, x, 2) != BU_SINGLY };   /* (2: its row is there) */
     if (!y) { brn_cfg_defaults(&b->def, def); y = def; }
     for (int t = BT_DOORS; t < BT_CHANGES; t++)
         for (int i = 0, first = 1; i < b->def.n; i++) {
             BuRow r;
             CaseRow* c;
+            int g = bu_models_of(&b->def, i, 1) ? 1 : bu_models_of(&b->def, i, 2) ? 2 : 0;
             if (bu_tab_of(&b->def, i) != t || bu_gated(&b->def, i) || bu_describe(&b->def, i, &r) || !differs(&r, x, y)) continue;
+            if (g && one[g - 1] && one[g - 1]++ > 1) continue;
             n++;
             if (!add) continue;
             if (first) head(tab_name[t], NULL);
             first = 0;
+            if (g && one[g - 1]) {
+                c = case_row(&b->ui, CK_DIFF, g == 1 ? ID_ALLCAST : ID_ALLFOES, group_name(g));
+                tr_snprintf(c->old, sizeof(c->old), "%s", tr(choice_name[bu_kind(&b->def, y, g)]));
+                tr_snprintf(c->value, sizeof(c->value), "%s", tr(choice_name[bu_kind(&b->def, x, g)]));
+                c->no_ok = b->view == VW_LOAD;
+                continue;
+            }
             c = case_row(&b->ui, CK_DIFF, ID_OPT + i, tr(r.text));
             if (r.suffix) tr_snprintf(c->suffix, sizeof(c->suffix), "%s", tr(r.suffix));
             row_val(&r, y, c->old, sizeof(c->old));
@@ -566,14 +568,14 @@ static void build(void)
         diff_rows(b->v, NULL, 1);
     } else {
         nlay = bu_layout(&b->def, page, b->all, b->v, b->keep, b->lay, &hidden);
+        if (page == BT_CAST || page == BT_ENEMIES) {
+            int g = page == BT_CAST ? 1 : 2;
+            choice_row(g);
+            nlay = bu_shown(&b->def, b->v, g, choice(g), b->lay, nlay);
+        }
         bu_shares(&b->def, b->v, share);
         if (nlay < BU_ROWS) b->lay[nlay].kind = BU_HEAD;   /* (option_row's sums end here) */
-        for (int i = 0, foes = 0; i < nlay; i++) {
-            const BuRow* o = &b->lay[i];
-            if (!i && page == BT_CAST) all_row(1);
-            if (o->kind != BU_HEAD && o->item[0] >= 0 && bu_group(&b->def, o->item[0]) == 2 && !foes++) all_row(2);
-            option_row(o, share);
-        }
+        for (int i = 0; i < nlay; i++) option_row(&b->lay[i], share);
         if (hidden) {
             tr_snprintf(t, sizeof(t), tr("SHOW %d MORE OPTIONS"), hidden);
             action(ID_MORE, t);
@@ -621,8 +623,8 @@ static void run_panel(CasePanel* p, int id)
         { ID_RENAME, N_("Give this profile another name.") },
         { ID_DELETE, N_("Delete this profile's file.") },
         { ID_USE, N_("Your options become the profile's. The seed stays.") },
-        { ID_ALLCAST, N_("Writes every character's row below: all Original or all Random.") },
-        { ID_ALLFOES, N_("Writes every enemy's row below: all Original or all Random. Only the look changes; moves, hits and sounds stay. Creatures not shaped like a person (dogs, spiders, bats) cannot be changed.") },
+        { ID_ALLCAST, N_("Original: everyone looks as in the original game. Random: everyone gets a random model. Choose Individually: a row for each character.") },
+        { ID_ALLFOES, N_("Original, random models, or a row for each enemy. Only the look changes; moves, hits and sounds stay. Creatures not shaped like a person (dogs, spiders, bats) cannot be changed.") },
     };
     int n;
     tr_snprintf(p->title, sizeof(p->title), "%s", case_at(&b->ui)->label);
@@ -632,6 +634,14 @@ static void run_panel(CasePanel* p, int id)
         n = diff_rows(b->w, b->v, 0);
         tr_snprintf(p->line[0], sizeof(p->line[0]), tr("Options changed: %d"), n);
         if (b->left) tr_snprintf(p->line[1], sizeof(p->line[1]), tr("Not known here, left out: %d"), b->left);
+    }
+    if ((n = group_of(id))) {
+        int k = bu_kind(&b->def, b->v, n), diff = case_at(&b->ui)->kind == CK_DIFF;
+        if (diff) tr_snprintf(p->line[0], sizeof(p->line[0]), tr("Now: %s"), tr(choice_name[k]));
+        if (diff && b->view == VW_LOAD) tr_snprintf(p->line[1], sizeof(p->line[1]), tr("Profile: %s"), tr(choice_name[bu_kind(&b->def, b->w, n)]));
+        else tr_snprintf(p->line[diff], sizeof(p->line[diff]), tr("Default %s"), tr(choice_name[BU_ORIGINAL]));
+        if (diff && !b->view) snprintf(p->ok, sizeof(p->ok), "%s", N_("Reset"));
+        p->def = !diff;
     }
     if (id == ID_LOAD && b->bad) tr_snprintf(p->why, sizeof(p->why), "%s", tr(b->bad == -1 ? N_("This file cannot be read.") : b->bad == -2 ? N_("This file is too large for a profile.") :
                                                                              N_("This file is damaged or no profile.")));
@@ -760,6 +770,7 @@ static void typed(int kind, const char* text)
 static void reset_all(void)
 {
     brn_cfg_defaults(&b->def, b->v);
+    loaded();
     save();
     say(tr("Every option is at its default."));
     host_log("biorand: all options reset\n");
@@ -773,7 +784,6 @@ static void answer(int ask, int yes)
         for (int i; (i = need_of(b->need)) >= 0;) { b->v[i] = 1; touched(i); }
     } else if (ask == ASK_RESET) reset_all();
     else if (ask == ASK_SAVE) save_as(b->as);
-    else if (ask == ASK_CAST || ask == ASK_FOES) set_look(ask == ASK_CAST ? 1 : 2, b->to);
     else if (ask == ASK_DELETE) {
         int bad = prof_delete(b->dir, b->prof);
         tr_snprintf(t, sizeof(t), tr(bad ? N_("The profile \"%s\" could not be deleted.") : N_("\"%s\" deleted.")), b->prof);
@@ -819,6 +829,7 @@ static void paste_end(const char* text)
         return;
     }
     bu_order(&b->def, b->v);
+    loaded();
     b->seed = (int)(seed & SEED_MAX);
     save();
     tr_snprintf(t, sizeof(t), tr("Seed %d and options pasted."), b->seed);
@@ -907,9 +918,10 @@ static void pick_open(int item)
     }
     for (int g = -1; g < BRN_GAMES; g++) {
         if (pool) pick_row(PK_GAME - 1 - g, tr(pick_game[g + 1]), pick_game[g + 1]);
-        for (int m = 1; m <= brn_look_models(); m++) {
+        for (int k = 0; k < 2 * brn_look_models(); k++) {   /* (the enemies' lists: a game's zombies and monsters, then its people) */
+            int m = k % brn_look_models() + 1, late = k >= brn_look_models();
             PickRow* r;
-            if (!bu_offered(m) || brn_look_game(m) != g) continue;
+            if (!bu_offered(m) || brn_look_game(m) != g || late != (foes && catalog_by_num(m)->tags & CT_HUMAN)) continue;
             if (l->kind == BRN_LOOK_MODEL && l->num == m) p->cur = p->n;
             r = pick_row(m, brn_look_name(m, name, sizeof(name)), pick_game[g + 1]);
             r->chr = catalog_chr(catalog_by_num(m));
@@ -923,24 +935,19 @@ static void pick_open(int item)
 
 static void change(const CaseEvent* e)
 {
-    int item, d = e->dir < 0 ? -1 : 1, i;
+    int item, d = e->dir < 0 ? -1 : 1, i, g;
     const CaseRow* c = case_at(&b->ui);
     const BuRow* r = option_at(&item);
     char t[200];
+    if (c->kind == CK_DIFF) return;
     if (!r) {
         if (c->id == ID_DIFF) pc_newgame_difficulty((difficulty() + d + 3) % 3);
         else if (c->id == ID_SHOWN) set_all(!b->all);
-        else if (c->id == ID_ALLCAST || c->id == ID_ALLFOES) {
-            int g = c->id == ID_ALLCAST ? 1 : 2;
-            b->to = all_look(g, &i) == BRN_LOOK_RANDOM ? BRN_LOOK_ORIGINAL : BRN_LOOK_RANDOM;
-            if (i) { case_ask(&b->ui, c->id == ID_ALLCAST ? ASK_CAST : ASK_FOES, c->label, tr("This replaces the models you chose. Go on?"), tr("YES"), tr("NO"), 0); CallSystemSe(0, 3); return; }
-            set_look(g, b->to);
-        }
+        else if ((g = group_of(c->id))) choose(g, (choice(g) + d + 3) % 3);
         else return;
         CallSystemSe(0, 2);
         return;
     }
-    if (c->kind == CK_DIFF) return;
     if (need_of(item) >= 0) {   /* locked: what it needs, offered */
         b->ui.drag = 0;
         b->need = item;
@@ -965,10 +972,11 @@ static void change(const CaseEvent* e)
 
 static void to_default(void)
 {
-    int item;
+    int item, g = group_of(case_at(&b->ui)->id);
     const BuRow* r = option_at(&item);
-    if (!r || b->view) return;
-    if (r->kind == BU_PAIR) for (int k = 0; k < 2; k++) { b->v[r->item[k]] = b->def.item[r->item[k]].def; touched(r->item[k]); }
+    if ((!r && !g) || b->view) return;
+    if (g) choose(g, BU_ORIGINAL);
+    else if (r->kind == BU_PAIR) for (int k = 0; k < 2; k++) { b->v[r->item[k]] = b->def.item[r->item[k]].def; touched(r->item[k]); }
     else { b->v[item] = b->def.item[item].def; touched(item); }   /* (a table: the marked box) */
     CallSystemSe(0, 3);
 }
@@ -979,8 +987,8 @@ static int chosen(void)   /* Confirm on the row; 1: out of the screen's rows (th
     char t[200];
     int id = c->id, n;
     CaseEvent e = { CE_CHANGE, 1, 0, 0, 0, 0 };
-    if (id >= ID_OPT && c->kind == CK_DIFF) { to_default(); return 0; }
-    if (id >= ID_OPT || id == ID_DIFF || id == ID_SHOWN) { change(&e); return 0; }
+    if (c->kind == CK_DIFF) { to_default(); return 0; }
+    if (id >= ID_OPT || id == ID_DIFF || id == ID_SHOWN || group_of(id)) { change(&e); return 0; }
     if (id == ID_COPY || id == ID_HINTS) { run_code(id); return 0; }
     if (id == ID_LOAD && b->bad) { CallSystemSe(0, 1); return 0; }
     CallSystemSe(0, 3);
@@ -1013,6 +1021,7 @@ static int chosen(void)   /* Confirm on the row; 1: out of the screen's rows (th
         break;
     case ID_USE:
         memcpy(b->v, b->w, sizeof(b->v));
+        loaded();
         save();
         go_view(VW_TAB, prof_id(b->prof));
         tr_snprintf(t, sizeof(t), tr("Options of \"%s\" loaded."), b->prof);

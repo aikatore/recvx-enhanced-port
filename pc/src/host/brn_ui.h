@@ -18,6 +18,16 @@ int  bu_offered(int num);
 int  bu_pool(const BrnDef* d, int item, int v, BrnSet* s);    /* how many */
 int  bu_pool_value(const BrnDef* d, int item, const BrnSet* s);   /* the value for s: the default's when it is that, else the models one by one */
 
+/* "Character Models" (group 1: the persons and cast/monsters) and "Enemy Models" (group 2), the selector over a group's
+   rows. It is no option: bu_kind reads it from the values. BuModels keeps, for a visit of the screen, that Choose
+   Individually was picked (it stays then, whatever the rows are on), and the rows' values while another choice is on */
+enum { BU_ORIGINAL, BU_RANDOM, BU_SINGLY };
+typedef struct BuModels { int singly, have, old[BRN_ITEMS]; } BuModels;   /* (all zero: a new visit, other values loaded) */
+int  bu_models_of(const BrnDef* d, int item, int group);
+int  bu_kind(const BrnDef* d, const int* v, int group);
+int  bu_choice(const BrnDef* d, const int* v, BuModels* m, int group);
+void bu_choose(const BrnDef* d, int* v, BuModels* m, int group, int to);
+
 /* the tabs; BT_OTHER: pages of the definition this version has no tab for (none today, then the tab is not shown) */
 enum { BT_RUN, BT_DOORS, BT_ITEMS, BT_GEAR, BT_ENEMIES, BT_CAST, BT_OTHER, BT_CHANGES, BT_COUNT };
 
@@ -45,6 +55,10 @@ int  bu_describe(const BrnDef* d, int item, BuRow* r);        /* the row an opti
 /* tab's rows; all 0: the Simple view, which leaves out the detail options but those v has changed and those keep names
    (keep may be NULL); *hidden: the rows left out */
 int  bu_layout(const BrnDef* d, int tab, int all, const int* v, const unsigned char* keep, BuRow* out, int* hidden);
+
+/* those rows as a group's selector (its tab: ENEMIES, CHARACTERS) leaves them, its own first; how many are left:
+   BU_ORIGINAL no model, nothing of the draw, no voices' row; BU_RANDOM no model; BU_SINGLY the draw's while somebody is on Random */
+int  bu_shown(const BrnDef* d, const int* v, int group, int choice, BuRow* r, int n);
 
 /* A pair's ends never pass each other, everywhere by the same rule: an end stops at the other one. bu_set: v[item] set to
    idx as far as that and its range go, 1 when it changed. bu_order: values from a file or a run code whose max is below

@@ -156,6 +156,32 @@ int bu_layout(const BrnDef* d, int tab, int all, const int* v, const unsigned ch
     return o.n;
 }
 
+static int on_random(const BrnDef* d, const int* v, int group);
+int bu_shown(const BrnDef* d, const int* v, int group, int choice, BuRow* r, int n)
+{
+    BuRow t[BU_ROWS];
+    int out = 0, draw = choice == BU_RANDOM || (choice == BU_SINGLY && on_random(d, v, group));
+    memcpy(t, r, sizeof(*r) * (size_t)n);
+    for (int first = 1; first >= 0; first--) {
+        const char *head = NULL, *at = NULL;   /* a row's heading, and the one the row before it stands under */
+        for (int i = 0; i < n; i++) {
+            const char* id;
+            int model, rnd;
+            if (t[i].kind == BU_HEAD) { head = t[i].text; continue; }
+            id = d->item[t[i].item[0]].id;
+            model = bu_models_of(d, t[i].item[0], group);
+            rnd = !strcmp(id, group == 2 ? "looks/enemy/pool" : "looks/pool") || !strcmp(id, "looks/unique") || !strcmp(id, "looks/change");
+            if ((model || rnd) != first || (model && choice != BU_SINGLY) || (rnd && !draw)) continue;
+            if (!strcmp(id, "voices/random") && choice == BU_ORIGINAL) continue;
+            if (group == 2 && first) head = rnd ? N_("RANDOM MODELS") : NULL;   /* (the selector is the heading of the enemies') */
+            if (head && head != at) r[out++] = (BuRow){ BU_HEAD, head, NULL, { -1, -1 } };
+            at = head;
+            r[out++] = t[i];
+        }
+    }
+    return out;
+}
+
 /* ---------------------------------------------------------------- a pair's ends */
 int bu_set(const BrnDef* d, int* v, int item, int idx)
 {
@@ -186,12 +212,47 @@ int bu_group(const BrnDef* d, int item)
     if (d->item[item].type != BRN_MODEL || bu_is_pool(d, item)) return 0;
     return strncmp(d->item[item].id, "looks/enemy/", 12) ? 1 : 2;
 }
+int bu_models_of(const BrnDef* d, int item, int group) { return bu_group(d, item) == group || (group == 1 && !strcmp(d->item[item].id, "cast/monsters")); }
+int bu_kind(const BrnDef* d, const int* v, int group)
+{
+    int k = -1;
+    for (int i = 0; i < d->n; i++) {
+        int one;
+        if (!bu_models_of(d, i, group)) continue;
+        if (d->item[i].type != BRN_MODEL) one = v[i] ? BU_RANDOM : BU_ORIGINAL;
+        else switch (brn_cfg_look(&d->item[i], v[i])->kind) {
+            case BRN_LOOK_DEFAULT: case BRN_LOOK_ORIGINAL: one = BU_ORIGINAL; break;
+            case BRN_LOOK_RANDOM: one = BU_RANDOM; break;
+            default: return BU_SINGLY;
+        }
+        if (k >= 0 && k != one) return BU_SINGLY;
+        k = one;
+    }
+    return k < 0 ? BU_ORIGINAL : k;
+}
+int bu_choice(const BrnDef* d, const int* v, BuModels* m, int group)
+{
+    int k = bu_kind(d, v, group);
+    if (k == BU_SINGLY) m->singly = 1;
+    return m->singly ? BU_SINGLY : k;
+}
+void bu_choose(const BrnDef* d, int* v, BuModels* m, int group, int to)
+{
+    if (bu_choice(d, v, m, group) == to) return;
+    if (m->singly) memcpy(m->old, v, sizeof(m->old)), m->have = 1;
+    m->singly = to == BU_SINGLY;
+    for (int i = 0; i < d->n; i++) {
+        if (!bu_models_of(d, i, group)) continue;
+        if (to == BU_SINGLY) { if (m->have) v[i] = m->old[i]; }
+        else v[i] = d->item[i].type != BRN_MODEL ? to == BU_RANDOM : brn_cfg_model(&d->item[i], to == BU_RANDOM ? "random" : "original");
+    }
+}
 static int custom_rates(const BrnDef* d, const int* v)
 {
     int i = brn_def_find(d, "enemies/selection");
     return i >= 0 && d->item[i].type == BRN_DROPDOWN && !strcmp(d->item[i].opt[v[i]], "Custom");
 }
-static int on_random(const BrnDef* d, const int* v, int group)   /* somebody of it is */
+static int on_random(const BrnDef* d, const int* v, int group)   /* somebody who draws from its pool is (the cutscenes' monsters: from the enemies') */
 {
     int m = brn_def_find(d, "cast/monsters");
     if (group == 2 && m >= 0 && v[m]) return 1;
@@ -204,8 +265,6 @@ const char* bu_idle(const BrnDef* d, const int* v, int item)
     if (!strncmp(id, "inventory/weapons/pool/", 23) || !strncmp(id, "inventory/weapons/ammo/", 23))
         return start_weapons(d, v) == 0 ? N_("No effect while Starting Weapons is 0.") : NULL;
     if (!strncmp(id, "enemies/rate/", 13)) return custom_rates(d, v) ? NULL : N_("No effect unless Enemy Selection is Custom.");
-    if (!strcmp(id, "looks/enemy/pool")) return on_random(d, v, 2) ? NULL : N_("No effect while no enemy is on Random.");
-    if (!strcmp(id, "looks/pool") || !strcmp(id, "looks/unique") || !strcmp(id, "looks/change")) return on_random(d, v, 1) ? NULL : N_("No effect while no character is on Random.");
     return NULL;
 }
 
