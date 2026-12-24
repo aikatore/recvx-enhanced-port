@@ -363,7 +363,7 @@ void brn_looks_draw(const BrnLooks* o, unsigned scene, short num[BRN_ROLES])
         person[n++] = m <= 0 ? brn_role_name[r] : person_of(m)->person == 1 ? models[m - 1].character : NULL;
     }
     for (int r = 0; r < BRN_ROLES; r++) {
-        uint64_t h = mix(mix(mix(o->seed) + (uint64_t)r) + (r == BRN_ROLE_PLAYER ? 0 : scene)), best[2] = { 0, 0 };
+        uint64_t h = mix(mix(mix(o->seed) + (uint64_t)r) + (r <= BRN_ROLE_CHRIS ? 0 : scene)), best[2] = { 0, 0 };
         int got[2] = { 0, 0 };   /* 0: the best still free, 1: of all */
         if (num[r] != BRN_DRAW_POOL) continue;
         for (int m = 1; m <= MODELS; m++) {
@@ -391,7 +391,7 @@ int brn_looks_ini(const BrnLooks* o, int each, char* out, size_t cap)
 #define PUT(...) do { int k_ = snprintf(out + at, cap - at, __VA_ARGS__); if (k_ < 0 || (size_t)k_ >= cap - at) return -1; at += (size_t)k_; } while (0)
     PUT("looks_seed = %u\nlooks_unique = %d\nlooks_each = %d\n", o->seed, !!o->unique, !!each);
     for (int r = 0; r < BRN_ROLES; r++) {
-        if (each && r != BRN_ROLE_PLAYER && o->role[r].num == BRN_DRAW_POOL) {
+        if (each && r > BRN_ROLE_CHRIS && o->role[r].num == BRN_DRAW_POOL) {
             PUT("pool_%s = ", brn_role_name[r]);
             for (int b = 0; b <= MODELS / 8; b++) PUT("%02x", (unsigned)(o->role[r].pool.w[b / 4] >> b % 4 * 8 & 0xFF));
             PUT("\n");

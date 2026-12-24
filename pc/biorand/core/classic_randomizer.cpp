@@ -174,7 +174,7 @@ namespace brn
                 _log.Linef("looks/%s: no model left to draw from (are the games ticked?): as without the option", brn_role_name[r]);
             if (!num[r])
                 continue;
-            bool room = each && r != BRN_ROLE_PLAYER && o.role[r].num == BRN_DRAW_POOL;
+            bool room = each && r > BRN_ROLE_CHRIS && o.role[r].num == BRN_DRAW_POOL;
             std::string t = room ? "new in every room" : num[r] > 0 ? brn_look_id(num[r]) : "original";
             _mod.SetText(std::string("looks/") + brn_role_name[r], t);
             _log.Linef("looks/%s: %s", brn_role_name[r], t.c_str());

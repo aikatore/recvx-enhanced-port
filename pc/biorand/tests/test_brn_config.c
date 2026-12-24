@@ -11,7 +11,7 @@
 #include <string.h>
 
 static int fails;
-#define GOLDEN_DRAWS 0xed196c5ea856bb44ull
+#define GOLDEN_DRAWS 0xf4054c0093382290ull
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); fails++; } } while (0)
 
 static BjNode* parse(const char* s) { char err[96]; return bj_parse(s, strlen(s), err, sizeof(err)); }
@@ -289,11 +289,11 @@ static void draws(void)
     }
     printf("draws: %016llx\n", (unsigned long long)sum);
     CHECK(sum == GOLDEN_DRAWS);
-    /* the player keeps the look in every scene, the others do not */
+    /* those who are played keep their look in every scene, the others do not */
     brn_looks_make(&o, role, &pool, 15, 1, 5);
     brn_looks_draw(&o, 1, a);
     brn_looks_draw(&o, 2, b);
-    CHECK(a[BRN_ROLE_PLAYER] == b[BRN_ROLE_PLAYER] && memcmp(a, b, sizeof(a)));
+    CHECK(!memcmp(a, b, (BRN_ROLE_CHRIS + 1) * sizeof(a[0])) && memcmp(a, b, sizeof(a)));
     /* a role's own setting does not move the others (their person aside), games not ticked are not drawn */
     CHECK(!brn_looks_make(&o, role, &pool, 0, 1, 5));
     brn_looks_draw(&o, 0, a);

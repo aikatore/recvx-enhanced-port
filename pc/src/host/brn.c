@@ -3,6 +3,8 @@
 #include "brn.h"
 #include "modpack.h"
 #include "biorand.h"
+#include "actors.h"
+#include "catalog.h"
 #include "fileio.h"
 #include "../import/chd.h"
 #include "../../biorand/capi.h"
@@ -180,6 +182,43 @@ unsigned brn_seed(int what, unsigned fallback)
     return brn_playing() && pack_ini()->have_seed >> what & 1 ? pack_ini()->seed_of[what] : fallback;
 }
 int brn_opt(int what, int fallback) { return brn_playing() && pack_ini()->opt[what] >= 0 ? pack_ini()->opt[what] : fallback; }
+
+unsigned brn_looks_key(void)
+{
+    const ModIni* m = pack_ini();
+    const unsigned char* b = (const unsigned char*)&m->looks;
+    unsigned h = 2166136261u ^ (unsigned)m->looks_each;
+    if (!brn_playing() || !brn_looks_any(&m->looks)) return 0;
+    for (size_t i = 0; i < sizeof(m->looks); i++) h = (h ^ b[i]) * 16777619u;
+    return h ? h : 1;
+}
+int brn_look_own(int c) { return brn_playing() && (c == 0 || c == 1) && pack_ini()->look[BRN_ROLE_CLAIRE + c]; }
+int brn_look(int c, int room)
+{
+    static short num[BRN_ROLES];   /* the last room's draw ("New Each Scene"), and of what */
+    static unsigned key;
+    static int at = -1;
+    static unsigned char said[BRN_LOOK_MODELS / 8];
+    const ModIni* m = pack_ini();
+    const CatalogModel* md;
+    int r = BRN_ROLE_CLAIRE + c, n, chr;
+    if (!brn_playing() || c < 0 || r >= BRN_ROLES) return -1;
+    if (r <= BRN_ROLE_CHRIS) n = m->look[r] ? m->look[r] : m->look[BRN_ROLE_PLAYER];
+    else if (!m->looks_each || room < 0 || m->looks.role[r].num != BRN_DRAW_POOL) n = m->look[r];
+    else {
+        unsigned k = brn_looks_key();
+        if (k != key || room != at) { brn_looks_draw(&m->looks, (unsigned)room + 1, num); key = k; at = room; }
+        n = num[r];
+    }
+    if (n == BRN_DRAW_DEFAULT) return -1;
+    if (n == BRN_DRAW_ORIGINAL || !(md = catalog_by_num(n))) return 0;
+    if ((chr = catalog_chr(md)) >= 0) return chr;
+    if (!(said[n / 8] >> n % 8 & 1)) {
+        said[n / 8] |= (unsigned char)(1u << n % 8);
+        host_log("biorand: %s's look %s is not imported here: the original\n", brn_role_name[r], md->id);
+    }
+    return 0;
+}
 
 void brn_stop(void) { if (brn_playing()) { brn_game(0); biorand_scan(); } }
 

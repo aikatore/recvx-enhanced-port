@@ -296,16 +296,28 @@ static int picks(unsigned int* w)
     return (w[0] & 0xFF000000u) == BR_APPEAR_ON && (int)(w[0] & 0xFFFFFF) > 0;
 }
 
+/* a native run's look for Claire or Chris (0, 1: its looks/ options, brn.h brn_look; Steve and Wesker played: as without
+   them) counts until one is chosen in game: BR_APPEAR_DROP in the save word (only ever in such a run's saves), a guest's its own */
+#define BR_APPEAR_DROP 0x44000000u
+static int run_look(int ply)
+{
+    if (!sys || ply < 0 || ply > 1 || (!pc_in_game() && !coop_is_guest()) || brn_look(ply, -1) < 0) return 0;
+    return coop_is_guest() ? !guest_dropped : sys->itm[BR_APPEAR] != BR_APPEAR_DROP;
+}
+
 int pc_biorand_appear(int ply)
 {
     unsigned int w[2];
     int chr;
+    if (ply < 0) ply = sys ? sys->ply_id & 3 : 0;
+    if (run_look(ply)) return brn_look(ply, -1);
     if (!picks(w)) return -1;
     chr = (int)(w[0] & 0xFFFFFF);
-    if (ply < 0) ply = sys->ply_id & 3;
     if (ply && (w[1] & 0xFF000000u) == BR_APPEAR_ON && (int)(w[1] >> (ply == 2 ? 12 : 0) & 0xFFF) > 0) chr = (int)(w[1] >> (ply == 2 ? 12 : 0) & 0xFFF);   /* Chris's (Wesker: his), Steve's */
     return chr <= COOP_CHR_MAX || chr - COOP_CHR_IMPORT < __atomic_load_n(&actor_import_n, __ATOMIC_ACQUIRE) ? chr : -1;   /* (an import no longer listed: the user's) */
 }
+
+int pc_appear_run_own(int c) { return run_look(c) && brn_look_own(c); }
 
 int pc_appear_separate(void)
 {
@@ -316,9 +328,13 @@ int pc_appear_separate(void)
 
 void pc_biorand_appear_drop(void)
 {
-    if (pc_biorand_appear(0) < 0) return;
+    int run = run_look(0) || run_look(1);
+    if (pc_biorand_appear(0) < 0 && !run) return;
     if (coop_is_guest()) guest_dropped = 1;
-    else sys->itm[BR_APPEAR] = sys->itm[BR_APPEAR2] = 0;
+    else {
+        sys->itm[BR_APPEAR] = run ? BR_APPEAR_DROP : 0;
+        sys->itm[BR_APPEAR2] = 0;
+    }
     host_log("appear: a look chosen in game; this game's random picks dropped\n");
 }
 

@@ -118,6 +118,7 @@ const char* pc_biorand_ask(int line);              /* the warning's lines 0..2 (
 void pc_biorand_appear_new(void);                  /* a new game: picked now into the save words, or none */
 int  pc_biorand_appear(int ply);                   /* in game: the picked "You appear as" chr of character ply (0 Claire, 1 Chris, 2 Steve, 3 as Chris; -1 the one played now), -1 none */
 void pc_biorand_appear_drop(void);                 /* the user chose a look in game: this game's picks go */
+int  pc_appear_run_own(int c);                      /* a native run's own setting for Claire (0) or Chris (1) counts now: a look of their own */
 int  pc_appear_separate(void);                     /* Claire and Chris have looks of their own: this game's random looks per
                                                       character, else "Character Models" Per Character (the new menu's Separate Looks) */
 /* the picks for seed (3: Claire, Chris, Steve's section; Per Character, else one) as the game makes them: 0 none (an empty

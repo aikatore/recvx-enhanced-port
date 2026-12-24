@@ -102,7 +102,9 @@ int modini_parse(const char* text, size_t n, ModIni* m)
             else if (!SDL_strcasecmp(l, "ignore")) SDL_strlcpy(m->ignore, v, sizeof(m->ignore));
         } else if (sec == S_RUN) {
             char* e;
-            if (!SDL_strcasecmp(l, "generator")) SDL_strlcpy(m->generator, v, sizeof(m->generator));
+            int look = brn_looks_line(&m->looks, &m->looks_each, l, v);
+            if (look) bad += look < 0;
+            else if (!SDL_strcasecmp(l, "generator")) SDL_strlcpy(m->generator, v, sizeof(m->generator));
             else if (!SDL_strcasecmp(l, "config")) SDL_strlcpy(m->config, v, sizeof(m->config));
             else if (!SDL_strcasecmp(l, "rooms_size")) {
                 unsigned long long s = strtoull(v, &e, 10);
@@ -144,6 +146,7 @@ int modini_parse(const char* text, size_t n, ModIni* m)
             }
         }
     }
+    brn_looks_draw(&m->looks, 0, m->look);
     return bad;
 }
 
