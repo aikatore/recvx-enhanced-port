@@ -448,13 +448,20 @@ int pc_cast_shot_se(int w)
    PlItemCheck). BioRand puts another item on the sniper rifle's spot, the pickup still sets it_flg 276, and the
    player held a sniper rifle not in the bag (the bag slot in the hand stays the old weapon's, so its rounds). With
    BioRand a weapon the player's bag (words 1..11) does not hold is not put in the hand: the weapon held stays (its
-   files and sounds unchanged). 1: skip. */
+   files and sounds unchanged). 1: skip.
+   Also Rodrigo's scene in 0000, whose first step is this op (the lighter in the hand), then etc_idx = 0. It starts at once
+   with the hemostatic and the lighter in the bag, so in the same script pass as the pickup when a run put the hemostatic
+   into that room (generator 0.6.2 and older; the map's noItems keeps it out since). "At a trigger" (cb_flg 0x100) is then
+   still set from the pickup, and with random doors the run's door block behind the scene's takes it for the action button
+   at trigger 0, the cell block's door: the room changed under the running scene and the game crashed in
+   bhInitRoomChangePlayer. The scene has nobody at a trigger. */
 int pc_biorand_arms_skip(int w)
 {
     /* the item of each weapon number (sub1.c WeaponSet, the other way round; 3 also 131, its other handgun) */
     static const unsigned char item[23] = { 0, 55, 8, 5, 9, 10, 32, 33, 34, 142, 7, 4, 2, 3, 6, 6, 6, 6, 11, 7, 1, 0, 0 };
     const unsigned int* bag;
     int i, id;
+    if (w == 1 && brn_playing() && sys && sys->stg_no == 0 && sys->rom_no == 0) sys->cb_flg &= ~0x100;
     if (w <= 0 || w >= 23 || !item[w] || !sys || !pack_behaviour(BH_ARMS_SKIP)) return 0;
     bag = &sys->itm[sys->ply_id * 16];
     for (i = 1; i < 12; i++)
