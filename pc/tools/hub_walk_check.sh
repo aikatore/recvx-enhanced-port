@@ -58,8 +58,11 @@ echo "$walks" | { while read -r x z a y f rest; do
     warp="$warp${warp:+,}1:90:$((60 + 330 * k)):$x:$z:$a:$y:$f"; k=$((k + 1))
 done; echo "$warp" > "$tmp/warp"; echo "$k" > "$tmp/n"; }
 n=$(cat "$tmp/n")
+# Up only from presented frame 340, some 50 after the first warp (hub frame 60, about presented frame 291): held from the
+# start, a player whom the clock put on a spawn point near the main stairs was climbing them at the warp, and the climb went
+# on there, out of the hall. Walk 1 (so some 9 s long) needs about 230 of its 330 frames.
 env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy RECVX_SKIP_MOVIES=1 RECVX_UPDATE_CHECK=0 RECVX_MODS="$tmp/mods" \
-    RECVX_HUB=127.0.0.1:48401 RECVX_HUB_TEST=1 RECVX_WARP="$(cat "$tmp/warp")" RECVX_NOCLIP=0:0 RECVX_INPUT=1:up \
+    RECVX_HUB=127.0.0.1:48401 RECVX_HUB_TEST=1 RECVX_WARP="$(cat "$tmp/warp")" RECVX_NOCLIP=0:0 RECVX_INPUT=340:up \
     RECVX_EXIT_FRAME=$((60 + 330 * n + 450)) \
     timeout -s KILL 900 "$bin/recvx" "$iso" --skip-intro --size 320x240 --save-dir "$tmp/save" --log="$tmp/log.txt" > "$tmp/out.txt" 2>&1
 # per walk (the lines from its warp to the next): the farthest it got on its axis, any spawn placement in between
