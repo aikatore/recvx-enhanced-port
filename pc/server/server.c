@@ -25,6 +25,8 @@ typedef struct Member {
     uint32_t ping_id;           /* the last PING sent (docs/SERVER.md "Session history") */
     uint64_t ping_ms;           /* ... when (0: none outstanding) */
     uint8_t pings, pongs;       /* PINGs sent and answered (counting to 255): a game that never answers gets 3 */
+    double reqs;                /* its own request budget (member_ok; full again after a take-over) */
+    uint64_t req_ms;
 } Member;
 
 /* round trips server <-> one side of a room, in ms. jitter: the mean change from one to the next */
@@ -48,6 +50,7 @@ typedef struct Room {
     Ping ping[2];               /* the session history (state format 2): round trips of the host, of the joiners */
     uint64_t joined_ms, partner_ms, relay_ms;   /* the joiner's arrival (0: none now); time with a partner, time relayed (before now) */
     uint32_t joins;             /* partners that joined */
+    uint64_t alone_ms;          /* since when it has no partner (idle_room; after a take-over: since then) */
 } Room;
 
 /* a finished room (docs/SERVER.md "Session history"): no code, no address */
@@ -67,21 +70,24 @@ static const char* const hist_why[HIST_WHYS] = { "host", "timeout", "replaced" }
 typedef struct Recent { char code[RDV_CODE_LEN + 1]; uint64_t until; } Recent;   /* closed codes in their grace period */
 
 /* Two tables per source address (docs/SERVER.md "Amplification and flood protection"):
-   * Pre: flood control for everything that is not RELAY, before any check (HELLO comes from
-     anywhere, spoofed or not). Direct-mapped, a collision overwrites: all it guards is how many
-     replies an address gets, and the global requests_total_per_sec caps that too.
-   * Addr: addresses that proved they receive our replies (a valid cookie or token): failed joins,
-     the relay budget. Open addressing over PROBE slots; an entry is only replaced when it has been
+   * Pre: flood control for what nothing vouches for yet (HELLO, a wrong cookie or token: from
+     anywhere, spoofed or not), per address and port, so that datagrams forged in a player's
+     address do not use up what its game's port gets. Direct-mapped, a collision overwrites: all it
+     guards is how many replies an address gets, never larger than the request.
+   * Addr: addresses that proved they receive our replies (a valid cookie or token): their CREATEs
+     and JOINs (these alone count toward requests_total_per_sec), failed joins, the relay budget. Open addressing over PROBE slots; an entry is only replaced when it has been
      idle for 2 minutes (by then every budget in it has refilled anyway), so neither a collision
      nor a flood of new addresses can give an address its failures or budget back. A full
      neighbourhood refuses the newcomer instead (fail closed, counted as busy). */
-typedef struct Pre { uint8_t ip[16]; int used; double tokens; uint64_t last_ms, log_ms, welcome_ms; uint16_t welcome_port; } Pre;   /* welcome: the last WELCOME (a round trip to the CREATE / JOIN; not carried over) */
+typedef struct Pre { uint8_t ip[16]; uint16_t port; int used; double tokens; uint64_t last_ms, log_ms, welcome_ms; } Pre;   /* welcome: the last WELCOME (a round trip to the CREATE / JOIN; it and the port are not carried over) */
 typedef struct Addr {
     uint8_t ip[16];
     int used, fails, creates;
     uint64_t seen_ms, fail_start, log_ms, create_start;
     double rbytes, rdgrams;     /* the address's relay budget: outlives its rooms and memberships */
     uint64_t rfill;
+    double reqs;                /* its CREATEs and JOINs (addr_ok; full again after a take-over) */
+    uint64_t req_ms;
 } Addr;
 #define PRE_N 4096
 #define ADDR_N 8192
@@ -133,6 +139,7 @@ void srv_defaults(SrvConfig* c)
     c->total_kbps = 25600;  /* 25 MB/s (~210 Mbit/s): ~150 busy relayed rooms; raise it for a bigger line */
     c->total_pps = 50000;
     c->room_timeout_s = 30;
+    c->idle_room_s = 600;
     c->member_timeout_s = 10;   /* games send a keepalive every 3 s: a crashed joiner's place is free after 10 s */
     c->grace_s = 120;
     c->verbose = 0;
@@ -281,11 +288,19 @@ static void send_err(const RdvAddr* to, int err, const uint8_t* salt)
 }
 
 /* a keyed hash (the per-run secret): nobody can aim addresses at one slot on purpose */
-static uint32_t ip_hash(const RdvAddr* a)
+static uint32_t hash(const uint8_t* b, int n)
 {
     uint8_t h[4];
-    crypto_blake2b_keyed(h, 4, secret, 32, a->ip, 16);
+    crypto_blake2b_keyed(h, 4, secret, 32, b, n);
     return (uint32_t)h[0] | (uint32_t)h[1] << 8 | (uint32_t)h[2] << 16 | (uint32_t)h[3] << 24;
+}
+static uint32_t ip_hash(const RdvAddr* a) { return hash(a->ip, 16); }
+
+static double bucket(double v, uint64_t* at, uint64_t now, double rate, double cap)
+{
+    v += (now - *at) * rate / 1000.0;
+    *at = now;
+    return v > cap ? cap : v;
 }
 
 /* a verified address's entry (NULL: the table is full around it - refuse) */
@@ -317,37 +332,64 @@ static Addr* member_addr(Member* s, uint64_t now)
     }
 }
 
-static int rate_ok(const RdvAddr* a, uint64_t now)
+/* one request from a budget of requests_per_sec, bursts of 2 s (a fresh one, all zero, starts full) */
+static int take(double* tokens, uint64_t* at, uint64_t now)
 {
-    Pre* e = &pres[ip_hash(a) % PRE_N];
-    if (!e->used || memcmp(e->ip, a->ip, 16)) { memset(e, 0, sizeof(*e)); memcpy(e->ip, a->ip, 16); e->used = 1; e->tokens = 2.0 * cfg.req_per_sec; e->last_ms = now; }
-    e->tokens += (now - e->last_ms) * cfg.req_per_sec / 1000.0;
-    if (e->tokens > 2.0 * cfg.req_per_sec) e->tokens = 2.0 * cfg.req_per_sec;
-    e->last_ms = now;
-    all_req += (now - all_req_fill) * cfg.req_total_per_sec / 1000.0;
-    if (all_req > cfg.req_total_per_sec) all_req = cfg.req_total_per_sec;
-    all_req_fill = now;
-    if (e->tokens < 1) {
-        st.drop_rate++;
+    *tokens = bucket(*tokens, at, now, cfg.req_per_sec, 2.0 * cfg.req_per_sec);
+    if (*tokens < 1) { st.drop_rate++; return 0; }
+    *tokens -= 1;
+    return 1;
+}
+
+static Pre* pre_of(const RdvAddr* a)
+{
+    uint8_t k[18];
+    Pre* e;
+    memcpy(k, a->ip, 16);
+    k[16] = (uint8_t)a->port; k[17] = (uint8_t)(a->port >> 8);
+    e = &pres[hash(k, 18) % PRE_N];
+    if (!e->used || e->port != a->port || memcmp(e->ip, a->ip, 16)) { memset(e, 0, sizeof(*e)); memcpy(e->ip, a->ip, 16); e->port = a->port; e->used = 1; }
+    return e;
+}
+
+/* a request nothing vouches for (HELLO, a wrong cookie or token). It costs a hash or two and at most one reply of its
+   own size: never charged to a budget that verified players share, or a spoofed flood would keep them out */
+static int pre_ok(const RdvAddr* a, uint64_t now)
+{
+    Pre* e = pre_of(a);
+    if (take(&e->tokens, &e->last_ms, now)) { st.requests++; return 1; }
+    if (now - e->log_ms >= 10000) { e->log_ms = now; LOG("limit: an address sent over requests_per_sec %d, dropping%s%s", cfg.req_per_sec, WHO(a)); }
+    return 0;
+}
+
+/* a CREATE or JOIN whose cookie holds: its address's own budget, then the one of all addresses together */
+static int addr_ok(const RdvAddr* a, uint64_t now)
+{
+    Addr* e = addr_of(a, now);
+    if (!e) { send_err(a, RDV_E_SERVER_FULL, NULL); return 0; }
+    if (!take(&e->reqs, &e->req_ms, now)) {
         if (now - e->log_ms >= 10000) { e->log_ms = now; LOG("limit: an address sent over requests_per_sec %d, dropping%s%s", cfg.req_per_sec, WHO(a)); }
         return 0;
     }
+    all_req = bucket(all_req, &all_req_fill, now, cfg.req_total_per_sec, cfg.req_total_per_sec);
     if (all_req < 1) {
         st.drop_rate++;
         if (now - all_log_ms >= 10000) { all_log_ms = now; LOG("limit: all addresses together over requests_total_per_sec %d, dropping", cfg.req_total_per_sec); }
         return 0;
     }
-    e->tokens -= 1;
     all_req -= 1;
+    st.requests++;
     return 1;
 }
 
-/* failed joins: per address, and from all addresses together */
+/* failed joins: per address, and from all addresses together. With the total used up an address that failed within its
+   minute waits, one without failures of its own is still checked: guessers from many addresses get one try a minute
+   each and cannot keep a joiner out */
 static int fails_ok(Addr* e, uint64_t now)
 {
     if (now - e->fail_start >= 60000) { e->fail_start = now; e->fails = 0; }
     if (now - all_fail_start >= 60000) { all_fail_start = now; all_fails = 0; }
-    return e->fails < cfg.joins_per_min && all_fails < cfg.joins_total_per_min;
+    return e->fails < cfg.joins_per_min && (!e->fails || all_fails < cfg.joins_total_per_min);
 }
 static void fail(Addr* e) { e->fails++; all_fails++; }
 
@@ -391,6 +433,7 @@ static void session_end(Room* r, uint64_t now)
     if (!r->relayed) st.sessions_direct++;
     if (r->joined_ms && now > r->joined_ms) r->partner_ms += now - r->joined_ms;
     r->joined_ms = 0;
+    r->alone_ms = now;
 }
 
 static void ping_add(Ping* p, double ms)
@@ -483,6 +526,18 @@ static void intro(Room* r, int to)
 }
 
 /* ---------------------------------------------------------------- requests */
+/* every place taken: the room that has waited longest without a partner gives way, once it did for idle_room_timeout
+   (0: none does). Its game, when one still waits there, finds it gone and opens a new room by itself */
+static int idle_room(uint64_t now)
+{
+    int i, best = -1;
+    for (i = 0; cfg.idle_room_s && i < cfg.max_rooms; i++)
+        if (rooms[i].id && !rooms[i].m[1].on && now - rooms[i].alone_ms >= cfg.idle_room_s * 1000ull &&
+            (best < 0 || rooms[i].alone_ms < rooms[best].alone_ms)) best = i;
+    if (best >= 0) { st.expired++; close_room(&rooms[best], now, "idle, its place was needed", HIST_TIMEOUT); }
+    return best;
+}
+
 /* hs: the round trip WELCOME -> this request in ms (-1: none) */
 static void on_create(const RdvAddr* from, const RdvMsg* q, uint64_t now, double hs)
 {
@@ -516,6 +571,7 @@ static void on_create(const RdvAddr* from, const RdvMsg* q, uint64_t now, double
         send_err(from, RDV_E_TOO_MANY, NULL);
         return;
     }
+    if (slot < 0) slot = idle_room(now);
     if (slot < 0) {
         if (now - full_log_ms >= 10000) { full_log_ms = now; LOG("limit: all max_rooms %d rooms in use, CREATE refused", cfg.max_rooms); }
         send_err(from, RDV_E_SERVER_FULL, NULL);
@@ -544,7 +600,7 @@ static void on_create(const RdvAddr* from, const RdvMsg* q, uint64_t now, double
     r->m[0].pub = *from;
     r->m[0].lan = q->lan;
     r->m[0].last_ms = r->m[0].fill_ms = now;
-    r->opened_ms = now;
+    r->opened_ms = r->alone_ms = now;
     if (hs >= 0) ping_add(&r->ping[0], hs);
     memcpy(r->m[0].pk, q->pk, 32);
     memcpy(r->m[0].token, tok, 16);
@@ -572,7 +628,7 @@ static void on_join(const RdvAddr* from, const RdvMsg* q, uint64_t now, double h
         st.drop_rate++;
         st.join_failed++;
         if (e->fails < cfg.joins_per_min) {
-            if (now - all_log_ms >= 10000) { all_log_ms = now; LOG("limit: all addresses together failed failed_joins_total_per_min %d joins within a minute, refusing joins", cfg.joins_total_per_min); }
+            if (now - all_log_ms >= 10000) { all_log_ms = now; LOG("limit: all addresses together failed failed_joins_total_per_min %d joins within a minute, refusing the addresses that failed", cfg.joins_total_per_min); }
         } else if (now - e->log_ms >= 10000) { e->log_ms = now; LOG("limit: an address failed failed_joins_per_min %d joins within a minute, refusing its joins%s%s", cfg.joins_per_min, WHO(from)); }
         send_err(from, RDV_E_RATE, NULL);
         return;
@@ -636,16 +692,31 @@ static void on_join(const RdvAddr* from, const RdvMsg* q, uint64_t now, double h
     intro(r, 0);
 }
 
-/* the room and side a token message comes from: only the address that created / joined, with its token */
-static Room* owner(const RdvAddr* from, const RdvMsg* q, int* side)
+/* the member a token message comes from: only the address that created / joined, with its token */
+static Member* member_of(const RdvAddr* from, const RdvMsg* q)
 {
     Room* r = room_by_id(q->room_id);
     int k;
-    if (r)
-        for (k = 0; k < 2; k++)
-            if (r->m[k].on && same(&r->m[k].pub, from) && !crypto_verify16(r->m[k].token, q->token)) { *side = k; return r; }
-    st.drop_foreign++;
+    for (k = 0; r && k < 2; k++)
+        if (r->m[k].on && same(&r->m[k].pub, from) && !crypto_verify16(r->m[k].token, q->token)) return &r->m[k];
     return NULL;
+}
+static Room* owner(const RdvAddr* from, const RdvMsg* q, int* side)   /* its room and side */
+{
+    Room* r = room_by_id(q->room_id);
+    Member* s = member_of(from, q);
+    if (!s) { st.drop_foreign++; return NULL; }
+    *side = (int)(s - r->m);
+    return r;
+}
+/* a token message: a member's has a budget of its own, so nothing anyone else sends costs a room its keepalives */
+static int member_ok(const RdvAddr* from, const RdvMsg* q, uint64_t now)
+{
+    Member* s = member_of(from, q);
+    if (!s) return pre_ok(from, now);
+    if (!take(&s->reqs, &s->req_ms, now)) return 0;
+    st.requests++;
+    return 1;
 }
 
 /* "the server still has the room" (flag 0x80), and whether it has a partner */
@@ -729,13 +800,6 @@ static void on_kick(const RdvAddr* from, const RdvMsg* q, uint64_t now)
     r->m[0].last_ms = now;
     if (r->m[1].on && q->seq == r->member_seq) { st.kicked++; member_leaves(r, "removed by the host", now); }
     keepalive_reply(r, from);   /* the answer: as a keepalive's */
-}
-
-static double bucket(double v, uint64_t* at, uint64_t now, double rate, double cap)
-{
-    v += (now - *at) * rate / 1000.0;
-    *at = now;
-    return v > cap ? cap : v;
 }
 
 static void on_relay(const RdvAddr* from, const uint8_t* buf, int n, const RdvMsg* q, uint64_t now)
@@ -977,43 +1041,42 @@ void srv_input(const RdvAddr* from, const uint8_t* buf, int n, uint64_t now)
 {
     RdvMsg q, m;
     int t = rdv_parse(buf, n, &q);
-    if (t == RDV_BAD_VERSION && n >= RDV_HDR + 19 && rate_ok(from, now)) { send_err(from, RDV_E_VERSION, NULL); V("a client of protocol %d%s%s", buf[4] | buf[5] << 8, WHO(from)); return; }
+    if (t == RDV_BAD_VERSION && n >= RDV_HDR + 19 && pre_ok(from, now)) { send_err(from, RDV_E_VERSION, NULL); V("a client of protocol %d%s%s", buf[4] | buf[5] << 8, WHO(from)); return; }
     if (t < 0) { st.drop_invalid++; V("an invalid datagram (%d bytes)%s%s, dropped", n, WHO(from)); return; }
     if (t == RDV_RELAY) { on_relay(from, buf, n, &q, now); return; }
-    if (!rate_ok(from, now)) return;
-    st.requests++;
-    switch (t) {
+    switch (t) {   /* (each checked first, then charged to the budget it belongs to) */
     case RDV_HELLO:
+        if (!pre_ok(from, now)) return;
         memset(&m, 0, sizeof(m));
         m.type = RDV_WELCOME;
         m.nonce = q.nonce;
         rdv_cookie(secret, from, (uint32_t)(now / 60000), m.cookie);
         m.pub = *from;
         send_msg(from, &m);
-        {   /* (rate_ok made the address's Pre entry) */
-            Pre* e = &pres[ip_hash(from) % PRE_N];
-            e->welcome_ms = now;
-            e->welcome_port = from->port;
-        }
+        pre_of(from)->welcome_ms = now;
         V("HELLO%s%s", WHO(from));
         return;
     case RDV_CREATE:
     case RDV_JOIN:
-        if (!cookie_ok(from, q.cookie, now)) { send_err(from, RDV_E_COOKIE, NULL); V("a stale cookie%s%s", WHO(from)); return; }
+        if (!cookie_ok(from, q.cookie, now)) {
+            if (pre_ok(from, now)) { send_err(from, RDV_E_COOKIE, NULL); V("a stale cookie%s%s", WHO(from)); }
+            return;
+        }
+        if (!addr_ok(from, now)) return;
         {   /* the first request after a WELCOME: a round trip (a retry, a JOIN with the password after NEED_PW: none) */
-            Pre* e = &pres[ip_hash(from) % PRE_N];
+            Pre* e = pre_of(from);
             double hs = -1;
-            if (!memcmp(e->ip, from->ip, 16) && e->welcome_ms && e->welcome_port == from->port && now - e->welcome_ms < 2000) hs = (double)(now - e->welcome_ms);
+            if (e->welcome_ms && now - e->welcome_ms < 2000) hs = (double)(now - e->welcome_ms);
             e->welcome_ms = 0;
             if (t == RDV_CREATE) on_create(from, &q, now, hs); else on_join(from, &q, now, hs);
         }
         return;
-    case RDV_KEEPALIVE: if (!(q.flags & 0x80)) on_keepalive(from, &q, now); return;
-    case RDV_CLOSE: on_close(from, &q, now); return;
-    case RDV_KICK: on_kick(from, &q, now); return;
-    case RDV_PING: if (!(q.flags & 0x80)) on_pong(from, &q, now); return;
+    case RDV_KEEPALIVE: if (member_ok(from, &q, now) && !(q.flags & 0x80)) on_keepalive(from, &q, now); return;
+    case RDV_CLOSE: if (member_ok(from, &q, now)) on_close(from, &q, now); return;
+    case RDV_KICK: if (member_ok(from, &q, now)) on_kick(from, &q, now); return;
+    case RDV_PING: if (member_ok(from, &q, now) && !(q.flags & 0x80)) on_pong(from, &q, now); return;
     case RDV_STATUS:   /* monitoring, from this machine only */
-        if (from->fam == 4 && from->ip[0] == 127) {   /* the text in datagrams of whole lines (localhost only: no amplification) */
+        if (from->fam == 4 && from->ip[0] == 127 && pre_ok(from, now)) {   /* the text in datagrams of whole lines (localhost only: no amplification) */
             uint8_t b[RDV_DGRAM_MAX];
             char t2[4096];
             int len, at = 0;
@@ -1262,6 +1325,7 @@ int srv_state_import(const uint8_t* b, uint32_t n, SrvConfig* c, int nsocks)
         memset(&r, 0, sizeof(r));
         IO(at); io_room(s, &r);
         if (s->bad || at >= mr || rooms[at].id || !room_ok(&r, at, nsocks) || !ping_ok(&r.ping[0]) || !ping_ok(&r.ping[1])) { crypto_wipe(&r, sizeof(r)); return -1; }
+        r.alone_ms = r.m[0].last_ms;   /* (not in the state: from now on) */
         rooms[at] = r;
         crypto_wipe(&r, sizeof(r));
         st.rooms++;

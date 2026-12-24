@@ -722,7 +722,7 @@ static void test_hardening(void)
     c.joins_total_per_min = 10;
     CHECK(srv_init(&c, cap));
     for (i = 0; i < 10; i++) { RdvAddr a = B(300000 + i); CHECK(join(&a, "ZZZZ2222", NULL, &r) == RDV_ERROR && r.err == RDV_E_NO_ROOM); }
-    { RdvAddr a = B(300100); CHECK(join(&a, "ZZZZ2222", NULL, &r) == RDV_ERROR && r.err == RDV_E_RATE); }
+    { RdvAddr a = B(300000); CHECK(join(&a, "ZZZZ2222", NULL, &r) == RDV_ERROR && r.err == RDV_E_RATE); }   /* (it failed already) */
     now += 60000;
     { RdvAddr a = B(300101); CHECK(join(&a, "ZZZZ2222", NULL, &r) == RDV_ERROR && r.err == RDV_E_NO_ROOM); }
 
@@ -807,6 +807,81 @@ static void test_hardening(void)
         n = relay(b, r.room_id, r.token, "CVXEx");
         srv_input(&hh, b, n, now);
         CHECK(srv_stats()->drop_busy > busy && srv_stats()->relay_out_dgrams == 0);
+    }
+    srv_free();
+}
+
+/* no limit may be used against other players: a flood from forged sources leaves members and newcomers alone, the total of
+   failed joins stops only addresses that failed, and rooms parked without a partner give way when all are in use */
+static void test_fairness(void)
+{
+    SrvConfig c;
+    RdvMsg r, q, h = { .type = RDV_HELLO }, bad = { .type = RDV_JOIN, .code = "ZZZZ2222" };
+    RdvAddr host = A(1, 5000), late = A(9, 5000);
+    char msg[160];
+    int i, k, n, answered = 0, up = 0;
+    uint8_t b[RDV_DGRAM_MAX];
+    srv_defaults(&c);
+    c.req_total_per_sec = 500;
+    CHECK(srv_init(&c, cap));
+    CHECK(create(&host, 1, NULL, &r) == RDV_ROOM);
+    for (i = 0; i < 90; i++) {   /* 90 s of 2000 forged datagrams a second: HELLOs and JOINs from anywhere, and some in the
+                                    host's own address, from its port too (a wrong token) */
+        RdvMsg ka = { .type = RDV_KEEPALIVE, .room_id = r.room_id };
+        for (k = 0; k < 2000; k++) {
+            RdvAddr a = k % 20 ? B(500000 + i * 2000 + k) : k % 40 ? host : A(1, 1000 + k);
+            const RdvMsg* m = k % 20 ? k & 1 ? &h : &bad : k % 40 ? &ka : &h;
+            n = rdv_build(b, sizeof(b), m);
+            nsent = 0;
+            srv_input(&a, b, n, now);
+        }
+        memcpy(ka.token, r.token, 16);
+        if (i % 3 == 0) answered += ask(&host, &ka, &q) == RDV_KEEPALIVE;
+        if (i % 30 == 0) { RdvAddr a = A(100 + i, 5000); up += create(&a, 1, NULL, &q) == RDV_ROOM; }
+        now += 1000;
+        srv_tick(now);
+    }
+    CHECK(answered == 30 && up == 3);
+
+    /* the global guess budget used up: the first try of an address is still checked, its second one waits */
+    srv_defaults(&c);
+    CHECK(srv_init(&c, cap));
+    CHECK(create(&host, 1, NULL, &r) == RDV_ROOM);
+    for (i = 0; i < 600; i++) { RdvAddr a = B(800000 + i / 5); join(&a, "ZZZZ2222", NULL, &q); now += 10; }
+    CHECK(srv_stats()->join_failed == 600);
+    { RdvAddr a = B(900000);
+      CHECK(join(&a, "ZZZZ2222", NULL, &q) == RDV_ERROR && q.err == RDV_E_NO_ROOM);
+      CHECK(join(&a, r.code, NULL, &q) == RDV_ERROR && q.err == RDV_E_RATE); }
+    CHECK(join(&late, r.code, NULL, &q) == RDV_INTRO);
+
+    /* rooms kept alive without a partner: every one in use, a new room gets the place of the one that waited longest, but
+       only after idle_room_timeout, and never that of a room with a partner */
+    srv_defaults(&c);
+    c.max_rooms = 3;
+    CHECK(srv_config_set(&c, "idle_room_timeout", "60", msg, sizeof(msg)) == 1);
+    CHECK(srv_init(&c, cap));
+    {
+        RdvMsg room[3];
+        for (k = 0; k < 3; k++) { RdvAddr a = A(20 + k, 5000); CHECK(create(&a, 1, NULL, &room[k]) == RDV_ROOM); now += 1000; }
+        CHECK(join(&late, room[0].code, NULL, &q) == RDV_INTRO);
+        for (i = 0; i < 70; i++) {
+            RdvAddr a = A(30, 5000);
+            if (i == 30) CHECK(create(&a, 1, NULL, &r) == RDV_ERROR && r.err == RDV_E_SERVER_FULL);
+            for (k = 0; k < 4; k++) {   /* (the three hosts, the joiner) */
+                RdvMsg ka = { .type = RDV_KEEPALIVE, .room_id = k < 3 ? room[k].room_id : room[0].room_id, .seq = 1 };
+                a = k < 3 ? A(20 + k, 5000) : late;
+                memcpy(ka.token, k < 3 ? room[k].token : q.token, 16);
+                CHECK(ask(&a, &ka, &r) == RDV_KEEPALIVE);
+            }
+            now += 1000;
+            srv_tick(now);
+        }
+        { RdvAddr a = A(31, 5000); CHECK(create(&a, 1, NULL, &r) == RDV_ROOM); }
+        CHECK(srv_stats()->rooms == 3 && srv_stats()->members == 1);
+        { RdvMsg ka = { .type = RDV_KEEPALIVE, .room_id = room[1].room_id }; RdvAddr a = A(21, 5000);   /* the oldest without a partner went */
+          memcpy(ka.token, room[1].token, 16); CHECK(ask(&a, &ka, &q) == 0); }
+        { RdvMsg ka = { .type = RDV_KEEPALIVE, .room_id = room[2].room_id }; RdvAddr a = A(22, 5000);
+          memcpy(ka.token, room[2].token, 16); CHECK(ask(&a, &ka, &q) == RDV_KEEPALIVE); }
     }
     srv_free();
 }
@@ -1099,6 +1174,7 @@ int main(void)
     test_metrics();
     test_budgets();
     test_hardening();
+    test_fairness();
     test_rejoin();
     test_state();
     test_history();

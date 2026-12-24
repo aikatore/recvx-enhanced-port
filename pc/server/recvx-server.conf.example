@@ -35,6 +35,11 @@ rooms_per_ip = 4
 # a host killed without leaving keeps its room (and code) this long.
 room_timeout = 30
 
+# With all max_rooms in use, a new room takes the place of the one that has waited longest without
+# a partner, once it did for this many seconds (its game opens a new room by itself if it still
+# waits). Rooms with a partner never give way, and nothing closes while rooms are free. 0 = never.
+idle_room_timeout = 600
+
 # Seconds without the joining player's keepalive (every 3 s) or relayed traffic before its place
 # in the room is free again, so a partner whose game crashed can join again. The same player
 # joining again (its rejoin tag) takes its place at once, and the host can remove it ("Remove
@@ -47,8 +52,10 @@ code_grace = 120
 
 # --- abuse limits (per IP address) -------------------------------------------------------------
 
-# Requests (HELLO, CREATE, JOIN, KEEPALIVE, CLOSE, KICK) per address and second; bursts of 2 s worth.
-# Relayed game traffic does not count here (see relay_*). Over it: dropped, logged once per 10 s.
+# Requests per second, bursts of 2 s worth, in separate budgets: an address's CREATEs and JOINs, each
+# player's in a room (KEEPALIVE, CLOSE, KICK with its token), and what nothing vouches for yet (HELLO, a
+# wrong cookie or token) per address and port. Relayed game traffic does not count here (see relay_*).
+# Over it: dropped, logged once per 10 s.
 requests_per_sec = 20
 
 # Failed joins (unknown room code, wrong password) per address and minute; then its joins are
@@ -61,12 +68,14 @@ rooms_per_ip_per_min = 6
 
 # --- abuse limits (all addresses together) -----------------------------------------------------
 
-# Requests per second from all addresses together: caps the replies a flood from many (or
-# spoofed) addresses can get. Far above what real games need (~1 a second each).
+# CREATEs and JOINs with a valid cookie per second from all addresses together. Datagrams with a
+# forged source have no cookie and players in a room are not counted, so a flood of them cannot use
+# it up. Far above what real games need (one or two per lobby).
 requests_total_per_sec = 5000
 
 # Failed joins per minute from all addresses together: room-code guessing with many addresses.
-# When it is used up, joins wait for the next minute (also correct ones). After 10 wrong passwords
+# When it is used up, addresses that failed a join wait for the next minute; one without failures of
+# its own is still checked. After 10 wrong passwords
 # within a minute, a room slows down addresses that already failed (a short gap between their
 # tries); addresses without failures are always checked, so there is no lockout.
 failed_joins_total_per_min = 600
