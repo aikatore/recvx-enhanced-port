@@ -167,27 +167,34 @@ The `looks/` options say who looks like whom, by the permanent IDs of the [model
 
 | Option | Meaning |
 |---|---|
-| `looks/player` | the player's look as Claire and Chris |
-| `looks/claire`, `looks/chris` | that character's own, before `looks/player`; also in cutscenes where the other one is played |
+| `looks/claire`, `looks/chris` | the look in the whole game, also in cutscenes where the other one is played |
 | `looks/steve`, `wesker`, `alfred`, `alexia`, `rodrigo` | the character's look in cutscenes |
-| `looks/pool` | what `random` draws from; `#human -@outbreak-npc` unless set |
-| `looks/umbrella`, `darkside`, `dreamcast`, `outbreak2` | the draw may use that game's models (off) |
+| `cast/monsters` | the monsters only cutscenes show: original (off) or drawn from `looks/enemy/pool` |
+| `looks/pool` | what the characters on `random` are drawn from; this game's persons unless set |
 | `looks/unique` | nobody gets the model or person another role has (on) |
 | `looks/change` | `Whole Game`, or `New Each Scene`: Steve to Rodrigo are drawn again in every room |
+| `looks/enemy/zombie`, `anatomist`, `hunter`, `sweeper`, `bandersnatch`, `tyrant` | the enemy's model ([ENEMIES.md](ENEMIES.md) "Enemy models"): display only |
+| `looks/enemy/pool` | what the enemies on `random` and `cast/monsters` are drawn from; this game's zombies and monsters unless set |
 
 - **A value** is `default`, `original`, `random`, one ID, or a list to draw from: IDs, `@character`, `#human` `#zombie` `#monster`
   `#voice` `#own-motion`, `darkside/*`; `-` in front takes away. Unknown words are left out; a value with nothing known in it
   is `default`. At most 32768 letters.
-- **The draw** knows the catalog's numbers and the ticked games, never what is imported, so everybody gets the same IDs. Each
-  candidate gets a hash of seed, role, scene and number, the highest wins. Chosen models are taken first, then the roles
+- **The draw** knows the catalog's numbers and the pool, never what is imported, so everybody gets the same IDs (a model
+  that is not imported shows the original; why the default pools hold this game's models only). Each candidate gets a hash of
+  seed, role, scene and number, the highest wins. Chosen models are taken first, then the roles
   draw in order. Doubles, hidden, `no-random` and `own-motion` models are never drawn. Steve and Wesker as the character
   played keep today's behaviour, and playable characters keep their look in every scene.
-- **`default`** is the behaviour without the option: Random Player Look and Random Cutscene Cast, which draw from what is
-  imported on this PC. Only the `looks/` options are the same for everybody.
+- **`default`** (the menu's Original): the run says nothing about Claire and Chris, so the player's own look from GAME SETUP or the
+  lobby counts; for the others and the enemies it is the game's original.
+- **An enemy on `random`** gets one of a few models per room, by seed, room and slot, so a save shows the same ones each time and both
+  co-op players see the same. An empty pool (`original`) leaves everybody as they are.
+- **Old profiles**: `appearance/random` on is Random for Claire and Chris, `cast/random` on Random for the others and the monsters.
 - **In `mod.ini`** `[run]`: `looks_seed`, `looks_unique`, `looks_each`, `look_<role> = <ID> | original` and, with New Each Scene,
-  `pool_<role> = <hex, a bit per number>`.
+  `pool_<role> = <hex, a bit per number>`. The enemies are roles too; `cast_monsters` (0 / 1) says that the
+  run decides the enemies' looks at all (a run without it leaves the player's own Enemy Models), and `enemy_rates` holds the rates
+  of Enemy Selection: Custom (`enemies/rate/*`), as recvx.ini's.
 - **In a run code** a single model is its number, hand-picked models are one bit per permanent number, groups stay groups.
-  Every role and the pool with a full list make a code of 965 letters (`BRN_CODE_MAX` 4096).
+  Every option changed and every role and pool with a full list make a code of 1891 letters (`BRN_CODE_MAX` 4096).
 - **In the game** `brn_look(character, room)` (`pc/src/host/brn.c`) is the one answer: `pc_biorand_appear` asks it for the
   player and Claire's and Chris's records, `cast_want` for the others, also with the cast off. A model that is not imported
   is the original look, once in the log. A look chosen in game drops the run's for the player (`BR_APPEAR_DROP` in the save).

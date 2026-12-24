@@ -9,6 +9,15 @@
 #include <stddef.h>
 #include "../../biorand/core/brn_config.h"
 
+/* the model rows (BRN_MODEL): "looks/<person>", "looks/enemy/<one>" and their two pools; bu_group: 1 one of the persons'
+   rows, 2 the enemies', 0 neither (a pool, cast/monsters, any other option) */
+int  bu_is_pool(const BrnDef* d, int item);
+int  bu_group(const BrnDef* d, int item);
+/* the pool as the game draws from it: the models offered for a choice that can stand in for a person */
+int  bu_offered(int num);
+int  bu_pool(const BrnDef* d, int item, int v, BrnSet* s);    /* how many */
+int  bu_pool_value(const BrnDef* d, int item, const BrnSet* s);   /* the value for s: the default's when it is that, else the models one by one */
+
 /* the tabs; BT_OTHER: pages of the definition this version has no tab for (none today, then the tab is not shown) */
 enum { BT_RUN, BT_DOORS, BT_ITEMS, BT_GEAR, BT_ENEMIES, BT_CAST, BT_OTHER, BT_CHANGES, BT_COUNT };
 
@@ -43,11 +52,11 @@ int  bu_layout(const BrnDef* d, int tab, int all, const int* v, const unsigned c
 int  bu_set(const BrnDef* d, int* v, int item, int idx);
 void bu_order(const BrnDef* d, int* v);
 
-/* Starting Weapons is 0: the ticks and the ammo of the starting weapons have no effect. bu_few: fewer weapons ticked than it asks for */
-int  bu_idle(const BrnDef* d, const int* v, int item);
+/* why an option has no effect as the others stand (English), NULL it has one. bu_few: fewer weapons ticked than Starting Weapons asks for */
+const char* bu_idle(const BrnDef* d, const int* v, int item);
 int  bu_few(const BrnDef* d, const int* v);
 
-/* about how many of 100 pickups each item rate comes to, in tenths; -1: no rate, or the items are not randomized */
+/* about how many of 100 pickups each item rate comes to, in tenths, or of 100 enemies each enemy rate; -1: no rate, or one that does not count now */
 void bu_shares(const BrnDef* d, const int* v, int* tenths);
 typedef struct { short id; const char* kind; short ammo[4]; } BuKind;   /* the item table's copy (ctest brn_ui: cvx_map.json has the same) */
 extern const BuKind bu_kinds[];

@@ -2188,8 +2188,9 @@ the key route and the items then work on that layout; the room files get the new
 - **The run's own seeds and options** (`mod.ini [run]`; `brn_seed`, `brn_opt`): appearance, cast, enemies and voices
   have a seed each (the generator's streams `seeds/*`), and `enemies`, `enemies_selection`, `enemies_extra`, `cast`,
   `voices`, `appearance` come from the run's options. In a native run `enemy_opts()` returns the user's options with the
-  run's over them; the lists (which models, which looks, Custom rates, types per room) stay the user's. A run's switch
-  that is off is off, except Random Look, which leaves the user's own setting. A co-op guest plays the host's options
+  run's over them; the lists (types per room) stay the user's; since generator 0.7.0 the looks, the enemy models and
+  the Custom rates are the run's too ([BIORAND_NATIVE.md](BIORAND_NATIVE.md) "Looks"). A run's switch that is off is off; Claire and
+  Chris on Original leave the user's own look. A co-op guest plays the host's options
   as ever (`EV_EOPTS`, now `enemy_opts()`), without a protocol change. The pause menu's summary shows the run's values.
 - **Co-op step 1** (COOP.md "BioRand"): no protocol bump: `PoseExt.br` 1, `br_seed` = `COOP_BR_RUN` (bit 31) | the
   seed, `br_id` = the run id's low 32 bits. The partner takes the run when it is in its `biorand-runs`; else it stays in

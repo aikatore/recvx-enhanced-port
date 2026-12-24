@@ -181,6 +181,13 @@ opens a tabbed screen of its own ("Case File", the same in both menu styles) und
 - RUN: Seed (Confirm types it, 0 to 2147483647), RANDOM SEED, Difficulty (GAME SETUP's), GENERATE (the generator's
   dialog with its step, a bar and CANCEL, then the new game plays the run made), Options Shown, RESET ALL OPTIONS, the
   profiles, COPY RUN CODE, PASTE RUN CODE, EXPORT HINT SHEET.
+- **Models** (CHARACTERS, ENEMIES): a row says Original, Random or the model's name; Left / Right do nothing, Confirm, a
+  click or a tap opens the model page (the look picker's 3D page, `lobby_glue.c`, with the rows of `lobby_pick.h`): Original,
+  Random, then the models by game. It opens on the current choice; L1 / R1 go to the next game, Left / Right turn the page.
+  Models to Draw From opens the same page with check boxes: Select All, Deselect All, Default, and per game a row that
+  ticks all of it, with its count. A model not imported here is grey and says "Not Imported"; it can still be chosen. Set Everyone To
+  and Set All To write all rows below as Original or Random (Mixed: they differ) and ask before they replace a chosen model.
+  Rows without effect (a pool while nobody is on Random, Enemy Rates unless Enemy Selection is Custom) are grey and say why.
 - CHANGES lists what differs from the defaults, "old > new"; Confirm resets the row, RESET ALL OPTIONS all of them.
 
 Controls: Up / Down change the row and never a value. Left / Right change the value, held they repeat and then go in

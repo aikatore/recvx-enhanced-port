@@ -788,14 +788,18 @@ in the list.
 - **Starting Weapons** (Random): how many weapons you start with besides the knife. Random: none, one or two; 0, 1 and 2
   exactly that many. They are drawn from the weapons ticked under Can Start With. If too few are ticked, you start with
   fewer, and the screen says so.
-- **ENEMIES** and **CHARACTERS** (off): random enemies and extra enemies, another cutscene cast, matching voices, a random look
-  for you. While you play, GAME SETUP shows the enemy, cast and voice settings greyed: this game was made with them.
-
-- **Characters by Model** (on CHARACTERS): choose who you, Steve, Wesker, Alfred, Alexia and Rodrigo look like: Default (as the
-  switches above say), Original, Random or one model. Random draws from **Random Looks From**; tick the games you
-  imported so their models are drawn too. The same run gives everybody the same characters. Whoever has not imported a
-  model sees the original one there. **Keep Their Look** can give the story characters a new look in every room. Choosing
-  another look for yourself while you play still works.
+- **ENEMIES** (off): random enemies and extra enemies. With **Enemy Selection: Custom** you set how often each enemy
+  comes under Enemy Rates. While you play, GAME SETUP shows the enemy, cast and voice settings greyed: this game was made
+  with them.
+- **CHARACTERS**: one row per character: Original, Random or a model. Confirm on a character opens a list with a 3D view;
+  L1 / R1 jump to the next game there. **Set Everyone To** changes all rows at once. Claire's and Chris's look counts in
+  the whole game, the others' in cutscenes. Original leaves you the look you chose in GAME SETUP.
+- **Enemy Models** (on ENEMIES): the same for Zombies, Hunters, the Tyrant and others. Only the look changes; dogs, spiders and
+  bats cannot be changed. **Monsters** on CHARACTERS does it for the monsters only cutscenes show.
+- **Models to Draw From**: the models Random may take, one list for characters and one for enemies. Tick single models or a whole game
+  on its name. The same run gives everybody the same models. Whoever has not imported a model sees the original there.
+- **Keep Their Look** can give the story characters a new look in every room. Choosing another look for yourself while you
+  play still works.
 
 ### Doors and locks while you play
 

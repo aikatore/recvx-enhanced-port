@@ -100,8 +100,8 @@ int bu_describe(const BrnDef* d, int item, BuRow* r)
     r->item[1] = m < 0 ? -1 : is_max ? item : m;
     r->text = k >= 0 && places[k].label ? places[k].label : d->item[item].label;
     r->suffix = k >= 0 ? places[k].suffix : NULL;
-    if (k < 0 && d->item[item].type == BRN_SWITCH && !strncmp(d->item[item].id, "looks/", 6) && strcmp(d->item[item].id, "looks/unique"))
-        r->suffix = N_("Random Looks");   /* (a game's name alone says nothing in the list of changes) */
+    /* (an enemy's name alone does not say which of its rows it is in the list of changes) */
+    if (k < 0) r->suffix = !strncmp(d->item[item].id, "enemies/rate/", 13) ? N_("How Often") : bu_group(d, item) == 2 ? N_("Model") : NULL;
     return m >= 0 && is_max;
 }
 
@@ -180,10 +180,53 @@ static int start_weapons(const BrnDef* d, const int* v)   /* 0..2, -1 Random */
     const char* s = i < 0 || d->item[i].type != BRN_DROPDOWN ? "" : d->item[i].opt[v[i]];
     return *s >= '0' && *s <= '9' ? atoi(s) : -1;
 }
-int bu_idle(const BrnDef* d, const int* v, int item)
+int bu_is_pool(const BrnDef* d, int item) { const char* id = d->item[item].id; return !strcmp(id, "looks/pool") || !strcmp(id, "looks/enemy/pool"); }
+int bu_group(const BrnDef* d, int item)
+{
+    if (d->item[item].type != BRN_MODEL || bu_is_pool(d, item)) return 0;
+    return strncmp(d->item[item].id, "looks/enemy/", 12) ? 1 : 2;
+}
+static int custom_rates(const BrnDef* d, const int* v)
+{
+    int i = brn_def_find(d, "enemies/selection");
+    return i >= 0 && d->item[i].type == BRN_DROPDOWN && !strcmp(d->item[i].opt[v[i]], "Custom");
+}
+static int on_random(const BrnDef* d, const int* v, int group)   /* somebody of it is */
+{
+    int m = brn_def_find(d, "cast/monsters");
+    if (group == 2 && m >= 0 && v[m]) return 1;
+    for (int i = 0; i < d->n; i++) if (bu_group(d, i) == group && brn_cfg_look(&d->item[i], v[i])->kind == BRN_LOOK_RANDOM) return 1;
+    return 0;
+}
+const char* bu_idle(const BrnDef* d, const int* v, int item)
 {
     const char* id = d->item[item].id;
-    return start_weapons(d, v) == 0 && (!strncmp(id, "inventory/weapons/pool/", 23) || !strncmp(id, "inventory/weapons/ammo/", 23));
+    if (!strncmp(id, "inventory/weapons/pool/", 23) || !strncmp(id, "inventory/weapons/ammo/", 23))
+        return start_weapons(d, v) == 0 ? N_("No effect while Starting Weapons is 0.") : NULL;
+    if (!strncmp(id, "enemies/rate/", 13)) return custom_rates(d, v) ? NULL : N_("No effect unless Enemy Selection is Custom.");
+    if (!strcmp(id, "looks/enemy/pool")) return on_random(d, v, 2) ? NULL : N_("No effect while no enemy is on Random.");
+    if (!strcmp(id, "looks/pool") || !strcmp(id, "looks/unique") || !strcmp(id, "looks/change")) return on_random(d, v, 1) ? NULL : N_("No effect while no character is on Random.");
+    return NULL;
+}
+
+int bu_offered(int num) { return brn_look_listed(num) && brn_look_acts(num); }
+int bu_pool(const BrnDef* d, int item, int v, BrnSet* s)
+{
+    int n = 0;
+    brn_look_set(brn_cfg_look(&d->item[item], v), s);
+    for (int m = 1; m <= brn_look_models(); m++) if (!bu_offered(m)) brn_set_del(s, m); else n += brn_set_has(s, m);
+    return n;
+}
+int bu_pool_value(const BrnDef* d, int item, const BrnSet* s)
+{
+    static char text[BRN_LOOK_TEXT];
+    size_t n = 0;
+    BrnSet def;
+    bu_pool(d, item, d->item[item].def, &def);
+    if (!memcmp(&def, s, sizeof(def))) return d->item[item].def;
+    snprintf(text, sizeof(text), "original");   /* (nobody ticked: nothing to draw, everybody keeps the original look) */
+    for (int m = 1; m <= brn_look_models(); m++) if (brn_set_has(s, m) && n < sizeof(text) - 64) n += (size_t)snprintf(text + n, sizeof(text) - n, "%s%s", n ? " " : "", brn_look_id(m));
+    return brn_cfg_model(&d->item[item], text);
 }
 int bu_few(const BrnDef* d, const int* v)   /* (every weapon is a group of its own: as many as are ticked can be drawn) */
 {
@@ -226,10 +269,16 @@ int bu_icon(const BrnDef* d, int item)
 void bu_shares(const BrnDef* d, const int* v, int* tenths)
 {
     struct { int item, w; } k[40];
-    int n = 0, on = brn_def_find(d, "items/random");
+    int n = 0, on = brn_def_find(d, "items/random"), foes = brn_def_find(d, "enemies/random"), all = 0;
     long long total = 0;
     double sum[BRN_ITEMS] = { 0 };
     for (int i = 0; i < d->n; i++) tenths[i] = strncmp(d->item[i].id, "items/distribution/", 19) || on < 0 || !v[on] ? -1 : 0;
+    #define RATE(i) (!strncmp(d->item[i].id, "enemies/rate/", 13) ? d->item[i].min + v[i] * d->item[i].step : 0)
+    if (foes >= 0 && v[foes] && custom_rates(d, v)) {
+        for (int i = 0; i < d->n; i++) all += RATE(i);
+        for (int i = 0; i < d->n && all; i++) if (!strncmp(d->item[i].id, "enemies/rate/", 13)) tenths[i] = (RATE(i) * 1000 + all / 2) / all;
+    }
+    #undef RATE
     if (on < 0 || !v[on]) return;
     for (int a = 0; a < bu_kinds_n; a++) {
         char id[96];
@@ -260,7 +309,7 @@ void bu_shares(const BrnDef* d, const int* v, int* tenths)
             left -= c;
         }
     }
-    for (int i = 0; i < d->n; i++) if (tenths[i] >= 0) tenths[i] = (int)(sum[i] * 1000 / (SLOTS_HI - SLOTS_LO + 1) + 0.5);
+    for (int i = 0; i < d->n; i++) if (tenths[i] >= 0 && strncmp(d->item[i].id, "enemies/", 8)) tenths[i] = (int)(sum[i] * 1000 / (SLOTS_HI - SLOTS_LO + 1) + 0.5);
 }
 
 /* ---------------------------------------------------------------- profiles */

@@ -134,7 +134,7 @@ static void start_weapons(void)   /* what has no effect with 0, and too few tick
     CHECK(d.item[n].count == 4 && v[n] == 0 && !bu_few(&d, v));
     for (int i = 0; i < d.n; i++) {
         int mine = !strncmp(d.item[i].id, "inventory/weapons/", 18) && i != n;
-        for (v[n] = 0; v[n] < 4; v[n]++) CHECK(bu_idle(&d, v, i) == (mine && v[n] == 1));   /* (0 is its second option) */
+        for (v[n] = 0; v[n] < 4; v[n]++) if (mine || !strncmp(d.item[i].id, "items/", 6)) CHECK((bu_idle(&d, v, i) != NULL) == (mine && v[n] == 1));   /* (0 is its second option) */
         v[n] = 0;
         idle += mine;
     }
@@ -148,6 +148,55 @@ static void start_weapons(void)   /* what has no effect with 0, and too few tick
     r = bu_layout(&d, BT_GEAR, 0, v, NULL, row, &h);
     CHECK(r > 4 && row[2].item[0] == n);   /* always shown, below the number of items */
     for (int i = 0, k = 0; i < r; i++) if (row[i].kind == BU_TABLE) { CHECK(row[i].item[0] >= 0 && row[i].item[1] >= 0); CHECK(++k <= 12); }
+}
+
+static void looks(void)   /* the model rows: what has no effect, the pools' round trip; the enemies' rates */
+{
+    int claire = brn_def_find(&d, "looks/claire"), pool = brn_def_find(&d, "looks/pool"), foe = brn_def_find(&d, "looks/enemy/tyrant"), foes = brn_def_find(&d, "looks/enemy/pool"),
+        mon = brn_def_find(&d, "cast/monsters"), uni = brn_def_find(&d, "looks/unique"), sel = brn_def_find(&d, "enemies/selection"), on = brn_def_find(&d, "enemies/random"),
+        rate = brn_def_find(&d, "enemies/rate/hunter"), persons = 0, enemies = 0, rnd, n, sum = 0, t[BRN_ITEMS];
+    BrnSet s, u;
+    for (int i = 0; i < d.n; i++) { persons += bu_group(&d, i) == 1; enemies += bu_group(&d, i) == 2; if (bu_is_pool(&d, i)) CHECK(!bu_group(&d, i) && d.item[i].type == BRN_MODEL); }
+    CHECK(persons == 7 && enemies == 6);
+    brn_cfg_defaults(&d, v);
+    CHECK(bu_idle(&d, v, pool) && bu_idle(&d, v, uni) && bu_idle(&d, v, foes) && !bu_idle(&d, v, claire) && !bu_idle(&d, v, foe) && !bu_idle(&d, v, mon));
+    rnd = brn_cfg_model(&d.item[claire], "random");
+    v[claire] = rnd;
+    CHECK(!bu_idle(&d, v, pool) && !bu_idle(&d, v, uni) && bu_idle(&d, v, foes));
+    v[claire] = brn_cfg_model(&d.item[claire], "cvx/steve");
+    CHECK(bu_idle(&d, v, pool) && bu_group(&d, claire) == 1);
+    v[mon] = 1;
+    CHECK(bu_idle(&d, v, pool) && !bu_idle(&d, v, foes));
+    v[mon] = 0, v[foe] = brn_cfg_model(&d.item[foe], "random");
+    CHECK(!bu_idle(&d, v, foes));
+    for (int p = 0; p < 2; p++) {   /* picked by hand, the default again, nobody, everybody */
+        int it = p ? foes : pool, def = d.item[it].def;
+        n = bu_pool(&d, it, def, &s);
+        CHECK(n > 10 && bu_pool_value(&d, it, &s) == def);
+        for (int m = 1, k = 0; m <= brn_look_models(); m++) if (brn_set_has(&s, m) && k++ % 3) brn_set_del(&s, m), n--;
+        CHECK(bu_pool(&d, it, bu_pool_value(&d, it, &s), &u) == n && !memcmp(&s, &u, sizeof(s)) && bu_pool_value(&d, it, &s) != def);
+        memset(&s, 0, sizeof(s));
+        CHECK(bu_pool(&d, it, bu_pool_value(&d, it, &s), &u) == 0);
+        n = 0;
+        for (int m = 1; m <= brn_look_models(); m++) if (bu_offered(m)) brn_set_add(&s, m), n++;
+        CHECK(n > 300 && bu_pool(&d, it, bu_pool_value(&d, it, &s), &u) == n && !memcmp(&s, &u, sizeof(s)));
+    }
+    v[on] = 0;
+    CHECK(bu_idle(&d, v, rate) && !strcmp(d.item[sel].opt[2], "Custom"));
+    v[sel] = 2;
+    CHECK(!bu_idle(&d, v, rate));
+    bu_shares(&d, v, t);
+    CHECK(t[rate] == -1);
+    v[on] = 1;
+    bu_shares(&d, v, t);
+    for (int i = 0; i < d.n; i++) if (!strncmp(d.item[i].id, "enemies/rate/", 13)) { CHECK(t[i] >= 0); sum += t[i]; v[i] = i == rate ? 3 : 0; }
+    CHECK(sum > 990 && sum < 1010);
+    bu_shares(&d, v, t);
+    CHECK(t[rate] == 1000);
+    v[rate] = 0;
+    bu_shares(&d, v, t);
+    CHECK(t[rate] == -1);
+    brn_cfg_defaults(&d, v);
 }
 
 static void pairs(void)   /* neither end passes the other */
@@ -335,6 +384,7 @@ int main(int argc, char** argv)
     tabs();
     start_weapons();
     pairs();
+    looks();
     shares(argv[2]);
     profile_names();
     profile_files(argv[3]);

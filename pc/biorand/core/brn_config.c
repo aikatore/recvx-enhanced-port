@@ -22,7 +22,7 @@ static int pool_add(const BrnItem* it, const BrnLook* l)   /* its number; -1: fu
 {
     struct BrnPool* p = it->pool;
     if (!memcmp(l, &it->look, sizeof(*l)) || l->kind == BRN_LOOK_DEFAULT) return 0;
-    if (it->look.kind == BRN_LOOK_LIST && l->kind < BRN_LOOK_MODEL) return 0;   /* (the pool itself: "random" from what?) */
+    if (it->look.kind == BRN_LOOK_LIST && l->kind == BRN_LOOK_RANDOM) return 0;   /* (the pool itself: from what? "original": nobody to draw) */
     for (int i = 0; i < p->n; i++) if (!memcmp(l, &p->look[i], sizeof(*l))) return i + 1;
     if (p->n == p->cap) {
         int cap = p->cap ? p->cap * 2 : 64;

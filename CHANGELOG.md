@@ -15,7 +15,8 @@
   A save remembers its randomized game and can generate it again if its files are gone; COPY RUN CODE and PASTE RUN CODE
   share a game as one line of text, also with a co-op partner in the lobby; the options for enemies, cutscene cast,
   voices and a random look follow the seed; the spoiler log and its door map work, and EXPORT HINT SHEET saves a page
-  with hints. Its CHARACTERS page can choose a model for you and each story character, or draw them from a pool.
+  with hints. Its CHARACTERS and ENEMIES pages can choose a model for you, each story character and each kind of enemy,
+  or draw them from the models you tick, all in a list with a 3D view.
   The BIORAND screen has pages on top, a list and an explanation of each option beside it, a row for every item with
   its share of the pickups, and a CHANGES page. Your options can be saved as **profiles** and loaded again.
 - **BioRand**: with Show Randomized Item Models, mixed herbs are drawn 4 times bigger, so they are easier to see; a

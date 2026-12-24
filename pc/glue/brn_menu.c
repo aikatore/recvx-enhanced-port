@@ -33,6 +33,9 @@
 #include "../src/host/textgrid.h"
 #include "../src/host/brn_ui.h"
 #include "ui_case.h"
+#include "lobby_pick.h"
+#include "../src/host/catalog.h"
+#include "../src/host/actors.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -89,6 +92,11 @@ static struct Brn {
     char names[PROF_MAX][PROF_NAME], prof[PROF_NAME], as[PROF_NAME];   /* prof: the one opened; as: the name to save under */
     int nprof, w[BRN_ITEMS], bad, left;   /* w: the opened profile's options; bad, left: prof_load's answer */
     uint64_t listed;                 /* when the folder was read */
+    int to;                          /* what the ASK_CAST / ASK_FOES question sets: BRN_LOOK_* */
+    PickList page;                   /* the model page (lobby_pick.h): of option picking */
+    PickRow entry[BRN_LOOK_MODELS + 16];
+    int picking;
+    BrnSet pool;
 } *b;
 
 /* ---------------------------------------------------------------- the file */
@@ -313,9 +321,9 @@ int pc_brn_code_locks(const char* code)   /* (the lobby's guest, lobby_glue.c) *
 /* ---------------------------------------------------------------- the screen */
 enum { VW_TAB, VW_PROF /* one profile */, VW_LOAD /* what loading it changes */ };
 enum { TY_NONE, TY_SEED, TY_SAVE, TY_RENAME };
-enum { ASK_NEED = 1, ASK_RESET, ASK_SAVE /* over a profile of that name */, ASK_DELETE };
+enum { ASK_NEED = 1, ASK_RESET, ASK_SAVE /* over a profile of that name */, ASK_DELETE, ASK_CAST, ASK_FOES };
 enum { ID_SEED = 1, ID_NEWSEED, ID_DIFF, ID_GO, ID_SHOWN, ID_RESET, ID_SAVE, ID_FOLDER, ID_COPY, ID_PASTE, ID_HINTS,
-       ID_MORE, ID_LOAD, ID_OVER, ID_RENAME, ID_DELETE, ID_USE, ID_PROF = 100 /* + the profile */, ID_OPT = 1000 /* + the option */ };
+       ID_MORE, ID_LOAD, ID_OVER, ID_RENAME, ID_DELETE, ID_USE, ID_ALLCAST, ID_ALLFOES, ID_PROF = 100 /* + the profile */, ID_OPT = 1000 /* + the option */ };
 static const char* const tab_name[BT_COUNT] = { N_("RUN"), N_("DOORS"), N_("ITEMS"), N_("STARTING GEAR"), N_("ENEMIES"), N_("CHARACTERS"), N_("OTHER"), N_("CHANGES") };
 static const char* const diff_name[3] = { N_("Normal"), N_("Easy"), N_("Very Easy") };
 
@@ -332,64 +340,36 @@ static const char* upper(char* out, size_t n, const char* s)   /* ASCII capitals
 }
 
 /* ---- values
-   A looks/ option (a model) steps through what one press can choose: a character Default, Original, Random and the listed
-   models of this game and of the imported games ticked; the random looks the groups below. Another value (a list from a
-   profile or a run code) reads Custom and stays until the row is changed. */
-static const char* const pool_name[] = { N_("Named People"), N_("All People"), N_("People and Zombies"), N_("People, Zombies and Monsters") };
-static const char* const pool_text[] = { "#human -@outbreak-npc", "#human", "#human #zombie", "#human #zombie #monster" };
-static const char* const look_name[] = { N_("Default"), N_("Original"), N_("Random") };
-static const char* const look_text[] = { "default", "original", "random" };   /* (BRN_LOOK_DEFAULT ..) */
-static int is_pool(const BrnItem* it) { return !strcmp(it->id, "looks/pool"); }
-static int model_step(int item, int dir)   /* the value one step on */
+   A looks/ option (a model) is chosen on the model page (pick_open), a list of models from a profile reads "%d models".
+   "default" is what the rows call Original: the run says nothing, so a played character keeps GAME SETUP's look */
+static const char* const look_name[] = { N_("Original"), N_("Original"), N_("Random") };   /* (BRN_LOOK_DEFAULT ..) */
+static const char* model_val(int item, int v, char* buf, int n)
 {
-    const BrnItem* it = &b->def.item[item];
-    const BrnLook* l = brn_cfg_look(it, b->v[item]);
-    int kind = l->kind, own = l->num, n = 0, at = -1;
-    const char* t[BRN_LOOK_MODELS + 3];
-    if (is_pool(it)) {
-        for (; n < 4; n++) if (brn_cfg_model(it, t[n] = pool_text[n]) == b->v[item]) at = n;
-    } else {
-        for (; n < 3; n++) { t[n] = look_text[n]; if (kind == n) at = n; }
-        for (int m = 1; m <= brn_look_models(); m++) {
-            int g = brn_look_game(m), k;
-            char id[32];
-            if (!brn_look_listed(m)) continue;
-            snprintf(id, sizeof(id), "looks/%s", g < 0 ? "" : brn_game_name[g]);
-            if (g >= 0 && ((k = brn_def_find(&b->def, id)) < 0 || !b->v[k])) continue;
-            if (kind == BRN_LOOK_MODEL && own == m) at = n;
-            t[n++] = brn_look_id(m);
-        }
-    }
-    return brn_cfg_model(it, t[at < 0 ? (dir > 0 ? 0 : n - 1) : (at + dir + n) % n]);
-}
-static const char* model_val(const BrnItem* it, int v, char* buf, int n)
-{
-    const BrnLook* l = brn_cfg_look(it, v);
     BrnSet s;
-    if (is_pool(it)) {
-        for (int k = 0; k < 4; k++) if (brn_cfg_model(it, pool_text[k]) == v) { tr_snprintf(buf, (size_t)n, "%s", tr(pool_name[k])); return buf; }
-        l = brn_cfg_look(it, v);   /* (a new value moves them) */
+    const BrnLook* l = brn_cfg_look(&b->def.item[item], v);
+    if (!bu_is_pool(&b->def, item)) {
+        if (l->kind == BRN_LOOK_MODEL) return brn_look_name(l->num, buf, (size_t)n);
+        if (l->kind <= BRN_LOOK_RANDOM) { tr_snprintf(buf, (size_t)n, "%s", tr(look_name[l->kind])); return buf; }
     }
-    if (l->kind == BRN_LOOK_MODEL) return brn_look_name(l->num, buf, (size_t)n);
-    if (l->kind <= BRN_LOOK_RANDOM) { tr_snprintf(buf, (size_t)n, "%s", tr(look_name[l->kind])); return buf; }
-    brn_look_set(l, &s);
-    tr_snprintf(buf, (size_t)n, tr("Custom (%d models)"), brn_set_count(&s));
+    tr_snprintf(buf, (size_t)n, tr("%d models"), bu_pool(&b->def, item, v, &s));
     return buf;
 }
+static int is_monsters(int item) { return !strcmp(b->def.item[item].id, "cast/monsters"); }   /* a switch that reads as the others there */
 static const char* val(int item, int v, char* buf, int n)
 {
     char t[64];
     const BrnItem* it = &b->def.item[item];
-    if (it->type == BRN_MODEL) return model_val(it, v, buf, n);
+    if (it->type == BRN_MODEL) return model_val(item, v, buf, n);
+    if (is_monsters(item)) { tr_snprintf(buf, (size_t)n, "%s", tr(look_name[v ? BRN_LOOK_RANDOM : 0])); return buf; }
     brn_cfg_text(it, v, t, sizeof(t));
     tr_snprintf(buf, (size_t)n, "%s", it->type == BRN_SWITCH || it->type == BRN_DROPDOWN ? tr(t) : t);
     return buf;
 }
-static const char* def_val(int item, char* buf, int n)   /* "Default 4"; a look whose default is Default: that alone */
+static const char* def_val(int item, char* buf, int n)   /* "Default 4" */
 {
     char t[72];
     val(item, b->def.item[item].def, t, sizeof(t));
-    if (!strcmp(t, tr("Default"))) tr_snprintf(buf, (size_t)n, "%s", t); else tr_snprintf(buf, (size_t)n, tr("Default %s"), t);
+    tr_snprintf(buf, (size_t)n, tr("Default %s"), t);
     return buf;
 }
 static const char* row_val(const BuRow* r, const int* v, char* buf, int n)   /* a pair: "1 - 15" */
@@ -431,6 +411,34 @@ static void head(const char* key, const char* value)
     CaseRow* r = case_row(&b->ui, CK_HEAD, -1, tr(upper(t, sizeof(t), key)));
     if (value) tr_snprintf(r->value, sizeof(r->value), "%s", value);
 }
+/* "Set Everyone To", "Set All To": every row of the group (bu_group; the characters' with the cutscenes' monsters) at once.
+   BRN_LOOK_DEFAULT, BRN_LOOK_RANDOM, -1 they differ; picked: how many have a model somebody chose */
+static int all_look(int group, int* picked)
+{
+    int k = -2;
+    *picked = 0;
+    for (int i = 0; i < b->def.n; i++) {
+        int g = bu_group(&b->def, i), one;
+        if (g != group && !(group == 1 && is_monsters(i))) continue;
+        one = !g ? b->v[i] ? BRN_LOOK_RANDOM : BRN_LOOK_DEFAULT : brn_cfg_look(&b->def.item[i], b->v[i])->kind;
+        if (one == BRN_LOOK_ORIGINAL) one = BRN_LOOK_DEFAULT;
+        *picked += one > BRN_LOOK_RANDOM;
+        k = k == -2 || k == one ? one : -1;
+    }
+    return k == BRN_LOOK_DEFAULT || k == BRN_LOOK_RANDOM ? k : -1;
+}
+static void set_look(int group, int kind)
+{
+    for (int i = 0; i < b->def.n; i++)
+        if (bu_group(&b->def, i) == group) { b->v[i] = brn_cfg_model(&b->def.item[i], kind == BRN_LOOK_RANDOM ? "random" : "default"); touched(i); }
+        else if (group == 1 && is_monsters(i)) put(i, kind == BRN_LOOK_RANDOM);
+}
+static void all_row(int group)
+{
+    int n, k = all_look(group, &n);
+    CaseRow* r = case_row(&b->ui, CK_CHOICE, group == 1 ? ID_ALLCAST : ID_ALLFOES, tr(group == 1 ? N_("Set Everyone To") : N_("Set All To")));
+    tr_snprintf(r->value, sizeof(r->value), "%s", tr(k < 0 ? N_("Mixed") : look_name[k]));
+}
 static float frac(int item, int v) { int n = b->def.item[item].count; return n > 1 ? (float)v / (n - 1) : 0; }
 
 static void option_row(const BuRow* r, const int* share)
@@ -440,7 +448,7 @@ static void option_row(const BuRow* r, const int* share)
     if (r->kind == BU_HEAD) {   /* the item rates': what they come to together */
         char t[72] = "";
         int sum = 0, rates = 0;
-        for (const BuRow* k = r + 1; k < b->lay + BU_ROWS && k->kind == BU_OPT; k++) if (share[k->item[0]] >= 0) { sum += share[k->item[0]]; rates = 1; }
+        for (const BuRow* k = r + 1; k < b->lay + BU_ROWS && k->kind == BU_OPT && tab() == BT_ITEMS; k++) if (share[k->item[0]] >= 0) { sum += share[k->item[0]]; rates = 1; }
         if (rates) tr_snprintf(t, sizeof(t), tr("%d of 100 pickups"), (sum + 5) / 10);
         head(r->text, t);
         return;
@@ -456,15 +464,15 @@ static void option_row(const BuRow* r, const int* share)
         c = case_row(&b->ui, CK_CHECKS, ID_OPT + i, tr(r->text));
         for (int k = 0; k < BU_COLS; k++) if (r->item[k] >= 0) {
             c->on[k] = b->v[r->item[k]];
-            if (need_of(r->item[k]) >= 0 || bu_idle(&b->def, b->v, r->item[k])) c->locked |= 1 << k;
+            if (need_of(r->item[k]) >= 0 || bu_idle(&b->def, b->v, r->item[k]) != NULL) c->locked |= 1 << k;
         }
         c->icon = icons ? bu_icon(&b->def, i) : 0;
         c->changed = differs(r, b->v, NULL);
         return;
     }
     num = b->def.item[i].type == BRN_RANGE || b->def.item[i].type == BRN_PERCENT;
-    c = case_row(&b->ui, r->kind == BU_PAIR ? CK_RANGE : num ? CK_SLIDER : CK_CHOICE, ID_OPT + i, tr(r->text));
-    c->locked = need_of(i) >= 0 || bu_idle(&b->def, b->v, i);
+    c = case_row(&b->ui, r->kind == BU_PAIR ? CK_RANGE : num ? CK_SLIDER : b->def.item[i].type == BRN_MODEL ? CK_ACTION : CK_CHOICE, ID_OPT + i, tr(r->text));
+    c->locked = need_of(i) >= 0 || bu_idle(&b->def, b->v, i) != NULL;
     c->changed = differs(r, b->v, NULL);
     c->icon = icons && tab() == BT_ITEMS ? bu_icon(&b->def, i) : 0;
     c->no_ok = c->kind == CK_SLIDER;
@@ -509,7 +517,7 @@ static int diff_rows(const int* x, const int* y, int add)
 }
 
 static int hidden;   /* the rows the Simple view leaves out of this tab */
-static int nlay;     /* the option rows (b->lay): the first of the list */
+static int nlay;     /* the option rows (b->lay) */
 static void build(void)
 {
     CaseUi* c = &b->ui;
@@ -561,7 +569,12 @@ static void build(void)
         nlay = bu_layout(&b->def, page, b->all, b->v, b->keep, b->lay, &hidden);
         bu_shares(&b->def, b->v, share);
         if (nlay < BU_ROWS) b->lay[nlay].kind = BU_HEAD;   /* (option_row's sums end here) */
-        for (int i = 0; i < nlay; i++) option_row(&b->lay[i], share);
+        for (int i = 0, foes = 0; i < nlay; i++) {
+            const BuRow* o = &b->lay[i];
+            if (!i && page == BT_CAST) all_row(1);
+            if (o->kind != BU_HEAD && o->item[0] >= 0 && bu_group(&b->def, o->item[0]) == 2 && !foes++) all_row(2);
+            option_row(o, share);
+        }
         if (hidden) {
             tr_snprintf(t, sizeof(t), tr("SHOW %d MORE OPTIONS"), hidden);
             action(ID_MORE, t);
@@ -577,7 +590,10 @@ static const BuRow* option_at(int* item)
     const CaseRow* c = case_at(&b->ui);
     const BuRow* r = &d;
     if (c->id < ID_OPT || c->id - ID_OPT >= b->def.n) return NULL;
-    if (b->ui.sel < nlay) r = &b->lay[b->ui.sel]; else bu_describe(&b->def, c->id - ID_OPT, &d);
+    bu_describe(&b->def, c->id - ID_OPT, &d);
+    for (int i = 0; i < nlay && c->kind != CK_DIFF; i++)   /* (a table's row goes by its first box) */
+        for (int k = 0; k < BU_COLS && b->lay[i].kind != BU_HEAD && b->lay[i].kind != BU_TABLE_HEAD; k++)
+            if (b->lay[i].item[k] >= 0) { if (b->lay[i].item[k] == c->id - ID_OPT) r = &b->lay[i]; break; }
     if (r->kind == BU_TABLE) {
         for (int k = 0; k < BU_COLS && r->item[b->ui.col] < 0; k++) b->ui.col = (b->ui.col + 1) % BU_COLS;
         *item = r->item[b->ui.col];
@@ -606,6 +622,8 @@ static void run_panel(CasePanel* p, int id)
         { ID_RENAME, N_("Give this profile another name.") },
         { ID_DELETE, N_("Delete this profile's file.") },
         { ID_USE, N_("Your options become the profile's. The seed stays.") },
+        { ID_ALLCAST, N_("Writes every character's row below: all Original or all Random.") },
+        { ID_ALLFOES, N_("Writes every enemy's row below: all Original or all Random. Only the look changes; moves, hits and sounds stay. Creatures not shaped like a person (dogs, spiders, bats) cannot be changed.") },
     };
     int n;
     tr_snprintf(p->title, sizeof(p->title), "%s", case_at(&b->ui)->label);
@@ -631,6 +649,7 @@ static void option_panel(CasePanel* p, const BuRow* r, int item)
     const BrnItem* it = &b->def.item[item];
     const CaseRow* c = case_at(&b->ui);
     char x[160];
+    BrnSet pool;
     int share[BRN_ITEMS], need = need_of(item), diff = c->kind == CK_DIFF;
     const char* sub = r->kind == BU_TABLE ? bu_columns[b->ui.col] : r->suffix;
     tr_snprintf(p->title, sizeof(p->title), "%s", tr(r->text));
@@ -667,11 +686,13 @@ static void option_panel(CasePanel* p, const BuRow* r, int item)
         if (c->kind == CK_CHECKS) snprintf(p->change, sizeof(p->change), "%s", N_("Column"));
     }
     if (need >= 0) tr_snprintf(p->why, sizeof(p->why), tr("Turn on %s first."), tr(b->def.item[need].label));
-    if (bu_idle(&b->def, b->v, item)) tr_snprintf(p->why, sizeof(p->why), "%s", tr("No effect while Starting Weapons is 0."));
+    if (it->type == BRN_MODEL) snprintf(p->ok, sizeof(p->ok), "%s", N_("Choose"));
+    if (bu_idle(&b->def, b->v, item)) tr_snprintf(p->why, sizeof(p->why), "%s", tr(bu_idle(&b->def, b->v, item)));
+    else if (bu_is_pool(&b->def, item) && !bu_pool(&b->def, item, b->v[item], &pool)) tr_snprintf(p->why, sizeof(p->why), "%s", tr("No model is ticked: whoever is on Random keeps the original look."));
     else if (bu_few(&b->def, b->v) && (!strcmp(it->id, "inventory/weapons/count") || !strncmp(it->id, "inventory/weapons/pool/", 23)))
         tr_snprintf(p->why, sizeof(p->why), "%s", tr("Too few weapons are ticked under Can Start With: you start with fewer."));
     bu_shares(&b->def, b->v, share);
-    if (share[item] > 0) tr_snprintf(p->line[2], sizeof(p->line[2]), tr("About %d.%d of 100 pickups"), share[item] / 10, share[item] % 10);
+    if (share[item] > 0) tr_snprintf(p->line[2], sizeof(p->line[2]), tr(tab() == BT_ENEMIES ? N_("About %d.%d of 100 enemies") : N_("About %d.%d of 100 pickups")), share[item] / 10, share[item] % 10);
     else if (!share[item] && b->v[item]) tr_snprintf(p->why, sizeof(p->why), "%s", tr("Not placed: no weapon that uses it can be found."));
 }
 
@@ -753,6 +774,7 @@ static void answer(int ask, int yes)
         for (int i; (i = need_of(b->need)) >= 0;) { b->v[i] = 1; touched(i); }
     } else if (ask == ASK_RESET) reset_all();
     else if (ask == ASK_SAVE) save_as(b->as);
+    else if (ask == ASK_CAST || ask == ASK_FOES) set_look(ask == ASK_CAST ? 1 : 2, b->to);
     else if (ask == ASK_DELETE) {
         int bad = prof_delete(b->dir, b->prof);
         tr_snprintf(t, sizeof(t), tr(bad ? N_("The profile \"%s\" could not be deleted.") : N_("\"%s\" deleted.")), b->prof);
@@ -805,6 +827,101 @@ static void paste_end(const char* text)
     host_log("biorand: pasted run code, seed %d\n", b->seed);
 }
 
+/* ---- the model page: one character's or enemy's model, or the models of a pool with check boxes. The games in this order,
+   each with its heading in a pool (Confirm: all of it) */
+enum { PK_ORIGINAL = -1, PK_RANDOM = -2, PK_ALL = -3, PK_NONE = -4, PK_DEFAULT = -5, PK_GAME = -100 /* - the game */ };
+static const char* const pick_game[BRN_GAMES + 1] = { "Code: Veronica", N_("Umbrella Chronicles"), N_("Darkside Chronicles"), N_("Code: Veronica (Dreamcast)"), N_("Outbreak File 2") };
+static PickRow* pick_row(int num, const char* name, const char* group)
+{
+    PickRow* r = &b->entry[b->page.n++];
+    memset(r, 0, sizeof(*r));
+    r->num = (short)num, r->group = group, r->on = -1, r->chr = -1;
+    snprintf(r->name, sizeof(r->name), "%s", name);
+    return r;
+}
+static void pick_ticks(void)   /* the check boxes and counts from b->pool */
+{
+    int n = 0;
+    for (int g = -1; g < BRN_GAMES; g++) {
+        int all = 0, on = 0;
+        PickRow* h = NULL;
+        for (int i = 0; i < b->page.n; i++) {
+            PickRow* r = &b->entry[i];
+            if (r->num == PK_GAME - 1 - g) h = r;
+            if (r->num <= 0 || brn_look_game(r->num) != g) continue;
+            all++;
+            on += r->on = (signed char)brn_set_has(&b->pool, r->num);
+        }
+        n += on;
+        if (!h) continue;
+        h->on = !on ? 0 : on == all ? 1 : 2;
+        snprintf(h->right, sizeof(h->right), "%d / %d", on, all);
+    }
+    tr_snprintf(b->page.count, sizeof(b->page.count), tr("%d models"), n);
+}
+static int pick_take(int i)
+{
+    int num = b->entry[i].num, on, pool = bu_is_pool(&b->def, b->picking);
+    if (!pool) b->v[b->picking] = brn_cfg_model(&b->def.item[b->picking], num == PK_ORIGINAL ? "default" : num == PK_RANDOM ? "random" : brn_look_id(num));
+    else {
+        on = num == PK_ALL || (num <= PK_GAME && b->entry[i].on != 1);
+        if (num == PK_DEFAULT) bu_pool(&b->def, b->picking, b->def.item[b->picking].def, &b->pool);
+        else if (num > 0) { if (brn_set_has(&b->pool, num)) brn_set_del(&b->pool, num); else brn_set_add(&b->pool, num); }
+        else for (int m = 1; m <= brn_look_models(); m++)
+            if (bu_offered(m) && (num > PK_GAME || brn_look_game(m) == PK_GAME - 1 - num)) { if (on) brn_set_add(&b->pool, m); else brn_set_del(&b->pool, m); }
+        pick_ticks();
+        b->v[b->picking] = bu_pool_value(&b->def, b->picking, &b->pool);
+    }
+    touched(b->picking);
+    return !pool;
+}
+static void pick_open(int item)
+{
+    /* the look an "Original" row shows: the game's own model of it */
+    static const char* const own[][2] = { { "looks/claire", "cvx/claire" }, { "looks/chris", "cvx/chris" }, { "looks/steve", "cvx/steve-cutscene" }, { "looks/wesker", "cvx/wesker-cutscene" },
+        { "looks/alfred", "cvx/alfred" }, { "looks/alexia", "cvx/alexia" }, { "looks/rodrigo", "cvx/rodrigo" }, { "looks/enemy/zombie", "cvx/zombie-prisoner-1" },
+        { "looks/enemy/anatomist", "cvx/anatomist" }, { "looks/enemy/hunter", "cvx/hunter" }, { "looks/enemy/sweeper", "cvx/hunter-sweeper" },
+        { "looks/enemy/bandersnatch", "cvx/bandersnatch" }, { "looks/enemy/tyrant", "cvx/tyrant" } };
+    const BrnItem* it = &b->def.item[item];
+    const BrnLook* l = brn_cfg_look(it, b->v[item]);
+    PickList* p = &b->page;
+    char name[96];
+    int pool = bu_is_pool(&b->def, item), foes = !strncmp(it->id, "looks/enemy/", 12);
+    memset(p, 0, sizeof(*p));
+    b->picking = item;
+    p->row = b->entry, p->take = pick_take, p->look = !foes, p->cur = -1;
+    p->tab = foes ? "ENEMIES" : "CHARACTERS", p->head = it->label;
+    p->ok = pool ? N_("Switch") : N_("Use This Model");
+    p->help = pool ? foes ? N_("Enemies and Monsters on Random are drawn from the ticked models. On a game's name: all of its models at once.")
+                          : N_("Characters on Random are drawn from the ticked models. On a game's name: all of its models at once.")
+            : foes ? N_("Only the look changes: moves, hits and sounds stay.")
+            : !strcmp(it->id, "looks/claire") || !strcmp(it->id, "looks/chris") ? N_("The look in the whole game, also in cutscenes. Original: the look set in GAME SETUP, else the game's own.")
+            : N_("The look in cutscenes. Original: the game's own.");
+    if (pool) {
+        pick_row(PK_ALL, "Select All", ""), pick_row(PK_NONE, "Deselect All", ""), pick_row(PK_DEFAULT, "Default", "");
+        bu_pool(&b->def, item, b->v[item], &b->pool);
+    } else {
+        PickRow* r = pick_row(PK_ORIGINAL, look_name[0], "");
+        for (size_t k = 0; k < sizeof(own) / sizeof(own[0]); k++) if (!strcmp(own[k][0], it->id)) r->chr = catalog_chr(catalog_find(own[k][1]));
+        pick_row(PK_RANDOM, look_name[BRN_LOOK_RANDOM], "");
+        if (l->kind <= BRN_LOOK_RANDOM) p->cur = l->kind == BRN_LOOK_RANDOM;
+    }
+    for (int g = -1; g < BRN_GAMES; g++) {
+        if (pool) pick_row(PK_GAME - 1 - g, tr(pick_game[g + 1]), pick_game[g + 1]);
+        for (int m = 1; m <= brn_look_models(); m++) {
+            PickRow* r;
+            if (!bu_offered(m) || brn_look_game(m) != g) continue;
+            if (l->kind == BRN_LOOK_MODEL && l->num == m) p->cur = p->n;
+            r = pick_row(m, brn_look_name(m, name, sizeof(name)), pick_game[g + 1]);
+            r->chr = catalog_chr(catalog_by_num(m));
+            r->away = r->chr < 0;
+        }
+    }
+    if (pool) pick_ticks();
+    host_log("biorand: the model page of %s (%d rows)\n", it->id, p->n);
+    pc_lobby_pick(p);   /* (its sound) */
+}
+
 static void change(const CaseEvent* e)
 {
     int item, d = e->dir < 0 ? -1 : 1, i;
@@ -814,6 +931,12 @@ static void change(const CaseEvent* e)
     if (!r) {
         if (c->id == ID_DIFF) pc_newgame_difficulty((difficulty() + d + 3) % 3);
         else if (c->id == ID_SHOWN) set_all(!b->all);
+        else if (c->id == ID_ALLCAST || c->id == ID_ALLFOES) {
+            int g = c->id == ID_ALLCAST ? 1 : 2;
+            b->to = all_look(g, &i) == BRN_LOOK_RANDOM ? BRN_LOOK_DEFAULT : BRN_LOOK_RANDOM;
+            if (i) { case_ask(&b->ui, c->id == ID_ALLCAST ? ASK_CAST : ASK_FOES, c->label, tr("This replaces the models you chose. Go on?"), tr("YES"), tr("NO"), 0); CallSystemSe(0, 3); return; }
+            set_look(g, b->to);
+        }
         else return;
         CallSystemSe(0, 2);
         return;
@@ -829,12 +952,7 @@ static void change(const CaseEvent* e)
         return;
     }
     if (bu_idle(&b->def, b->v, item)) { b->ui.drag = 0; CallSystemSe(0, 1); return; }   /* (the panel says why) */
-    if (b->def.item[item].type == BRN_MODEL) {
-        b->v[item] = model_step(item, d);
-        touched(item);
-        CallSystemSe(0, 2);
-        return;
-    }
+    if (b->def.item[item].type == BRN_MODEL) { pick_open(item); return; }
     if (c->kind == CK_CHECKS || c->kind == CK_CHOICE) {
         int n = b->def.item[item].count;
         if (put(item, (b->v[item] + d + n) % n)) CallSystemSe(0, 2);
