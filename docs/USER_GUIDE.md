@@ -59,6 +59,7 @@ folders.
 | Path | Contents |
 |---|---|
 | `save/recvx.ini` | settings, key bindings, the disc image path, your co-op name |
+| `save/recvx.key` | your co-op and hub identity (two secret keys). Keep it with your saves and never post or share it |
 | `save/saves/` | your saves, one file each |
 | `save/card0/`, `save/card1/` | the emulated memory cards in slot 1 and slot 2 (Save System: Memory Card only) |
 | `mods/` | mods, HD textures (`mods/textures/`) and the game files BioRand makes (`mods/biorand-runs/`, `mods/biorand/`) |
@@ -1005,9 +1006,9 @@ opened from RecompLauncher on Android, only leaves out its update notice.
 ### Reporting a problem
 
 Every crash writes `recvx-crash.log` into the game's folder: a few KB with the version, the crash
-location and the last messages, IP addresses masked. Attach it to an issue at
+location and the last messages, with IP addresses masked and your home folder written as `~`. Attach it to an issue at
 <https://github.com/aikatore/recvx-enhanced-port/issues> and say what you did before. For more
-detail, start with `--log` and attach `recvx.log` too (the whole session, with IP addresses). For a slow game, attach
+detail, start with `--log` and attach `recvx.log` too (the whole session, with IP addresses and full folder names). For a slow game, attach
 the benchmark's report ([Benchmark and recommended settings](#benchmark-and-recommended-settings)).
 
 ## Editing recvx.ini

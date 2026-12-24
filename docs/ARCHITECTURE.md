@@ -1977,7 +1977,8 @@ Command-line options override the saved settings for that run.
 - Every crash, with or without `--log`, writes `recvx-crash.log` to the current directory (where
   `--log` puts `recvx.log`; the game's folder for the release builds): the version, the signal or
   exception with the backtrace or frame chain, and the last 48 `host_log` messages (kept in memory,
-  IPv4 addresses masked) - a few KB for bug reports (`host/log.c`). Addresses resolve with
+  IPv4 addresses masked, the home folder as `~`) - a few KB for bug reports (`host/log.c`). Linux backtrace lines name
+  the file without its folders (`recvx(+0x1234) [0x...]`). Addresses resolve with
   `addr2line -f -e recvx` (Windows: `i686-w64-mingw32-addr2line -f -e recvx.exe`): the 32-bit builds' image base
   is fixed. The 64-bit builds are relocatable: the report's first line names the image's address and what to
   subtract (Linux: an address minus it, or the backtrace's `+0x` offsets; Windows x64: minus it plus `0x140000000`).

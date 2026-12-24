@@ -1402,9 +1402,12 @@ int hub_ini_line(const char* key, const char* val)
     return 0;
 }
 static void hex(FILE* f, const uint8_t* b, int n) { for (int i = 0; i < n; i++) fprintf(f, "%02x", b[i]); }
-void hub_ini_write(FILE* f)
+void hub_ini_write(FILE* f, int key)
 {
-    if (!is_zero(g_hub.seed, 32)) { fprintf(f, "hub_identity = "); hex(f, g_hub.seed, 32); fprintf(f, "\n"); }   /* (never sent: HUB.md 3.4) */
+    if (key) {
+        if (!is_zero(g_hub.seed, 32)) { fprintf(f, "hub_identity = "); hex(f, g_hub.seed, 32); fprintf(f, "\n"); }   /* (never sent: HUB.md 3.4) */
+        return;
+    }
     for (int i = 0; i < g_hub.n_mute; i++) { fprintf(f, "hub_mute = "); hex(f, g_hub.mute[i], 16); fprintf(f, "\n"); }
     for (int i = 0; i < g_hub.n_hide; i++) { fprintf(f, "hub_hide = "); hex(f, g_hub.hide[i], 16); fprintf(f, "\n"); }
 }

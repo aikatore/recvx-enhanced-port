@@ -75,7 +75,7 @@ typedef struct CoopState {
     int trade_freeze;               /* host: the room's enemies stand still while both players are in the trade screen (ini coop_trade_freeze) */
     /* who we are (docs/COOP.md "Saved partner inventories"): made once, kept in recvx.ini; the name is only shown */
     unsigned char pid[16];          /* our player id (ini coop_player_id) */
-    unsigned char pkey[32];         /* our secret (ini coop_player_key): rejoin tags, never sent */
+    unsigned char pkey[32];         /* our secret (recvx.key coop_player_key): rejoin tags, never sent */
     int remember;                   /* host: keep the partners' items per player id with our saves (ini coop_remember) */
     int peer_rec;                   /* game thread, joining: whether the host keeps saved items for us (REC_NONE / REC_HAVE / REC_OFF of coop_proto.h), -1 not known yet */
     /* game rules of protocol 19 (host; the guest follows the host's, Pose.opts). No ink ribbons is g_config.no_ink_ribbon. */

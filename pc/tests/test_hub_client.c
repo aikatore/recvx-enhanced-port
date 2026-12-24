@@ -1088,7 +1088,8 @@ static void t_identity(void)
     hub_set_mark(id, HUB_MARK_HIDE, 1);
     CHECK(hub_marks(id) == (HUB_MARK_MUTE | HUB_MARK_HIDE));
     f = tmpfile();
-    hub_ini_write(f);
+    hub_ini_write(f, 1);
+    hub_ini_write(f, 0);
     rewind(f);
     memset(buf, 0, sizeof(buf));
     CHECK(fread(buf, 1, sizeof(buf) - 1, f) > 0);

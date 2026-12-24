@@ -70,6 +70,7 @@ Everything is kept next to the program (on Android in `Android/data/de.cvxenhanc
 | Folder / file | Contents |
 |---|---|
 | `save/recvx.ini` | settings and key bindings |
+| `save/recvx.key` | your co-op and hub identity: never share it |
 | `save/saves/` | your saves, one file each |
 | `mods/` | mods, imports, BioRand games, HD texture packs (`mods/textures/`) |
 | `recvx-crash.log` | written when the game crashes |

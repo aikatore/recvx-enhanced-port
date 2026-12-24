@@ -55,7 +55,7 @@ mkdir -p "$tmp/prep/save" "$tmp/prep/mods"
 printf 'skip_intro = 1\nupdate_check = 0\n' > "$tmp/prep/save/recvx.ini"
 game prep 20
 head -c 4096 /dev/urandom > "$tmp/prep/save/recvx_save_01.bin"
-grep -q '^hub_identity = ' "$tmp/prep/save/recvx.ini" || check 0 "prep: the hub identity in recvx.ini"
+grep -q '^hub_identity = ' "$tmp/prep/save/recvx.key" || check 0 "prep: the hub identity in recvx.key"
 # run NAME SECS [VAR=value...]: a game in the hub from that save folder; the folder byte for byte as before after it
 run() {
     d="$tmp/$1"

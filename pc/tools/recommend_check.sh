@@ -65,6 +65,7 @@ done
 # bench: an existing install (third person on, a save file), the benchmark, then the folder as before
 mkdir -p "$tmp/bench/save"
 sed -e 's/^tps = .*/tps = 1/' "$tmp/fresh/save/recvx.ini" > "$tmp/bench/save/recvx.ini"
+cp "$tmp/fresh/save/recvx.key" "$tmp/bench/save/"   # (an install has its keys: without them the start writes new ones)
 head -c 4096 /dev/urandom > "$tmp/bench/save/save00.sav"
 (cd "$tmp/bench/save" && find . -type f -exec sha256sum {} + | sort) > "$tmp/bench.before"
 EXIT_FRAME=100000 run bench RECVX_BENCH=2 RECVX_BENCH_ROOMS=2

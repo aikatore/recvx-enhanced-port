@@ -14,6 +14,8 @@
   - Share a game with a friend or co-op partner using COPY RUN CODE and PASTE RUN CODE.
   - Stuck? Open the spoiler log with its door map, or save a page of hints with EXPORT HINT SHEET.
 - **BioRand**: with Show Randomized Item Models, mixed herbs are bigger and easier to see, and items no longer float.
+- **Co-op**: your identity keys moved from `recvx.ini` to `save/recvx.key` (never share that file); the default name
+  is now "Player", not your login name.
 
 ### Fixes
 

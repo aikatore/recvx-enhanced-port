@@ -111,7 +111,7 @@ drawn in the game's own style; your model turns in a 3D preview on the left. It 
 | Join, Via server | **SERVER**, **CODE** (the room code), **PASSWORD**, **RELAY**, NAME, MODELS, MODEL, ITEMS, FOLLOW, JOIN / LEAVE |
 
 * **NAME**: what your partner sees above your head and in the lobby. Up to 15 characters: letters,
-  digits, space and `-_.!?'()+`. Default: your login name.
+  digits, space and `-_.!?'()+`. Default: `Player`.
 * **MODEL** ("Character Model", see "You appear as"): shows your model's name and opens a page with
   the list of all models, in the order and with the names of the other menus. The list scrolls to
   your current model (gold, with an arrow); the 3D preview shows the one under the cursor, and a bar
@@ -822,8 +822,9 @@ while the offer is open and comes back if it is declined or taken back (**Withdr
 The host keeps each partner's items (inventory, item box, pending event items, weapons, health,
 status) per player, with its saves:
 
-* Every installation has a random **player id** and a **secret**, made once and kept in
-  `recvx.ini` (`coop_player_id`, `coop_player_key`). Keep them and do not give the key away. Separate
+* Every installation has a random **player id** and a **secret**, made once: the id in `recvx.ini`
+  (`coop_player_id`), the secret in `recvx.key` beside it (`coop_player_key`; readable by you alone, moved there
+  from an older `recvx.ini` at the first start). Keep both and do not give the key file away. Separate
   save folders are separate players.
 * While you play in the host's game, your items are sent to the host as they change (at most once a
   second). When the host saves, the records are written next to the save (removed when there are
@@ -955,7 +956,7 @@ and the APPEARANCE page's Character Models (Same for Both / Per Character) with 
 
 Kept in `recvx.ini` without a menu row of their own: `coop_join` (last address or room code),
 `coop_server_choice` (eu, us, custom, none; Co-op Server), `coop_server_custom` (Custom Server), `coop_server` (the server in effect, for older versions; with `coop_server_version`, see "Playing through a co-op server"), `coop_name`, `coop_items` (-3.., a save as in the ITEMS table), `coop_start` (0..2
-new game normal/easy/very easy, 3 + n save n: native number - 1 or card slot), `coop_player_id`, `coop_player_key`. The room password is never saved.
+new game normal/easy/very easy, 3 + n save n: native number - 1 or card slot), `coop_player_id` (`coop_player_key`: `recvx.key`). The room password is never saved.
 
 ---
 
