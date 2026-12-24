@@ -569,6 +569,12 @@ add_test(NAME biorand_opts COMMAND test_biorand_opts)
 add_executable(test_brn_config biorand/tests/test_brn_config.c biorand/core/brn_json.c biorand/core/brn_config.c)
 target_compile_options(test_brn_config PRIVATE -std=gnu11 -Wall -Wextra)
 add_test(NAME brn_config COMMAND test_brn_config ${BRN_OPTIONS})
+# its screen's logic (pc/src/host/brn_ui.c): every option on exactly one tab, the Simple view, the pairs, the item shares
+# (the map's items), the profile files (names, broken and huge files)
+add_executable(test_brn_ui tests/test_brn_ui.c src/host/brn_ui.c src/host/fileio.c biorand/core/brn_json.c biorand/core/brn_config.c)
+target_compile_options(test_brn_ui PRIVATE -std=gnu11 -Wall -Wextra)
+target_link_libraries(test_brn_ui PRIVATE SDL3::SDL3)
+add_test(NAME brn_ui COMMAND test_brn_ui ${BRN_OPTIONS} ${CMAKE_CURRENT_SOURCE_DIR}/biorand/data/cvx_map.json ${CMAKE_CURRENT_BINARY_DIR}/brn_ui_test)
 # BioRand's spoiler log (pc/src/host/spoiler.c): a made-up log's segments, keys, spots and start items; odd input
 add_executable(test_spoiler tests/test_spoiler.c src/host/spoiler.c)
 target_compile_options(test_spoiler PRIVATE -std=gnu11 -Wall)

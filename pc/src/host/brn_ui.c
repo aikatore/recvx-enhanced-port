@@ -1,0 +1,374 @@
+/* See brn_ui.h. */
+#include "brn_ui.h"
+#include "fileio.h"
+#include <SDL3/SDL.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+/* ---------------------------------------------------------------- where the options stand */
+#define N_(s) s   /* (a text of the screen: ctest menu_tr looks for them) */
+const char* const bu_columns[3] = { N_("First Weapon"), N_("Second Weapon"), N_("Can Be Found") };
+
+/* in the order of their rows; an id ending in '/' is every option under it, the first rule that fits counts. detail: the
+   Simple view leaves it out. col: a column (1..) of the weapon table */
+static const struct Place { const char* id; int tab; const char* head; const char* label; const char* suffix; int detail, col; } places[] = {
+    { "items/random", BT_ITEMS, NULL, NULL, NULL, 0, 0 },
+    { "items/hidden/keys", BT_ITEMS, NULL, NULL, NULL, 1, 0 },
+    { "items/distribution/health/", BT_ITEMS, N_("HEALING"), NULL, N_("How Often"), 0, 0 },
+    { "items/distribution/ammo/", BT_ITEMS, N_("AMMUNITION"), NULL, N_("How Often"), 0, 0 },
+    { "items/distribution/", BT_ITEMS, N_("OTHER ITEMS"), NULL, N_("How Often"), 0, 0 },
+    { "items/stack/", BT_ITEMS, N_("AMOUNT PER PICKUP"), NULL, N_("Amount per Pickup"), 1, 0 },
+    { "inventory/weapon/knife", BT_GEAR, NULL, NULL, NULL, 0, 0 },
+    { "inventory/min", BT_GEAR, NULL, N_("Number of Starting Items"), NULL, 0, 0 },
+    { "inventory/primary/none", BT_GEAR, NULL, N_("First Weapon May Be Missing"), NULL, 0, 0 },
+    { "inventory/secondary/none", BT_GEAR, NULL, N_("Second Weapon May Be Missing"), NULL, 0, 0 },
+    { "inventory/primary/ammo/min", BT_GEAR, NULL, N_("Ammo for the First Weapon"), NULL, 1, 0 },
+    { "inventory/secondary/ammo/min", BT_GEAR, NULL, N_("Ammo for the Second Weapon"), NULL, 1, 0 },
+    { "inventory/primary/weapon/", BT_GEAR, N_("WEAPONS"), NULL, N_("First Weapon"), 0, 1 },
+    { "inventory/secondary/weapon/", BT_GEAR, N_("WEAPONS"), NULL, N_("Second Weapon"), 0, 2 },
+    { "items/weapon/enabled/weapon/", BT_GEAR, N_("WEAPONS"), NULL, N_("Can Be Found"), 0, 3 },
+    { "inventory/health/", BT_GEAR, N_("STARTING ITEMS"), NULL, N_("At the Start"), 1, 0 },
+    { "inventory/ink/", BT_GEAR, N_("STARTING ITEMS"), NULL, N_("At the Start"), 1, 0 },
+};
+#define PLACES (int)(sizeof(places) / sizeof(places[0]))
+
+static int place_of(const BrnDef* d, int item)
+{
+    const char* id = d->item[item].id;
+    for (int k = 0; k < PLACES; k++) {
+        size_t n = strlen(places[k].id);
+        if (places[k].id[n - 1] == '/' ? !strncmp(id, places[k].id, n) : !strcmp(id, places[k].id)) return k;
+    }
+    return -1;
+}
+
+/* "a/min/b" for "a/max/b" and back, when both are there, count alike and are one thing's: the same label, or a rule's */
+static int partner(const BrnDef* d, int item, int* is_max)
+{
+    static const char* const w[2] = { "/min", "/max" };
+    char id[128];
+    const char* s = d->item[item].id;
+    const BrnItem *a = &d->item[item], *b;
+    *is_max = 0;
+    if (strlen(s) >= sizeof(id) || (a->type != BRN_RANGE && a->type != BRN_PERCENT)) return -1;
+    for (int k = 0; k < 2; k++)
+        for (const char* p = s; (p = strstr(p, w[k])); p++) {
+            int m, rule;
+            if (p[4] && p[4] != '/') continue;
+            strcpy(id, s);
+            memcpy(id + (p - s), w[!k], 4);
+            if ((m = brn_def_find(d, id)) < 0) continue;
+            b = &d->item[m];
+            if (a->count != b->count || a->min != b->min || a->step != b->step || a->type != b->type || a->page != b->page) continue;
+            rule = place_of(d, k ? m : item);
+            if (strcmp(a->label, b->label) && (rule < 0 || !places[rule].label)) continue;
+            *is_max = k;
+            return m;
+        }
+    return -1;
+}
+int bu_partner(const BrnDef* d, int item) { int x; return partner(d, item, &x); }
+
+static int rule_of(const BrnDef* d, int item)   /* a pair's max: its min's */
+{
+    int is_max, m = partner(d, item, &is_max);
+    return place_of(d, m >= 0 && is_max ? m : item);
+}
+int bu_tab_of(const BrnDef* d, int item)
+{
+    static const char* const page[5] = { "Doors", "Items", "Inventory", "Enemies", "Characters" };   /* (BT_DOORS..) */
+    int k = rule_of(d, item);
+    if (k >= 0) return places[k].tab;
+    for (k = 0; k < 5; k++) if (!strcmp(d->page[d->item[item].page], page[k])) return BT_DOORS + k;
+    return BT_OTHER;
+}
+
+int bu_describe(const BrnDef* d, int item, BuRow* r)
+{
+    int is_max, m = partner(d, item, &is_max), k = rule_of(d, item);
+    r->kind = m >= 0 ? BU_PAIR : BU_OPT;
+    r->item[0] = m >= 0 && is_max ? m : item;
+    r->item[1] = m < 0 ? -1 : is_max ? item : m;
+    r->item[2] = -1;
+    r->text = k >= 0 && places[k].label ? places[k].label : d->item[item].label;
+    r->suffix = k >= 0 ? places[k].suffix : NULL;
+    return m >= 0 && is_max;
+}
+
+static const char* tail(const char* id) { const char* p = strrchr(id, '/'); return p ? p + 1 : id; }
+
+typedef struct { BuRow* out; int n; const char* head; } Put;
+static void put(Put* p, int head_kind, const char* head, const BuRow* r)
+{
+    if (head && (!p->head || strcmp(head, p->head))) {
+        if (p->n < BU_ROWS) p->out[p->n++] = (BuRow){ head_kind, head, NULL, { -1, -1, -1 } };
+        p->head = head;
+    }
+    if (p->n < BU_ROWS) p->out[p->n++] = *r;
+}
+
+int bu_layout(const BrnDef* d, int tab, int all, const int* v, const unsigned char* keep, BuRow* out, int* hidden)
+{
+    Put o = { out, 0, NULL };
+    BuRow r;
+    *hidden = 0;
+    for (int k = 0; k < PLACES; k++) {
+        const struct Place* p = &places[k];
+        if (p->tab != tab || p->col > 1) continue;
+        for (int i = 0; i < d->n; i++) {
+            if (p->col) {   /* the weapon table: a row per weapon any of its columns has */
+                int first = -1;
+                int c0 = place_of(d, i);
+                if (c0 < 0 || !places[c0].col) continue;
+                r = (BuRow){ BU_TABLE, d->item[i].label, NULL, { -1, -1, -1 } };
+                for (int j = 0; j < d->n; j++) {
+                    int c = place_of(d, j);
+                    if (c < 0 || !places[c].col || strcmp(tail(d->item[j].id), tail(d->item[i].id))) continue;
+                    r.item[places[c].col - 1] = j;
+                    if (first < 0) first = j;
+                }
+                if (first == i) put(&o, BU_TABLE_HEAD, p->head, &r);
+                continue;
+            }
+            if (rule_of(d, i) != k || bu_describe(d, i, &r)) continue;   /* (a max: on its min's row) */
+            if (p->detail && !all) {
+                int show = 0;
+                for (int c = 0; c < 2; c++) if (r.item[c] >= 0) show |= v[r.item[c]] != d->item[r.item[c]].def || (keep && keep[r.item[c]]);
+                if (!show) { ++*hidden; continue; }
+            }
+            put(&o, BU_HEAD, p->head, &r);
+        }
+    }
+    o.head = NULL;
+    for (int i = 0; i < d->n; i++)   /* the options no rule names: as the definition groups them */
+        if (rule_of(d, i) < 0 && bu_tab_of(d, i) == tab && !bu_describe(d, i, &r)) put(&o, BU_HEAD, d->item[i].group, &r);
+    return o.n;
+}
+
+/* ---------------------------------------------------------------- a pair's ends */
+int bu_set(const BrnDef* d, int* v, int item, int idx)
+{
+    int is_max, m = partner(d, item, &is_max), lo = 0, hi = d->item[item].count - 1;
+    if (m >= 0 && is_max) lo = v[m]; else if (m >= 0) hi = v[m];
+    idx = idx > hi ? hi : idx < lo ? lo : idx;
+    if (v[item] == idx) return 0;
+    v[item] = idx;
+    return 1;
+}
+void bu_order(const BrnDef* d, int* v)
+{
+    for (int i = 0; i < d->n; i++) {
+        int is_max, m = partner(d, i, &is_max);
+        if (m >= 0 && is_max && v[i] < v[m]) v[i] = v[m];
+    }
+}
+
+/* ---------------------------------------------------------------- the pickups' shares */
+/* the items the distribution places and the weapons with their ammunition (pc/biorand/data/cvx_map.json, by id: ties) */
+const BuKind bu_kinds[] = {
+    { 1, "weapon/rocketlauncher", { 0 } }, { 2, "weapon/assaultrifle", { 42 } }, { 3, "weapon/sniperrifle", { 40 } }, { 4, "weapon/shotgun", { 14 } },
+    { 5, "weapon/glock17", { 12 } }, { 6, "weapon/grenadelauncher", { 15, 16, 17, 37 } }, { 7, "weapon/bowgun", { 18 } }, { 8, "weapon/knife", { 0 } },
+    { 9, "weapon/handgun", { 12 } }, { 11, "weapon/linearlauncher", { 0 } }, { 12, "ammo/handgun", { 0 } }, { 13, "ammo/magnum", { 0 } },
+    { 14, "ammo/shotgun", { 0 } }, { 15, "ammo/grenadelauncher", { 0 } }, { 16, "ammo/grenadelauncher", { 0 } }, { 17, "ammo/grenadelauncher", { 0 } },
+    { 18, "ammo/bowgun", { 0 } }, { 20, "health/fas", { 0 } }, { 21, "health/g", { 0 } }, { 22, "health/r", { 0 } }, { 23, "health/b", { 0 } },
+    { 24, "health/gg", { 0 } }, { 25, "health/gr", { 0 } }, { 26, "health/gb", { 0 } }, { 27, "health/ggb", { 0 } }, { 28, "health/ggg", { 0 } },
+    { 29, "health/grb", { 0 } }, { 31, "ink", { 0 } }, { 32, "weapon/magnum", { 13 } }, { 34, "weapon/smg", { 0 } }, { 37, "ammo/grenadelauncher", { 0 } },
+    { 40, "ammo/sniperrifle", { 0 } }, { 42, "ammo/assaultrifle", { 0 } }, { 142, "weapon/m1p", { 0 } },
+};
+const int bu_kinds_n = sizeof(bu_kinds) / sizeof(bu_kinds[0]);
+
+int bu_icon(const BrnDef* d, int item)
+{
+    const char* id = d->item[item].id;
+    for (int k = 0; k < bu_kinds_n; k++) {
+        size_t n = strlen(bu_kinds[k].kind);
+        const char* p = strstr(id, bu_kinds[k].kind);
+        if (p && p > id && p[-1] == '/' && (!p[n] || p[n] == '/')) return bu_kinds[k].id;
+    }
+    return 0;
+}
+
+/* Items' arithmetic: each kind ceil(weight / total * slots), the fewest first, each what is left of the slots. How many slots
+   there are depends on the game's doors (140..240, measured): the average over them. The weapons that can be found count as
+   placed (the generator places one of each while there are free slots) */
+#define SLOTS_LO 140
+#define SLOTS_HI 240
+void bu_shares(const BrnDef* d, const int* v, int* tenths)
+{
+    struct { int item, w; } k[40];
+    int n = 0, on = brn_def_find(d, "items/random");
+    long long total = 0;
+    double sum[BRN_ITEMS] = { 0 };
+    for (int i = 0; i < d->n; i++) tenths[i] = strncmp(d->item[i].id, "items/distribution/", 19) || on < 0 || !v[on] ? -1 : 0;
+    if (on < 0 || !v[on]) return;
+    for (int a = 0; a < bu_kinds_n; a++) {
+        char id[96];
+        int i, w, no_gun = !strncmp(bu_kinds[a].kind, "ammo/", 5);
+        snprintf(id, sizeof(id), "items/distribution/%s", bu_kinds[a].kind);
+        if ((i = brn_def_find(d, id)) < 0 || (w = d->item[i].min + v[i] * d->item[i].step) <= 0) continue;
+        for (int g = 0; no_gun && g < bu_kinds_n; g++)   /* a weapon for it can be found? */
+            for (int s = 0; s < 4; s++)
+                if (bu_kinds[g].ammo[s] == bu_kinds[a].id) {
+                    int e;
+                    snprintf(id, sizeof(id), "items/weapon/enabled/%s", bu_kinds[g].kind);
+                    if ((e = brn_def_find(d, id)) >= 0 && v[e]) no_gun = 0;
+                }
+        if (no_gun) continue;
+        k[n].item = i, k[n++].w = w;
+        total += w;
+    }
+    for (int slots = SLOTS_LO; n && slots <= SLOTS_HI; slots++) {
+        int order[40], count[40], left = slots;
+        for (int a = 0; a < n; a++) {
+            int c = (int)((k[a].w * (long long)slots + total - 1) / total), j = a;
+            while (j > 0 && count[order[j - 1]] > c) order[j] = order[j - 1], j--;   /* (stable) */
+            order[j] = a, count[a] = c;
+        }
+        for (int a = 0; a < n; a++) {
+            int c = count[order[a]] < left ? count[order[a]] : left;
+            sum[k[order[a]].item] += (double)c / slots;
+            left -= c;
+        }
+    }
+    for (int i = 0; i < d->n; i++) if (tenths[i] >= 0) tenths[i] = (int)(sum[i] * 1000 / (SLOTS_HI - SLOTS_LO + 1) + 0.5);
+}
+
+/* ---------------------------------------------------------------- profiles */
+static int letter(const unsigned char* s)   /* the bytes of the UTF-8 letter at s, 0 malformed */
+{
+    int n = s[0] < 0x80 ? 1 : s[0] >= 0xC2 && s[0] < 0xE0 ? 2 : (s[0] & 0xF0) == 0xE0 ? 3 : s[0] >= 0xF0 && s[0] < 0xF5 ? 4 : 0;
+    for (int i = 1; i < n; i++) if ((s[i] & 0xC0) != 0x80) return 0;
+    if ((s[0] == 0xE0 && s[1] < 0xA0) || (s[0] == 0xED && s[1] > 0x9F) || (s[0] == 0xF0 && s[1] < 0x90) || (s[0] == 0xF4 && s[1] > 0x8F)) return 0;
+    return n;
+}
+static int bad_char(unsigned char c) { return c < 32 || c == 127 || strchr("<>:\"/\\|?*", c) != NULL; }
+
+static int reserved(const char* s)   /* a Windows device's name, also with an extension ("con", "Com1.x") */
+{
+    static const char* const dev[] = { "CON", "PRN", "AUX", "NUL", "COM", "LPT" };
+    size_t n = strcspn(s, ".");
+    while (n && s[n - 1] == ' ') n--;
+    for (int k = 0; k < 6; k++)
+        if (n >= 3 && !SDL_strncasecmp(s, dev[k], 3) && (k < 4 ? n == 3 : n == 4 && s[3] >= '0' && s[3] <= '9')) return 1;
+    return 0;
+}
+
+void prof_clean(char* out, size_t n, const char* name)
+{
+    char t[PROF_NAME_NEW];
+    size_t k = 0;
+    const unsigned char* s = (const unsigned char*)name;
+    while (*s == ' ' || *s == '.') s++;
+    while (*s) {
+        int l = letter(s);
+        if (k + (size_t)(l ? l : 1) >= sizeof(t)) break;
+        if (!l || bad_char(*s)) t[k++] = '_', s++;
+        else while (l--) t[k++] = (char)*s++;
+    }
+    while (k && (t[k - 1] == ' ' || t[k - 1] == '.')) k--;
+    t[k] = 0;
+    snprintf(out, n, "%s%s", reserved(t) ? "_" : "", k ? t : "Profile");
+}
+
+/* a file's name as it may stand in the list and in a path: no folder, no control character, whole UTF-8 */
+static int usable(const char* s)
+{
+    if (!s[0] || s[0] == '.') return 0;
+    for (const unsigned char* p = (const unsigned char*)s; *p;) {
+        int l = letter(p);
+        if (!l || bad_char(*p)) return 0;
+        p += l;
+    }
+    return 1;
+}
+static int path_of(char* p, size_t n, const char* dir, const char* name)
+{
+    return usable(name) && (size_t)snprintf(p, n, "%s/%s.json", dir, name) < n;
+}
+static int by_name(const void* a, const void* b) { int c = SDL_strcasecmp(a, b); return c ? c : strcmp(a, b); }
+
+int prof_list(const char* dir, char (*names)[PROF_NAME], int cap)
+{
+    int n = 0, count = 0;
+    char** f = SDL_GlobDirectory(dir, "*.json", 0, &count);
+    for (int i = 0; f && i < count && n < cap; i++) {
+        char p[1400];
+        size_t l = strlen(f[i]);
+        SDL_PathInfo info;
+        if (l < 6 || l - 5 >= PROF_NAME) continue;
+        memcpy(names[n], f[i], l - 5);
+        names[n][l - 5] = 0;
+        if (path_of(p, sizeof(p), dir, names[n]) && SDL_GetPathInfo(p, &info) && info.type == SDL_PATHTYPE_FILE) n++;
+    }
+    SDL_free(f);
+    qsort(names, (size_t)n, sizeof(names[0]), by_name);
+    return n;
+}
+
+int prof_find(const char* dir, const char* name, char* found)
+{
+    enum { ALL = 1000 };   /* (more than the list shows: nothing may be overwritten unasked) */
+    char (*names)[PROF_NAME] = malloc(sizeof(*names) * ALL);
+    int n = names ? prof_list(dir, names, ALL) : 0, hit = 0;
+    for (int i = 0; i < n && !hit; i++)
+        if (!SDL_strcasecmp(names[i], name)) { hit = 1; if (found) memcpy(found, names[i], PROF_NAME); }
+    free(names);
+    return hit;
+}
+
+int prof_load(const char* dir, const char* name, const BrnDef* d, int* v, char* err, size_t errn)
+{
+    char p[1400], *text;
+    FILE* f = path_of(p, sizeof(p), dir, name) ? pc_fopen(p, "rb") : NULL;
+    size_t n;
+    int bad, got[BRN_ITEMS], known = 0;
+    BjNode* root;
+    const BjNode* cfg;
+    if (errn) err[0] = 0;
+    if (!f) return -1;
+    if (!(text = malloc(PROF_FILE_MAX + 1))) { fclose(f); return -1; }
+    n = fread(text, 1, PROF_FILE_MAX + 1, f);
+    bad = ferror(f);
+    fclose(f);
+    if (bad || n > PROF_FILE_MAX) { free(text); return bad ? -1 : -2; }
+    root = bj_parse(text, n, err, errn);
+    free(text);
+    if (!root) return -3;
+    cfg = bj_get(root, "config") ? bj_get(root, "config") : root;   /* (or the options alone) */
+    for (int i = 0; i < d->n; i++) known += bj_get(cfg, d->item[i].id) != NULL;
+    if (known) {
+        brn_cfg_defaults(d, got);
+        brn_cfg_read(d, cfg, got);
+        bu_order(d, got);
+        memcpy(v, got, sizeof(int) * (size_t)d->n);
+    }
+    bj_free(root);
+    return known ? 0 : -3;   /* (none of the options: some other file, not "all at their default") */
+}
+
+static int fill(FILE* f, void* ud) { return fputs((const char*)ud, f) < 0 ? -1 : 0; }
+int prof_save(const char* dir, const char* name, const BrnDef* d, const int* v)
+{
+    char p[1400], *t = malloc(BRN_CFG_MAX + 32);
+    int r = -1;
+    if (t && path_of(p, sizeof(p), dir, name) && SDL_CreateDirectory(dir)) {
+        int k = snprintf(t, 32, "{\"config\":"), n = brn_cfg_write(d, v, t + k, BRN_CFG_MAX);
+        if (n >= 0) { strcpy(t + k + n, "}\n"); r = pc_save_file(p, "wb", fill, t); }
+    }
+    free(t);
+    return r;
+}
+
+int prof_rename(const char* dir, const char* from, const char* to)
+{
+    char a[1400], b[1400], other[PROF_NAME];
+    if (!path_of(a, sizeof(a), dir, from) || !path_of(b, sizeof(b), dir, to)) return -1;
+    if (prof_find(dir, to, other) && strcmp(other, from)) return 1;   /* (its own name in other letters is fine) */
+    return SDL_RenamePath(a, b) ? 0 : -1;
+}
+int prof_delete(const char* dir, const char* name)
+{
+    char p[1400];
+    return path_of(p, sizeof(p), dir, name) && SDL_RemovePath(p) ? 0 : -1;
+}
