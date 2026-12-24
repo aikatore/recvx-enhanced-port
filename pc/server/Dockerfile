@@ -8,7 +8,7 @@
 FROM alpine:3.20 AS build
 RUN apk add --no-cache build-base cmake ninja git linux-headers
 COPY CMakeLists.txt /src/
-COPY cmake/version.cmake cmake/licenses.cmake /src/cmake/
+COPY cmake/version.cmake cmake/hardening.cmake cmake/licenses.cmake /src/cmake/
 COPY pc/licenses /src/pc/licenses
 COPY pc/server /src/pc/server
 COPY pc/src/net/rdv_proto.c pc/src/net/rdv_proto.h pc/src/net/rendezvous.c pc/src/net/rendezvous.h pc/src/net/net.c pc/src/net/net.h /src/pc/src/net/

@@ -1,6 +1,7 @@
 /* The BioRand CLI download (biorand_dl.h): one background thread per job, no shell. */
 #include "biorand_dl.h"
 #include "sha256.h"
+#include "../host/test_env.h"
 #include <SDL3/SDL.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -57,7 +58,7 @@ int brdl_fail(BrdlJob* j, const char* fmt, ...)
 
 static int set_base(void)
 {
-    const char* b = SDL_getenv("RECVX_BIORAND_CLI_DIR_TEST");
+    const char* b = TEST_ENV(SDL_getenv("RECVX_BIORAND_CLI_DIR_TEST"));
     size_t n;
     if (!b) b = SDL_getenv("RECOMPLAUNCHER_DATA");   /* RecompLauncher's data folder: nothing beside the program (host.c home_dir) */
     if (!b || !*b) b = SDL_GetBasePath();   /* the executable's folder, never the current directory */
@@ -392,7 +393,7 @@ int brdl_temp_file(char* out, int cap, const char* prefix)
 /* the final state, 0 for BRDL_ERROR */
 static int job(void)
 {
-    const char* api = SDL_getenv("RECVX_BIORAND_API_TEST");
+    const char* api = TEST_ENV(SDL_getenv("RECVX_BIORAND_API_TEST"));
     char tmp[1100], json[1100], arc[1100], x[1100], src[1100], dst[1100], msg[100], hex[65];
     BrdlAsset a;
     SDL_PathInfo info;
@@ -636,7 +637,7 @@ static char auto_digest[BRDL_DIGEST_CAP];   /* written before auto_st turns ANSW
 
 static int SDLCALL auto_thread(void* ud)
 {
-    const char* api = SDL_getenv("RECVX_BIORAND_API_TEST");
+    const char* api = TEST_ENV(SDL_getenv("RECVX_BIORAND_API_TEST"));
     char file[1100], msg[100] = "";
     BrdlAsset a;
     char* body = NULL;

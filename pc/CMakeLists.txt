@@ -23,6 +23,10 @@ option(RECVX_VU_PORTABLE "the VU's plain C path in place of SSE2 / NEON (test)" 
 if(RECVX_VU_PORTABLE)
     add_compile_definitions(RECVX_VU_PORTABLE)
 endif()
+option(RECVX_TEST_OVERRIDES "test aids that weaken a player's game: RECVX_COOP_E2E, the update and BioRand redirects (src/host/test_env.h; OFF: CI's builds)" ON)
+if(RECVX_TEST_OVERRIDES)
+    add_compile_definitions(RECVX_TEST_OVERRIDES)
+endif()
 add_compile_definitions(_FILE_OFFSET_BITS=64)   # disc images over 2 GB (cdvd.c fseeko); mingw-w64 honours it too
 if(WIN32)
     # the crash log walks the EBP frame chain (host/log.c); measured on Linux: +1..5% game logic
@@ -550,6 +554,7 @@ add_test(NAME update COMMAND test_update ${PROJECT_SOURCE_DIR})   # (+ package.s
 # biorand_dl_install (Linux, curl and tar): the whole install from a made-up release over file://
 add_executable(test_biorand_dl tests/test_biorand_dl.c src/net/biorand_dl.c src/net/sha256.c)
 target_compile_options(test_biorand_dl PRIVATE -std=gnu11 -Wall)
+target_compile_definitions(test_biorand_dl PRIVATE RECVX_TEST_OVERRIDES)   # (its made-up releases: also in a build without them)
 target_link_libraries(test_biorand_dl PRIVATE SDL3::SDL3 $<$<BOOL:${WIN32}>:winhttp>)
 add_test(NAME biorand_dl COMMAND test_biorand_dl)
 # a BioRand pack from a ZIP (pc/src/host/biorand_zip.c, Android's Import BioRand Pack): made-up ZIPs imported and refused
@@ -708,7 +713,7 @@ if(TARGET recvx-hub AND TARGET recvx-server)
 endif()
 # fuzzing under AddressSanitizer + UBSan: parser, server and client state machines (Linux, GCC/Clang)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    set(RDV_SAN -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer)
+    set(RDV_SAN -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -U_FORTIFY_SOURCE)   # (its checked calls would hide the overflow from ASan)
     add_executable(fuzz_rdv tests/fuzz_rdv.c src/net/rendezvous.c ${CMAKE_CURRENT_SOURCE_DIR}/server/server.c
                    ${CMAKE_CURRENT_SOURCE_DIR}/server/config.c src/net/rdv_proto.c)
     target_compile_options(fuzz_rdv PRIVATE -std=gnu11 -O1 -g ${RDV_SAN})
@@ -726,7 +731,7 @@ endif()
 # regressions, then a fixed number of mutations of synthetic seeds (Linux, GCC/Clang). movie_fuzz_disc mutates
 # MV_004.PSS from RECVX_ISO (77 without)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    set(PARSE_SAN -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer)
+    set(PARSE_SAN -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -U_FORTIFY_SOURCE)   # (its checked calls would hide the overflow from ASan)
     set(PARSE_CFLAGS -std=gnu11 -fno-strict-aliasing -fwrapv ${RECVX_FP_FLAGS})   # the game's semantics (signed char on arm64, wrapping shifts in bcdec)
     add_executable(fuzz_movie tests/fuzz_movie.c src/movie/mpeg2.c src/movie/pss.c src/host/pc_math.c)
     target_compile_options(fuzz_movie PRIVATE ${PARSE_CFLAGS} -O1 -g ${PARSE_SAN})

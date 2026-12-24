@@ -2037,8 +2037,8 @@ and game frames for game-state aids, as noted. Co-op test aids (`RECVX_COOP_*`,
 | `RECVX_UPDATE_CHECK=0` | no update check (no network; nor BioRand's automatic check) and the title's newest version reads "off", as with the setting Off; the headless scripts (`layout_check.sh`, `room_test.sh`, `compare_native.sh`) set it |
 | `RECVX_UPDATE_FAKE=v0.7.0` | the title shows this as the newest version, without asking anyone (screenshots; not with `RECVX_UPDATE_CHECK=0` or under RecompLauncher) |
 | `RECVX_UPDATE_FAKE_VERSION=v0.7.0` | the running build counts as this version (the update dialog against real or test releases) |
-| `RECVX_UPDATE_GITHUB_TEST=url` | GitHub's release list from here instead (`RECVX_UPDATE_GITHUB`); a `file:///…` JSON also allows `file://` archives (Linux, curl): a made-up release for the whole install, a missing file for GitHub failing (then the server), a `{"message":…}` file for the rate limit |
-| `RECVX_UPDATE_URL_TEST=http://host[:port]/path` | ask this server instead of the built-in one (`RECVX_UPDATE_URL` in `pc/src/net/update.h`): unreachable servers and junk answers |
+| `RECVX_UPDATE_GITHUB_TEST=url` | GitHub's release list from here instead (`RECVX_UPDATE_GITHUB`); a `file:///…` JSON also allows `file://` archives (Linux, curl): a made-up release for the whole install, a missing file for GitHub failing (then the server), a `{"message":…}` file for the rate limit. Not in released builds (`RECVX_TEST_OVERRIDES=OFF`, [BUILDING.md](BUILDING.md#cmake-options)). |
+| `RECVX_UPDATE_URL_TEST=http://host[:port]/path` | ask this server instead of the built-in one (`RECVX_UPDATE_URL` in `pc/src/net/update.h`): unreachable servers and junk answers. Not in released builds (`RECVX_TEST_OVERRIDES=OFF`, [BUILDING.md](BUILDING.md#cmake-options)). |
 
 ### Scripted input
 
@@ -2078,7 +2078,7 @@ and game frames for game-state aids, as noted. Co-op test aids (`RECVX_COOP_*`,
 | `RECVX_INF_AMMO=1`, `RECVX_INF_HEALTH=1`, `RECVX_UNLOCK=1` | infinite ammo / health / unlock all cheats on (unlock all logs each key it uses: `unlock: item N used in S/R, taken` or `nothing reacts`). `RECVX_UNLOCK="f:0/1,..."` switches unlock all at game frame f; a switch in a room logs each lock the entry script set up by the key: `unlock: S/R entry script block X now takes its then/else part` |
 | `RECVX_NOCLIP="f:mode,..."` | noclip mode 0/1/2 from game frame f, logs position (with the room's case) every 15 frames |
 | `RECVX_BRN_RUN=dir` | the next game from the title plays that native BioRand run folder (`<mods>/biorand-runs/<id>`), as GENERATE does (`lobby_glue.c`; the door walks of docs/BIORAND_INGAME.md "M8") |
-| `RECVX_BIORAND_API_TEST=url`, `RECVX_BIORAND_CLI_DIR_TEST=dir`, `RECVX_BIORAND_ISO_TEST=path`, `RECVX_BIORAND_FREE_MB_TEST=n` | BIORAND LEGACY: another release list than GitHub's (Linux: also `file:///`), another folder for the CLI, another image for the CLI to read, n MB of free space assumed ([BIORAND_INGAME.md](BIORAND_INGAME.md)) |
+| `RECVX_BIORAND_API_TEST=url`, `RECVX_BIORAND_CLI_DIR_TEST=dir`, `RECVX_BIORAND_ISO_TEST=path`, `RECVX_BIORAND_FREE_MB_TEST=n` | BIORAND LEGACY: another release list than GitHub's (Linux: also `file:///`), another folder for the CLI, another image for the CLI to read, n MB of free space assumed ([BIORAND_INGAME.md](BIORAND_INGAME.md)). The first two: not in released builds (`RECVX_TEST_OVERRIDES=OFF`). |
 | `RECVX_APPEAR="f:chr,..."` | set "Character Model" (`coop_char` value) at game frame f |
 | `RECVX_EFFECT="f:effno:type:mode1"` | spawn effect effno at the player (e.g. `60:110:0:1`: full-screen distortion) |
 | `RECVX_EFF_MODE1="f:id:type:mode1,..."` | set mode1 of every live effect of that id and type at game frame f (`40:263:0:1` in 5/82: the fires laid out in Alexia's hall burn, as in her fight) |

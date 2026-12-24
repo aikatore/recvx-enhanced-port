@@ -2395,7 +2395,7 @@ Environment variables for headless and scripted runs. Frames are co-op frames un
 | `RECVX_COOP_PARTNER_RAW=1` | The stand-in shows the partner's newest pose as it comes, as before "The partner's playout" (the comparison runs). With `RECVX_COOP_TRACE` every frame logs the pose shown ("coop: partner shown at frame ..."). |
 | `RECVX_COOP_ECHO=n` | Show our own pose n frames late as the partner, without a network. |
 | `RECVX_COOP_CODE=CODE` | Fix the host's join code (logged as a warning). |
-| `RECVX_COOP_E2E=0` | Server sessions without a password unencrypted (logged as a warning). |
+| `RECVX_COOP_E2E=0` | Server sessions without a password unencrypted (logged as a warning). Not in released builds (`RECVX_TEST_OVERRIDES=OFF`, BUILDING.md "CMake options"). |
 | `RECVX_COOP_FORCE_RELAY=1`, `RECVX_COOP_NO_PUNCH=1`, `RECVX_COOP_PUNCH_MS=ms` | Server path: always relay, no hole punching, punch duration. |
 | `RECVX_COOP_DROP="from:to,..."` | Send nothing in those frames; `RECVX_COOP_DROP_EVENTS` holds back only the events. |
 | `RECVX_COOP_LOSS=pct` | Drop that share of our datagrams at random. |

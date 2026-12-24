@@ -266,6 +266,7 @@ digest covers the content.
 
 **Test aids:** `RECVX_BIORAND_API_TEST` replaces the API URL; a `file:///` URL there also allows
 `file:///` asset URLs (Linux curl only). `RECVX_BIORAND_CLI_DIR_TEST` replaces the game's folder.
+Both are ignored by released builds (`RECVX_TEST_OVERRIDES=OFF`, BUILDING.md "CMake options").
 
 **SDL processes, for S5:** `SDL_PROP_PROCESS_CREATE_BACKGROUND_BOOLEAN` is set on Windows only. On
 POSIX, SDL implements it as a double fork, and such a child cannot be waited for or killed.
