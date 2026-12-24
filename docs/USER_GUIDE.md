@@ -981,7 +981,8 @@ opened from RecompLauncher on Android, only leaves out its update notice.
 | "Cannot reserve game memory" | another program (an overlay or antivirus) takes the game's memory: close it or restart the computer. The log's `scratchpad at ...` line only says the game used another place, which is fine |
 | No file selector (Linux) | install the desktop portal or `zenity`, or pass the image on the command line |
 | Linux: "GLIBC_2.xx not found" | glibc 2.34 or newer needed, or build it yourself (BUILDING.md) |
-| Linux: no window or sound, "cannot open shared object" | install the 32-bit OpenGL, X11/Wayland and audio libraries |
+| Linux: no window, "cannot open shared object" | install the 32-bit OpenGL and X11/Wayland libraries, or use the 64-bit build |
+| Linux: no sound | the game tries PipeWire, PulseAudio, then ALSA and takes the first with an output. The 32-bit build needs the 32-bit sound library: `lib32-libpulse` (Arch, CachyOS), `libpulse0:i386` (Ubuntu, Mint); or use the 64-bit build. Start it with `--log`: the `audio:` lines in `recvx.log` name the output used, or why each one failed. Sound on the wrong output: pick the game's output in the desktop's sound settings. To choose the sound system by hand: `SDL_AUDIO_DRIVER=pulseaudio ./recvx` (or `pipewire`, `alsa`) |
 | Linux: the mouse camera stops at the screen's edge | the log's `mouse: look by` line says how the mouse turns the camera. "No relative mode" on X11 means libXi is missing: install it (32-bit build: the 32-bit one, e.g. `lib32-libxi`, `libxi6:i386`) or use the 64-bit build |
 | Low frame rate | SETTINGS > GRAPHICS > Recommended Settings; or lower Internal Resolution, turn on Dynamic Resolution or Adaptive Smoother Motion, set a Frame Rate Limit or turn off Smoother Motion; F1 -> Performance. Run Benchmark makes a report to attach to an issue ([Benchmark and recommended settings](#benchmark-and-recommended-settings)) |
 | Too dark | Brightness, Gamma or Fog Intensity |

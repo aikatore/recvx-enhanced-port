@@ -40,14 +40,15 @@ jobs:
           sudo dpkg --add-architecture i386
           sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update
           # SDL is built from source and dlopen()s these at run time; the :i386 -dev packages give it
-          # the headers and sonames of the backends (X11, Wayland, ALSA, PipeWire, ...); libpulse-dev:i386
-          # is left out: it pulls libglib2.0-dev:i386, which conflicts with the runner's amd64 GLib tools
-          # (PulseAudio systems still play through ALSA's pulse plugin)
+          # the headers and sonames of the backends (X11, Wayland, ALSA, PipeWire, PulseAudio, ...);
+          # libpulse-dev:i386 is only unpacked: installed it pulls libglib2.0-dev:i386, which conflicts
+          # with the runner's amd64 GLib tools (SDL needs its headers, libpulse.pc and libpulse.so alone)
           sudo apt-get install -y --no-install-recommends gcc-multilib g++-multilib ninja-build ccache nftables python3-numpy python3-pil \
             libx11-dev:i386 libxext-dev:i386 libxcursor-dev:i386 libxi-dev:i386 libxfixes-dev:i386 \
             libxrandr-dev:i386 libxss-dev:i386 libxtst-dev:i386 libxkbcommon-dev:i386 \
             libwayland-dev:i386 libdecor-0-dev:i386 libgl-dev:i386 libegl-dev:i386 \
-            libasound2-dev:i386 libpipewire-0.3-dev:i386 libudev-dev:i386 libdbus-1-dev:i386
+            libasound2-dev:i386 libpipewire-0.3-dev:i386 libpulse0:i386 libudev-dev:i386 libdbus-1-dev:i386
+          cd "$RUNNER_TEMP" && apt-get download libpulse-dev:i386 && sudo dpkg -x libpulse-dev_*_i386.deb /
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: .ccache
@@ -57,7 +58,7 @@ jobs:
         run: |
           cmake -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/linux-i686.cmake -DCMAKE_BUILD_TYPE=RelWithDebInfo | tee configure.log
           # a game without these would only open the dummy video/audio drivers
-          for b in 'Video drivers:.*wayland' 'Video drivers:.*x11' 'Audio drivers:.*alsa' 'Audio drivers:.*pipewire'; do
+          for b in 'Video drivers:.*wayland' 'Video drivers:.*x11' 'Audio drivers:.*alsa' 'Audio drivers:.*pipewire' 'Audio drivers:.*pulseaudio'; do
             grep -q "$b" configure.log || { echo "::error::SDL backend missing: $b"; exit 1; }
           done
       - name: Build
@@ -137,7 +138,7 @@ jobs:
             libx11-dev libxext-dev libxcursor-dev libxi-dev libxfixes-dev \
             libxrandr-dev libxss-dev libxtst-dev libxkbcommon-dev \
             libwayland-dev libdecor-0-dev libgl-dev libegl-dev \
-            libasound2-dev libpipewire-0.3-dev libudev-dev libdbus-1-dev
+            libasound2-dev libpipewire-0.3-dev libpulse-dev libudev-dev libdbus-1-dev
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: .ccache
@@ -146,7 +147,7 @@ jobs:
       - name: Configure
         run: |
           cmake -B build -G Ninja -DRECVX_64BIT=ON -DCMAKE_BUILD_TYPE=RelWithDebInfo | tee configure.log
-          for b in 'Video drivers:.*wayland' 'Video drivers:.*x11' 'Audio drivers:.*alsa' 'Audio drivers:.*pipewire'; do
+          for b in 'Video drivers:.*wayland' 'Video drivers:.*x11' 'Audio drivers:.*alsa' 'Audio drivers:.*pipewire' 'Audio drivers:.*pulseaudio'; do
             grep -q "$b" configure.log || { echo "::error::SDL backend missing: $b"; exit 1; }
           done
       - name: Build
@@ -186,7 +187,7 @@ jobs:
             libx11-dev libxext-dev libxcursor-dev libxi-dev libxfixes-dev \
             libxrandr-dev libxss-dev libxtst-dev libxkbcommon-dev \
             libwayland-dev libdecor-0-dev libgl-dev libegl-dev \
-            libasound2-dev libpipewire-0.3-dev libudev-dev libdbus-1-dev
+            libasound2-dev libpipewire-0.3-dev libpulse-dev libudev-dev libdbus-1-dev
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: .ccache
@@ -195,7 +196,7 @@ jobs:
       - name: Configure
         run: |
           cmake -B build -G Ninja -DRECVX_64BIT=ON -DCMAKE_BUILD_TYPE=RelWithDebInfo | tee configure.log
-          for b in 'Video drivers:.*wayland' 'Video drivers:.*x11' 'Audio drivers:.*alsa' 'Audio drivers:.*pipewire'; do
+          for b in 'Video drivers:.*wayland' 'Video drivers:.*x11' 'Audio drivers:.*alsa' 'Audio drivers:.*pipewire' 'Audio drivers:.*pulseaudio'; do
             grep -q "$b" configure.log || { echo "::error::SDL backend missing: $b"; exit 1; }
           done
       - name: Build

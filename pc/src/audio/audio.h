@@ -4,6 +4,8 @@
 #include <stdint.h>
 
 void     audio_init(void);
+void     audio_retry(void);           /* no output yet: look again (main thread) */
+int      audio_silent(const char** pkg);   /* 1: tell the player there is no sound output; the missing package or "" */
 void     audio_close(void);           /* the output device closed (before exit on Android) */
 /* RECVX_AUDIO_DUMP (audio.c): the mix in step with the game's vblanks */
 struct SDL_AudioStream;

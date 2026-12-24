@@ -26,6 +26,9 @@
 ### Fixes
 
 - **Windows**: the game no longer hangs at startup with some wired Xbox 360 controllers.
+- **Linux**: no sound on some systems, for example where PipeWire runs but PulseAudio plays the sound: the game now
+  tries PipeWire, PulseAudio and ALSA in turn, says on screen when it found no sound output or which package is
+  missing, and looks again when you return to its window.
 - **Model lists**: choosing a character model with several games imported could crash the game.
 - **Android**: documents can be read page by page and closed with the touch controls (the d-pad's arrows turn the
   pages, ○ closes); close-up views that wait for ○ or a direction (such as the Palace office's) can be left again, and
