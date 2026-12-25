@@ -1,6 +1,7 @@
 package de.cvxenhanced.recvx;
 
 import android.content.ClipData;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.database.Cursor;
@@ -12,6 +13,7 @@ import android.media.AudioManager;
 import android.net.Uri;
 
 import org.libsdl.app.SDLActivity;
+import org.libsdl.app.SDLSurface;
 
 /** The game's activity (docs/ANDROID.md): SDL's, with SDL3 linked into libmain.so, and the disc images the file picker
  *  gives kept readable across starts (recvx.ini remembers their content:// URIs; pc/src/host/android.c reads them). */
@@ -19,6 +21,16 @@ public class RecvxActivity extends SDLActivity {
     @Override
     protected String[] getLibraries() {
         return new String[] { "main" };
+    }
+
+    /** SDL's surface without its accelerometer: SDL listens to it all the time the app is in front, 50 events a second
+     *  through the system, this process and Java, for a device orientation the game never asks for. */
+    @Override
+    protected SDLSurface createSDLSurface(Context context) {
+        return new SDLSurface(context) {
+            @Override
+            protected void enableSensor(int type, boolean enabled) { }
+        };
     }
 
     /** Test aid, debug builds only: environment variables for the game from the start intent, as on the desktop
