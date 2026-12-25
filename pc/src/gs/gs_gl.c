@@ -2065,6 +2065,20 @@ static int group_passes(const DrawState* st, int tme, int amin, const AlphaMap* 
     return atst == 5 ? lo >= aref : lo > aref;
 }
 
+/* Every fragment of the textured batch passes its alpha test (GEQUAL, GREATER) whatever texel it reads: group_passes'
+   sum with the texture's smallest alpha only */
+static int all_pass(const DrawState* st, int amin)
+{
+    int atst = (st->ctx.test >> 1) & 7, aref = (st->ctx.test >> 4) & 0xFF, tfx = (st->ctx.tex0 >> 35) & 3, tcc = (st->ctx.tex0 >> 34) & 1, va, lo;
+    float m = 1.0f;
+    if (atst != 5 && atst != 6) return 0;
+    if (!nsruns) for (int k = 0; k < vcount; k++) m = vbuf[k].a < m ? vbuf[k].a : m;
+    else for (int k = 0, r = 0; k < vcount; k++) { float a = batch_vertex(k, &r)->a; m = a < m ? a : m; }
+    va = (int)(m * 255.0f + 0.5f);
+    lo = !tcc ? va : tfx == 0 ? amin * va / 128 : tfx == 2 ? amin + va : amin;
+    return atst == 5 ? lo >= aref : lo > aref;
+}
+
 void gs_flush(void)
 {
     const DrawState* st = &batch_state;
@@ -2167,8 +2181,8 @@ void gs_flush(void)
         if (notex < 0) notex = SDL_getenv("RECVX_DBG_NOTEX") != NULL;
         if (notex) { tme = 0; glDisable(GL_BLEND); }
     }
-    prog_use(pv | (scene_smooth ? V_SMOOTH : 0), st, premul, tme);
-    if (tme) {
+    if (!tme) prog_use(pv | (scene_smooth ? V_SMOOTH : 0), st, premul, tme);
+    if (tme) {   /* (the program below, once the texture is known) */
         uint64_t tex0 = st->ctx.tex0;
         uint32_t tbp = tex0 & 0x3FFF, tpsm = (tex0 >> 20) & 0x3F;
         uint32_t tw = 1u << ((tex0 >> 26) & 0xF), th = 1u << ((tex0 >> 30) & 0xF);
@@ -2192,11 +2206,11 @@ void gs_flush(void)
         }
         rt_touch(srt);
         from_rt = srt && srt != cur_rt;
-        if (from_rt && (scene_smooth || scene_dith)) prog_use(pv | V_RTMIX, st, premul, tme);   /* Dithering's blend of two levels */
         GLint filt = ((st->ctx.tex1 >> 5) & 1) ? GL_LINEAR : GL_NEAREST;
         int wms = st->ctx.clamp & 3, wmt = (st->ctx.clamp >> 2) & 3;
         glActiveTexture(GL_TEXTURE0);
         if (srt && srt != cur_rt) {
+            prog_use(pv | (scene_smooth || scene_dith ? V_RTMIX : 0), st, premul, tme);   /* (Dithering: its blend of two levels) */
             glBindTexture(GL_TEXTURE_2D, srt->tex);
             /* texel (GS units) -> RT normalized */
             uni4f(pcur->texofs, 1.0f / srt->vw, 1.0f / srt->vh, (ox + g_margin_x) / srt->vw, oy / srt->vh);
@@ -2219,6 +2233,11 @@ void gs_flush(void)
                                                                                           replacement's smallest is not known) */
                 glBindTexture(GL_TEXTURE_2D, b);
             }
+            /* The game's opaque 3D is drawn with "alpha > 0", which no texel of most of its textures fails: the program
+               without the alpha test, so without discard, then - the same pixels, but the GPU can test and write depth
+               before shading (hidden pixels cost nothing; a tiled GPU's hidden surface removal stays on) */
+            if ((pv & V_ATEST) && tex_amin > 0 && !two_pass(test) && !ab_off(512) && all_pass(st, tex_amin)) pv &= ~V_ATEST;
+            prog_use(pv | (scene_smooth ? V_SMOOTH : 0), st, premul, tme);
             uni4f(pcur->texofs, 1.0f / (float)w, 1.0f / (float)h, 0.0f, 0.0f);
             uni1f(pcur->tex_alpha_scale, ascale);
             uni4f(pcur->rt16, 0, 0, 0, 0);
