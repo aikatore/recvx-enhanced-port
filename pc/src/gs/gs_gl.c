@@ -1399,11 +1399,20 @@ static void drs_sample(int exec, double ms);
 static void drs_exec(void);
 static void drs_update(uint64_t now);
 /* the slot's timing on: for the log, or for the dynamic resolution (each slot keeps its choice) */
+/* RECVX_GPU_TIME with RECVX_GPU_TIME_FROM=n: at the end one line with the mean GPU time of every executed frame, in-between
+   image and own image from executed frame n on (scripted runs: the same frames in two runs, compared exactly) */
+static struct { int64_t from; double ms[3]; int n[3]; } gtot = { -1 };
+static void gtot_log(void)
+{
+    fprintf(stderr, "gputime: from frame %d: executed %d %.4f ms, in-between %d %.4f ms, own image %d %.4f ms\n", (int)gtot.from,
+            gtot.n[0], gtot.ms[0] / (gtot.n[0] ? gtot.n[0] : 1), gtot.n[1], gtot.ms[1] / (gtot.n[1] ? gtot.n[1] : 1), gtot.n[2], gtot.ms[2] / (gtot.n[2] ? gtot.n[2] : 1));
+}
 static void gt_init(void)
 {
     static int done;
     if (!done++) {
         gt.log = SDL_getenv("RECVX_GPU_TIME") ? SDL_atoi(SDL_getenv("RECVX_GPU_TIME")) : 0;
+        if (gt.log && SDL_getenv("RECVX_GPU_TIME_FROM")) { gtot.from = SDL_atoi(SDL_getenv("RECVX_GPU_TIME_FROM")); atexit(gtot_log); }
         if (!g_gles) {
             gt.counter = (PFN_QueryCounter)SDL_GL_GetProcAddress("glQueryCounter");
             gt.get64 = (PFN_GetQueryObjectui64v)SDL_GL_GetProcAddress("glGetQueryObjectui64v");
@@ -1524,6 +1533,10 @@ static void gt_collect(int s, int wait)
                  perf_gpu[0] += (t[GT_EXEC1] - t[GT_EXEC0]) / 1e6; perf_gpu_n[0]++; gs_prof_stat[GSP_GPU_MS] = (float)((t[GT_EXEC1] - t[GT_EXEC0]) / 1e6); }
     perf_gpu[1] += (t[GT_PRES1] - t[GT_PRES0]) / 1e6; perf_gpu_n[1]++; gs_prof_stat[GSP_GPU_IMG_MS] = (float)((t[GT_PRES1] - t[GT_PRES0]) / 1e6);
     gt.sum_gpu[k & 3] += (t[GT_PRES1] - t[GT_PRES0]) / 1e6; gt.n_gpu[k & 3]++;
+    if (gtot.from >= 0 && frame_no >= (uint64_t)gtot.from) {
+        if (k & 4) { gtot.ms[0] += (t[GT_EXEC1] - t[GT_EXEC0]) / 1e6; gtot.n[0]++; }
+        gtot.ms[k & 3] += (t[GT_PRES1] - t[GT_PRES0]) / 1e6; gtot.n[k & 3]++;
+    }
     if (k & 4) { smo_gpu[0] += (t[GT_EXEC1] - t[GT_EXEC0]) / 1e6; smo_gpu_n[0]++; }
     smo_gpu[k & 3] += (t[GT_PRES1] - t[GT_PRES0]) / 1e6; smo_gpu_n[k & 3]++;
     drs_sample(0, (t[GT_PRES1] - t[GT_PRES0]) / 1e6);
