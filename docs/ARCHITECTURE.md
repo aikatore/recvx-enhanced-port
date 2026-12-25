@@ -324,8 +324,7 @@ point: the partial frame is executed and the game waits for the pixels.
   pixel) exchanges the two targets' textures (`swap_copy`), and the final image takes the display buffer's the same way.
   `RenderTarget.lazy` names the framebuffer a target's picture is in until something needs it in its own
   (`rt_src` to read it, `rt_settle` before a draw over it, `rt_settle_from` before that framebuffer changes). The picture
-  lies half a GS pixel further right and down than the copy put it, and with Dithering off it is up to one level brighter
-  (the copy lost one).
+  lies half a GS pixel further right and down than the copy put it.
 - A native strip wholly on one side of the drawn area is skipped (`gs_native_offscreen`); the executed frame keeps a
   point of it, so its texture is loaded if an in-between image shows it.
 - Opaque textured draws whose texels all pass the alpha test (`all_pass`) take the shader without it.
@@ -769,7 +768,7 @@ that neighbouring pixels' reads stay together in the texture cache, and where al
 little. A quirk of the 16F targets: a whole level k/255 is stored a little below k on GPUs that
 round to half precision towards zero (radeonsi: every value measured), so with the truncation a
 render-target copy loses one level (Off's display copy darkened the picture by about one level until
-`swap_copy` replaced it; with the frame blend on or `RECVX_AB_OFF=2048` it still does);
+its targets became RGBA8, which hold k/255 exactly; with `RECVX_AB_OFF=10240` it still does);
 On's copy snaps whole texels back to their level and is exact, as the GS's. Off compiles and runs exactly the shaders it had
 (`layout_check.sh` identical) and costs nothing (no stream scan, no pass). Cost (Ryzen 9800X3D iGPU,
 graveyard 0/2, GPU time, another program loading the GPU at the same time, so the smallest of the
