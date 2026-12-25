@@ -225,6 +225,11 @@ target_include_directories(recvx_platform PRIVATE ${xxhash_SOURCE_DIR} ${bcdec_S
 # the render thread's per-vertex loops (GS emulation, native strips, interpolation): -O3 (IEEE as at
 # -O2: no fast-math, -ffp-contract=off)
 set_property(SOURCE src/gs/gs_gl.c src/gs/stream.c src/gs/gs_mem.c src/gs/textures.c APPEND PROPERTY COMPILE_OPTIONS -O3)
+# Android (the NDK's clang): the game thread's hottest files too (transform and lighting, the native strips, the texture
+# identities): 3 % of its cycles on a Cortex-A78; -O3 for the whole game gave no more, ThinLTO and -mtune nothing
+if(ANDROID)
+    set_property(SOURCE src/ps2/vu.c glue/native_glue.c glue/texture_glue.c APPEND PROPERTY COMPILE_OPTIONS -O3)
+endif()
 # Android: ImGui's GL backend without its desktop loader (imgl3w opens libGL/libEGL.so.1): it calls libGLESv3
 if(ANDROID)
     target_compile_definitions(imgui PUBLIC IMGUI_IMPL_OPENGL_ES3)
