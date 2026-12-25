@@ -235,7 +235,8 @@ static void say(const char* fmt, ...)
     host_log("devcine: %s\n", t);
 }
 
-static int in_room(void) { return sys->tk_flg && (sys->sp_flg & 0x2) && !(sys->cb_flg & 0x1) && !(sys->gm_flg & 0x9) && (sys->ts_flg & 0x4000); }   /* (0x4000 off: a game over runs, cheat_glue.c teleport_refused) */
+/* (ts_flg 0x4000 off: a game over runs; mode0 0: a new game's player, set up at its first step: cheat_glue.c teleport_refused) */
+static int in_room(void) { return sys->tk_flg && (sys->sp_flg & 0x2) && !(sys->cb_flg & 0x1) && !(sys->gm_flg & 0x9) && (sys->ts_flg & 0x4000) && plp && plp->mode0; }
 
 /* the room script's part that starts scene s, run as its scripts run (bhScenarioCheck), on a copy ending in End: the
    flags it sets, the cinema, the EvtOn (the tests of a block inside it are the game's own) */
@@ -331,7 +332,7 @@ static void play_frame(void)
         static int tmo = -1;
         if (tmo < 0) tmo = getenv("RECVX_SCENE_TIMEOUT") ? atoi(getenv("RECVX_SCENE_TIMEOUT")) : 0;
         if ((sscanf(tl, "%d:RM_%d:%d:%d%n", &f, &r, &l, &e, &n) == 4 || (n = 0, sscanf(tl, "%d:#%d%n", &f, &k, &n) == 2 && n)) &&
-            (!rel ? (int)tick >= f : play_i < 0 && in_room() && !pc_game_menu() && (int)(tick - play_at) >= f &&
+            (!rel ? (int)tick >= f && in_room() : play_i < 0 && in_room() && !pc_game_menu() && (int)(tick - play_at) >= f &&
                     ((int)(tick - scene_last) >= f || (tmo > 0 && (int)(tick - play_at) >= tmo && (say("test: scene timeout"), 1))))) {
             int c = tl[n] == ':' ? atoi(tl + n + 1) : 0;
             play_at = tick;

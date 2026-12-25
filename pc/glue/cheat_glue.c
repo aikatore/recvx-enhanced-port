@@ -482,10 +482,13 @@ static void teleport(int stg, int rom, int pos, int rcase)
 /* teleports wait out what a door trigger waits out (hitchk.c), and the Battle Game's character select (RM_5500):
    its player gets a character, model and motions only on the way to the first room; one teleported out of it
    runs without them (bhSetMotion faults, or dies at once). Nor out of a game over (ts_flg 0x4000 off: gameover.c's task
-   runs, or the continue's game is not there yet): the door never ran, stuck for good */
+   runs, or the continue's game is not there yet): the door never ran, stuck for good. Nor before the player's first step in
+   a new game (mode0 0: bhSetPlayer is still to come): the next room's bhInitRoomChangePlayer sets mode0 1, and the player
+   stays without flg 0x1 until the next new game (its lighter gave no light in any room: bhControlLight turns off a light
+   whose holder is not there) */
 static int teleport_refused(void)
 {
-    return (sys->gm_flg & 0x9) || !(sys->ts_flg & 0x4000) || (sys->cb_flg & 0x1) || (sys->stg_no == 5 && sys->rom_no == 50);
+    return !plp->mode0 || (sys->gm_flg & 0x9) || !(sys->ts_flg & 0x4000) || (sys->cb_flg & 0x1) || (sys->stg_no == 5 && sys->rom_no == 50);
 }
 
 /* Testing aid for headless runs, keyed to game frames since start (frames in which the game
