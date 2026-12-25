@@ -125,6 +125,10 @@ double gs_gpu_probe(void)
         glViewport(0, 0, PROBE_W, PROBE_H);
         glDisable(GL_BLEND); glDisable(GL_SCISSOR_TEST); glDisable(GL_DEPTH_TEST);
         glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+#ifdef __APPLE__   /* Apple's GPUs shade only the last of several opaque passes over a pixel: 1024 passes took as long as one.
+                      With the alpha kept from the pass before none is opaque */
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE);
+#endif
         glUseProgram(prog);
         glUniform1i(glGetUniformLocation(prog, "u_tex"), 0);
         glBindVertexArray(vao);

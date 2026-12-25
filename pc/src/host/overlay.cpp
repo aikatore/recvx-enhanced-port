@@ -1607,7 +1607,7 @@ static void overlay_frame(void)
     if (!visible && !cheats_visible && !coop_visible && !import_visible && !devcine_on && !g_config.show_fps && !g_perf_graph && !ping && !crosshair && !hint && !tag && hud.a0 <= 0.0f && hud.a <= 0.0f) return;
     {   /* readable on large displays: scale text with the window height (1080p = 1x) */
         int ww, wh;
-        SDL_GetWindowSizeInPixels(win, &ww, &wh);
+        SDL_GetWindowSize(win, &ww, &wh);   /* (ImGui's units: pixels, on a Mac's Retina display points) */
 #ifdef __ANDROID__
         (void)wh;
         ImGui::GetStyle().FontScaleDpi = ui_k;

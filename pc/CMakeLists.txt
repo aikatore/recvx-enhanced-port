@@ -536,7 +536,7 @@ if(Python3_FOUND)
     set_tests_properties(cvx_map_disc PROPERTIES SKIP_RETURN_CODE 77 LABELS disc TIMEOUT 900)
     # recomplauncher.json against the sources (options, recvx.ini keys, paths under {data}) and at the top of every
     # archive package.sh makes (made-up builds)
-    if(NOT WIN32)
+    if(NOT WIN32 AND NOT APPLE)   # (package.sh needs GNU tar)
         add_test(NAME launcher_manifest COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_launcher_manifest.py ${PROJECT_SOURCE_DIR})
     endif()
 endif()

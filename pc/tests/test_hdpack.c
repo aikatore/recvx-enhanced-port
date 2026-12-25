@@ -1,6 +1,7 @@
 /* HD textures decoded on the CPU (pc/src/gs/hdpack.c dds_decode_all: OpenGL ES without S3TC / BPTC): larger than
    CPU_MAX_TEXELS, taken from the file's first level that fits or box-filtered down to it; the header written for
    upload_decoded and the byte counts the loader reserves (decoded_bytes) match what is made. Synthetic BC1 files. */
+#include <unistd.h>   /* mkdtemp (macOS) */
 #include "../src/gs/hdpack.c"
 #define CHECK(x) do { if (!(x)) { printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #x); return 1; } } while (0)
 

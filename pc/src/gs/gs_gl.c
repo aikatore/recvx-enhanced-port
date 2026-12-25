@@ -143,6 +143,20 @@ extern int g_gles;   /* (below: the context is OpenGL ES) */
    ES puts each batch in a fresh store, gs_flush) */
 static void vbo_put(int at, const GlVertex* v, int n)
 {
+#ifdef __APPLE__   /* (Apple's OpenGL: a glBufferSubData into a buffer in use took ~75 us, 10 ms a frame) */
+    typedef void* (GLAPIENTRY *PFN_MapRange)(GLenum target, GLintptr offset, GLsizeiptr length, GLbitfield access);
+    typedef GLboolean (GLAPIENTRY *PFN_Unmap)(GLenum target);
+    static PFN_MapRange map;
+    static PFN_Unmap unmap;
+    void* p;
+    if (!map) { map = (PFN_MapRange)SDL_GL_GetProcAddress("glMapBufferRange"); unmap = (PFN_Unmap)SDL_GL_GetProcAddress("glUnmapBuffer"); }
+    p = map(GL_ARRAY_BUFFER, (GLintptr)at * (GLintptr)sizeof(GlVertex), (GLsizeiptr)n * (GLsizeiptr)sizeof(GlVertex),
+            0x0002 | 0x0004 | 0x0020);   /* GL_MAP_WRITE_BIT, _INVALIDATE_RANGE_BIT, _UNSYNCHRONIZED_BIT */
+    if (p) {
+        memcpy(p, v, (size_t)n * sizeof(GlVertex));
+        if (unmap(GL_ARRAY_BUFFER)) return;
+    }
+#endif
     glBufferSubData(GL_ARRAY_BUFFER, (GLintptr)at * (GLintptr)sizeof(GlVertex), (GLsizeiptr)n * (GLsizeiptr)sizeof(GlVertex), v);
 }
 /* OpenGL ES with GL_EXT_buffer_storage (Adreno, Mali, Mesa): the stream is mapped once for good (persistent, coherent) and
@@ -1408,6 +1422,8 @@ typedef void (GLAPIENTRY *PFN_GenQueries)(GLsizei, GLuint*);
 static struct {
     int on;                     /* timing this slot: RECVX_GPU_TIME (log) or the dynamic resolution (drs) */
     int log, ok;                /* RECVX_GPU_TIME's level; the query functions exist */
+    int elapsed;                /* no timestamps, only GL_TIME_ELAPSED (Apple's OpenGL): gt_mark */
+    void (GLAPIENTRY *begin)(GLenum, GLuint); void (GLAPIENTRY *end)(GLenum);
     PFN_QueryCounter counter; PFN_GetQueryObjectui64v get64; PFN_GetQueryObjectiv geti; PFN_GenQueries gen;
     GLuint q[GT_RING][GT_N];
     int kind[GT_RING];          /* 0 free, 1 present (in-between), 2 present (frame), +4 with exec */
@@ -1453,6 +1469,12 @@ static void gt_init(void)
             gt.geti = (PFN_GetQueryObjectiv)SDL_GL_GetProcAddress("glGetQueryObjectuiv");   /* (only RESULT_AVAILABLE is asked: 0 or 1) */
         }
         gt.gen = (PFN_GenQueries)SDL_GL_GetProcAddress("glGenQueries");
+#ifdef __APPLE__   /* glQueryCounter exists, but its timestamps have 0 bits: always 0 */
+        gt.begin = (void (GLAPIENTRY *)(GLenum, GLuint))SDL_GL_GetProcAddress("glBeginQuery");
+        gt.end = (void (GLAPIENTRY *)(GLenum))SDL_GL_GetProcAddress("glEndQuery");
+        gt.elapsed = gt.begin && gt.end;
+        if (!gt.elapsed) gt.counter = NULL;
+#endif
         gt.ok = gt.counter && gt.get64 && gt.geti && gt.gen;
         if (gt.ok) for (int i = 0; i < GT_RING; i++) gt.gen(GT_N, gt.q[i]);
     }
@@ -1462,7 +1484,15 @@ static void gt_init(void)
 #define GL_TIMESTAMP 0x8E28
 #define GL_QUERY_RESULT 0x8866
 #define GL_QUERY_RESULT_AVAILABLE 0x8867
-static void gt_mark(int which) { if (gt.on) gt.counter(gt.q[gt.slot][which], GL_TIMESTAMP); }
+#define GL_TIME_ELAPSED 0x88BF
+static void gt_mark(int which)
+{
+    if (!gt.on) return;
+    if (!gt.elapsed) { gt.counter(gt.q[gt.slot][which], GL_TIMESTAMP); return; }
+    if (which == GT_EXEC0) gt.begin(GL_TIME_ELAPSED, gt.q[gt.slot][GT_EXEC1]);   /* the end's query holds the span, its start counts as 0 */
+    else if (which == GT_PRES0) gt.begin(GL_TIME_ELAPSED, gt.q[gt.slot][GT_PRES1]);
+    else if (which == GT_EXEC1 || which == GT_PRES1) gt.end(GL_TIME_ELAPSED);
+}
 
 /* RECVX_GPU_TIME=2 (test aid): also a timestamp and a samples-passed count at every pass
    boundary (gp_mark: each GS draw, copy, filter, present), summed per kind of pass, so the log
@@ -1483,7 +1513,7 @@ static struct {
 #define GL_SAMPLES_PASSED 0x8914
 static void gp_init(void)
 {
-    if (!gt.on || gp.ts || gt.log < 2 || g_gles) return;
+    if (!gt.on || gp.ts || gt.log < 2 || g_gles || gt.elapsed) return;
     gp.begin = (void (GLAPIENTRY *)(GLenum, GLuint))SDL_GL_GetProcAddress("glBeginQuery");
     gp.end = (void (GLAPIENTRY *)(GLenum))SDL_GL_GetProcAddress("glEndQuery");
     if (!gp.begin || !gp.end) return;
@@ -1542,7 +1572,7 @@ static void gp_log(const int* n)
 static void gt_collect(int s, int wait)
 {
     GLint avail = 1;
-    uint64_t t[GT_N];
+    uint64_t t[GT_N] = { 0 };
     int k = gt.kind[s];
     if (!k) return;
     if (!wait) gt.geti(gt.q[s][GT_PRES1], GL_QUERY_RESULT_AVAILABLE, &avail);
@@ -1555,10 +1585,10 @@ static void gt_collect(int s, int wait)
     }
     gp_collect(s);
     for (int i = (k & 4) ? GT_EXEC0 : GT_PRES0; i < GT_N; i++)
-        if ((k & 3) == 1 || i < GT_RB || i == GT_PRES1) gt.get64(gt.q[s][i], GL_QUERY_RESULT, &t[i]);
+        if (gt.elapsed ? i == GT_EXEC1 || i == GT_PRES1 : (k & 3) == 1 || i < GT_RB || i == GT_PRES1) gt.get64(gt.q[s][i], GL_QUERY_RESULT, &t[i]);
     if (t[GT_PRES1] < t[GT_PRES0] || t[GT_PRES1] - t[GT_PRES0] > 1000000000u ||   /* backwards or over 1 s: not a GPU time */
         ((k & 4) && (t[GT_EXEC1] < t[GT_EXEC0] || t[GT_EXEC1] - t[GT_EXEC0] > 1000000000u))) { gt.kind[s] = 0; return; }
-    if ((k & 3) == 1) for (int i = 0; i < 4; i++) gt.part[i] += (t[GT_RB + i] - t[GT_PRES0 + i]) / 1e6;
+    if ((k & 3) == 1 && !gt.elapsed) for (int i = 0; i < 4; i++) gt.part[i] += (t[GT_RB + i] - t[GT_PRES0 + i]) / 1e6;
     if (k & 4) { gt.sum_gpu[0] += (t[GT_EXEC1] - t[GT_EXEC0]) / 1e6; gt.n_gpu[0]++; drs_sample(1, (t[GT_EXEC1] - t[GT_EXEC0]) / 1e6);
                  perf_gpu[0] += (t[GT_EXEC1] - t[GT_EXEC0]) / 1e6; perf_gpu_n[0]++; gs_prof_stat[GSP_GPU_MS] = (float)((t[GT_EXEC1] - t[GT_EXEC0]) / 1e6); }
     perf_gpu[1] += (t[GT_PRES1] - t[GT_PRES0]) / 1e6; perf_gpu_n[1]++; gs_prof_stat[GSP_GPU_IMG_MS] = (float)((t[GT_PRES1] - t[GT_PRES0]) / 1e6);

@@ -24,7 +24,7 @@ static int resp(const char* r, const char* want)   /* want NULL: refused */
 static const struct { const char *plat, *tail; } archs[] = {
     {"-linux-i686", ".tar.gz"}, {"-linux-x86_64", ".tar.gz"}, {"-linux-arm64", ".tar.gz"},
     {"-windows-x86", ".zip"}, {"-windows-x64", ".zip"}, {"-windows-arm64", ".zip"},
-    {"-android-arm64_experimental", ".apk"},
+    {"-android-arm64_experimental", ".apk"}, {"-macos-arm64", ".dmg"},
 };
 #define NARCH (int)(sizeof(archs) / sizeof(archs[0]))
 
@@ -57,6 +57,8 @@ static void this_build(void)
     int i, found = 0;
 #if defined(__ANDROID__)
     CHECK(!strcmp(UPD_PLATFORM UPD_TAIL, "-android-arm64_experimental.apk"));
+#elif defined(__APPLE__)
+    CHECK(!strcmp(UPD_PLATFORM UPD_TAIL, "-macos-arm64.dmg"));
 #elif defined(_WIN32) && defined(__aarch64__)
     CHECK(!strcmp(UPD_PLATFORM UPD_TAIL, "-windows-arm64.zip"));
 #elif defined(_WIN32) && defined(__x86_64__)
@@ -114,7 +116,7 @@ static void package_names(const char* root)
             n++;
         }
     }
-    CHECK(n == NARCH - 1);   /* every desktop name of the table is made, Android is CI's */
+    CHECK(n == NARCH - 2);   /* every desktop name of the table is made, Android is CI's, macOS package_macos.sh's */
     CHECK(strstr(ci, "recvx-enhanced-port-$ver-android-arm64_experimental.apk") != NULL);
     {   /* the desktop archives CI releases: its package.sh option and the archive that option makes */
         static const char* const rel[][2] = {

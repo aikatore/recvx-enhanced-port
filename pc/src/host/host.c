@@ -46,6 +46,12 @@ const char* android_home(void);
 #include <unistd.h>
 #endif
 
+#ifdef __APPLE__   /* a Retina display's own pixels (else the system scales a half-size image up) */
+#define WINDOW_HIDPI SDL_WINDOW_HIGH_PIXEL_DENSITY
+#else
+#define WINDOW_HIDPI 0
+#endif
+
 int recvx_game_main(int argc, char* argv[]);
 void audio_init(void), audio_close(void), audio_retry(void);
 void gs_renderer_init(void);
@@ -352,7 +358,10 @@ static void home_dir(void)
     if (save_given) return;
 #ifdef __APPLE__
     /* in an app bundle (read-only, replaced by an update): ~/Library/Application Support/CVX Enhanced Port, by the same way */
-    if ((!data || !*data) && (base = SDL_GetBasePath()) && strstr(base, ".app/")) data = SDL_GetPrefPath(NULL, "CVX Enhanced Port");
+    if ((!data || !*data) && (base = SDL_GetBasePath()) && strstr(base, ".app/")) {
+        data = SDL_GetPrefPath(NULL, "CVX Enhanced Port");
+        if (!log_path[0]) SDL_strlcpy(log_path, "recvx.log", sizeof(log_path));   /* always: started from the Finder, nobody sees the console */
+    }
 #endif
     /* started by RecompLauncher: its data folder holds everything the game writes (save/, mods/, the logs; nothing
        beside the program, which its updates replace; docs/USER_GUIDE.md "RecompLauncher") */
@@ -565,6 +574,14 @@ int main(int argc, char** argv)
        variable still wins (SDL_JOYSTICK_WGI=1) */
     SDL_SetHint(SDL_HINT_JOYSTICK_WGI, "0");
 #endif
+    int headless = 0;
+#ifdef __APPLE__   /* the test scripts' SDL_VIDEO_DRIVER=offscreen needs EGL, which macOS has not: a window that is never shown */
+    if (SDL_getenv("SDL_VIDEO_DRIVER") && !strcmp(SDL_getenv("SDL_VIDEO_DRIVER"), "offscreen")) {
+        SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "cocoa", SDL_HINT_OVERRIDE);
+        SDL_SetHint(SDL_HINT_MAC_BACKGROUND_APP, "1");
+        headless = 1;
+    }
+#endif
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD))   /* (sound: audio.c open_output) */
         host_fatal("Cannot start the game: %s", SDL_GetError());
     bind_apply_source();   /* Gamepad only: gamepads also in the background */
@@ -608,12 +625,23 @@ int main(int argc, char** argv)
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, gs_gl_es_wanted() ? SDL_GL_CONTEXT_PROFILE_ES : SDL_GL_CONTEXT_PROFILE_CORE);
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
     if (gs_gl_debug_wanted()) SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_DEBUG_FLAG);   /* (gs_gl.c gl_debug_setup) */
-    g_window = SDL_CreateWindow("Resident Evil Code: Veronica X", g_config.window_w, g_config.window_h,
-                                SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIDDEN);
+    int win_w = g_config.window_w, win_h = g_config.window_h;
+#ifdef __APPLE__
+    {   /* a window bigger than the desktop (the default 1280x960 on a MacBook's 900 points): as big as fits, in the same shape */
+        SDL_Rect u;
+        if (SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(), &u) && (win_w > u.w || win_h > u.h - 32)) {   /* (32: the title bar) */
+            float k = SDL_min((float)u.w / win_w, (float)(u.h - 32) / win_h);
+            win_w = (int)(win_w * k);
+            win_h = (int)(win_h * k);
+        }
+    }
+#endif
+    g_window = SDL_CreateWindow("Resident Evil Code: Veronica X", win_w, win_h,
+                                SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIDDEN | WINDOW_HIDPI);
     if (!g_window) host_fatal("Cannot open the game window: %s", SDL_GetError());
     settings_display_modes();
     settings_apply_display();   /* hidden: fullscreen (and its mode) are taken when it is shown */
-    SDL_ShowWindow(g_window);
+    if (!headless) SDL_ShowWindow(g_window);
     g_gl = SDL_GL_CreateContext(g_window);
     if (!g_gl) host_fatal("Cannot start graphics: %s", SDL_GetError());
     SDL_GL_SetSwapInterval(g_config.vsync ? 1 : 0);
