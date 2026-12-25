@@ -162,9 +162,12 @@ uint32_t gs_read_pixel(int psm, uint32_t bp, uint32_t bw, uint32_t x, uint32_t y
     return 0;
 }
 
+static uint32_t mem_ver;   /* changes with GS memory's content: gs_write_pixel, a finished transfer that changed a byte (one still running:
+                              xfer_changed). gs_clut_load */
 void gs_write_pixel(int psm, uint32_t bp, uint32_t bw, uint32_t x, uint32_t y, uint32_t v)
 {
     uint32_t a = gs_pixel_addr(psm, bp, bw, x, y);
+    mem_ver++;
     switch (psm) {
     case PSMCT32: case PSMZ32: memcpy(gs_memp + a, &v, 4); break;
     case PSMCT24: case PSMZ24: gs_memp[a] = v; gs_memp[a + 1] = v >> 8; gs_memp[a + 2] = v >> 16; break;
@@ -306,6 +309,7 @@ void gs_exec_upload(const uint8_t* src, uint32_t bytes)
             stream_note_upload(xfer_pages);
         }
         memset(xfer_pages, 0, sizeof(xfer_pages));
+        mem_ver += (uint32_t)xfer_changed;
         xfer_changed = 0;
     }
 }
@@ -431,11 +435,19 @@ void gs_clut_load(uint64_t tex0)
     case 5: load = cbp != cbp1; cbp1 = cbp; break;
     }
     if (!load) return;
+    /* the load before this one again (the same fields), GS memory, the queued uploads and the CLUT as it left them: the same
+       CLUT, nothing to do (five of six loads: the game loads its CLUT before each strip) */
+    static struct { uint64_t key; uint32_t mem, clut, queue; } last;
+    const uint64_t key = (tex0 & (0x3FFFull << 37 | 0xFull << 51 | 0x1Full << 56)) | (uint64_t)entries;
+    if (last.queue && last.key == key && last.mem == mem_ver && last.clut == gs_clut_ver && last.queue == ntex_queue_ver() &&
+        !xfer_changed && !gs_ab_off(32768 | 32)) return;
     /* the pending batch decodes its texture with the CLUT it had: flushed before a load that
        changes it (the game reloads the same CLUT before each strip: no flush; RECVX_AB bit 32:
        before each load), and before slots are written into GS memory under it */
-    if (gs_ab_off(32) || ntex_pending(cbp / 32, cbp / 32 + 1)) { gs_why = GS_WHY_CLUT_SLOT; gs_flush(); }
-    ntex_before_access(cbp / 32, cbp / 32 + 1);
+    if (gs_ab_off(32) || ntex_pending(cbp / 32, cbp / 32 + 1)) {
+        gs_why = GS_WHY_CLUT_SLOT; gs_flush();
+        ntex_before_access(cbp / 32, cbp / 32 + 1);   /* (nothing to do when none is pending there) */
+    }
     {   /* gs_read_pixel(fmt, cbp, 1, clut_pos(i)) through the offset table: the address is cbp * 256 + clut_off */
         const uint16_t* off = clut_off[cpsm == 0 ? 0 : cpsm == 2 ? 1 : 2][entries == 256];
         uint32_t base = cbp * 256;
@@ -452,6 +464,7 @@ void gs_clut_load(uint64_t tex0)
             for (uint32_t i = 0; i < (uint32_t)entries; i++)
                 memcpy(&nb[(csa * 16 + i) & 511], gs_memp + ((base + off[i]) & (GS_MEM_SIZE - 1)), 2);
         if (memcmp(nb, clut_buf, sizeof(nb))) { gs_why = GS_WHY_CLUT; gs_flush(); memcpy(clut_buf, nb, sizeof(nb)); gs_clut_ver++; }
+        last.key = key; last.mem = mem_ver; last.clut = gs_clut_ver; last.queue = xfer_changed ? 0 : ntex_queue_ver();
     }
 }
 

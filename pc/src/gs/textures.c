@@ -73,6 +73,7 @@ static uint32_t bind_clock;
 typedef struct { uint32_t id, tbp, page0, page1; } Pending;
 static Pending pending[MAX_PENDING];
 static int npending;
+static uint32_t queue_ver = 1;    /* changes when the queue may hold an upload it did not (ntex_queue_ver) */
 static int executing;             /* our own GS writes: not real uploads */
 
 _Static_assert(sizeof(alias) + sizeof(pending) + sizeof(int) <= NTEX_STATE_SIZE, "NTEX_STATE_SIZE");
@@ -280,6 +281,8 @@ int ntex_pending(uint32_t page0, uint32_t page1)
     return 0;
 }
 
+uint32_t ntex_queue_ver(void) { return executing || gs_memp != gs_mem || gs_replaying ? 0 : queue_ver; }
+
 void ntex_before_access(uint32_t page0, uint32_t page1)
 {
     if (executing || gs_memp != gs_mem || gs_replaying) return;   /* a replay writes no GS memory */
@@ -323,6 +326,7 @@ void ntex_bind(uint32_t id, uint32_t tbp, uint32_t cbp)
     }
     if (npending == MAX_PENDING) execute_pending(0);
     pending[npending++] = (Pending){ id, tbp, page0, page1 };
+    if (!++queue_ver) queue_ver = 1;
     for (int i = 0; i < MAX_ALIAS; i++) if (alias[i].used && alias[i].tbp == tbp) { a = &alias[i]; break; }
     for (int i = 0; !a && i < MAX_ALIAS; i++) if (!alias[i].used) a = &alias[i];
     if (!a) {   /* full: the least recently bound slot is resolved through GS memory */
@@ -379,6 +383,7 @@ void ntex_state_restore(const void* in)
     memcpy(alias, s, sizeof(alias)); s += sizeof(alias);
     memcpy(pending, s, sizeof(pending)); s += sizeof(pending);
     memcpy(&npending, s, sizeof(npending));
+    if (!++queue_ver) queue_ver = 1;
 }
 
 static uint32_t palette_hash(uint64_t tex0, uint64_t texa)
