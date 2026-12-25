@@ -813,7 +813,7 @@ static float auto_scale(void)
     /* Android: at most 2x (1280x1024 and its margins, about 1080p): a phone's or tablet's window asks 3x-4x (2560x1600:
        4x, 2560x2048 targets of 8 bytes a pixel), more than its GPU's bandwidth gives at 30 frames and the display's rate.
        RECVX_AUTO_SCALE_MAX (test aid): another cap */
-    static int cap;
+    static float cap;
     int ww, wh;
     float s;
     if (!cap) {
@@ -823,26 +823,26 @@ static float auto_scale(void)
 #else
         cap = 8;
 #endif
-        if (e && SDL_atoi(e) >= 1 && SDL_atoi(e) <= 8) cap = SDL_atoi(e);
+        if (e && SDL_atof(e) >= 1 && SDL_atof(e) <= 8) cap = (float)SDL_atof(e);
     }
     SDL_GetWindowSizeInPixels(g_window, &ww, &wh);
     s = floorf((float)wh / 448.0f + 0.5f);
-    return s < 1.0f ? 1.0f : s > (float)cap ? (float)cap : s;
+    return s < 1.0f ? 1.0f : s > cap ? cap : s;
 }
-static int drs_cap(void);
+static float drs_cap(void);
 static int wanted_margin(void);
 static float scale_wanted(void)
 {
     float s;
     if (g_config.scale > 0) return (float)g_config.scale;
     s = auto_scale();
-    return g_config.dyn_res && s > (float)drs_cap() ? (float)drs_cap() : s;
+    return g_config.dyn_res && s > drs_cap() ? drs_cap() : s;
 }
 float gs_wanted_scale(void)
 {
     float s = scale_wanted();
     if (!g_gles) return s;
-    while (s > 1.0f && (640 + 2 * wanted_margin()) * s > es_max_tex) s -= 1.0f;   /* (ES: the widest target must fit, es_init) */
+    while (s > 1.0f && (640 + 2 * wanted_margin()) * s > es_max_tex) s = ceilf(s) - 1.0f;   /* (ES: the widest target must fit, es_init) */
     return s;
 }
 
@@ -1621,11 +1621,11 @@ static void gt_present_end(int inbetween)
    seconds above 90 % in which images were also missing (below 95 % of the present rate, or the
    game below 28.5 frames a second: on a GPU shared with other programs the timestamps also
    count their work), up after 5 seconds in which the next scale would need below 70 % (its cost
-   taken as growing with the pixel count): no back and forth. A change resamples the render
+   taken as growing with the pixel count): no back and forth. In half steps: 1.5x is 56 % of 2x's pixels, 1x only 25 %. A change resamples the render
    targets (gs_set_scale) at a frame boundary. */
-static struct { int cap; double ms[2]; int n[2], over, under, skip, presents, execs; uint64_t t0; } drs = { 8 };
+static struct { float cap; double ms[2]; int n[2], over, under, skip, presents, execs; uint64_t t0; } drs = { 8 };
 static int drs_wanted(void) { return g_config.dyn_res && g_config.scale == 0; }
-static int drs_cap(void) { return drs.cap; }
+static float drs_cap(void) { return drs.cap; }
 /* off: back to the top, and on again the first interval starts fresh (no counts from before) */
 static void drs_reset(void) { memset(&drs, 0, sizeof(drs)); drs.cap = 8; }
 static void drs_sample(int exec, double ms) { drs.ms[exec] += ms; drs.n[exec]++; }
@@ -1635,23 +1635,25 @@ static void drs_update(uint64_t now)
 {
     extern double render_present_hz(void);
     double u, f;
-    int s, top, missing;
+    float s, top;
+    int missing;
     if (!drs_wanted()) { drs_reset(); return; }
     drs.presents++;
     if (!drs.t0) { drs.t0 = now; drs.ms[0] = drs.ms[1] = 0; drs.n[0] = drs.n[1] = 0; drs.presents = drs.execs = 0; return; }
     if (now - drs.t0 < 1000000000ull) return;
     missing = drs.presents < 0.95 * render_present_hz() * (now - drs.t0) / 1e9 || drs.execs < 28.5 * (now - drs.t0) / 1e9;
-    top = (int)auto_scale();
+    top = auto_scale();
     s = drs.cap < top ? drs.cap : top;
     u = (30.0 * (drs.n[1] ? drs.ms[1] / drs.n[1] : 0.0) + render_present_hz() * (drs.n[0] ? drs.ms[0] / drs.n[0] : 0.0)) / 1000.0;
-    f = (double)(s + 1) * (s + 1) / ((double)s * s);
+    f = (double)(s + 0.5f) * (s + 0.5f) / ((double)s * s);
     drs.t0 = now; drs.ms[0] = drs.ms[1] = 0; drs.n[0] = drs.n[1] = 0; drs.presents = drs.execs = 0;
     if (drs.skip) { drs.skip--; return; }   /* the second after a change: resampled targets, new shaders' warm-up */
     if (u > 0.9 && missing && s > 1) { drs.under = 0; if (++drs.over < 2) return; }
     else if (s < top && u * f < 0.7) { drs.over = 0; if (++drs.under < 5) return; }
     else { drs.over = drs.under = 0; return; }
-    drs.cap = drs.over ? s - 1 : s + 1;
-    host_log("gs: dynamic resolution %dx -> %dx (GPU %.0f %% at %dx)\n", s, drs.cap, u * 100.0, s);
+    drs.cap = drs.over ? s - 0.5f : s + 0.5f;
+    while (drs.over && drs.cap > 1 && u * drs.cap * drs.cap / ((double)s * s) > 0.9) drs.cap -= 0.5f;   /* (at once as far as it takes) */
+    host_log("gs: dynamic resolution %gx -> %gx (GPU %.0f %% at %gx)\n", s, drs.cap, u * 100.0, s);
     drs.over = drs.under = 0; drs.skip = 1;
 }
 

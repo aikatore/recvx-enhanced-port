@@ -204,7 +204,7 @@
 { "Assault Rifle Bullets", { "Balles de fusil d'assaut", "Sturmgewehrmunition", "Balas de fusil de asalto", "アサルトライフルの弾", "Патроны для штурмовой винтовки", "Saldırı tüfeği mermisi", "Balas de fuzil de assalto", "طلقات البندقية الهجومية", "돌격소총 탄", "Proiettili fucile d'assalto" } },
 { "Audio", { "Son", "", "", "オーディオ", "Звук", "Ses", "Audio", "الصوت", "오디오", "Audio" } },
 { "Auto", { "Auto", "Auto", "Auto", "オート", "Авто", "Otomatik", "Auto", "تلقائي", "자동", "Auto" } },
-{ "Auto (%dx)", { "Auto (%dx)", "", "", "オート（%dx）", "Авто (%dx)", "Otomatik (%dx)", "Auto (%dx)", "تلقائي (%dx)", "자동 (%dx)", "Auto (%dx)" } },
+{ "Auto (%gx)", { "Auto (%gx)", "", "", "オート（%gx）", "Авто (%gx)", "Otomatik (%gx)", "Auto (%gx)", "تلقائي (%gx)", "자동 (%gx)", "Auto (%gx)" } },
 { "Auto-climb Stairs", { "Montée auto des escaliers", "Treppen automatisch steigen", "Subir escaleras automáticamente", "階段の自動昇降", "Автоподъём по лестницам", "Merdivenleri otomatik çık", "Subir escadas automaticamente", "صعود الدرج تلقائيا", "계단 자동 이동", "Salita automatica scale" } },
 { "Automatic", { "Automatique", "Automatisch", "Automático", "自動", "Автоматически", "Otomatik", "Automático", "تلقائي", "자동", "Automatica" } },
 { "Automatic Port Forwarding", { "Redirection de port auto", "Automatische Portweiterleitung", "Reenvío automático de puertos", "自動ポート開放", "Автоматический проброс портов", "Otomatik port yönlendirme", "Abrir portas automaticamente", "إعادة توجيه المنفذ تلقائيا", "자동 포트 개방", "Inoltro automatico porte" } },
