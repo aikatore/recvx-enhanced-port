@@ -2133,7 +2133,7 @@ static int all_pass(const DrawState* st, int amin)
    written; the draw buffer's picture is then the display buffer's (lazy), and is copied back only if something
    wants it before the next frame's clear. The frame's final image is taken from the display buffer the same way
    (gs_frame_executed). Not the same to the bit: the copy sampled half a GS pixel to the right and below, so the picture moves
-   by that (one pixel at 2x), and where 16F targets keep k/255 a little below k (radeonsi) it lost a level.
+   by that (one pixel at 2x), and where 16F targets keep k/255 a little below k (radeonsi, NVIDIA) it lost a level with Dithering off.
    RECVX_AB_OFF=2048: copied. */
 static int swap_copy(const DrawState* st, RenderTarget* src)
 {
