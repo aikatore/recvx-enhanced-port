@@ -16,6 +16,8 @@
 - **BioRand**: with Show Randomized Item Models, mixed herbs are bigger and easier to see, and items no longer float.
 - **Co-op**: your identity keys moved from `recvx.ini` to `save/recvx.key` (never share that file); the default name
   is now "Player", not your login name.
+- **Performance**: less work for the graphics card, most noticeable on weak devices.
+- **Dynamic Resolution** also uses 1.5x, so it no longer has to drop straight from 2x to 1x.
 
 ### Fixes
 
