@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.20)
 if(POLICY CMP0135)   # the dependencies are commit archives (pc/CMakeLists.txt): their files dated when extracted
     cmake_policy(SET CMP0135 NEW)
 endif()
+set(CMAKE_OSX_DEPLOYMENT_TARGET 11.0 CACHE STRING "macOS: the oldest version it runs on (11.0: the first on Apple silicon)")   # (before project(); unused elsewhere)
 project(recvx_pc VERSION 0.9.1 LANGUAGES C CXX)   # the release version (pc/server reads it from here too)
 include(cmake/version.cmake)
 

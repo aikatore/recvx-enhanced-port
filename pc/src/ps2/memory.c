@@ -26,13 +26,19 @@
 
 #ifndef _WIN32
 #include <sys/mman.h>
+#ifdef __APPLE__
+#include <mach-o/loader.h>
+extern const struct mach_header_64 _mh_execute_header;   /* the program's own image (the linker's symbol) */
+#else
 #include <link.h>
+#endif
 #include <unistd.h>
 #include <pthread.h>
 #endif
 
 Ps2FakeRegs ps2_regs;
 
+#ifndef __APPLE__
 #ifdef __ANDROID__
 /* Android: the game is libmain.so in the app's process (the executable is app_process): our image is the object
    that holds ps2_regs */
@@ -46,8 +52,11 @@ static int not_self(const struct dl_phdr_info* info)
 #else
 #define NOT_SELF(info) (info->dlpi_name && info->dlpi_name[0]) /* main executable only */
 #endif
+#endif
 
-#ifndef _WIN32
+/* (Apple: the constants and literals are linked into the writable data, pc/CMakeLists.txt: code-signed pages can't be made
+   writable) */
+#if !defined(_WIN32) && !defined(__APPLE__)
 /* The decomp writes into string literals (no MMU protection on the EE). Make the
    executable's read-only data writable. */
 static int unprotect_cb(struct dl_phdr_info* info, size_t sz, void* data)
@@ -71,7 +80,21 @@ static int unprotect_cb(struct dl_phdr_info* info, size_t sz, void* data)
 }
 #endif
 
-#if UINTPTR_MAX > 0xFFFFFFFFu && !defined(_WIN32)
+#ifdef __APPLE__
+static void dma_image(void)   /* the data segments of the program's image */
+{
+    const struct mach_header_64* h = &_mh_execute_header;
+    const struct load_command* lc = (const struct load_command*)(h + 1);
+    uintptr_t slide = 0;
+    for (uint32_t i = 0; i < h->ncmds; i++, lc = (const struct load_command*)((const char*)lc + lc->cmdsize)) {
+        const struct segment_command_64* s = (const struct segment_command_64*)lc;
+        if (lc->cmd != LC_SEGMENT_64) continue;
+        if (!strcmp(s->segname, SEG_TEXT)) slide = (uintptr_t)h - s->vmaddr;   /* (the first segment with memory) */
+        else if ((s->initprot & PROT_WRITE) && s->vmsize && !ps2_dma_region((void*)(s->vmaddr + slide), (uint32_t)s->vmsize))
+            host_fatal("Cannot map game memory for the DMA.");
+    }
+}
+#elif UINTPTR_MAX > 0xFFFFFFFFu && !defined(_WIN32)
 static int dma_image_cb(struct dl_phdr_info* info, size_t sz, void* data)
 {
     (void)sz; (void)data;
@@ -85,6 +108,21 @@ static int dma_image_cb(struct dl_phdr_info* info, size_t sz, void* data)
 #endif
 
 uintptr_t ps2_spr_base = PS2_SPR_EE;
+#if UINTPTR_MAX > 0xFFFFFFFFu && !defined(_WIN32)
+/* 64-bit: the scratchpad anywhere, 16 KB aligned. Nothing there needs a 32-bit address: the game reaches it through
+   ps2_spr_base, the DMA by its EE address (ps2_dma_addr, ps2_dma_ptr). Apple's systems keep the low 4 GB unmapped, so it
+   always is there; elsewhere a test aid (RECVX_SPR_FORCE=high) */
+static void spr_high(void)
+{
+    void* p = NULL;
+    if (posix_memalign(&p, PS2_SPR_SIZE, PS2_SPR_SIZE)) host_fatal("Cannot reserve game memory (16 KB).");
+    memset(p, 0, PS2_SPR_SIZE);
+    ps2_spr_base = (uintptr_t)p;
+}
+#endif
+#ifdef __APPLE__
+void ps2_memory_report(void) {}
+#else
 static char spr_who[512];   /* why the scratchpad moved: what holds 0x70000000 ("" unknown) */
 
 /* What holds the scratchpad's EE address: on Windows usually a DLL another program injects, an overlay
@@ -148,7 +186,7 @@ static int spr_place(uint32_t a)
 
 /* the scratchpad: at 0x70000000, else the first free 64 KB step (Windows' allocation granularity) in
    0x7xxxxxxx (where even the EE's address arithmetic is unchanged), then 0x4..0x6xxxxxxx, then 0x1..0x2xxxxxxx.
-   Test aids: RECVX_SPR_FORCE=any skips 0x70000000, =<address> takes exactly that one; RECVX_SPR_BLOCK[=bytes]
+   Test aids: RECVX_SPR_FORCE=any skips 0x70000000, =<address> takes exactly that one, =high (64-bit) one above 4 GB; RECVX_SPR_BLOCK[=bytes]
    first takes 0x70000000 (no access, 64 KB) as an injected DLL would */
 static void spr_init(void)
 {
@@ -172,6 +210,9 @@ static void spr_init(void)
 #endif
     }
     if (!force && spr_map(PS2_SPR_EE, 0)) return;
+#if UINTPTR_MAX > 0xFFFFFFFFu && !defined(_WIN32)
+    if (force && !strcmp(force, "high")) { snprintf(spr_who, sizeof(spr_who), "RECVX_SPR_FORCE"); spr_high(); return; }
+#endif
     if (force) snprintf(spr_who, sizeof(spr_who), "RECVX_SPR_FORCE");
     else spr_owner();
     if (force && strcmp(force, "any")) {
@@ -189,8 +230,10 @@ static void spr_init(void)
 void ps2_memory_report(void)
 {
     if (ps2_spr_base != PS2_SPR_EE)
-        host_log("scratchpad at 0x%08X: 0x%08X is used by %s\n", (unsigned)ps2_spr_base, PS2_SPR_EE, spr_who[0] ? spr_who : "a mapping without a name");
+        host_log("scratchpad at 0x%08llX: 0x%08X is used by %s\n", (unsigned long long)ps2_spr_base, PS2_SPR_EE, spr_who[0] ? spr_who : "a mapping without a name");
 }
+
+#endif
 
 void ps2_memory_init(void)
 {
@@ -207,6 +250,8 @@ void ps2_memory_init(void)
                 host_fatal("Cannot access game memory (%.8s).", (const char*)sh->Name);
         }
     }
+#elif defined(__APPLE__)
+    spr_high();
 #else
     spr_init();
     dl_iterate_phdr(unprotect_cb, NULL);
@@ -239,6 +284,8 @@ void ps2_memory_init(void)
         uint8_t* base = (uint8_t*)GetModuleHandleA(NULL);
         IMAGE_NT_HEADERS* nt = (IMAGE_NT_HEADERS*)(base + ((IMAGE_DOS_HEADER*)base)->e_lfanew);
         if (!ps2_dma_region(base, nt->OptionalHeader.SizeOfImage)) host_fatal("Cannot map game memory for the DMA.");
+#elif defined(__APPLE__)
+        dma_image();
 #else
         dl_iterate_phdr(dma_image_cb, NULL);
 #endif
@@ -255,6 +302,10 @@ void ps2_dma_thread_stack(void)
     MEMORY_BASIC_INFORMATION mbi;
     NT_TIB* tib = (NT_TIB*)NtCurrentTeb();
     if (!VirtualQuery(&mbi, &mbi, sizeof(mbi)) || !ps2_dma_region(mbi.AllocationBase, (uint32_t)((uintptr_t)tib->StackBase - (uintptr_t)mbi.AllocationBase)))
+        host_fatal("Cannot map the game thread's stack for the DMA.");
+#elif defined(__APPLE__)
+    size_t n = pthread_get_stacksize_np(pthread_self());
+    if (!ps2_dma_region((char*)pthread_get_stackaddr_np(pthread_self()) - n, (uint32_t)n))   /* (the address is the top) */
         host_fatal("Cannot map the game thread's stack for the DMA.");
 #else
     pthread_attr_t at;

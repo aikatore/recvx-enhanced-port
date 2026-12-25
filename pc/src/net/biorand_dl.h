@@ -19,6 +19,9 @@
 #ifdef _WIN32
 #define BRDL_ASSET "biorand-cli-win-x64.zip"
 #define BRDL_EXE "biorand-cli.exe"
+#elif defined(__APPLE__)   /* (none is released for macOS yet: the download says so; packs made elsewhere play, and native BioRand generates) */
+#define BRDL_ASSET "biorand-cli-macos-arm64.tar.gz"
+#define BRDL_EXE "biorand-cli"
 #else
 #define BRDL_ASSET "biorand-cli-linux-x64.tar.gz"
 #define BRDL_EXE "biorand-cli"

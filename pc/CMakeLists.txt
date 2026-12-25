@@ -76,6 +76,9 @@ FetchContent_Declare(miniupnpc URL https://github.com/miniupnp/miniupnp/archive/
 FetchContent_Declare(libnatpmp URL https://github.com/miniupnp/libnatpmp/archive/134fc89e2781e154e40042641f4d8bcbe42579f1.tar.gz   # master of 2025-04-03 (no release tags)
                      URL_HASH SHA256=be1864ed4e54a122590fd2de3824b085386b6e4aa9a91738c277c280ab8bf188 EXCLUDE_FROM_ALL)
 FetchContent_MakeAvailable(miniupnpc libnatpmp)
+if(APPLE)   # libnatpmp's folder has a file "version", which libc++'s <version> would find first
+    set_property(TARGET natpmp PROPERTY INTERFACE_INCLUDE_DIRECTORIES "$<$<COMPILE_LANGUAGE:C>:${libnatpmp_SOURCE_DIR}>")
+endif()
 
 # zstd (BSD-3-Clause): only its decompressor, for Wii disc images in Dolphin's RVZ format (src/import/rvz.c) and CHD images (src/import/chd.c)
 FetchContent_Declare(zstd URL https://github.com/facebook/zstd/archive/916e8e70b33317d469a41ee837e47317807815c8.tar.gz   # v1.6.0
@@ -282,6 +285,12 @@ add_executable(recvx ${LAYOUT_PAD_SRC} ${RECVX_RES} $<TARGET_OBJECTS:recvx_game>
 endif()
 target_link_libraries(recvx PRIVATE imgui SDL3::SDL3 miniupnpc::miniupnpc natpmp monocypher zstd_dec m)
 add_dependencies(recvx recvx_biorand)   # native BioRand's generator module, loaded at run time (src/host/brn.c): built with the game
+if(APPLE)
+    # The game writes into its string literals and constants. Pages of a signed image that are not data can't be made
+    # writable at run time (memory.c does that elsewhere): these sections go into the data segment here
+    target_link_options(recvx PRIVATE -Wl,-rename_section,__TEXT,__cstring,__DATA,__cstring_rw -Wl,-rename_section,__TEXT,__const,__DATA,__const_rw
+                        -Wl,-no_data_const)
+endif()
 if(WIN32)
     target_link_libraries(recvx PRIVATE ws2_32 pthread shell32 dwmapi)   # co-op UDP (src/net); clock_gettime (winpthreads); borderless corners (settings.c)
     target_link_libraries(recvx PRIVATE winhttp)   # the BioRand CLI download (src/net/biorand_dl.c), a system DLL

@@ -28,7 +28,11 @@ static const char* table_text(size_t* n)
     return g ? (const char*)LockResource(g) : NULL;
 }
 #else
+#ifdef __APPLE__   /* (Mach-O: C names have an underscore; no address window) */
+__asm__(".pushsection __DATA,__trtab\n_tr_table_text:\n.incbin \"" TR_TABLE_INC "\"\n_tr_table_end:\n.popsection");
+#else
 __asm__(".pushsection .trtab,\"a\"\ntr_table_text:\n.incbin \"" TR_TABLE_INC "\"\ntr_table_end:\n.popsection");
+#endif
 #ifdef __aarch64__   /* PC-relative: through the GOT, aarch64 ld gives both labels one entry (the section symbol's addend is lost) */
 __attribute__((visibility("hidden")))
 #endif

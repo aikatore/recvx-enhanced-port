@@ -24,6 +24,8 @@ void voices_cache_path(char* p, size_t n, const char* name);   /* teleport.c: <s
 
 #if defined(_WIN32)
 #define MODULE "recvx_biorand.dll"
+#elif defined(__APPLE__)
+#define MODULE "librecvx_biorand.dylib"
 #else
 #define MODULE "librecvx_biorand.so"
 #endif
@@ -56,6 +58,8 @@ static int load(void)
     BrnGeneratorVersionFn gen;
 #ifdef __ANDROID__
     snprintf(path, sizeof(path), "%s", MODULE);
+#elif defined(__APPLE__)   /* (SDL_GetBasePath is an app bundle's Resources folder) */
+    snprintf(path, sizeof(path), "@executable_path/%s", MODULE);
 #else
     snprintf(path, sizeof(path), "%s%s", SDL_GetBasePath() ? SDL_GetBasePath() : "", MODULE);
 #endif

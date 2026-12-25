@@ -56,6 +56,8 @@ target_compile_options(recvx_biorand PRIVATE -fsigned-char -Wall)
 if(WIN32)
     target_link_options(recvx_biorand PRIVATE -static)
     set_target_properties(recvx_biorand PROPERTIES PREFIX "")   # recvx_biorand.dll
+elseif(APPLE)   # librecvx_biorand.dylib; libc++ is the system's
+    target_link_options(recvx_biorand PRIVATE "-Wl,-exported_symbol,_brn_*")
 else()
     file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/recvx_biorand.map "{ global: brn_*; local: *; };\n")   # (also glibc_compat's)
     target_link_options(recvx_biorand PRIVATE -Wl,--exclude-libs,ALL -Wl,--version-script=${CMAKE_CURRENT_BINARY_DIR}/recvx_biorand.map)
@@ -79,7 +81,7 @@ if(NOT ANDROID)
     target_compile_options(recvx-biorand PRIVATE -fsigned-char)
     if(WIN32)
         target_link_options(recvx-biorand PRIVATE -static)
-    else()
+    elseif(NOT APPLE)
         target_link_options(recvx-biorand PRIVATE -static-libgcc -static-libstdc++)
     endif()
 

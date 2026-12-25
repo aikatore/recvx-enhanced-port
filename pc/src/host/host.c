@@ -350,6 +350,10 @@ static void home_dir(void)
 #endif
     const char* base, *data = SDL_getenv("RECOMPLAUNCHER_DATA");
     if (save_given) return;
+#ifdef __APPLE__
+    /* in an app bundle (read-only, replaced by an update): ~/Library/Application Support/CVX Enhanced Port, by the same way */
+    if ((!data || !*data) && (base = SDL_GetBasePath()) && strstr(base, ".app/")) data = SDL_GetPrefPath(NULL, "CVX Enhanced Port");
+#endif
     /* started by RecompLauncher: its data folder holds everything the game writes (save/, mods/, the logs; nothing
        beside the program, which its updates replace; docs/USER_GUIDE.md "RecompLauncher") */
     if (data && *data) {
@@ -619,8 +623,8 @@ int main(int argc, char** argv)
     audio_init();
 
     stream_init();
-#ifdef __ANDROID__
-    {   /* the game thread's stack as on Linux and Windows (8 MB; bionic's default is 1 MB): packets in the game's locals */
+#if defined(__ANDROID__) || defined(__APPLE__)
+    {   /* the game thread's stack as on Linux and Windows (8 MB; bionic's default is 1 MB, macOS's 512 KB): packets in the game's locals */
         SDL_PropertiesID tp = SDL_CreateProperties();
         SDL_SetPointerProperty(tp, SDL_PROP_THREAD_CREATE_ENTRY_FUNCTION_POINTER, (void*)game_thread);
         SDL_SetStringProperty(tp, SDL_PROP_THREAD_CREATE_NAME_STRING, "game");

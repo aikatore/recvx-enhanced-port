@@ -18,6 +18,9 @@
 #ifdef __ANDROID__
 #include <sys/system_properties.h>
 #endif
+#ifdef __APPLE__
+#include <sys/sysctl.h>
+#endif
 
 unsigned int gs_gl_compile(const char* vs, const char* fs);   /* gs_gl.c */
 extern SDL_Window* g_window;
@@ -258,6 +261,11 @@ static void cpu_name(char* out, int n)
     snprintf(out, (size_t)n, "unknown");
 #ifdef _WIN32
     if (getenv("PROCESSOR_IDENTIFIER")) snprintf(out, (size_t)n, "%s", getenv("PROCESSOR_IDENTIFIER"));
+#elif defined(__APPLE__)
+    {
+        size_t len = (size_t)n;
+        if (sysctlbyname("machdep.cpu.brand_string", out, &len, NULL, 0)) snprintf(out, (size_t)n, "unknown");
+    }
 #else
     {
         FILE* f = fopen("/proc/cpuinfo", "r");
@@ -286,6 +294,11 @@ static void os_name(char* out, int n)
     snprintf(out, (size_t)n, "Android (API %d), %s %s%s%s", SDL_GetAndroidSDKVersion(), maker, model, soc[0] ? ", SoC " : "", soc);
 #elif defined(_WIN32)
     snprintf(out, (size_t)n, "Windows");
+#elif defined(__APPLE__)
+    char rel[64] = "";
+    size_t len = sizeof(rel);
+    if (sysctlbyname("kern.osproductversion", rel, &len, NULL, 0)) rel[0] = 0;
+    snprintf(out, (size_t)n, "%s %s", SDL_GetPlatform(), rel);
 #else
     char rel[128] = "";
     FILE* f = fopen("/proc/sys/kernel/osrelease", "r");

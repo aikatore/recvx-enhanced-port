@@ -115,6 +115,10 @@ static void last_dump(void (*out)(void*, const char*, size_t), void* ud)
     }
 }
 #ifndef _WIN32
+#ifdef __APPLE__
+#include <sys/ucontext.h>
+#include <pthread.h>
+#endif
 #ifdef __ANDROID__
 #include <unistd.h>
 /* Android: stdout and stderr go nowhere, the console is logcat (tag recvx, line by line); the backtrace is the
@@ -135,6 +139,8 @@ static void console_write(const char* p, size_t n)
         if (p[i] != '\n') line[len++] = p[i];
     }
 }
+#endif
+#if defined(__ANDROID__) || defined(__APPLE__)   /* (macOS: backtrace() stops at the handler's own stack) */
 static const ucontext_t* crash_uc;   /* on_fatal's context */
 /* the faulting pc, the link register, then the frame records {next fp, return address} while they lie above sp on this
    stack (arm64 code keeps its frame pointer; x86_64 emulator builds give the pc and what passes for a chain) */
@@ -144,7 +150,11 @@ static int backtrace(void** at, int max)
     uintptr_t fp, sp;
     int n = 0;
     if (!uc || max < 2) return 0;
-#if defined(__aarch64__)
+#if defined(__APPLE__)
+    fp = (uintptr_t)uc->uc_mcontext->__ss.__fp; sp = (uintptr_t)uc->uc_mcontext->__ss.__sp;
+    at[n++] = (void*)(uintptr_t)uc->uc_mcontext->__ss.__pc;
+    at[n++] = (void*)(uintptr_t)uc->uc_mcontext->__ss.__lr;
+#elif defined(__aarch64__)
     fp = uc->uc_mcontext.regs[29]; sp = uc->uc_mcontext.sp;
     at[n++] = (void*)uc->uc_mcontext.pc;
     at[n++] = (void*)uc->uc_mcontext.regs[30];
@@ -160,6 +170,8 @@ static int backtrace(void** at, int max)
     }
     return n;
 }
+#endif
+#ifdef __ANDROID__
 /* one line a frame: the address, and the library and offset (llvm-addr2line -f -e libmain.so <offset>) */
 static void backtrace_lines(void* const* at, int n, int fd)
 {
@@ -177,14 +189,18 @@ static void backtrace_lines(void* const* at, int n, int fd)
 static struct sigaction crash_prev[32];   /* the handlers before ours (debuggerd's) */
 #else
 #include <dlfcn.h>
+#ifndef __APPLE__
 #include <execinfo.h>
+#endif
 #define console_write(p, n) write_all(console_fd, p, n)
 #endif
 #include <fcntl.h>
 #include <pthread.h>
 #include <signal.h>
 #include <sys/syscall.h>
+#ifndef __APPLE__   /* (sys/ucontext.h, above) */
 #include <ucontext.h>
+#endif
 #include <unistd.h>
 
 static int log_fd = -1, console_fd = 2, pipe_rd = -1;
@@ -274,10 +290,15 @@ static void on_fatal(int sig, siginfo_t* si, void* uc)
     static int entered;
     void* frames[64];
     int n, fd;
+#ifdef __APPLE__
+    uint64_t tid = 0;
+    pthread_threadid_np(NULL, &tid);
+#else
     long tid = syscall(SYS_gettid);
+#endif
     char msg[256], *p = msg;
     if (__atomic_exchange_n(&entered, 1, __ATOMIC_ACQ_REL)) for (;;) pause();   /* another thread is writing the report; the process ends with it */
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(__APPLE__)
     crash_uc = uc;
 #endif
     /* first what write() alone can give: the signal, the address, the thread */
@@ -288,13 +309,19 @@ static void on_fatal(int sig, siginfo_t* si, void* uc)
     p = put_s(p, ", eip 0x"); p = put_u(p, (unsigned long)((ucontext_t*)uc)->uc_mcontext.gregs[REG_EIP], 16);
 #elif defined(__x86_64__)
     p = put_s(p, ", rip 0x"); p = put_u(p, (unsigned long)((ucontext_t*)uc)->uc_mcontext.gregs[REG_RIP], 16);
+#elif defined(__APPLE__)   /* (arm64) */
+    p = put_s(p, ", pc 0x"); p = put_u(p, (unsigned long)((ucontext_t*)uc)->uc_mcontext->__ss.__pc, 16);
 #elif defined(__aarch64__)
     p = put_s(p, ", pc 0x"); p = put_u(p, (unsigned long)((ucontext_t*)uc)->uc_mcontext.pc, 16);
 #else
     (void)uc;
 #endif
     p = put_s(p, ", thread "); p = put_u(p, (unsigned long)tid, 10);
+#ifdef __APPLE__
+    p = put_s(p, pthread_main_np() ? " (main)\n" : "\n");
+#else
     p = put_s(p, tid == getpid() ? " (main)\n" : "\n");
+#endif
     drain();   /* (the game's last lines before the report, not after it) */
     write_all(console_fd, msg, (size_t)(p - msg));
     if (log_fd >= 0) write_all(log_fd, msg, (size_t)(p - msg));
@@ -365,6 +392,12 @@ void crash_init(const char* version)
         SDL_snprintf(crash_head, sizeof(crash_head), "recvx-enhanced-port %s crashed (Android, libmain.so at %p; offsets: llvm-addr2line -f -e libmain.so)\n",
                      version, dladdr((void*)crash_init, &di) ? di.dli_fbase : NULL);
     }
+#elif defined(__APPLE__)
+    {
+        Dl_info di;
+        SDL_snprintf(crash_head, sizeof(crash_head), "recvx-enhanced-port %s crashed (macOS arm64, image at %p; atos -arch arm64 -o recvx -l <image> <address>)\n",
+                     version, dladdr((void*)crash_init, &di) ? di.dli_fbase : NULL);
+    }
 #elif UINTPTR_MAX > 0xFFFFFFFFu   /* a PIE, loaded anywhere: rip minus the image's base is what addr2line takes */
     {
         Dl_info di;
@@ -395,7 +428,12 @@ void log_start(const char* path)
     /* (update.c update_relaunch: the restart after an update goes on in the same log) */
     log_fd = open(path, O_WRONLY | O_CREAT | O_CLOEXEC | (SDL_getenv("RECVX_LOG_APPEND") ? O_APPEND : O_TRUNC), 0644);
     if (log_fd < 0) { fprintf(stderr, "log: cannot write %s\n", path); return; }
-    if (pipe2(p, O_CLOEXEC) != 0) { close(log_fd); log_fd = -1; return; }
+#ifdef __APPLE__
+    if (pipe(p) != 0 || fcntl(p[0], F_SETFD, FD_CLOEXEC) || fcntl(p[1], F_SETFD, FD_CLOEXEC)) {
+#else
+    if (pipe2(p, O_CLOEXEC) != 0) {
+#endif
+        close(log_fd); log_fd = -1; return; }
     fflush(stdout); fflush(stderr);
     console_fd = fcntl(2, F_DUPFD_CLOEXEC, 0);
     pipe_rd = p[0];

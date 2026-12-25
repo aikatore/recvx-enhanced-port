@@ -155,7 +155,7 @@ int update_newest(char* out, int cap)
 int update_offer(char* ver, int cap)
 {
     static int offered;
-#ifdef __ANDROID__
+#ifdef UPD_NOTICE_ONLY
     {   /* no download and no install over an app: the dialog says where the release's APK is (update_menu.c, docs/ANDROID.md) */
         char nv[32];
         if (offered || g_config.update_check != UPD_SET_ASK || update_newest(nv, sizeof(nv)) != UPD_KNOWN || !upd_newer(nv, update_installed()) ||

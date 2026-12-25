@@ -29,6 +29,10 @@
 #define UPD_TAIL ".apk"
 #define UPD_PLATFORM "-android-arm64_experimental"
 #define UPD_EXE "libmain.so"
+#elif defined(__APPLE__)   /* an app in a disk image: the title names the newest version and opens its page (UPD_NOTICE_ONLY) */
+#define UPD_TAIL ".dmg"
+#define UPD_PLATFORM "-macos-arm64"
+#define UPD_EXE "recvx"
 #elif defined(_WIN32)
 #define UPD_TAIL ".zip"
 #define UPD_EXE "recvx.exe"
@@ -53,6 +57,10 @@
 #else
 #error "update.h: no release archive for this architecture"
 #endif
+#endif
+
+#if defined(__ANDROID__) || defined(__APPLE__)
+#define UPD_NOTICE_ONLY 1   /* an app does not replace itself: the dialog says where the release is and opens the page */
 #endif
 
 enum { UPD_OFF, UPD_CHECKING, UPD_UNKNOWN, UPD_KNOWN };

@@ -190,6 +190,8 @@ int rdv_random(void* out, int n)
         memcpy(p, &v, n < 4 ? n : 4);
         p += 4; n -= 4;
     }
+#elif defined(__APPLE__)
+    arc4random_buf(p, n);   /* (the system's CSPRNG; it cannot fail) */
 #else
     while (n > 0) {
         ssize_t k = getrandom(p, n, 0);

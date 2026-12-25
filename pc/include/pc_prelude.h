@@ -95,6 +95,9 @@ void pc_send_end(const void* tags);   /* a chain of one END tag (ps2_loadtim2.c)
 void pc_send_regs(const void* tags);  /* ... on the native path: its register writes, no DMA, no GIF */
 void pc_gif_regs(const void* gif, unsigned int qwc);
 
+#ifdef __APPLE__   /* the EE's section names (.vutext, .vudata) stand on declarations only; Mach-O refuses such names */
+#define section(name) unused
+#endif
 /* decomp function names that collide with libc symbols */
 #define index recvx_index
 #if defined(_WIN32) || !defined(__GLIBC__)
