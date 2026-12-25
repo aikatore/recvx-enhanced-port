@@ -66,12 +66,15 @@ void gp_mark(int cat);
    alpha-test batches in two draws, 128 two-pass groups apart on screen sharing their draws, 256 two-pass groups
    whose texels all pass the alpha test sharing their draws) are off in
    every other 2-second log interval ("gputime: ab 0" on, "ab 1" off), so one run compares both
-   under the same load */
-static int ab_mask = -1, ab_phase;
+   under the same load. RECVX_AB_OFF=mask: off for the whole run (separate runs, pictures). */
+static int ab_mask = -1, ab_never, ab_phase;
 static int ab_off(int bit)
 {
-    if (ab_mask < 0) ab_mask = SDL_getenv("RECVX_AB") ? SDL_atoi(SDL_getenv("RECVX_AB")) : 0;
-    return (ab_mask & bit) && ab_phase;
+    if (ab_mask < 0) {
+        ab_mask = SDL_getenv("RECVX_AB") ? SDL_atoi(SDL_getenv("RECVX_AB")) : 0;
+        ab_never = SDL_getenv("RECVX_AB_OFF") ? SDL_atoi(SDL_getenv("RECVX_AB_OFF")) : 0;
+    }
+    return (ab_never & bit) || ((ab_mask & bit) && ab_phase);
 }
 int gs_ab_off(int bit) { return ab_off(bit); }
 uint64_t gs_frame_count(void) { extern uint64_t stream_game_frames(void); return stream_game_frames(); }
