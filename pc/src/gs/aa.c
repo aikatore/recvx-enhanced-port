@@ -620,11 +620,11 @@ void aa_apply(int mode, unsigned int src, unsigned int dst_fbo, int w, int h, fl
         target(&t_weights, &f_weights, GL_RGBA8, GL_RGBA, w, h);
         tw = w; th = h;
     }
-    glActiveTexture(GL_TEXTURE0);
+    int w1 = (int)(w / scale + 0.5f), h1 = (int)(h / scale + 0.5f);
+    if (mode == 3 && (sw != w1 || sh != h1)) { target(&t_small, &f_small, 0x881A /* GL_RGBA16F */, GL_RGBA, w1, h1); sw = w1; sh = h1; }
+    glActiveTexture(GL_TEXTURE0);   /* (after target(), which leaves its new texture bound) */
     glBindTexture(GL_TEXTURE_2D, src);
     if (mode == 3) {
-        int w1 = (int)(w / scale + 0.5f), h1 = (int)(h / scale + 0.5f);
-        if (sw != w1 || sh != h1) { target(&t_small, &f_small, 0x881A /* GL_RGBA16F */, GL_RGBA, w1, h1); sw = w1; sh = h1; }
         glBindFramebuffer(GL_FRAMEBUFFER, f_small);
         glViewport(0, 0, w1, h1);
         pass(p_copy, w1, h1);
