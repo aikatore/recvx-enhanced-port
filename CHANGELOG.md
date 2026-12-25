@@ -27,6 +27,7 @@
   the pre-rendered movies. Thanks @GonzaCass for this fix.
 - **Linux**: fixed missing sound on some systems. If no sound output is found, the game now says so and names the package
   to install.
+- **Graphics**: no more single black images when Dynamic Resolution changes the resolution.
 - **Model lists**: choosing a character model with several games imported could crash the game.
 - **Model lists**: with Smooth Menus, markers and lines no longer slide apart from their names while scrolling.
 - **Android**: documents can be read page by page and closed with the touch controls (the d-pad's arrows turn the
