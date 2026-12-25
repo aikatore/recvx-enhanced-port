@@ -276,6 +276,9 @@ if(ANDROID)   # the game is libmain.so, which SDL's Java activity loads and call
     # in a segment of its own, which memory.c makes writable (the game writes into it): the NDK links below API 30
     # with --no-rosegment (read-only data in the code's segment; only the system unwinder of Android 10 cared)
     target_link_options(recvx PRIVATE -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384 -Wl,--rosegment)
+    # the library's own functions and data are its own: calls and accesses go straight there, not through the PLT and
+    # GOT as a shared library's could be replaced ones (nothing replaces any; the names stay for the crash log's backtrace)
+    target_link_options(recvx PRIVATE -Wl,-Bsymbolic)
 else()
 add_executable(recvx ${LAYOUT_PAD_SRC} ${RECVX_RES} $<TARGET_OBJECTS:recvx_game> $<TARGET_OBJECTS:recvx_platform>
                $<$<TARGET_EXISTS:glibc_compat>:$<TARGET_OBJECTS:glibc_compat>>)
