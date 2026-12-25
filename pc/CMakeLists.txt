@@ -450,6 +450,9 @@ add_test(NAME aa_tables COMMAND test_aa_tables)
 add_executable(test_native_clip tests/test_native_clip.c)
 target_compile_options(test_native_clip PRIVATE -std=gnu11 ${RECVX_FP_FLAGS})
 add_test(NAME native_clip COMMAND test_native_clip)
+add_executable(test_bigcores tests/test_bigcores.c)
+target_compile_options(test_bigcores PRIVATE -std=gnu11)
+add_test(NAME bigcores COMMAND test_bigcores)
 # --- end batch D ---
 
 # "You appear as" list (pc/src/host/actors.c): event doubles hidden, indices kept

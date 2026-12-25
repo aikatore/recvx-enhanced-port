@@ -20,6 +20,7 @@
 #include "touch.h"
 #include "lobby.h"
 #include "settings.h"
+#include "bigcores.h"
 #include <SDL3/SDL.h>
 #include <android/log.h>
 #include <sys/syscall.h>
@@ -182,15 +183,16 @@ void android_init(void)
 /* main(), after SDL_Init */
 void android_start(void) { SDL_AddEventWatch(watch, NULL); }
 
-/* game thread, at its start: kept off the slowest cores (a mask of the others; not a priority, that stays normal). On the
-   tablet (Snapdragon 7s Gen 2: 4 Cortex-A78 + 4 Cortex-A55) the scheduler, seeing a thread busy ~9 ms of each 33 ms game
-   frame, put it on a little core for 7-13 % of the frames, where a frame's work takes ~3 times as long: the slowest 1 %
-   of the frames took 23-43 ms (the worst 42-63), over the game frame; kept on the big cores 11-16 ms (the worst 13-17),
-   the mean a little lower. Only where the other cores are at least four (the measured case; a phone with two big cores
-   keeps the scheduler's choice) and the cores differ at all; the capacities are the kernel's (cpu_capacity, else the
-   highest clock). Set again after the background (android_pause_gate): moving the app between the system's core sets
-   resets a thread's mask on older kernels. RECVX_BIG_CORES=0 (test aid): not done. */
-static unsigned long big_mask;   /* 0: none (not worked out yet, or not done) */
+/* The game thread and the render thread, at their start: kept off the slowest cores (a mask of the others; not a priority,
+   that stays normal). On the tablet (Snapdragon 7s Gen 2: 4 Cortex-A78 + 4 Cortex-A55) the scheduler, seeing the game
+   thread busy ~9 ms of each 33 ms game frame, put it on a little core for 7-13 % of the frames, where a frame's work takes
+   ~3 times as long: the slowest 1 % of the frames took 23-43 ms (the worst 42-63), over the game frame; kept on the big
+   cores 11-16 ms (the worst 13-17), the mean a little lower. The render thread spent up to two thirds of its cycles on
+   one and missed in-between images for it. Which cores: bigcores.h; the capacities are the kernel's (cpu_capacity, else
+   the highest clock). Set again after the background (android_pause_gate, android_event): moving the app between the
+   system's core sets resets a thread's mask on older kernels. Test aid RECVX_BIG_CORES=0: not done, 1: the game thread only. */
+static unsigned long big_mask;   /* 0: none (not done) */
+static int big_render;           /* the render thread too */
 static long cpu_value(int cpu, const char* file)
 {
     char p[96], b[32];
@@ -200,26 +202,29 @@ static long cpu_value(int cpu, const char* file)
     if ((f = fopen(p, "r"))) { if (fgets(b, sizeof(b), f)) v = atol(b); fclose(f); }
     return v;
 }
+static void big_cores_set(const char* who)   /* this thread */
+{
+    if (!big_mask) return;
+    if (syscall(__NR_sched_setaffinity, 0, sizeof(big_mask), &big_mask)) { if (who) host_log("android: %s thread: core mask %#lx refused (%d)\n", who, big_mask, errno); }
+    else if (who) host_log("android: %s thread on the faster cores (mask %#lx)\n", who, big_mask);
+}
+void android_big_cores_game(void) { big_cores_set("game"); }
+/* main thread, before the game thread starts: works the mask out for both */
 void android_big_cores(void)
 {
     enum { MAXCPU = 64 };
-    long cap[MAXCPU], lo = -1, hi = -1;
+    long cap[MAXCPU];
     const long n = sysconf(_SC_NPROCESSORS_CONF);
-    int k = 0;
-    if (SDL_getenv("RECVX_BIG_CORES") && !SDL_atoi(SDL_getenv("RECVX_BIG_CORES"))) return;
-    if (n < 2 || n > MAXCPU || n > (long)sizeof(big_mask) * 8) return;
-    for (int i = 0; i < n; i++) {
+    const char* e = SDL_getenv("RECVX_BIG_CORES");
+    const int want = e ? SDL_atoi(e) : 2;
+    if (!want || n < 2 || n > MAXCPU || n > (long)sizeof(big_mask) * 8) return;
+    for (int i = 0; i < n; i++)
         if ((cap[i] = cpu_value(i, "cpu_capacity")) <= 0 && (cap[i] = cpu_value(i, "cpufreq/cpuinfo_max_freq")) <= 0) {
-            host_log("android: cpu%d's capacity unknown: the game thread may run on any core\n", i);
+            host_log("android: cpu%d's capacity unknown: the game and render threads may run on any core\n", i);
             return;
         }
-        if (lo < 0 || cap[i] < lo) lo = cap[i];
-        if (cap[i] > hi) hi = cap[i];
-    }
-    for (int i = 0; i < n; i++) if (cap[i] > lo) { big_mask |= 1ul << i; k++; }
-    if (lo == hi || k < 4) { big_mask = 0; host_log("android: %d faster cores of %ld: the game thread may run on any core\n", k, n); return; }
-    if (syscall(__NR_sched_setaffinity, 0, sizeof(big_mask), &big_mask)) { host_log("android: game thread core mask %#lx refused (%d)\n", big_mask, errno); big_mask = 0; }
-    else host_log("android: game thread on the %d faster cores of %ld (mask %#lx)\n", k, n, big_mask);
+    if (!(big_mask = big_cores_mask(cap, (int)n))) { host_log("android: fewer than four faster cores of %ld: the game and render threads may run on any core\n", n); return; }
+    if ((big_render = want != 1)) big_cores_set("render");
 }
 
 /* game thread, at each vblank wait (kernel.c): held while the app is in the background */
@@ -227,7 +232,7 @@ void android_pause_gate(void)
 {
     if (!SDL_GetAtomicInt(&in_background)) return;
     while (SDL_GetAtomicInt(&in_background)) SDL_Delay(20);   /* ponytail: polled; a condition variable if 20 ms of wake-up ever matter */
-    if (big_mask) syscall(__NR_sched_setaffinity, 0, sizeof(big_mask), &big_mask);   /* (android_big_cores) */
+    big_cores_set(NULL);
 }
 
 /* game thread (pad.c): the DS2 bits the back button and the corner tap hold: Select for two game frames from a press (by
@@ -253,6 +258,7 @@ void android_event(const SDL_Event* e)
     /* the app goes to the background: the system may end it there without a quit, so a settings change still due is written
        now (SDL pumps these once more before it blocks) */
     if (e->type == SDL_EVENT_WILL_ENTER_BACKGROUND || e->type == SDL_EVENT_DID_ENTER_BACKGROUND) settings_flush();
+    if (e->type == SDL_EVENT_DID_ENTER_FOREGROUND && big_render) big_cores_set(NULL);
     if (e->type != SDL_EVENT_RENDER_DEVICE_RESET) return;
     g_gl = SDL_GL_GetCurrentContext();
     host_log("android: the GL context was lost and made again\n");
