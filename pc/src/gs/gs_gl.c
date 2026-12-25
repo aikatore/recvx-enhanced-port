@@ -1849,11 +1849,16 @@ static void rt_first_draw(const RenderTarget* rt, const DrawState* st, uint32_t 
     if (first[i].y1 > rt->ph) first[i].y1 = rt->ph;
     if (first[i].x1 > first[i].x0 && first[i].y1 > first[i].y0) first[i].how = FIRST_COVER;
 }
+/* the image presented last (gs_present_again): the texture it was drawn from, and whether that was an in-between
+   image's (then a replay target, after the replay a shadow[] one: kept until the next replay) or the frame's own
+   (img[]: kept until the next executed frame) */
+static struct { GLuint tex; int vw, vh, dith, inb; uint64_t frame; unsigned gen; } shown_img;
 /* a replay target for rts[i], cleared (a blend that ignores the destination still multiplies
    it by 0: no NaN from uninitialized memory) */
 static void shadow_ensure(int i)
 {
     Shadow* sh = &shadow[i];
+    if (shown_img.tex == sh->tex) shown_img.tex = 0;   /* (the image shown last goes: held once more at a new scale it was black) */
     ensure_target(&sh->tex, &sh->fbo, &sh->pw, &sh->ph, rts[i].pw, rts[i].ph);
     glBindFramebuffer(GL_FRAMEBUFFER, sh->fbo);
     glDisable(GL_SCISSOR_TEST);
@@ -3403,11 +3408,6 @@ int gs_perf_info(char* out, int cap)
     perf_gpu[0] = perf_gpu[1] = 0; perf_gpu_n[0] = perf_gpu_n[1] = 0;
     return n;
 }
-
-/* the image presented last (gs_present_again): the texture it was drawn from, and whether that was an in-between
-   image's (then a replay target, after the replay a shadow[] one: kept until the next replay) or the frame's own
-   (img[]: kept until the next executed frame) */
-static struct { GLuint tex; int vw, vh, dith, inb; uint64_t frame; unsigned gen; } shown_img;
 
 /* the fence and the swap after an image and its overlay (gs_present, gs_present_again); returns how long the swap
    blocked (ns) */
