@@ -154,6 +154,22 @@ What such a run cannot see (`--real-time` can): the sound device's callback thre
 alarms and fades that go by the wall clock, and what depends on images presented between two game frames. Movies are
 skipped in both. Co-op checks stay in real time: two games and a network keep each other's clock.
 
+# Light check (`pc/tools/light_check.py`)
+
+Two questions in one run (Linux, numpy and Pillow, the disc, a new output folder outside the repo: it holds pictures).
+Does the lighter light the room, after a new game and after a scene started with `RECVX_TEST_SCENE`? And what does an
+optimization of `RECVX_AB_OFF` change in the picture, by default 8192 (8-bit render targets while Dithering is off)? For the
+second, two games play the same script and the same frames are compared: all story rooms with the lighter in the hand,
+every weapon fired in three rooms, with `--parts scenes` also the cutscenes.
+
+```sh
+python3 pc/tools/light_check.py /tmp/light --bin build64/pc/recvx    # lighter, rooms, weapons: about 3 minutes
+```
+
+`--ini "tps=1 anti_aliasing=2"` and `--env RECVX_GLES=1` (or `RECVX_NATIVE3D=0`) repeat it with other settings. The worst
+frames are in `OUT/worst/` (16F, 8 bits, difference x8): look at them. Known and expected with 8192: where a fade, the
+green scope or a flash lies over additive light brighter than white, 8 bits cut the excess after each draw, as the GS does.
+
 # Performance benchmark (`pc/tools/perf_bench.py`)
 
 Measures the same rooms, cameras and settings on one or two builds and compares them, so a version can be checked for
