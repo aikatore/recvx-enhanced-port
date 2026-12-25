@@ -24,7 +24,7 @@
 - **Windows**: the game no longer hangs at startup with some wired Xbox 360 controllers.
 - **Controls**: the statue in the torture chamber's basement can be turned while running, too.
 - **Subtitles**: French, German, Spanish, Italian, Turkish and Arabic subtitles no longer run ahead of the speech in
-  the pre-rendered movies.
+  the pre-rendered movies. Thanks @GonzaCass for this fix.
 - **Linux**: fixed missing sound on some systems. If no sound output is found, the game now says so and names the package
   to install.
 - **Model lists**: choosing a character model with several games imported could crash the game.
