@@ -340,6 +340,7 @@ static const char* fs_src =   /* (after "#version" and the variant's #defines) *
     "  float as = c.a / 128.0;\n"
     "  vec3 rgb = c.rgb / 255.0;\n"
     "  if (u_premul == 1) rgb *= (1.0 + as);\n"
+    "  else if (u_premul == 2) rgb *= as;\n"
     "  o_col = vec4(rgb, as);\n"
     "}\n";
 
@@ -401,6 +402,14 @@ float gs_picture(float c)
    time (es_source), the few calls ES lacks have an ES branch; on desktop GL nothing changes. */
 #define GL_RGBA16F 0x881A
 #define GL_HALF_FLOAT 0x140B
+/* Render targets are RGBA8 while Dithering is off: half the bytes of RGBA16F for every draw, copy and filter. What 16F
+   holds beyond them: colours between two 8-bit levels (only Dithering keeps those) and values above 1. A colour above 1
+   the GS clamps after each draw, as RGBA8 does. A source alpha above 128 blends as 128; in the 541 cutscenes it occurs
+   only in Cs*As + Cd (exact: the shader multiplies, apply_blend) and in (Cs - Cd)*As + Cd (untextured fades, which are
+   at Cs there, and one texture family at up to 135). No blend uses the destination's alpha or a FIX above 128. */
+static int rt8;   /* set at a frame's start (gs_set_scale) */
+#define RT_FORMAT (rt8 ? GL_RGBA8 : GL_RGBA16F)
+#define RT_TYPE (rt8 ? GL_UNSIGNED_BYTE : GL_HALF_FLOAT)
 #ifdef RECVX_GLES   /* (CMake RECVX_GLES, on for Android) */
 #define RECVX_GLES_DEFAULT 1
 #else
@@ -494,12 +503,12 @@ static void es_discard_color(void)
     if (g_gles && es_invalidate) es_invalidate(GL_DRAW_FRAMEBUFFER, 1, &a);
 }
 void gs_gl_discard_color(void) { es_discard_color(); }   /* aa.c */
-/* glReadPixels as RGBA8 from a render target (16F): ES reads float targets only as floats */
+/* glReadPixels as RGBA8 from a render target: ES reads 16F targets only as floats, RGBA8 ones only as bytes */
 static void read_rgba8(int x, int y, int w, int h, void* out)
 {
     float* f;
     uint8_t* o = out;
-    if (!g_gles) { glReadPixels(x, y, w, h, GL_RGBA, GL_UNSIGNED_BYTE, out); return; }
+    if (!g_gles || rt8) { glReadPixels(x, y, w, h, GL_RGBA, GL_UNSIGNED_BYTE, out); return; }
     if (!(f = malloc((size_t)w * h * 16))) return;
     glReadPixels(x, y, w, h, GL_RGBA, GL_FLOAT, f);
     for (size_t i = 0; i < (size_t)w * h * 4; i++) o[i] = (uint8_t)(f[i] <= 0.0f ? 0 : f[i] >= 1.0f ? 255 : f[i] * 255.0f + 0.5f);
@@ -805,7 +814,7 @@ static RenderTarget* rt_get(uint32_t fbp, uint32_t fbw, uint32_t psm)
     rt->last_use = frame_no;
     glGenTextures(1, &rt->tex);
     glBindTexture(GL_TEXTURE_2D, rt->tex);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, rt->pw, rt->ph, 0, GL_RGBA, GL_HALF_FLOAT, NULL);
+    glTexImage2D(GL_TEXTURE_2D, 0, RT_FORMAT, rt->pw, rt->ph, 0, GL_RGBA, RT_TYPE, NULL);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -863,11 +872,14 @@ float gs_wanted_scale(void)
 }
 
 static void cpool_trim(uint64_t age);
-/* change the internal resolution; existing render targets are resampled, not lost */
+static void rt_format_set(int eight);
+/* change the internal resolution (or the targets' format); existing render targets are resampled, not lost */
 void gs_set_scale(float scale)
 {
-    if (scale == g_scale) return;
+    int eight = !g_config.dithering && !ab_off(8192);
+    if (scale == g_scale && eight == rt8) return;
     gs_flush();
+    if (eight != rt8) rt_format_set(eight);
     cpool_trim(0);
     rt_settle_from(0);
     for (int i = 0; i < MAX_RT; i++) {
@@ -877,7 +889,7 @@ void gs_set_scale(float scale)
         if (!rt->used) continue;
         glGenTextures(1, &tex);
         glBindTexture(GL_TEXTURE_2D, tex);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, pw, ph, 0, GL_RGBA, GL_HALF_FLOAT, NULL);
+        glTexImage2D(GL_TEXTURE_2D, 0, RT_FORMAT, pw, ph, 0, GL_RGBA, RT_TYPE, NULL);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -1206,7 +1218,8 @@ static void apply_blend(const DrawState* st, int* premul)
         else if (d == 0) { sf = GL_ONE; df = cf; eq = GL_FUNC_SUBTRACT; *premul = c == 0 ? 1 : 0; if (c != 0) blend_log("unhandled", al); }
         else { sf = cf; df = cf; eq = GL_FUNC_SUBTRACT; }
     } else if (a == 0 && b == 2) {           /* Cs*C + D */
-        if (d == 1) { sf = cf; df = GL_ONE; }
+        if (d == 1 && c == 0 && rt8) { sf = df = GL_ONE; *premul = 2; }   /* (the shader's product: As above 128 too) */
+        else if (d == 1) { sf = cf; df = GL_ONE; }
         else if (d == 0) { sf = GL_ONE; df = GL_ZERO; *premul = c == 0 ? 1 : 0; }
         else { sf = cf; df = GL_ZERO; }
     } else if (a == 1 && b == 0) {           /* (Cd-Cs)*C + D */
@@ -1946,7 +1959,7 @@ static int fast_clear(const DrawState* st, int tme)
     float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
     uint32_t fpsm = (st->ctx.frame >> 24) & 0x3F;
     int full = 0, keep0 = 0, keep1 = 0, colour = vbuf[0].r != 0.0f || vbuf[0].g != 0.0f || vbuf[0].b != 0.0f || vbuf[0].a != 0.0f;
-    static struct { GLuint tex, fbo, depth; int pw, ph; unsigned gen; } keep;
+    static struct { GLuint tex, fbo, depth; int pw, ph; unsigned gen; int rt8; } keep;
     if (keep.gen != gl_gen) { memset(&keep, 0, sizeof(keep)); keep.gen = gl_gen; }   /* (a lost context) */
     if (on < 0) on = !SDL_getenv("RECVX_FAST_CLEAR") || SDL_atoi(SDL_getenv("RECVX_FAST_CLEAR")) != 0;
     if (!on || ab_off(1) || !batch_full_cover || vcount != 6 || nsruns || tme || ((st->prim >> 5) & 1) || (zte && ztst != 1)) return 0;
@@ -1981,6 +1994,7 @@ static int fast_clear(const DrawState* st, int tme)
     if (full && !cur_rt->lazy) zrow_verify(!zmsk);
     cur_rt->lazy = 0;
     if (full && keep1 > keep0) {
+        if (keep.rt8 != rt8) { keep.rt8 = rt8; keep.pw = 0; }   /* (its colour and with it its depth made anew) */
         int kw = keep.pw, kh = keep.ph;
         ensure_target(&keep.tex, &keep.fbo, &keep.pw, &keep.ph, cur_rt->pw, (int)(32 * g_scale) + 1);
         if (!keep.depth || kw != keep.pw || kh != keep.ph) {   /* (and a depth of the same size: the blit takes both) */
@@ -2863,7 +2877,7 @@ static void ensure_target(GLuint* tex, GLuint* fbo, int* cw, int* ch, int w, int
     if (*tex && *cw == w && *ch == h) return;
     if (!*tex) { glGenTextures(1, tex); glGenFramebuffers(1, fbo); }
     glBindTexture(GL_TEXTURE_2D, *tex);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, w, h, 0, GL_RGBA, GL_HALF_FLOAT, NULL);
+    glTexImage2D(GL_TEXTURE_2D, 0, RT_FORMAT, w, h, 0, GL_RGBA, RT_TYPE, NULL);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -2933,7 +2947,12 @@ void gs_rt_to_mem(uint32_t bp, uint32_t bw, uint32_t psm, uint32_t x, uint32_t y
     if (!px) { host_log("gs: no memory to read back %dx%d pixels (StoreImage)\n", sw, sh); return; }
     glBindFramebuffer(GL_READ_FRAMEBUFFER, rt->fbo);
     glPixelStorei(GL_PACK_ALIGNMENT, 4);
-    glReadPixels(sx, sy, sw, sh, GL_RGBA, GL_FLOAT, px);
+    if (rt8) {   /* (ES: an RGBA8 target only as bytes) into the buffer's end, widened from the front */
+        const uint8_t* b = (const uint8_t*)px + (size_t)sw * sh * 12;
+        glReadPixels(sx, sy, sw, sh, GL_RGBA, GL_UNSIGNED_BYTE, (void*)b);
+        for (size_t i = 0; i < (size_t)sw * sh * 4; i++) px[i] = b[i] / 255.0f;
+    } else
+        glReadPixels(sx, sy, sw, sh, GL_RGBA, GL_FLOAT, px);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
     for (uint32_t j = 0; j < h; j++)
         for (uint32_t i = 0; i < w; i++) {
@@ -3015,6 +3034,17 @@ unsigned int gs_capture_rt(uint32_t fbp, uint32_t fbw, uint32_t w, uint32_t h, i
     return tex;
 }
 
+static int aa_pw;   /* gs_scene_aa's spare texture: its width */
+/* the targets' format (rt8): every other texture that is copied to or exchanged with them is made anew at its next use */
+static void rt_format_set(int eight)
+{
+    rt8 = eight;
+    aa_pw = img[0].pw = img[1].pw = rcap[0].pw = rcap[1].pw = 0;
+    for (int i = 0; i < MAX_RT; i++) shadow[i].pw = 0;
+    for (int i = 0; i < MAX_RELOADS; i++) reloads[i].tw = 0;
+    for (int i = 0; i < 8; i++) cpool[i].w = 0;   /* (those handed out too: they come back to the pool) */
+}
+
 /* an in-between image's StoreRenderTex (rcap) */
 void gs_replay_capture(unsigned int exec_tex, uint32_t fbp, uint32_t fbw, uint32_t w, uint32_t h, int wide)
 {
@@ -3054,9 +3084,9 @@ void gs_scene_begin(int scene)
 void gs_scene_aa(uint32_t fbp, uint32_t fbw)
 {
     static GLuint tex, fbo;
-    static int pw, ph;
+    static int ph;
     static unsigned gen;
-    if (gen != gl_gen) { tex = fbo = 0; pw = ph = 0; gen = gl_gen; }   /* (a lost context) */
+    if (gen != gl_gen) { tex = fbo = 0; aa_pw = ph = 0; gen = gl_gen; }   /* (a lost context) */
     extern void aa_apply(int mode, unsigned int src, unsigned int dst_fbo, int w, int h, float scale, const float* win);
     RenderTarget* rt;
     float win[8], wscale = 0;
@@ -3086,7 +3116,7 @@ void gs_scene_aa(uint32_t fbp, uint32_t fbw)
         int mode = pass ? (scene_dith && g_config.dithering == 2 ? 3 : 0) : g_config.anti_aliasing;
         GLuint t, f;
         if (!mode) continue;
-        if (!wscale) ensure_target(&tex, &fbo, &pw, &ph, rt->pw, rt->ph);
+        if (!wscale) ensure_target(&tex, &fbo, &aa_pw, &ph, rt->pw, rt->ph);
         gp_mark(GP_AA);
         glDisable(GL_SCISSOR_TEST);
         glDisable(GL_DEPTH_TEST);

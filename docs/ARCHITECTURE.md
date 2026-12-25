@@ -296,9 +296,10 @@ point: the partial frame is executed and the game waits for the pixels.
 - GS local memory is exact: all pixel-storage swizzles, CLUT buffer and CLD semantics,
   transfers.
 - Rasterization is OpenGL 3.3 (or OpenGL ES 3.0, [below](#opengl-es)) at `scale` times the native resolution, with one render target
-  per framebuffer address. Colours are stored as RGBA16F (rgb = C/255, a = A/128), so GS blend
-  factors up to ~2.0 map directly to GL blending. A texture whose base is a render target samples
-  that target, so render-to-texture effects (for example `PS2_swap`'s frame blend) work
+  per framebuffer address. Colours are stored as rgb = C/255, a = A/128: RGBA8 while Dithering is off
+  (`gs_gl.c rt8`: half the bytes of every draw, copy and filter; a source alpha above 128 blends as 128, except in
+  additive draws, where the shader multiplies), RGBA16F with it (fractions of a level, factors up to ~2.0).
+  A texture whose base is a render target samples that target, so render-to-texture effects (for example `PS2_swap`'s frame blend) work
   unchanged.
 - Textures are decoded from GS memory and cached per TEX0/CLUT, invalidated by page write
   generations.
@@ -819,15 +820,10 @@ shaders, and the desktop path compiles and runs exactly the shaders and calls it
   `gl_FragDepth`, BGRA or `8_8_8_8_REV` readbacks, `glGetTexImage`, PBOs, integer textures. ES 3.0 has
   everything else the renderer uses: `glBlitFramebuffer` (colour and depth), `texelFetch`, sync
   objects, `DEPTH_COMPONENT32F`, `GL_R8`/`GL_RG8`, texture swizzle, `glInvalidateFramebuffer`.
-- **Render targets stay RGBA16F**, so ES needs float16 colour buffers: core in ES 3.2, and
-  `GL_EXT_color_buffer_half_float` or `GL_EXT_color_buffer_float` on ES 3.0/3.1. `es_init` asks the
-  driver itself (a small 16F target, complete or not) and stops with a message where it cannot. No
-  RGBA8 fallback: alpha is stored as A/128 up to almost 2.0 for the GS's destination-alpha blends,
-  which an 8-bit target clamps at 1.0, and Dithering keeps the fraction of a level that RGBA8 rounds
-  away. Measured with the targets made RGBA8 (desktop GL, nothing else changed): nearly every pixel
-  1 level off (the levels are no longer rounded the 16F way), and where effects blend with
-  destination alpha above 1 up to 100 levels (`fx`: 0.6 % of the pixels, the yellow glow of a light
-  turns grey). Coverage: ES 3.2 is the rule on current Android GPUs; on gpuinfo.org (all ES reports,
+- **RGBA16F targets** are needed with Dithering (RGBA8 without it, see [GS emulation](#gs-emulation)), so ES needs
+  float16 colour buffers: core in ES 3.2, and `GL_EXT_color_buffer_half_float` or `GL_EXT_color_buffer_float` on ES
+  3.0/3.1. `es_init` asks the driver itself (a small 16F target, complete or not) and stops with a message where it
+  cannot. Coverage: ES 3.2 is the rule on current Android GPUs; on gpuinfo.org (all ES reports,
   2.0 ones included) `GL_EXT_color_buffer_float` 66 %, `_half_float` 63 %; for comparison
   `GL_EXT_clip_cull_distance` 24 %, `GL_EXT_disjoint_timer_query` 62 %, S3TC 6 %, BPTC 4 %.
 - Bandwidth on tiled (mobile) GPUs: `glInvalidateFramebuffer` (ES only) on the colour of a target
@@ -835,7 +831,7 @@ shaders, and the desktop path compiles and runs exactly the shaders and calls it
   `blit_color`; the AA and Deband passes, `aa.c pass`) so it is not loaded first, and on the window's
   depth and stencil before the swap so they are not stored. A 16F target is 8 bytes a pixel: at 2x
   (1280 x 1024 for the 640-wide draw buffer, more with widescreen margins) 10.5 MB, twice an RGBA8
-  one; with Smoother Motion each in-between image adds a few whole-target copies.
+  one (used while Dithering is off); with Smoother Motion each in-between image adds a few whole-target copies.
 - Per draw, nothing that may wait for the GPU (ES only, desktop GL unchanged). The vertex stream: with
   `GL_EXT_buffer_storage` (Adreno, Mali, Mesa, NVIDIA) it is mapped once for good (persistent, coherent) and each
   batch is a `memcpy` into it (`gs_gl.c es_ring_take`): a ring of 4 sections, a fence put behind a section's draws
@@ -2159,7 +2155,7 @@ and game frames for game-state aids, as noted. Co-op test aids (`RECVX_COOP_*`,
 | `RECVX_TEST_CONTEXT_LOSS=n` | every n executed frames the GL context is destroyed and a new one made, then `gs_gl_context_lost` / `_restored` (Android's lost context) |
 | `RECVX_ZROW_CHECK=1` (or `=2`) | before each whole-target clear and after a replay puts back a reload, read back the rows a target's (and its depth's) `zrow` say are 0 and log any that is not (`zrow: ... not 0`). `=2` also reloads the draw target from GS memory at the draw after each executed frame's whole-target clear (other pictures), so replays go through clear, reload put back, clear: `RECVX_ZROW_CHECK=2 MODES=enhanced pc/tools/layout_check.sh build/pc/recvx build/pc/recvx scratch/zrow` and `grep -c 'zrow: ' scratch/zrow/*/log.txt` must find none |
 | `RECVX_GPU_TIME_FROM=n` | with `RECVX_GPU_TIME`: at the end one line with the mean GPU time of every executed frame, in-between image and own image from executed frame n on (scripted runs) |
-| `RECVX_AB=mask` | with `RECVX_GPU_TIME`: the optimizations in mask (1 clear, 8 whole-target clear, 16 capture pool, 128 two-pass groups apart on screen in shared draws, 256 two-pass groups whose texels all pass the alpha test in shared draws, 512 no alpha test where all texels pass, 1024 background colour clear, 2048 swap copy by exchange, 4096 off-screen strips skipped, 16384 one present tap up to 1.5 texels) off in every other 2-second interval (`gputime: ab 0/1`) |
+| `RECVX_AB=mask` | with `RECVX_GPU_TIME`: the optimizations in mask (1 clear, 8 whole-target clear, 16 capture pool, 128 two-pass groups apart on screen in shared draws, 256 two-pass groups whose texels all pass the alpha test in shared draws, 512 no alpha test where all texels pass, 1024 background colour clear, 2048 swap copy by exchange, 4096 off-screen strips skipped, 8192 RGBA8 targets, 16384 one present tap up to 1.5 texels) off in every other 2-second interval (`gputime: ab 0/1`) |
 | `RECVX_AB_OFF=mask` | the same optimizations off for the whole run (two runs compared, pictures) |
 | `RECVX_BATCH_CENSUS=n` | why the executed frames' batches (GL draw state runs) end: one `batches:` line per scene (stage, room, camera cut) every n executed frames and at a cut change, per frame the batches (native 3D among them), GL draws, the batches drawn in alpha-test passes and their draws, triangles, distinct draw states (texture epoch left out: the fewest batches any reordering could reach), then each reason's batches (native 3D in brackets), most first: a draw-state register written with a new value (`TEST_1`, `ALPHA_2`, `FRAME_2`, ...), the next primitive's state (`tex` texture address/format/size, `tex-func`, `tex0-clut`, `prim-bits`, `prim-type`, `xyoffset`, `epoch`, `full`), `texbind` / `texbind-same` (a native texture bound to a slot; the slot held it already), `clut-change`, `clut-slot`, `upload`, `readback`, `scene` (AA, scene start), `movie`, `frame-end`. Off: a test per flush and draw |
 | `RECVX_MOVIE_TRACE=file` | one line per game frame of a movie: time, vblanks, frame shown, game-thread time, sound position and queue, sound minus picture (ms); at the end decode times and frames shown before they were decoded; when the movie opens, starts and ends a `#` line with its sound (open, rate, seconds queued, paused, gain, RMS at that gain) and the room's (BGM, background SE, playing MIDI ports) |
