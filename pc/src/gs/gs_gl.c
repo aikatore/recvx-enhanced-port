@@ -48,6 +48,7 @@ typedef struct {
     int pending_reload;    /* reload from GS memory before the next draw unless it is fully overwritten */
     int has_box, bx0, by0, bx1, by1;   /* area drawn since it last mirrored GS memory (GS pixels);
                                           outside it GS memory is the authoritative copy */
+    GLuint lazy;           /* not 0: what this target holds is in that framebuffer, its own texture is junk (swap_copy) */
     int zrow;              /* GS rows zrow.. are 0 across the whole width in every channel (fast_clear) */
 } RenderTarget;
 static RenderTarget rts[MAX_RT];
@@ -706,6 +707,20 @@ static void depth_for(uint32_t zbp, GLuint fbo, int pw, int ph)
     dz[e].zbp = zbp; dz[e].pw = pw; dz[e].ph = ph; dz[e].last = dz_clock; dz[e].zrow = 0; dz_cur = e;
 }
 
+static void blit_color(GLuint src_fbo, GLuint dst_fbo, int w, int h);
+static GLuint rt_src(const RenderTarget* rt) { return rt->lazy ? rt->lazy : rt->fbo; }   /* to read its picture from */
+static void rt_settle(RenderTarget* rt)   /* its picture into its own texture (binds framebuffers, scissor off) */
+{
+    GLuint f = rt->lazy;
+    if (!f) return;
+    rt->lazy = 0;
+    blit_color(f, rt->fbo, rt->pw, rt->ph);
+}
+static void rt_settle_from(GLuint fbo)   /* fbo is about to change: the targets whose picture is in it */
+{
+    for (int i = 0; i < MAX_RT; i++) if (rts[i].used && rts[i].lazy && (rts[i].lazy == fbo || !fbo)) rt_settle(&rts[i]);
+}
+
 static RenderTarget* rt_find(uint32_t fbp, uint32_t fbw)
 {
     for (int i = 0; i < MAX_RT; i++) if (rts[i].used && rts[i].fbp == fbp && rts[i].fbw == fbw) return &rts[i];
@@ -776,6 +791,7 @@ static RenderTarget* rt_get(uint32_t fbp, uint32_t fbw, uint32_t psm)
     }
     for (int i = 0; i < MAX_RT; i++) if (!rts[i].used) { rt = &rts[i]; break; }
     if (!rt) { /* evict LRU */
+        rt_settle_from(0);
         rt = &rts[0];
         for (int i = 1; i < MAX_RT; i++) if (rts[i].last_use < rt->last_use) rt = &rts[i];
         glDeleteTextures(1, &rt->tex); glDeleteFramebuffers(1, &rt->fbo); fb_forget();
@@ -853,6 +869,7 @@ void gs_set_scale(float scale)
     if (scale == g_scale) return;
     gs_flush();
     cpool_trim(0);
+    rt_settle_from(0);
     for (int i = 0; i < MAX_RT; i++) {
         RenderTarget* rt = &rts[i];
         GLuint tex, fbo;
@@ -1741,7 +1758,7 @@ static void reload_record(const RenderTarget* rt, uint32_t epoch)
     if (nreloads == MAX_RELOADS) return;
     r = &reloads[nreloads++];
     ensure_target(&r->tex, &r->fbo, &r->tw, &r->th, rt->pw, rt->ph);
-    blit_color(rt->fbo, r->fbo, rt->pw, rt->ph);
+    blit_color(rt_src(rt), r->fbo, rt->pw, rt->ph);
     r->epoch = epoch; r->fbp = rt->fbp; r->pw = rt->pw; r->ph = rt->ph; r->applied = 0; r->zrow = rt->zrow;
 }
 /* replay: put back what the executed frame reloaded up to this point */
@@ -1879,7 +1896,8 @@ void gs_replay_begin(void)
         tex = rt->tex; fbo = rt->fbo;   /* swap: the executed frame's target waits in shadow[] */
         rt->tex = sh->tex; rt->fbo = sh->fbo;
         sh->tex = tex; sh->fbo = fbo;
-        src = rt == disp ? img[sti].fbo : fbo;
+        src = rt == disp ? img[sti].fbo : rt->lazy ? rt->lazy : fbo;
+        rt->lazy = 0;   /* (the executed frame's again after the replay, rt_restore) */
         if (rt == disp) rt->zrow = rt->vh;   /* (the start image's zero rows are not known; restored after the replay) */
         if (how == FIRST_NONE && (rt == disp || i == disp_end)) how = FIRST_READ;   /* presented */
         if (how == FIRST_READ) blit_color(src, rt->fbo, rt->pw, rt->ph);
@@ -1954,7 +1972,9 @@ static int fast_clear(const DrawState* st, int tme)
         full = bx0 == 0 && by0 == 0 && bx1 >= cur_rt->pw && keep1 - keep0 <= (int)(32 * g_scale) && !ab_off(8);
     }
     if (colour && (!full || ab_off(1024))) return 0;   /* (a room's background colour: only as a whole-target clear) */
-    if (full) zrow_verify(!zmsk);
+    if (cur_rt->lazy && (!full || keep1 > keep0 || fpsm == PSMCT24)) return 0;   /* (something of its picture stays: drawn, after that is settled) */
+    if (full && !cur_rt->lazy) zrow_verify(!zmsk);
+    cur_rt->lazy = 0;
     if (full && keep1 > keep0) {
         int kw = keep.pw, kh = keep.ph;
         ensure_target(&keep.tex, &keep.fbo, &keep.pw, &keep.ph, cur_rt->pw, (int)(32 * g_scale) + 1);
@@ -2103,6 +2123,41 @@ static int all_pass(const DrawState* st, int amin)
     return atst == 5 ? lo >= aref : lo > aref;
 }
 
+/* PS2_swap's copy of the finished picture from the draw buffer (src) into the display buffer (cur_rt) with the frame blend
+   off: one opaque sprite, texel for pixel. The two targets swap their textures instead of 1.6 million pixels (at 2x) read and
+   written; the draw buffer's picture is then the display buffer's (lazy), and is copied back only if something
+   wants it before the next frame's clear. The frame's final image is taken from the display buffer the same way
+   (gs_frame_executed). Not the same to the bit: the copy sampled half a GS pixel to the right and below, so the picture moves
+   by that (one pixel at 2x), and where 16F targets keep k/255 a little below k (radeonsi) it lost a level.
+   RECVX_AB_OFF=2048: copied. */
+static int swap_copy(const DrawState* st, RenderTarget* src)
+{
+    uint64_t al = st->ctx.alpha, sc = st->ctx.scissor;
+    int abe = (st->prim >> 6) & 1, zte = (st->ctx.test >> 16) & 1, ztst = (st->ctx.test >> 17) & 3, z;
+    float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f, w = (float)(((st->ctx.frame >> 16) & 0x3F) * 64);
+    GLuint t;
+    if (vcount != 6 || nsruns || npgrp || ab_off(2048) || src->pw != cur_rt->pw || src->ph != cur_rt->ph || (st->ctx.frame >> 32) ||
+        ((st->ctx.frame >> 24) & 0x3F) != PSMCT32 || (st->ctx.test & 1) || (zte && ztst != 1) || ((st->prim >> 5) & 1) || !((st->prim >> 8) & 1) ||
+        ((st->ctx.tex0 >> 35) & 3) || !((st->ctx.tex0 >> 34) & 1) || (st->ctx.clamp & 15) || ((st->ctx.tex1 >> 5) & 1)) return 0;
+    if (abe && !((al & 0xFF) == 0x64 && ((al >> 32) & 0xFF) == 128)) return 0;   /* (Cs - Cd) * 128/128 + Cd */
+    if ((sc & 0x7FF) != 0 || ((sc >> 16) & 0x7FF) < (uint64_t)w - 1 || ((sc >> 32) & 0x7FF) != 0 || ((sc >> 48) & 0x7FF) < 479) return 0;
+    for (int k = 0; k < 6; k++) {
+        const GlVertex* v = &vbuf[k];
+        if (v->s - v->x != 0.5f || v->t - v->y != 0.5f || v->w != 1.0f || fabsf(v->r * 255.0f - 128.0f) > 0.01f || v->g != v->r || v->b != v->r || v->a != v->r) return 0;
+        x0 = gs_minf(x0, v->x); x1 = gs_maxf(x1, v->x); y0 = gs_minf(y0, v->y); y1 = gs_maxf(y1, v->y);
+    }
+    if (x0 > (float)-g_margin_x || x1 < w + (float)g_margin_x || y0 > 0 || y1 < 480) return 0;
+    rt_settle(src);
+    rt_settle_from(cur_rt->fbo);
+    t = src->tex; src->tex = cur_rt->tex; cur_rt->tex = t;
+    t = src->fbo; src->fbo = cur_rt->fbo; cur_rt->fbo = t;
+    z = src->zrow;
+    src->lazy = cur_rt->fbo;
+    cur_rt->lazy = 0;
+    cur_rt->zrow = z;
+    return 1;
+}
+
 void gs_flush(void)
 {
     const DrawState* st = &batch_state;
@@ -2128,7 +2183,7 @@ void gs_flush(void)
         reload_replay(cur_rt, st->epoch);
     } else if (cur_rt->pending_reload) {
         cur_rt->pending_reload = 0;
-        if (!batch_full_cover) { rt_load_from_mem(cur_rt); stat_reloads++; reload_record(cur_rt, st->epoch); rt_touch(cur_rt); }
+        if (!batch_full_cover) { rt_settle(cur_rt); rt_load_from_mem(cur_rt); stat_reloads++; reload_record(cur_rt, st->epoch); rt_touch(cur_rt); }
     }
     if (!gs_replaying && first[cur_rt - rts].how == FIRST_NONE) rt_first_draw(cur_rt, st, fbw, fpsm);
     glBindFramebuffer(GL_FRAMEBUFFER, cur_rt->fbo);   /* (not passed on when bound: gl_loader; a tiled GPU's driver may end its render pass at a bind) */
@@ -2230,6 +2285,8 @@ void gs_flush(void)
         }
         rt_touch(srt);
         from_rt = srt && srt != cur_rt;
+        if (from_rt && !is16 && ox == 0 && oy == 0 && swap_copy(st, srt)) { vcount = 0; return; }
+        if (srt && srt->lazy) { rt_settle(srt); glBindFramebuffer(GL_FRAMEBUFFER, cur_rt->fbo); glEnable(GL_SCISSOR_TEST); }
         GLint filt = ((st->ctx.tex1 >> 5) & 1) ? GL_LINEAR : GL_NEAREST;
         int wms = st->ctx.clamp & 3, wmt = (st->ctx.clamp >> 2) & 3;
         glActiveTexture(GL_TEXTURE0);
@@ -2289,6 +2346,10 @@ void gs_flush(void)
     uni1f(pcur->aref, (float)((test >> 4) & 0xFF));
 
     if (fast_clear(st, tme)) { vcount = 0; nsruns = 0; npgrp = 0; return; }   /* (it keeps the zero rows' count itself) */
+    rt_settle(cur_rt);
+    rt_settle_from(cur_rt->fbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, cur_rt->fbo);   /* (as set above, after those copies; not passed on otherwise: gl_loader) */
+    glEnable(GL_SCISSOR_TEST);
     if (draw_y1 > cur_rt->zrow) cur_rt->zrow = draw_y1;   /* rows the draw may write are no longer known to be 0 */
     if ((!((st->ctx.zbuf >> 32) & 1) || (two_pass(test) && ((test >> 12) & 3) == 2)) && draw_y1 > dz[dz_cur].zrow)
         dz[dz_cur].zrow = draw_y1;   /* (with ZMSK only an alpha-fail pass ZB_ONLY writes depth) */
@@ -2766,7 +2827,7 @@ static void dump_frame(int interp)
         for (int r = 0; r < MAX_RT; r++) if (rts[r].used) {
             SDL_Surface* rs = SDL_CreateSurface(rts[r].pw, rts[r].ph, SDL_PIXELFORMAT_ABGR8888);
             char rp[1024];
-            glBindFramebuffer(GL_READ_FRAMEBUFFER, rts[r].fbo);
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, rt_src(&rts[r]));
             read_rgba8(0, 0, rts[r].pw, rts[r].ph, rs->pixels);
             SDL_snprintf(rp, sizeof(rp), "%s/rt%u_%05llu.bmp", dump_dir, rts[r].fbp, (unsigned long long)frame_no);
             SDL_SaveBMP(rs, rp);
@@ -2804,6 +2865,8 @@ static void ensure_target(GLuint* tex, GLuint* fbo, int* cw, int* ch, int w, int
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     glBindFramebuffer(GL_FRAMEBUFFER, *fbo);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, *tex, 0);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, 0, 0);   /* (it may have been a render target: a depth of the old size would cut the draws) */
+    fb_forget();
     *cw = w; *ch = h;
 }
 
@@ -2860,6 +2923,7 @@ void gs_rt_to_mem(uint32_t bp, uint32_t bw, uint32_t psm, uint32_t x, uint32_t y
     if (sx + sw > rt->pw) sw = rt->pw - sx;
     if (sy + sh > rt->ph) sh = rt->ph - sy;
     if (sw <= 0 || sh <= 0) return;
+    rt_settle(rt);
     px = malloc((size_t)sw * sh * 16);   /* up to 335 MB at scale 8 */
     if (!px) { host_log("gs: no memory to read back %dx%d pixels (StoreImage)\n", sw, sh); return; }
     glBindFramebuffer(GL_READ_FRAMEBUFFER, rt->fbo);
@@ -2905,7 +2969,7 @@ static void capture_rt(GLuint* tex, GLuint* fbo, int* cw, int* ch, uint32_t fbp,
     glClear(GL_COLOR_BUFFER_BIT);
     if (rt) {
         int sx = (int)((g_margin_x + (w - gw) / 2) * g_scale), sw = pw < rt->pw - sx ? pw : rt->pw - sx, sh = ph < rt->ph ? ph : rt->ph;
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, rt->fbo);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, rt_src(rt));
         glBlitFramebuffer(sx, 0, sx + sw, sh, 0, 0, sw, sh, GL_COLOR_BUFFER_BIT, GL_NEAREST);
     }
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -2996,6 +3060,7 @@ void gs_scene_aa(uint32_t fbp, uint32_t fbw)
     scene_dith = scene_smooth;   /* the 2D on top: whole 8-bit levels again, as the GS writes them */
     scene_smooth = 0;
     if (!(rt = rt_find(fbp, fbw))) return;
+    rt_settle(rt);
     if (g_config.anti_aliasing || scene_dith) {   /* the picture as draw_display will show it */
         static int force = -1;
         int ww, wh, vx, vy, vw, vh;
@@ -3176,9 +3241,10 @@ void gs_frame_begin(void)
         if (rt && fin_fresh && fin_fbp == rt->fbp && fin_fbw == rt->fbw && img[fin].pw == rt->pw && img[fin].ph == rt->ph) sti = fin;
         else if (rt) {
             sti = fin ^ 1;   /* img[fin] may still be presented (a partial frame) */
-            ensure_target(&img[sti].tex, &img[sti].fbo, &img[sti].pw, &img[sti].ph, rt->pw, rt->ph);
             gp_mark(GP_REPLAY_START);
-            blit_color(rt->fbo, img[sti].fbo, rt->pw, rt->ph);
+            rt_settle_from(img[sti].fbo);   /* (before ensure_target, which may make its texture anew) */
+            ensure_target(&img[sti].tex, &img[sti].fbo, &img[sti].pw, &img[sti].ph, rt->pw, rt->ph);
+            blit_color(rt_src(rt), img[sti].fbo, rt->pw, rt->ph);
             glBindFramebuffer(GL_FRAMEBUFFER, 0);
         }
         if (rt) { start_fbp = rt->fbp; start_fbw = rt->fbw; start_valid = 1; }
@@ -3260,9 +3326,18 @@ void gs_frame_executed(int interpolate)
     final_dumped = interp_dumped = 0;
     if (rt) {
         if (start_valid && sti == fin) fin ^= 1;   /* the start image stays for the replays */
-        ensure_target(&img[fin].tex, &img[fin].fbo, &img[fin].pw, &img[fin].ph, rt->pw, rt->ph);
         gp_mark(GP_FINAL_COPY);
-        blit_color(rt->fbo, img[fin].fbo, rt->pw, rt->ph);
+        rt_settle(rt);
+        rt_settle_from(img[fin].fbo);   /* (before ensure_target, which may make its texture anew) */
+        ensure_target(&img[fin].tex, &img[fin].fbo, &img[fin].pw, &img[fin].ph, rt->pw, rt->ph);
+        if (ab_off(2048)) blit_color(rt->fbo, img[fin].fbo, rt->pw, rt->ph);
+        else {   /* the target's texture becomes the final image; the target's picture is there (lazy) should the next frame draw over it
+                    (the frame blend) rather than replace it (swap_copy) */
+            GLuint t = img[fin].tex;
+            img[fin].tex = rt->tex; rt->tex = t;
+            t = img[fin].fbo; img[fin].fbo = rt->fbo; rt->fbo = t;
+            rt->lazy = img[fin].fbo;
+        }
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
         fin_fresh = 1; fin_fbp = rt->fbp; fin_fbw = rt->fbw;
         final_vw = rt->vw; final_vh = rt->vh;
