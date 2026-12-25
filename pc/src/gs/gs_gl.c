@@ -354,7 +354,7 @@ static const char* present_vs =
 /* u_pic: picture calibration (brightness offset, contrast, 1 / gamma, on); off at the neutral
    values, so the image is the same as without it. gs_picture is the same on the CPU.
    u_ss: taps across and down, the step between them (draw_display): one bilinear tap per window
-   pixel while the picture is enlarged; reduced (an Internal Resolution above the window), an even
+   pixel while the picture is enlarged or reduced by up to 1.5; above that (an Internal Resolution above the window), an even
    grid over the pixel's footprint, so every texel counts (supersampling) instead of a bilinear
    sample of every few.
    DITH (Dithering, a frame with a 3D scene: gs_scene_begin; the second program): a threshold per
@@ -2706,7 +2706,10 @@ static void draw_display(GLuint tex, int rt_vw, int rt_vh, int dith)
         {
             float x0 = g_margin_x && dw > 640.0f ? 0.0f : (float)g_margin_x;
             float rx = dw * g_scale / vw, ry = dh * g_scale / vh;   /* texels per window pixel */
-            int nx = rx > 1.0f ? (int)ceilf(rx) : 1, ny = ry > 1.0f ? (int)ceilf(ry) : 1;
+            /* up to 1.5 texels (2x on 720 lines: 1.33) one bilinear tap, which reads two texels across and down: 2 x 2 taps cost
+               three times as much, and the pictures differ by 0.05 levels on average. RECVX_AB_OFF=16384: taps above 1.0 */
+            float one = ab_off(16384) ? 1.0f : 1.5f;
+            int nx = rx > one ? (int)ceilf(rx) : 1, ny = ry > one ? (int)ceilf(ry) : 1;
             nx = nx > 8 ? 8 : nx; ny = ny > 8 ? 8 : ny;
             glUniform4f(up_rect[dith], x0 / rt_vw, 0.0f, (x0 + dw) / rt_vw, dh / rt_vh);
             glUniform4f(up_ss[dith], (float)nx, (float)ny, dw / rt_vw / vw / nx, dh / rt_vh / vh / ny);
