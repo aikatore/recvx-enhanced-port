@@ -605,7 +605,7 @@ static void aa_split(Frame* f)
                     const NativeVertex* v = native_verts(f, i);
                     for (uint32_t k = 0; k < e->len && k < 64; k++) {
                         if (v[k].w != 1.0f) { d3 = 1; break; }
-                        x0 = fminf(x0, v[k].x); x1 = fmaxf(x1, v[k].x); y0 = fminf(y0, v[k].y); y1 = fmaxf(y1, v[k].y);
+                        x0 = gs_minf(x0, v[k].x); x1 = gs_maxf(x1, v[k].x); y0 = gs_minf(y0, v[k].y); y1 = gs_maxf(y1, v[k].y);
                     }
                     if (!pass) {
                         if (d3) { scene = (uint32_t)(fr[ctx] & 0x1FF); fbw = (uint32_t)(fr[ctx] >> 16) & 0x3F; break; }
@@ -616,7 +616,7 @@ static void aa_split(Frame* f)
                     if (!pass) continue;
                     d3 = (e->v >> 32 & NATIVE_RAW_3D) != 0;
                     for (uint32_t k = 0; k < e->len; k++) {
-                        x0 = fminf(x0, v[k].x / 16.0f); x1 = fmaxf(x1, v[k].x / 16.0f); y0 = fminf(y0, v[k].y / 16.0f); y1 = fmaxf(y1, v[k].y / 16.0f);
+                        x0 = gs_minf(x0, v[k].x / 16.0f); x1 = gs_maxf(x1, v[k].x / 16.0f); y0 = gs_minf(y0, v[k].y / 16.0f); y1 = gs_maxf(y1, v[k].y / 16.0f);
                     }
                 }
                 if ((fr[ctx] & 0x1FF) != scene) continue;

@@ -108,6 +108,10 @@ enum { GS_WHY_OTHER = 0x80, GS_WHY_END, GS_WHY_TEXBIND, GS_WHY_TEXBIND_SAME, GS_
 extern int gs_why;
 extern uint64_t gs_census_scene;   /* the executed frame's scene (pc_frame_view: stage, room, cut; stream_exec) */
 void gs_batch_rewrite(void);  /* a draw-state register written with the value it has (gs.c flush_for) */
+/* fminf/fmaxf without the library call (-O2/-O3 keep it for their NaN rules): a running bound and a new value; a NaN
+   value leaves the bound, as theirs */
+static inline float gs_minf(float bound, float v) { return v < bound ? v : bound; }
+static inline float gs_maxf(float bound, float v) { return v > bound ? v : bound; }
 int  gs_ab_off(int bit);       /* RECVX_AB (gs_gl.c): that optimization off in this interval */
 struct Frame;
 void gs_frame_begin(void);

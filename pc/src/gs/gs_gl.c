@@ -1814,14 +1814,14 @@ static void rt_first_draw(const RenderTarget* rt, const DrawState* st, uint32_t 
     first[i].how = FIRST_READ;
     if (!batch_sprite_first || !opaque || vcount < 6 || (zte && ztst != 1) || fpsm == PSMCT24) return;
     for (int k = 1; k < 6; k++) {
-        sx0 = fminf(sx0, vbuf[k].x); sx1 = fmaxf(sx1, vbuf[k].x);
-        sy0 = fminf(sy0, vbuf[k].y); sy1 = fmaxf(sy1, vbuf[k].y);
+        sx0 = gs_minf(sx0, vbuf[k].x); sx1 = gs_maxf(sx1, vbuf[k].x);
+        sy0 = gs_minf(sy0, vbuf[k].y); sy1 = gs_maxf(sy1, vbuf[k].y);
     }
     if (g_margin_x && x0 == 0 && x1 >= (int)fbw * 64 - 1) { x0 = -g_margin_x; x1 += g_margin_x; }   /* as gs_flush */
-    ax = fmaxf((sx0 + g_margin_x) * g_scale, (float)(int)((x0 + g_margin_x) * g_scale));
-    bx = fminf((sx1 + g_margin_x) * g_scale, (float)((int)((x0 + g_margin_x) * g_scale) + (int)((x1 - x0 + 1) * g_scale)));
-    ay = fmaxf(sy0 * g_scale, (float)(int)(y0 * g_scale));
-    by = fminf(sy1 * g_scale, (float)((int)(y0 * g_scale) + (int)((y1 - y0 + 1) * g_scale)));
+    ax = gs_maxf((sx0 + g_margin_x) * g_scale, (float)(int)((x0 + g_margin_x) * g_scale));
+    bx = gs_minf((sx1 + g_margin_x) * g_scale, (float)((int)((x0 + g_margin_x) * g_scale) + (int)((x1 - x0 + 1) * g_scale)));
+    ay = gs_maxf(sy0 * g_scale, (float)(int)(y0 * g_scale));
+    by = gs_minf(sy1 * g_scale, (float)((int)(y0 * g_scale) + (int)((y1 - y0 + 1) * g_scale)));
     first[i].x0 = (int)ceilf(ax) + 1; first[i].x1 = (int)floorf(bx) - 1;
     first[i].y0 = (int)ceilf(ay) + 1; first[i].y1 = (int)floorf(by) - 1;
     if (first[i].x0 < 0) first[i].x0 = 0;
@@ -1928,7 +1928,7 @@ static int fast_clear(const DrawState* st, int tme)
     for (int k = 0; k < 6; k++) {
         const GlVertex* v = &vbuf[k];
         if (v->r != vbuf[0].r || v->g != vbuf[0].g || v->b != vbuf[0].b || v->a != vbuf[0].a || v->w != 1.0f || (!zmsk && v->z != 0.0f)) return 0;
-        x0 = fminf(x0, v->x); x1 = fmaxf(x1, v->x); y0 = fminf(y0, v->y); y1 = fmaxf(y1, v->y);
+        x0 = gs_minf(x0, v->x); x1 = gs_maxf(x1, v->x); y0 = gs_minf(y0, v->y); y1 = gs_maxf(y1, v->y);
     }
     if (g_margin_x && sx0 == 0 && sx1 >= (int)((st->ctx.frame >> 16) & 0x3F) * 64 - 1) { sx0 = -g_margin_x; sx1 += g_margin_x; }   /* as gs_flush */
     {   /* the sprite's pixels (as the vertex shader places them) cover gs_flush's scissor box within the target */
@@ -2019,7 +2019,7 @@ static int group_box(int v0, int v1, GroupBox* b)
         const GlVertex* v = batch_vertex(k, &r);
         float x = v->x / v->w, y = v->y / v->w;
         if (!(v->w > 0) || !isfinite(x) || !isfinite(y)) return 0;
-        b->x0 = fminf(b->x0, x); b->x1 = fmaxf(b->x1, x); b->y0 = fminf(b->y0, y); b->y1 = fmaxf(b->y1, y);
+        b->x0 = gs_minf(b->x0, x); b->x1 = gs_maxf(b->x1, x); b->y0 = gs_minf(b->y0, y); b->y1 = gs_maxf(b->y1, y);
     }
     return 1;
 }
@@ -2038,7 +2038,7 @@ static int all_fail(const DrawState* st, int tme, int amax)
     float m = 0.0f;
     if (atst == 0) return 1;
     if (atst != 5 && atst != 6) return 0;
-    for (int k = 0, r = 0; k < vcount; k++) m = fmaxf(m, batch_vertex(k, &r)->a);
+    for (int k = 0, r = 0; k < vcount; k++) m = gs_maxf(m, batch_vertex(k, &r)->a);
     va = (int)(m * 255.0f + 0.5f);
     /* (the shader's alpha times 128: modulate t*v/128, decal t, highlight t+v, highlight2 t; without TCC or a texture v) */
     hi128 = !tme || !tcc ? va * 128 : tfx == 0 ? amax * va : tfx == 2 ? (amax + va) * 128 : amax * 128;
@@ -2067,7 +2067,7 @@ static int group_passes(const DrawState* st, int tme, int amin, const AlphaMap* 
         if (am) {
             float s = fst ? v->s : v->s / v->q * (float)tw, t = fst ? v->t : v->t / v->q * (float)th;
             if ((!fst && !(v->q > 0)) || !isfinite(s) || !isfinite(t)) am = NULL;
-            else { s0 = fminf(s0, s); s1 = fmaxf(s1, s); t0 = fminf(t0, t); t1 = fmaxf(t1, t); }
+            else { s0 = gs_minf(s0, s); s1 = gs_maxf(s1, s); t0 = gs_minf(t0, t); t1 = gs_maxf(t1, t); }
         }
     }
     if (am && s1 < 1e6f && t1 < 1e6f && s0 > -1e6f && t0 > -1e6f) {
@@ -2145,8 +2145,8 @@ void gs_flush(void)
                 float mx0 = 1e9f, mx1 = -1e9f, my0 = 1e9f, my1 = -1e9f;
                 int k;
                 for (k = 0; k < vcount && vbuf[k].w == 1.0f; k++) {
-                    mx0 = fminf(mx0, vbuf[k].x); mx1 = fmaxf(mx1, vbuf[k].x);
-                    my0 = fminf(my0, vbuf[k].y); my1 = fmaxf(my1, vbuf[k].y);
+                    mx0 = gs_minf(mx0, vbuf[k].x); mx1 = gs_maxf(mx1, vbuf[k].x);
+                    my0 = gs_minf(my0, vbuf[k].y); my1 = gs_maxf(my1, vbuf[k].y);
                 }
                 if (k == vcount) {
                     if (mx0 > b0) b0 = (int)floorf(mx0);
@@ -2471,8 +2471,8 @@ static void batch_for(int type, const GsVertex* v, int count, const GsContext* c
         batch_state = st; batch_valid = 1; batch_mode = mode;
         batch_sprite_first = type == 6 && !(st.ctx.test & 1) && !(st.ctx.frame >> 32);
         batch_full_cover = type == 6 && !((prim >> 6) & 1) && !(st.ctx.test & 1) && !(st.ctx.frame >> 32) &&
-                           fminf(v[0].x, v[1].x) <= 0.0f && fminf(v[0].y, v[1].y) <= 0.0f &&
-                           fmaxf(v[0].x, v[1].x) >= (float)(((st.ctx.frame >> 16) & 0x3F) * 64) && fmaxf(v[0].y, v[1].y) >= 448.0f;
+                           gs_minf(v[0].x, v[1].x) <= 0.0f && gs_minf(v[0].y, v[1].y) <= 0.0f &&
+                           gs_maxf(v[0].x, v[1].x) >= (float)(((st.ctx.frame >> 16) & 0x3F) * 64) && gs_maxf(v[0].y, v[1].y) >= 448.0f;
     } else {
         batch_full_cover = 0;
     }
