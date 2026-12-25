@@ -26,5 +26,7 @@ int main(void)
     C("8 the same", 0, 1024, 1024, 1024, 1024, 1024, 1024, 1024, 1024);
     C("4 the same", 0, 1024, 1024, 1024, 1024);
     C("2+2", 0, 500, 500, 1024, 1024);
+    /* the kernel took cores away (offline, or not in the app's core set) */
+    if (!big_cores_enough(0xF0) || !big_cores_enough(0xF8) || big_cores_enough(0x70) || big_cores_enough(0x80) || big_cores_enough(0)) { printf("big_cores_enough WRONG\n"); fails++; }
     return fails != 0;
 }

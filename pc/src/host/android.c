@@ -189,10 +189,10 @@ void android_start(void) { SDL_AddEventWatch(watch, NULL); }
    ~3 times as long: the slowest 1 % of the frames took 23-43 ms (the worst 42-63), over the game frame; kept on the big
    cores 11-16 ms (the worst 13-17), the mean a little lower. The render thread spent up to two thirds of its cycles on
    one and missed in-between images for it. Which cores: bigcores.h; the capacities are the kernel's (cpu_capacity, else
-   the highest clock). Set again after the background (android_pause_gate, android_event): moving the app between the
-   system's core sets resets a thread's mask on older kernels. Test aid RECVX_BIG_CORES=0: not done, 1: the game thread only. */
+   the highest clock). Set again every 2 to 4 seconds (android_pause_gate): moving the app between the system's core sets, as
+   on the way to the background and back, resets a thread's mask on older kernels, and the way back does it some time
+   after the app is told that it is in front. Test aid RECVX_BIG_CORES=0: not done, 1: the game thread only. */
 static unsigned long big_mask;   /* 0: none (not done) */
-static int big_render;           /* the render thread too */
 static long cpu_value(int cpu, const char* file)
 {
     char p[96], b[32];
@@ -202,13 +202,18 @@ static long cpu_value(int cpu, const char* file)
     if ((f = fopen(p, "r"))) { if (fgets(b, sizeof(b), f)) v = atol(b); fclose(f); }
     return v;
 }
-static void big_cores_set(const char* who)   /* this thread */
+static pid_t render_tid;
+static void big_cores_set(pid_t tid, const char* who)   /* thread tid (0: this one); who: said in the log */
 {
+    unsigned long got = 0, any = ~0ul;
     if (!big_mask) return;
-    if (syscall(__NR_sched_setaffinity, 0, sizeof(big_mask), &big_mask)) { if (who) host_log("android: %s thread: core mask %#lx refused (%d)\n", who, big_mask, errno); }
-    else if (who) host_log("android: %s thread on the faster cores (mask %#lx)\n", who, big_mask);
+    if (syscall(__NR_sched_setaffinity, tid, sizeof(big_mask), &big_mask)) { if (who) host_log("android: %s thread: core mask %#lx refused (%d)\n", who, big_mask, errno); }
+    else if (syscall(__NR_sched_getaffinity, tid, sizeof(got), &got) < 0 || !big_cores_enough(got)) {
+        syscall(__NR_sched_setaffinity, tid, sizeof(any), &any);
+        if (who) host_log("android: %s thread: only cores %#lx of mask %#lx are usable now: any core\n", who, got, big_mask);
+    } else if (who) host_log("android: %s thread on the faster cores (mask %#lx)\n", who, big_mask);
 }
-void android_big_cores_game(void) { big_cores_set("game"); }
+void android_big_cores_game(void) { big_cores_set(0, "game"); }
 /* main thread, before the game thread starts: works the mask out for both */
 void android_big_cores(void)
 {
@@ -218,21 +223,21 @@ void android_big_cores(void)
     const char* e = SDL_getenv("RECVX_BIG_CORES");
     const int want = e ? SDL_atoi(e) : 2;
     if (!want || n < 2 || n > MAXCPU || n > (long)sizeof(big_mask) * 8) return;
-    for (int i = 0; i < n; i++)
-        if ((cap[i] = cpu_value(i, "cpu_capacity")) <= 0 && (cap[i] = cpu_value(i, "cpufreq/cpuinfo_max_freq")) <= 0) {
-            host_log("android: cpu%d's capacity unknown: the game and render threads may run on any core\n", i);
-            return;
-        }
+    for (int f = 0, i = 0; i < n; f++) {   /* one kind of value for all cores: the two do not compare */
+        static const char* const file[] = { "cpu_capacity", "cpufreq/cpuinfo_max_freq" };
+        if (f == 2) { host_log("android: the cores' speeds are unknown: the game and render threads may run on any core\n"); return; }
+        for (i = 0; i < n && (cap[i] = cpu_value(i, file[f])) > 0; i++) {}
+    }
     if (!(big_mask = big_cores_mask(cap, (int)n))) { host_log("android: fewer than four faster cores of %ld: the game and render threads may run on any core\n", n); return; }
-    if ((big_render = want != 1)) big_cores_set("render");
+    if (want != 1) { render_tid = gettid(); big_cores_set(0, "render"); }
 }
 
 /* game thread, at each vblank wait (kernel.c): held while the app is in the background */
 void android_pause_gate(void)
 {
-    if (!SDL_GetAtomicInt(&in_background)) return;
+    static unsigned n;
+    if (++n % 120 == 0) { big_cores_set(0, NULL); if (render_tid) big_cores_set(render_tid, NULL); }   /* (android_big_cores) */
     while (SDL_GetAtomicInt(&in_background)) SDL_Delay(20);   /* ponytail: polled; a condition variable if 20 ms of wake-up ever matter */
-    big_cores_set(NULL);
 }
 
 /* game thread (pad.c): the DS2 bits the back button and the corner tap hold: Select for two game frames from a press (by
@@ -258,7 +263,6 @@ void android_event(const SDL_Event* e)
     /* the app goes to the background: the system may end it there without a quit, so a settings change still due is written
        now (SDL pumps these once more before it blocks) */
     if (e->type == SDL_EVENT_WILL_ENTER_BACKGROUND || e->type == SDL_EVENT_DID_ENTER_BACKGROUND) settings_flush();
-    if (e->type == SDL_EVENT_DID_ENTER_FOREGROUND && big_render) big_cores_set(NULL);
     if (e->type != SDL_EVENT_RENDER_DEVICE_RESET) return;
     g_gl = SDL_GL_GetCurrentContext();
     host_log("android: the GL context was lost and made again\n");

@@ -158,7 +158,7 @@ The game thread and the render thread run on the faster cores only (on a phone o
 four fast ones; `recvx.log`: "game thread on the faster cores (mask 0xf0)"): left to the scheduler, on a Snapdragon 7s Gen 2 tablet the game
 thread was on a slow core for about a tenth of the frames, and the render thread for most of its work, so in-between
 images were missed (`android.c android_big_cores`, the choice: `bigcores.h`; `RECVX_BIG_CORES=0` turns it off for a
-test, `1` leaves it to the game thread).
+test, `1` leaves it to the game thread). When the system has taken some of those cores away and fewer than four are left, both threads may run on any core.
 
 For a report of a slow game, `perf_log = 5` in `recvx.ini` (off by default: it costs a few percent)
 writes two `perf:` lines to `recvx.log` every 5 seconds: the game's frame rate and how long the game
