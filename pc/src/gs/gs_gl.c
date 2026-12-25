@@ -1894,8 +1894,8 @@ static void prog_use(int v, const DrawState* st, int premul, int tme)
     uni1i(pcur->tme, tme);
 }
 
-/* A batch that is one opaque black sprite over the whole scissor area (the clear of the draw
-   buffer after the swap, Ps2ShadowStart's of the shadow target), depth unwritten or written 0:
+/* A batch that is one opaque sprite of one colour over the whole scissor area (the clear of the draw
+   buffer after the swap: black or the room's background; Ps2ShadowStart's of the shadow target), depth unwritten or written 0:
    glClear in the scissor, with the colour mask the draw would have. The same values (0 is exact
    in every format; depth 0 is what the sprite's z 0 gives), but the GPU clears the target's
    compression metadata instead of writing every pixel. RECVX_FAST_CLEAR=0: drawn. */
@@ -1907,14 +1907,14 @@ static int fast_clear(const DrawState* st, int tme)
     int sx0 = sc & 0x7FF, sx1 = (sc >> 16) & 0x7FF, sy0 = (sc >> 32) & 0x7FF, sy1 = (sc >> 48) & 0x7FF;
     float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
     uint32_t fpsm = (st->ctx.frame >> 24) & 0x3F;
-    int full = 0, keep0 = 0, keep1 = 0;
+    int full = 0, keep0 = 0, keep1 = 0, colour = vbuf[0].r != 0.0f || vbuf[0].g != 0.0f || vbuf[0].b != 0.0f || vbuf[0].a != 0.0f;
     static struct { GLuint tex, fbo, depth; int pw, ph; unsigned gen; } keep;
     if (keep.gen != gl_gen) { memset(&keep, 0, sizeof(keep)); keep.gen = gl_gen; }   /* (a lost context) */
     if (on < 0) on = !SDL_getenv("RECVX_FAST_CLEAR") || SDL_atoi(SDL_getenv("RECVX_FAST_CLEAR")) != 0;
     if (!on || ab_off(1) || !batch_full_cover || vcount != 6 || nsruns || tme || ((st->prim >> 5) & 1) || (zte && ztst != 1)) return 0;
     for (int k = 0; k < 6; k++) {
         const GlVertex* v = &vbuf[k];
-        if (v->r != 0.0f || v->g != 0.0f || v->b != 0.0f || v->a != 0.0f || v->w != 1.0f || (!zmsk && v->z != 0.0f)) return 0;
+        if (v->r != vbuf[0].r || v->g != vbuf[0].g || v->b != vbuf[0].b || v->a != vbuf[0].a || v->w != 1.0f || (!zmsk && v->z != 0.0f)) return 0;
         x0 = fminf(x0, v->x); x1 = fmaxf(x1, v->x); y0 = fminf(y0, v->y); y1 = fmaxf(y1, v->y);
     }
     if (g_margin_x && sx0 == 0 && sx1 >= (int)((st->ctx.frame >> 16) & 0x3F) * 64 - 1) { sx0 = -g_margin_x; sx1 += g_margin_x; }   /* as gs_flush */
@@ -1938,6 +1938,7 @@ static int fast_clear(const DrawState* st, int tme)
         if (keep1 > cur_rt->ph) keep1 = cur_rt->ph;
         full = bx0 == 0 && by0 == 0 && bx1 >= cur_rt->pw && keep1 - keep0 <= (int)(32 * g_scale) && !ab_off(8);
     }
+    if (colour && (!full || ab_off(1024))) return 0;   /* (a room's background colour: only as a whole-target clear) */
     if (full) zrow_verify(!zmsk);
     if (full && keep1 > keep0) {
         int kw = keep.pw, kh = keep.ph;
@@ -1958,11 +1959,18 @@ static int fast_clear(const DrawState* st, int tme)
         glBindFramebuffer(GL_FRAMEBUFFER, cur_rt->fbo);
     }
     gp_mark(GP_CLEAR);
-    glClearColor(0, 0, 0, 0);
+    glClearColor(vbuf[0].r, vbuf[0].g, vbuf[0].b, (float)(int)(vbuf[0].a * 255.0f + 0.5f) / 128.0f);   /* (alpha exact, as the shader: a driver may cut to 16F, not round) */
     if (!zmsk) glClearDepth(0.0);
     if (full) glDisable(GL_SCISSOR_TEST);
     glClear(GL_COLOR_BUFFER_BIT | (zmsk ? 0 : GL_DEPTH_BUFFER_BIT));
     if (full) {
+        if (colour) {   /* the rows below the box are 0 again */
+            glEnable(GL_SCISSOR_TEST);
+            glScissor(0, keep0, cur_rt->pw, cur_rt->ph - keep0);
+            glClearColor(0, 0, 0, 0);
+            glClear(GL_COLOR_BUFFER_BIT);
+            glDisable(GL_SCISSOR_TEST);
+        }
         if (keep1 > keep0) {
             glBindFramebuffer(GL_READ_FRAMEBUFFER, keep.fbo);
             glBlitFramebuffer(0, 0, cur_rt->pw, keep1 - keep0, 0, keep0, cur_rt->pw, keep1, GL_COLOR_BUFFER_BIT | (zmsk ? 0 : GL_DEPTH_BUFFER_BIT), GL_NEAREST);
@@ -1970,6 +1978,7 @@ static int fast_clear(const DrawState* st, int tme)
         }
         glEnable(GL_SCISSOR_TEST);
         if (fpsm != PSMCT24 && keep1 <= keep0) cur_rt->zrow = 0;   /* (alpha masked: only the rows that were 0 are known) */
+        if (colour && cur_rt->zrow < sy1 + 1) cur_rt->zrow = sy1 + 1;
         if (!zmsk && keep1 <= keep0) dz[dz_cur].zrow = 0;
         if (zrow_check() == 2 && !gs_replaying) cur_rt->stale = 1;
     }
@@ -2264,7 +2273,7 @@ void gs_flush(void)
     uni1i(pcur->atst, (int)((test >> 1) & 7));
     uni1f(pcur->aref, (float)((test >> 4) & 0xFF));
 
-    if (fast_clear(st, tme)) { vcount = 0; nsruns = 0; npgrp = 0; return; }   /* (it writes 0: the zero rows stay) */
+    if (fast_clear(st, tme)) { vcount = 0; nsruns = 0; npgrp = 0; return; }   /* (it keeps the zero rows' count itself) */
     if (draw_y1 > cur_rt->zrow) cur_rt->zrow = draw_y1;   /* rows the draw may write are no longer known to be 0 */
     if ((!((st->ctx.zbuf >> 32) & 1) || (two_pass(test) && ((test >> 12) & 3) == 2)) && draw_y1 > dz[dz_cur].zrow)
         dz[dz_cur].zrow = draw_y1;   /* (with ZMSK only an alpha-fail pass ZB_ONLY writes depth) */
