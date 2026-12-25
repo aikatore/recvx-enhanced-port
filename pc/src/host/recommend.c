@@ -16,7 +16,7 @@
 #include <stdio.h>
 #include <string.h>
 
-const char* const rec_keys[RK_N] = { "anti_aliasing", "dithering", "interpolate_rate", "interpolate_adaptive", "dyn_res", "hd_textures" };
+const char* const rec_keys[RK_N] = { "anti_aliasing", "interpolate_rate", "interpolate_adaptive", "dyn_res", "hd_textures" };
 /* keys only the game writes (every version writes window_w, keys[]'s first; the others since their features): a file with
    one of them is the game's own, never a launcher's partial one (test_launcher_manifest: the manifest sets none) */
 static const char* const ours[] = { "window_w", "fixed_cam_version", "coop_player_id", "defaults_version" };
@@ -52,12 +52,12 @@ int g_rec_mask;
 
 static double mpx(int scale) { return 0.437 * scale * scale; }   /* 854 x 512 (widescreen with its margins) at 1x */
 
-double rec_load(double k, int scale, int aa, int dith, int interp, int rate, double hz, int fps_cap)
+double rec_load(double k, int scale, int aa, int deband, int interp, int rate, double hz, int fps_cap)
 {
     double p = mpx(scale), f = 0.70 + 1.007 * p, img = 0.555 + 0.905 * p, ips;
     if (aa == 1) { f += 0.71 * p; img += 0.49 * p; }
     if (aa == 2) { f += 1.21 * p; img += 1.18 * p; }
-    if (dith == 2) { f += 1.00 * p; img += 0.95 * p; }
+    if (deband) { f += 1.00 * p; img += 0.95 * p; }
     if (hz < 30) hz = 60;
     if (!interp) ips = 30;
     else {
@@ -71,10 +71,9 @@ double rec_load(double k, int scale, int aa, int dith, int interp, int rate, dou
 }
 
 /* Budgets: below FIT the settings stay as they are (or gain); above WEAK the GPU needs help. FIT leaves the content's
-   +-30 % and the display's own work; RICH is what a clearly strong GPU still has after everything (Deband). */
+   +-30 % and the display's own work. */
 #define FIT 0.55
 #define WEAK 0.85
-#define RICH 0.35
 
 void rec_decide(const RecInput* in, const RecVals* cur, RecVals* out, char* why, int n)
 {
@@ -87,21 +86,20 @@ void rec_decide(const RecInput* in, const RecVals* cur, RecVals* out, char* why,
     }
     /* the image-quality choices follow the GPU; the safety nets (Dynamic Resolution, Adaptive Smoother Motion) and the HD
        pack are only ever added, never taken away (Android's first-start Dynamic Resolution stays) */
-    out->aa = 0; out->dith = 0; out->rate = 0;
-    base = rec_load(k, s, 0, 0, in->interp, 0, in->hz, in->fps_cap);
+    out->aa = 0; out->rate = 0;
+    base = rec_load(k, s, 0, in->deband, in->interp, 0, in->hz, in->fps_cap);
     if (base > WEAK) {   /* weak: Auto lowers its resolution while the GPU cannot keep up, fewer in-between images */
         out->dyn_res = 1;
         out->adapt = 1;
-        if (rec_load(k, 1, 0, 0, in->interp, 0, in->hz, in->fps_cap) > WEAK) out->hd = 0;   /* not even 1x: no HD pack's textures either */
+        if (rec_load(k, 1, 0, in->deband, in->interp, 0, in->hz, in->fps_cap) > WEAK) out->hd = 0;   /* not even 1x: no HD pack's textures either */
         if (why) snprintf(why, n, "weak GPU (k %.2f): %dx needs %.0f %%", k, s, base * 100);
         return;
     }
-    if (rec_load(k, s, 2, 0, in->interp, 0, in->hz, in->fps_cap) <= FIT) out->aa = 2;
-    else if (rec_load(k, s, 1, 0, in->interp, 0, in->hz, in->fps_cap) <= FIT) out->aa = 1;
+    if (rec_load(k, s, 2, in->deband, in->interp, 0, in->hz, in->fps_cap) <= FIT) out->aa = 2;
+    else if (rec_load(k, s, 1, in->deband, in->interp, 0, in->hz, in->fps_cap) <= FIT) out->aa = 1;
     if (in->interp && in->hz > 75 && (!in->fps_cap || in->fps_cap > 75) &&   /* (a 60 FPS limit: Display Rate would add nothing) */
-        rec_load(k, s, out->aa, 0, 1, 1, in->hz, in->fps_cap) <= FIT) out->rate = 1;
-    if (rec_load(k, s, out->aa, 2, in->interp, out->rate, in->hz, in->fps_cap) <= RICH) out->dith = 2;
-    load = rec_load(k, s, out->aa, out->dith, in->interp, out->rate, in->hz, in->fps_cap);
+        rec_load(k, s, out->aa, in->deband, 1, 1, in->hz, in->fps_cap) <= FIT) out->rate = 1;
+    load = rec_load(k, s, out->aa, in->deband, in->interp, out->rate, in->hz, in->fps_cap);
     if (load > 0.45) out->adapt = 1;   /* a safety net where a heavy room could run out */
     if (why) snprintf(why, n, "GPU k %.2f: %dx at %.0f Hz needs %.0f %% (base %.0f %%)", k, s, in->hz, load * 100, base * 100);
 }

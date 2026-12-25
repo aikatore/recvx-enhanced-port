@@ -2,11 +2,12 @@
 # recommend_check.sh BUILD_PC_DIR: the first start's recommended settings and the in-game benchmark leave the player's
 # settings and saves alone (src/host/recommend.h, pc/glue/bench_glue.c; docs/DEV_TOOLS.md "In-game benchmark"). Headless
 # games with the player's disc (RECVX_ISO; exit 77 without it), RECVX_DETECT=1 (the detection also in a test run):
-#   fresh     an empty save folder: the detection runs ("recommend: first start" in the log), recvx.ini gets defaults_version
+#   fresh     an empty save folder: the detection runs ("recommend: first start" in the log), recvx.ini gets defaults_version;
+#             Banding Reduction stays off (dithering = 0)
 #   existing  recvx.ini as the game wrote it (the fresh run's, without defaults_version: an older install), with every
-#             combination of the six touched keys present or absent (64 starts): byte for byte as before, no detection
+#             combination of the five touched keys present or absent (32 starts): byte for byte as before, no detection
 #   launcher  a partial recvx.ini as RecompLauncher writes before the first start (its settings page's keys): those keys
-#             keep their values, only the others are detected (keys 0x3a: dithering, adaptive, dynamic resolution, HD)
+#             keep their values, only the others are detected (keys 0x1c: adaptive, dynamic resolution, HD)
 #   bench     RECVX_BENCH=2 (the benchmark at the title, 2 rooms, then exit) over an existing install with third person on
 #             and a save file: the save folder byte for byte as before (the temporary third person never written), a report
 #             (.md and .csv) in the benchmark folder of the data folder (the run's current directory)
@@ -30,14 +31,15 @@ has() { grep -aq "$2" "$1" && echo 1 || echo 0; }
 
 # fresh
 run fresh
-check "$(has "$tmp/fresh/log.txt" 'recommend: first start (keys 0x3f)')" "fresh install: detection ran"
+check "$(has "$tmp/fresh/log.txt" 'recommend: first start (keys 0x1f)')" "fresh install: detection ran"
 check "$(has "$tmp/fresh/save/recvx.ini" '^defaults_version = 1')" "fresh install: recvx.ini marked"
+check "$(has "$tmp/fresh/save/recvx.ini" '^dithering = 0')" "fresh install: Banding Reduction off"
 
 # existing: the fresh file as an older version wrote it (no defaults_version), touched keys taken out in every combination
 grep -v '^defaults_version' "$tmp/fresh/save/recvx.ini" > "$tmp/base.ini"
-keys="anti_aliasing dithering interpolate_rate interpolate_adaptive dyn_res hd_textures"
+keys="anti_aliasing interpolate_rate interpolate_adaptive dyn_res hd_textures"
 bad=0; det=0; c=0
-while [ $c -lt 64 ]; do
+while [ $c -lt 32 ]; do
     rm_re='^$'; i=0
     for k in $keys; do [ $(( (c >> i) & 1 )) = 1 ] && rm_re="$rm_re|^$k ="; i=$((i + 1)); done
     mkdir -p "$tmp/ex$c/save"
@@ -49,7 +51,7 @@ while [ $c -lt 64 ]; do
     [ -z "${KEEP:-}" ] && find "$tmp/ex$c" -depth -delete
     c=$((c + 1))
 done
-check "$([ $bad = 0 ] && echo 1 || echo 0)" "existing install, 64 combinations of the touched keys: recvx.ini byte for byte ($bad changed)"
+check "$([ $bad = 0 ] && echo 1 || echo 0)" "existing install, 32 combinations of the touched keys: recvx.ini byte for byte ($bad changed)"
 check "$([ $det = 0 ] && echo 1 || echo 0)" "existing install: no detection ($det ran)"
 
 # launcher: its settings page's keys first
@@ -57,7 +59,7 @@ mkdir -p "$tmp/launcher/save"
 printf 'fullscreen = 0\nfullscreen_exclusive = 0\nscale = 0\naspect = 2\nanti_aliasing = 0\ninterpolate = 1\ninterpolate_rate = 0\ntps = 0\ntps_first_person = 0\n' \
     > "$tmp/launcher/save/recvx.ini"
 run launcher
-check "$(has "$tmp/launcher/log.txt" 'recommend: first start (keys 0x3a)')" "launcher's partial file: only the keys it left out detected"
+check "$(has "$tmp/launcher/log.txt" 'recommend: first start (keys 0x1c)')" "launcher's partial file: only the keys it left out detected"
 for kv in 'anti_aliasing = 0' 'interpolate_rate = 0' 'scale = 0' 'interpolate = 1'; do
     check "$(has "$tmp/launcher/save/recvx.ini" "^$kv\$")" "launcher's key kept: $kv"
 done

@@ -339,7 +339,7 @@ widescreen, no intro or door animations, fast loading); turn them off for a PS2-
 | Internal Resolution | Auto | Auto follows the window, or 1x to 8x of 640x480. Above the window's size the picture is scaled down smoothly (supersampling) |
 | Dynamic Resolution | Off (Android: On) | with Internal Resolution Auto: lowered while the graphics card cannot keep up, raised again when it can |
 | Anti-Aliasing | Off | smooths the jagged edges of the 3D scene. SMAA keeps textures sharper, FXAA smooths more (also fine texture detail). Text, menus, the inventory, map and movies are never touched. Needs Hardware 3D Rendering. Costs more the higher the Internal Resolution; well above the window it is hardly needed |
-| Dithering | Off | reduces colour banding (visible steps in smooth gradients: dark fog, light falling off on walls, glows), which a CRT hid on the PS2. On keeps the 3D scene finer than the 256 levels a screen shows and spreads the in-between shades as a fine, fixed pattern. Deband also smooths the wider steps baked into some textures, softening faint texture detail a little. Text and other 2D are not dithered; menus, the inventory, map and movies stay exactly as with Off. With On, rooms show up to one level brighter than Off, as bright as on the PS2 (Off loses a level when the finished picture is copied). Needs Hardware 3D Rendering. On costs next to nothing; Deband costs about as much as FXAA (more the higher the Internal Resolution) |
+| Dithering | Off | reduces colour banding (visible steps in smooth gradients: dark fog, light falling off on walls, glows), which a CRT hid on the PS2. On keeps the 3D scene finer than the 256 levels a screen shows and spreads the in-between shades as a fine, fixed pattern. Deband also smooths the wider steps baked into some textures, softening faint texture detail a little. Text and other 2D are not dithered; menus, the inventory, map and movies stay exactly as with Off. Needs Hardware 3D Rendering. On costs next to nothing; Deband costs about as much as FXAA (more the higher the Internal Resolution) |
 | Smoother Motion | On | smooth in-between frames up to your monitor's rate; gameplay stays at 30 FPS. Off: "vanilla" |
 | Smoother Motion Rate | 60 FPS | 60 FPS: a new image about 60 times a second, evenly spaced (every second refresh at 120 Hz: 60 a second; at 144 Hz: 72), for about half the graphics load on fast displays such as 120 Hz tablets. At 60 Hz nothing changes. Display Rate: one every refresh |
 | Adaptive Smoother Motion | Off | while the graphics card cannot make the in-between images in time, fewer of them, still evenly spaced (down to none), and more again when it can |
@@ -359,7 +359,7 @@ widescreen, no intro or door animations, fast loading); turn them off for a PS2-
 | Recommended Settings | | measures the graphics card and shows what it would change (APPLY or CANCEL), see [Benchmark and recommended settings](#benchmark-and-recommended-settings) |
 | Run Benchmark | | a 3-minute tour of demanding rooms with your settings and a report, see [Benchmark and recommended settings](#benchmark-and-recommended-settings) |
 
-The defaults above are the built-in ones, which an existing install keeps. A new install picks Anti-Aliasing, Dithering (Deband),
+The defaults above are the built-in ones, which an existing install keeps. A new install picks Anti-Aliasing,
 Smoother Motion Rate, Adaptive Smoother Motion, Dynamic Resolution and HD Textures from a short measurement of the
 graphics card at its first start, see below.
 
@@ -556,9 +556,10 @@ COOP.md, "Settings".
 ## Benchmark and recommended settings
 
 **New installs** (no `recvx.ini` yet): at the very first start the game measures the graphics card for a moment (a
-test pattern drawn off-screen, under a second) and picks Anti-Aliasing, Dithering, Smoother Motion Rate, Adaptive
+test pattern drawn off-screen, under a second) and picks Anti-Aliasing, Smoother Motion Rate, Adaptive
 Smoother Motion, Dynamic Resolution and HD Textures to suit it and your display: a strong card gets SMAA (and on a
-fast display Display Rate and Deband), a weak one Dynamic Resolution and Adaptive Smoother Motion. They are normal
+fast display Display Rate), a weak one Dynamic Resolution and Adaptive Smoother Motion. Dithering (Banding Reduction)
+stays off until you turn it on. They are normal
 settings: change them as you like. An existing install keeps exactly the settings it has, also after updating. When
 RecompLauncher wrote settings before the first start (its settings page), those are kept and only the others are
 picked. `recvx.log` says what was picked (`recommend:` lines).

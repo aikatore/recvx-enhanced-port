@@ -13,25 +13,27 @@
 extern "C" {
 #endif
 
-enum { RK_AA = 1, RK_DITH = 2, RK_RATE = 4, RK_ADAPT = 8, RK_DYNRES = 16, RK_HD = 32, RK_N = 6, RK_ALL = 63 };
+/* (not Banding Reduction, `dithering`: off until the player turns it on) */
+enum { RK_AA = 1, RK_RATE = 2, RK_ADAPT = 4, RK_DYNRES = 8, RK_HD = 16, RK_N = 5, RK_ALL = 31 };
 extern const char* const rec_keys[RK_N];      /* the recvx.ini keys of RK_* bit i */
 enum { REC_SEEN_OURS = 1 << 16 };              /* rec_ini_line: a key only the game writes */
 void rec_ini_line(const char* line, unsigned* seen);   /* one recvx.ini line: its touched key or game-only key into *seen */
 int  rec_mask_of(int have_file, unsigned seen);        /* the RK_* bits the detection may set */
 extern int g_rec_mask;                                  /* config_load: rec_mask_of of this start's file (0 from then on) */
 
-typedef struct RecVals { int aa, dith, rate, adapt, dyn_res, hd; } RecVals;   /* the touched keys' values */
+typedef struct RecVals { int aa, rate, adapt, dyn_res, hd; } RecVals;   /* the touched keys' values */
 typedef struct RecInput {
     double probe;       /* gs_gpu_probe: GPU ms per million pixels of the test pass; <= 0 unknown */
     int scale;          /* Internal Resolution Auto's scale on the display (fullscreen) */
     double hz;          /* the display's refresh */
     int fps_cap;        /* Frame Rate Limit in images a second, 0 none */
     int interp;         /* Smoother Motion on */
+    int deband;         /* Banding Reduction is Deband: the player's choice, its cost counted */
 } RecInput;
 /* the recommendation for this GPU and display (pure): *out from cur (the values as they are) */
 void rec_decide(const RecInput* in, const RecVals* cur, RecVals* out, char* why, int n);
 /* estimated share of the GPU at 30 game frames a second (1.0 = all of it): k = probe / the reference GPU's probe */
-double rec_load(double k, int scale, int aa, int dith, int interp, int rate, double hz, int fps_cap);
+double rec_load(double k, int scale, int aa, int deband, int interp, int rate, double hz, int fps_cap);
 void rec_get(RecVals* v);                   /* g_config's values */
 int  rec_set(int mask, const RecVals* v);   /* the keys in mask set; how many changed */
 int* rec_var(int i);                        /* RK_* bit i's variable (its settings row: settings_of) */

@@ -165,13 +165,13 @@ double gs_gpu_probe(void)
 /* ---------------------------------------------------------------- settings */
 void rec_get(RecVals* v)
 {
-    v->aa = g_config.anti_aliasing; v->dith = g_config.dithering; v->rate = g_config.interp_rate;
+    v->aa = g_config.anti_aliasing; v->rate = g_config.interp_rate;
     v->adapt = g_config.interp_adaptive; v->dyn_res = g_config.dyn_res; v->hd = g_config.hd_textures;
 }
 
 int* rec_var(int i)
 {
-    int* const v[RK_N] = { &g_config.anti_aliasing, &g_config.dithering, &g_config.interp_rate, &g_config.interp_adaptive,
+    int* const v[RK_N] = { &g_config.anti_aliasing, &g_config.interp_rate, &g_config.interp_adaptive,
                            &g_config.dyn_res, &g_config.hd_textures };
     return i >= 0 && i < RK_N ? v[i] : NULL;
 }
@@ -179,7 +179,7 @@ int* rec_var(int i)
 int rec_set(int mask, const RecVals* v)
 {
     int* dst[RK_N];
-    const int src[RK_N] = { v->aa, v->dith, v->rate, v->adapt, v->dyn_res, v->hd };
+    const int src[RK_N] = { v->aa, v->rate, v->adapt, v->dyn_res, v->hd };
     int changed = 0;
     for (int i = 0; i < RK_N; i++) dst[i] = rec_var(i);
     for (int i = 0; i < RK_N; i++)
@@ -207,6 +207,7 @@ void rec_input_now(RecInput* in, double probe)
     if (SDL_getenv("RECVX_DISPLAY_HZ") && SDL_atof(SDL_getenv("RECVX_DISPLAY_HZ")) > 1) in->hz = SDL_atof(SDL_getenv("RECVX_DISPLAY_HZ"));   /* (test aid, render.c) */
     in->fps_cap = g_config.fps_limit > 0 && g_config.fps_limit < 6 ? caps[g_config.fps_limit] : 0;
     in->interp = g_config.interpolate;
+    in->deband = g_config.dithering == 2;
 }
 
 /* a fresh install (g_rec_mask, config_load): measured and set before the game starts. Not in the headless test runs

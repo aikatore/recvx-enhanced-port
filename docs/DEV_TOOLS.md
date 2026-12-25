@@ -309,8 +309,9 @@ ms per million pixels. Reference: the AMD iGPU's 0.51 (the GPU of the performanc
 0.007. `rec_decide` (recommend.c) turns it with the display (Auto's scale at the desktop resolution, the refresh, Frame
 Rate Limit) into settings through the catalogue's cost model: the GPU share at 30 game frames a second and the image
 rate; weak (base above 85 %): Dynamic Resolution and Adaptive Smoother Motion (not even 1x: HD Textures off too);
-otherwise SMAA, else FXAA, while at most 55 %; Display Rate on a display above 75 Hz while at most 55 %; Deband while
-everything stays at most 35 %; Adaptive Smoother Motion above 45 %. The safety nets and HD Textures off are only ever
+otherwise SMAA, else FXAA, while at most 55 %; Display Rate on a display above 75 Hz while at most 55 %; Adaptive
+Smoother Motion above 45 %. Banding Reduction (`dithering`) is never touched: it is off until the player turns it on, and
+Deband turned on is counted in the share. The safety nets and HD Textures off are only ever
 added by a recommendation, never taken away.
 
 When: a fresh install only. `config_load` hands every line to `rec_ini_line`: without a file every touched key may be

@@ -436,7 +436,7 @@ static void finish(int cancelled)
 /* ---------------------------------------------------------------- the changes Recommended Settings would make */
 static int rec_changes(const RecVals* cur, const RecVals* rec, char* out, int n, int translated)
 {
-    const int a[RK_N] = { cur->aa, cur->dith, cur->rate, cur->adapt, cur->dyn_res, cur->hd }, b[RK_N] = { rec->aa, rec->dith, rec->rate, rec->adapt, rec->dyn_res, rec->hd };
+    const int a[RK_N] = { cur->aa, cur->rate, cur->adapt, cur->dyn_res, cur->hd }, b[RK_N] = { rec->aa, rec->rate, rec->adapt, rec->dyn_res, rec->hd };
     int at = 0, c = 0;
     out[0] = 0;
     for (int i = 0; i < RK_N; i++) {
