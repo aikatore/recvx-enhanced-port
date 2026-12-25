@@ -253,7 +253,16 @@ void native_strip(unsigned int prim, const NativeVertex* v, int n)
 static void native_draw(unsigned int prim, const NativeVertex* v, int n, long ev, int moved)
 {
     static NativeVertex tri[NATIVE_DRAW_MAX];   /* render thread only */
-    int m = native_triangles(prim, v, n, tri);
+    int m, off;
+    if (n > NATIVE_STRIP_MAX) n = NATIVE_STRIP_MAX;
+    off = gs_native_offscreen(prim, v, n);
+    if (off && ev < 0) return;   /* (a replay loads no texture) */
+    if (off && v[0].near_d >= 0 && v[0].w > 0) {   /* the executed frame: a point of it, as below, the in-between images may show it */
+        tri[0] = tri[1] = tri[2] = v[0];
+        gs_draw_native(prim, tri, 3, ev);
+        return;
+    }
+    m = native_triangles(prim, v, n, tri);
     if (!m && moved && ev >= 0 && n > 2) { tri[0] = tri[1] = tri[2] = v[0]; m = 3; }   /* (no area: no pixel) */
     if (m) gs_draw_native(prim, tri, m, ev);
 }

@@ -134,5 +134,6 @@ void     native_tag_last(uint32_t h, uint64_t tag);   /* deferred record h is an
 /* render thread: draw n vertices (triangle list) with the current GS context; ev >= 0: the
    executed frame's strip of that stream event, kept for its replays (gs_draw_native_cached) */
 void gs_draw_native(unsigned int prim, const NativeVertex* v, int n, long ev);
+int  gs_native_offscreen(unsigned int prim, const NativeVertex* v, int n);
 void gs_native_cache_begin(size_t nev);                 /* an executed frame starts */
 int  gs_draw_native_cached(unsigned int prim, size_t ev);   /* replay: 0 if not kept */

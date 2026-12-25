@@ -2545,6 +2545,21 @@ static void native_to_gl(unsigned int prim, const NativeVertex* v, int n, GlVert
         }
 }
 
+/* The whole strip lies on one side of the drawn area (the scissor, the hor+ margins and two pixels around it): nothing of
+   it can show. The bounds are planes through the camera, so this holds with vertices behind it too. */
+int gs_native_offscreen(unsigned int prim, const NativeVertex* v, int n)
+{
+    const GsContext* c = &gs.ctx[(prim >> 9) & 1];
+    float ofx = (float)(c->xyoffset & 0xFFFF) / 16.0f, ofy = (float)((c->xyoffset >> 32) & 0xFFFF) / 16.0f, m = (float)(g_margin_x > 0 ? g_margin_x : 0) + 2.0f;
+    float x0 = ofx + (float)(c->scissor & 0x7FF) - m, x1 = ofx + (float)((c->scissor >> 16) & 0x7FF) + 1.0f + m;
+    float y0 = ofy + (float)((c->scissor >> 32) & 0x7FF) - 2.0f, y1 = ofy + (float)((c->scissor >> 48) & 0x7FF) + 3.0f;
+    int out = 15;
+    if (ab_off(4096)) return 0;
+    for (int k = 0; k < n && out; k++)
+        out &= (v[k].x < x0 * v[k].w) | (v[k].x > x1 * v[k].w) << 1 | (v[k].y < y0 * v[k].w) << 2 | (v[k].y > y1 * v[k].w) << 3;
+    return out != 0;
+}
+
 /* GL triangles into the batch: the state is set up once (as for a GS triangle; a flush when
    the batch is full), then the vertices go straight in */
 static void gl_triangles(unsigned int prim, const GlVertex* g, int n, int sfirst)
