@@ -965,7 +965,12 @@ static void safe_area(void)   /* each turn: a rotation, another screen or window
     SDL_Rect a;
     int w, h;
     float k = SDL_GetWindowPixelDensity(g_window);
+    static int was[6];
     if (!SDL_GetWindowSafeArea(g_window, &a) || !SDL_GetWindowSize(g_window, &w, &h) || a.w <= 0 || a.h <= 0) return;
+    if (memcmp(was, (int[6]){ a.x, a.y, a.w, a.h, w, h }, sizeof(was))) {
+        memcpy(was, (int[6]){ a.x, a.y, a.w, a.h, w, h }, sizeof(was));
+        host_log("touch: window %.0fx%.0f, unsafe edges left %.0f top %.0f right %.0f bottom %.0f\n", w * k, h * k, a.x * k, a.y * k, (w - a.x - a.w) * k, (h - a.y - a.h) * k);
+    }
     safe_set(a.x * k, a.y * k, (a.x + a.w) * k, (a.y + a.h) * k);
 }
 #endif
