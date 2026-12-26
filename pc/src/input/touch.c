@@ -979,8 +979,9 @@ int touch_live(int ctl) { return live(ctl, cur_mode()); }
 float touch_top_mid(void)
 {
     TouchCtl c[TC_N];
-    float l = edge_l(), r = edge_r(), a = l, b = r, x = 320;
+    float l = edge_l(), r = edge_r(), a = l + safe_in[0], b = r - safe_in[2], x = 320;
     touch_layout_for(c, l, r, cur_mode());
+    if (tap_menu(cur_mode())) x = c[TC_CLOSE].x > 320 ? a : b;   /* (the menu's title is in the middle: the end without BACK) */
     for (int i = 0; i < TC_LOOK; i++) {
         float w = c[i].h ? c[i].w / 2 : c[i].w, h = c[i].h ? c[i].h / 2 : c[i].w;
         if (!touch_live(i) || c[i].y - h > TOUCH_TOP_H) continue;

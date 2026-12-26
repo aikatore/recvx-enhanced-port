@@ -322,6 +322,7 @@ if(APPLE)
     # writable at run time (memory.c does that elsewhere): these sections go into the data segment here
     target_link_options(recvx PRIVATE -Wl,-rename_section,__TEXT,__cstring,__DATA,__cstring_rw -Wl,-rename_section,__TEXT,__const,__DATA,__const_rw
                         -Wl,-no_data_const)
+    target_link_libraries(recvx PRIVATE "-framework CoreText")   # (overlay.cpp apple_font)
 endif()
 if(IOS)
     target_link_libraries(recvx PRIVATE biorand_capi "-framework OpenGLES" "-framework UniformTypeIdentifiers")   # (native BioRand linked in; the rest SDL names)
