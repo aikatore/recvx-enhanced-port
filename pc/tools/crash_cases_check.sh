@@ -22,7 +22,8 @@
 #            the zombie's motions, which went with the old room (player.c bhInitRoomChangePlayer; also crashed 32-bit builds)
 #   screen   the map or status screen's button one frame after the action button at a door a room script opens (9/8 to 9/11): the
 #            door ran under the opening screen, and the next room was read over the screen's memory (room.c bhStartDoorDemo; crashed in
-#            the map, map.c MapFuncExec, and drew the room into the status screen; 32-bit builds too). The door comes once the screen is closed
+#            the map, map.c MapFuncExec, and drew the room into the status screen; 32-bit builds too). The door comes once the screen is closed;
+#            lock: not held up by a script's own menu lock (st_flg 0x8 with no screen, 3/13)
 #   pc/tools/crash_cases_check.sh OUT [CASES]
 # Environment: RECVX_ISO (disc image), RECVX_BIN (binary, default build64/pc/recvx: most need a 64-bit build to crash).
 out=$1
@@ -38,7 +39,7 @@ run() { # NAME INPUT EXIT [VAR=value ...]
   mkdir -p "$d/save"; rm -f "$d/log.txt" "$d/recvx-crash.log" "$d/save/recvx.ini"
   (cd "$d" && env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy RECVX_AUDIO_DUMP=/dev/null RECVX_DISPLAY_HZ=2000 RECVX_SKIP_MOVIES=1 RECVX_UPDATE_CHECK=0 \
       RECVX_SKIP_CINE=1 RECVX_INPUT="$in" RECVX_EXIT_FRAME=$last "$@" \
-      timeout -s KILL 200 "$bin" "$iso" --skip-intro --legacy-menu --size 320x240 --save-dir save > log.txt 2>&1)
+      timeout -s KILL 200 "$bin" "$iso" --skip-intro --legacy-menu --size 320x240 ${opt:-} --save-dir save > log.txt 2>&1)
   if [ $? = ${want:-0} ]; then echo "ok:   $n"; else echo "FAIL: $n: $(grep -am1 'fatal' "$d/log.txt")"; fail=1; fi
 }
 for c in ${2:-map weapon spawn axe widow held screen exit shot}; do
@@ -63,7 +64,9 @@ for c in ${2:-map weapon spawn axe widow held screen exit shot}; do
       grep -aq "door: to 9/11" "$out/screen-$b-open/log.txt" && { echo "FAIL: screen-$b-open: the door ran under the screen"; fail=1; }
       run "screen-$b" "$in,650:$b,655:-" 900 RECVX_TELEPORT=30:9:8:0
       grep -aq "RM_9110 ready" "$out/screen-$b/log.txt" || { echo "FAIL: screen-$b: the door did not come after the screen"; fail=1; }
-    done ;;
+    done
+    opt=--dev run screen-lock "$ng" 1500 RECVX_SKIP_CINE=99999 RECVX_TEST_SCENE=60:RM_3130:0:23,+90:RM_3150:1:0 RECVX_SCENE_TIMEOUT=200   # (a script's menu lock, no screen)
+    grep -aq "RM_3150 ready" "$out/screen-lock/log.txt" || { echo "FAIL: screen-lock: the door waits for a screen that is not there"; fail=1; } ;;
   shot)
     mkdir -p "$out/shot-mods"
     RECVX_ISO=$iso python3 -c '
