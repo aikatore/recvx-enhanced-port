@@ -3,7 +3,9 @@
 #define _CRT_RAND_S                     /* rand_s: RtlGenRandom */
 #else
 #include <errno.h>
+#ifndef __APPLE__   /* (arc4random_buf; iOS has not the header) */
 #include <sys/random.h>
+#endif
 #endif
 #include "rdv_proto.h"
 #include "monocypher.h"

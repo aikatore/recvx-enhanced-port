@@ -104,7 +104,7 @@ static int SDLCALL check(void* ud)
     int ok;
     (void)ud;
     crash_thread_init();
-#ifdef __ANDROID__
+#ifdef RECVX_MOBILE
     /* GitHub's answer needs curl or wget (brdl_fetch), which Android has not, and it only gives the archive to install,
        which an app never does (update_offer): the newest version from the project's server alone */
     ok = tries(ask_server, "the update server");
@@ -179,7 +179,7 @@ int update_offer(char* ver, int cap)
 const char* update_page(void)
 {
     static char p[128];
-#ifdef __ANDROID__
+#ifdef RECVX_MOBILE
     return RECVX_UPDATE_RELEASES;   /* (the server names the version; its GitHub release may come a little later) */
 #endif
     SDL_snprintf(p, sizeof(p), RECVX_UPDATE_PAGE "%s", newest);

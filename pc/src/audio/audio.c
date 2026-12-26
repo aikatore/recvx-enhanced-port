@@ -209,6 +209,9 @@ void audio_close(void)
     if (d) SDL_CloseAudioDevice(d);
 }
 
+/* iOS (mobile.c): the output held while the app is not in front; what is bound to it goes on after */
+void audio_hold(int on) { if (dev) { if (on) SDL_PauseAudioDevice(dev); else SDL_ResumeAudioDevice(dev); } }
+
 void audio_set_mono(int mono) { mono_out = mono; }
 
 static float gain_of(int vol_cdb)

@@ -30,6 +30,7 @@ extern "C" {
 #include "devcine.h"
 #include "touch.h"
 #include <SDL3/SDL.h>
+#include "mobile.h"
 #include <imgui.h>
 #include <imgui_impl_sdl3.h>
 #include <imgui_impl_opengl3.h>
@@ -85,10 +86,10 @@ void overlay_init(void* window, void* gl_context)
         st.SymbolArrowSizeFactor = ImVec2(0.60f, 0.70f);
         st.SymbolArrowThicknessFactor = 0.0f;
     }
-#ifdef __ANDROID__
+#ifdef RECVX_MOBILE
     {   /* a phone's 13 px font was under a millimetre and its check boxes about one: the font and every size in dp, and the
            touch targets bigger by TouchExtraPadding (the desktop scales the font with the window height: overlay_frame) */
-        float k = SDL_GetWindowDisplayScale(win);
+        float k = SDL_GetWindowDisplayScale(win) / SDL_GetWindowPixelDensity(win);   /* (iOS: ImGui works in points) */
         ui_k = k > 1.0f ? k : 1.0f;
         ImGui::GetStyle().ScaleAllSizes(ui_k);
         ImGui::GetStyle().TouchExtraPadding = ImVec2(4.0f * ui_k, 4.0f * ui_k);
@@ -437,7 +438,7 @@ static void perf_body(void)
     ImGui::TextDisabled(tr("'wait' is idle time; run with --profile for a CSV."));
 }
 
-#ifdef __ANDROID__
+#ifdef RECVX_MOBILE
 /* F1 > Licences: the licence texts of what the app is built from, the APK's assets/licenses/ (cmake/licenses.cmake;
    the desktop archives carry them as the folder licenses/) */
 static void licences_body(void)
@@ -445,16 +446,22 @@ static void licences_body(void)
     static char** names;
     static char* text[64];
     static int n = -1;
+#ifdef RECVX_IOS   /* (in the app itself; the current directory is its Documents folder) */
+    const char* base = SDL_GetBasePath();
+#else
+    const char* base = "";
+#endif
+    char path[1200];
     if (n < 0) {
-        names = SDL_GlobDirectory("licenses", "*.txt", 0, &n);
+        SDL_snprintf(path, sizeof path, "%slicenses", base);
+        names = SDL_GlobDirectory(path, "*.txt", 0, &n);
         if (!names) n = 0;
         SDL_qsort(names, n, sizeof *names, [](const void* a, const void* b) { return SDL_strcasecmp(*(char* const*)a, *(char* const*)b); });
     }
     for (int i = 0; i < n && i < 64; i++)
         if (ImGui::TreeNode(names[i])) {
             if (!text[i]) {
-                char path[256];
-                SDL_snprintf(path, sizeof path, "licenses/%s", names[i]);
+                SDL_snprintf(path, sizeof path, "%slicenses/%s", base, names[i]);
                 text[i] = (char*)SDL_LoadFile(path, NULL);
                 if (!text[i]) text[i] = SDL_strdup(SDL_GetError());
             }
@@ -515,7 +522,7 @@ static void settings_window(void)
         if (ImGui::Checkbox(tr("Measure (small overhead; always on with --profile)"), &on)) prof_enabled = on;
         perf_body();
     }
-#ifdef __ANDROID__
+#ifdef RECVX_MOBILE
     if (ImGui::CollapsingHeader(tr("Licences"))) licences_body();
 #endif
     ImGui::End();
@@ -1608,7 +1615,7 @@ static void overlay_frame(void)
     {   /* readable on large displays: scale text with the window height (1080p = 1x) */
         int ww, wh;
         SDL_GetWindowSize(win, &ww, &wh);   /* (ImGui's units: pixels, on a Mac's Retina display points) */
-#ifdef __ANDROID__
+#ifdef RECVX_MOBILE
         (void)wh;
         ImGui::GetStyle().FontScaleDpi = ui_k;
 #else

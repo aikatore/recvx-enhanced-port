@@ -29,6 +29,7 @@
 #include "../host/menu_mouse.h"
 #include "../host/settings.h"
 #include <SDL3/SDL.h>
+#include "../host/mobile.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -82,7 +83,7 @@ static struct { SDL_FingerID id, id2; float ox, oy, x, y, x2, y2, d0; int s0; } 
 int touch_available(void)
 {
     if (avail < 0) {
-#ifdef __ANDROID__
+#ifdef RECVX_MOBILE
         avail = 1;
 #else
         sim = SDL_getenv("RECVX_TOUCH_SIM") && SDL_atoi(SDL_getenv("RECVX_TOUCH_SIM"));
@@ -98,6 +99,9 @@ static int shown(void) { return touch_available() && g_touch.mode && !(g_touch.m
 static void vibrate(float k, Uint32 ms)
 {
     if (haptic) SDL_PlayHapticRumble(haptic, k, ms);
+#ifdef RECVX_IOS
+    ios_haptic(k, (int)ms);
+#endif
     if (sim) host_log("touch: vibrate %.2f %u ms\n", k, ms);
 }
 
@@ -110,10 +114,18 @@ static bool SDLCALL rumble(void* ud, Uint16 lo, Uint16 hi)
     if (k == last) return true;
     last = k;
     if (sim) host_log("touch: game rumble %.2f\n", k);
+#ifdef RECVX_IOS
+    ios_haptic(k, 1000);
+#endif
     if (haptic) { if (k > 0) SDL_PlayHapticRumble(haptic, k, 1000); else SDL_StopHapticRumble(haptic); }   /* (pad.c sends 0 when it ends) */
     return true;
 }
 
+#ifdef RECVX_IOS
+#define PHONE_HAPTIC ios_haptic_available()
+#else
+#define PHONE_HAPTIC 0
+#endif
 void touch_init(void)
 {
     SDL_VirtualJoystickDesc d;
@@ -140,39 +152,55 @@ void touch_init(void)
         if (haptic && !SDL_InitHapticRumble(haptic)) { SDL_CloseHaptic(haptic); haptic = NULL; }
     }
 #endif
-    host_log("touch: on-screen pad %s, vibrator %s\n", vjoy ? "ready" : SDL_GetError(), haptic ? "found" : "none");
+    host_log("touch: on-screen pad %s, vibrator %s\n", vjoy ? "ready" : SDL_GetError(), haptic || PHONE_HAPTIC ? "found" : "none");
 }
 
 /* ---------------------------------------------------------------- layout and state */
 static float edge_l(void) { return 320.0f - 320.0f * gs_hor_scale(); }
 static float edge_r(void) { return 320.0f + 320.0f * gs_hor_scale(); }
 
+/* the screen's rounded corners, camera and home bar, 2D units from each edge (left, top, right, bottom): the controls stay
+   clear of them. iOS only (touch_pump), else 0: Android's app has the whole screen and the player's editor */
+static float safe_in[4];
+static void keep_in(TouchCtl* c, float l, float r, float top, float bot)   /* a control the player placed (on another screen) */
+{
+    float hw = c->h ? c->w / 2 : c->w, hh = c->h ? c->h / 2 : c->w;
+    if (safe_in[0] + safe_in[1] + safe_in[2] + safe_in[3] <= 0) return;
+    if (c->x > r - hw) c->x = r - hw;
+    if (c->x < l + hw) c->x = l + hw;
+    if (c->y > bot - hh) c->y = bot - hh;
+    if (c->y < top + hh) c->y = top + hh;
+}
+
 void touch_layout(TouchCtl* c, float l, float r)
 {
-    float s = g_touch.size / 100.0f, o = 52 * s, b = 24 * s, fx, fy, sy, y2;
+    float s = g_touch.size / 100.0f, o = 52 * s, b = 24 * s, fx, fy, sy, y2, l0 = l, r0 = r, top = safe_in[1], bot = 480 - safe_in[3];
+    l += safe_in[0]; r -= safe_in[2];
     /* clear of the HUD (overlay.cpp hud_draw: the weapon circle or the bar of either style in a bottom corner, up to about
        140 x 115 of the 2D screen): the stick and the face buttons end above y 362, the face buttons a little in from the
        edge; the shoulder buttons above them (beside them at the larger sizes, the face buttons further in) */
-    sy = 480 - 112 * s < 362 - 64 * s ? 480 - 112 * s : 362 - 64 * s;
-    fy = 480 - 112 * s < 362 - 76 * s ? 480 - 112 * s : 362 - 76 * s;
+    sy = bot - 112 * s < 362 - 64 * s ? bot - 112 * s : 362 - 64 * s;
+    fy = bot - 112 * s < 362 - 76 * s ? bot - 112 * s : 362 - 76 * s;
     fx = r - s * (116 + (s > 1 ? 150 * (s - 1) : 0));
-    y2 = 480 - 340 * s > 96 * s ? 480 - 340 * s : 96 * s;
+    y2 = bot - 340 * s > 96 * s ? bot - 340 * s : 96 * s;
+    if (y2 < top + 66 * s) y2 = top + 66 * s;   /* (under Select) */
 #define CIRC(i, X, Y, R) c[i] = (TouchCtl){ X, Y, R, 0 }
 #define PILL(i, X, Y, W, H) c[i] = (TouchCtl){ X, Y, W, H }
     CIRC(TC_STICK, l + 112 * s, sy, 64 * s);
     CIRC(TC_CROSS, fx, fy + o, b); CIRC(TC_CIRCLE, fx + o, fy, b); CIRC(TC_SQUARE, fx - o, fy, b); CIRC(TC_TRIANGLE, fx, fy - o, b);
     PILL(TC_L1, l + 72 * s, y2 + 44 * s, 80 * s, 34 * s); PILL(TC_L2, l + 72 * s, y2, 80 * s, 34 * s);
     PILL(TC_R1, r - 72 * s, y2 + 44 * s, 80 * s, 34 * s); PILL(TC_R2, r - 72 * s, y2, 80 * s, 34 * s);
-    CIRC(TC_R3, r - 200 * s, 480 - 42 * s, 20 * s);
-    PILL(TC_START, r - 62 * s, 30 * s, 76 * s, 30 * s);
-    PILL(TC_SELECT, l + 124 * s, 30 * s, 76 * s, 30 * s);
-    CIRC(TC_FKEY, r - 140 * s, 30 * s, 20 * s);   /* (beside Start: the F windows open at the left) */
-    PILL(TC_CLOSE, r - 62 * s, 480 - 36 * s, 96 * s, 34 * s);   /* (the game's menus only, where no HUD shows) */
+    CIRC(TC_R3, r - 200 * s, bot - 42 * s, 20 * s);
+    PILL(TC_START, r - 62 * s, top + 30 * s, 76 * s, 30 * s);
+    PILL(TC_SELECT, l + 124 * s, top + 30 * s, 76 * s, 30 * s);
+    CIRC(TC_FKEY, r - 140 * s, top + 30 * s, 20 * s);   /* (beside Start: the F windows open at the left) */
+    PILL(TC_CLOSE, r - 62 * s, bot - 36 * s, 96 * s, 34 * s);   /* (the game's menus only, where no HUD shows) */
     for (int i = 0; i < TC_EDIT_N; i++)
         if (pos[i].set) {
             float k = pos[i].scale / 100.0f;
-            c[i].x = l + pos[i].x * (r - l); c[i].y = pos[i].y * 480;
+            c[i].x = l0 + pos[i].x * (r0 - l0); c[i].y = pos[i].y * 480;
             c[i].w *= k; c[i].h *= k;
+            keep_in(&c[i], l, r, top, bot);
         }
     {   /* the F list below the F key (above it in the lower half), inside the screen */
         float x = c[TC_FKEY].x, d = c[TC_FKEY].y > 240 ? -1.0f : 1.0f;
@@ -181,7 +209,7 @@ void touch_layout(TouchCtl* c, float l, float r)
         for (int i = 0; i < 4; i++) PILL(TC_F1 + i, x, c[TC_FKEY].y + d * (46 + 40 * i) * s, 220 * s, 34 * s);
     }
     /* the look area: the half without the stick */
-    c[TC_LOOK] = c[TC_STICK].x < (l + r) / 2 ? (TouchCtl){ (l + 3 * r) / 4, 240, (r - l) / 2, 480 } : (TouchCtl){ (3 * l + r) / 4, 240, (r - l) / 2, 480 };
+    c[TC_LOOK] = c[TC_STICK].x < (l0 + r0) / 2 ? (TouchCtl){ (l0 + 3 * r0) / 4, 240, (r0 - l0) / 2, 480 } : (TouchCtl){ (3 * l0 + r0) / 4, 240, (r0 - l0) / 2, 480 };
 #undef CIRC
 #undef PILL
 }
@@ -788,6 +816,20 @@ static void push_finger(Uint32 type, int id, float x, float y)
     SDL_PushEvent(&e);
 }
 
+#ifdef RECVX_IOS
+static void safe_area(void)   /* each turn: a rotation, another screen or window size changes it */
+{
+    SDL_Rect a;
+    int w, h;
+    float k = SDL_GetWindowPixelDensity(g_window), x0, y0, x1, y1;
+    if (!SDL_GetWindowSafeArea(g_window, &a) || !SDL_GetWindowSize(g_window, &w, &h) || a.w <= 0 || a.h <= 0) return;
+    gs_window_to_screen(a.x * k, a.y * k, &x0, &y0);
+    gs_window_to_screen((a.x + a.w) * k, (a.y + a.h) * k, &x1, &y1);
+    safe_in[0] = fmaxf(0, x0 - edge_l()); safe_in[1] = fmaxf(0, y0);
+    safe_in[2] = fmaxf(0, edge_r() - x1); safe_in[3] = fmaxf(0, 480 - y1);
+}
+#endif
+
 void touch_pump(void)
 {
     static const char* p;
@@ -795,6 +837,9 @@ void touch_pump(void)
     static float fx[16], fy[16];
     uint64_t now;
     if (!touch_available()) return;
+#ifdef RECVX_IOS
+    safe_area();
+#endif
     if (edit_req && gs_frame_count() >= edit_at) edit_open();
     apply();   /* (quick taps let go) */
     if (!checked++) p = SDL_getenv("RECVX_TOUCH_SCRIPT");

@@ -58,7 +58,7 @@ const struct Spoiler* biorand_spoiler(int* state);
 /* Android: the app can neither download nor run BioRand (x64 desktop programs; no curl or tar; Android 10 and later
    run no downloaded program). Its menus hide what downloads, updates or runs it, show BIORAND_NO_PACK where packs
    would be generated and offer Import BioRand Pack (a pack generated on a PC, zipped). Playing a pack is as on the desktop. */
-#ifdef __ANDROID__
+#ifdef RECVX_MOBILE
 #define BIORAND_GENERATES 0
 #define BIORAND_NO_PACK "Generate BioRand packs on a PC, then import the pack here."
 #else

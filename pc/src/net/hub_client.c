@@ -41,7 +41,7 @@ static int in_hall(float x, float y, float z)
 }
 
 HubLocal g_hub = {
-#ifdef __ANDROID__
+#ifdef RECVX_MOBILE
     .drawn = 8,                         /* (HUB.md 5.11: lower on Android until the tablet gate says otherwise) */
 #else
     .drawn = 16,

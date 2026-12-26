@@ -116,6 +116,11 @@ static void last_dump(void (*out)(void*, const char*, size_t), void* ud)
 }
 #ifndef _WIN32
 #ifdef __APPLE__
+#ifdef RECVX_IOS
+#define APPLE_OS "iOS"
+#else
+#define APPLE_OS "macOS"
+#endif
 #include <sys/ucontext.h>
 #include <pthread.h>
 #endif
@@ -395,7 +400,7 @@ void crash_init(const char* version)
 #elif defined(__APPLE__)
     {
         Dl_info di;
-        SDL_snprintf(crash_head, sizeof(crash_head), "recvx-enhanced-port %s crashed (macOS arm64, image at %p; atos -arch arm64 -o recvx -l <image> <address>)\n",
+        SDL_snprintf(crash_head, sizeof(crash_head), "recvx-enhanced-port %s crashed (" APPLE_OS " arm64, image at %p; atos -arch arm64 -o recvx -l <image> <address>)\n",
                      version, dladdr((void*)crash_init, &di) ? di.dli_fbase : NULL);
     }
 #elif UINTPTR_MAX > 0xFFFFFFFFu   /* a PIE, loaded anywhere: rip minus the image's base is what addr2line takes */

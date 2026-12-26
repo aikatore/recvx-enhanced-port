@@ -140,6 +140,11 @@ static int ring_direct(void);
 static int* pgrp; static int npgrp, cpgrp;
 static GLenum batch_mode = GL_TRIANGLES;
 extern int g_gles;   /* (below: the context is OpenGL ES) */
+#ifdef __APPLE__   /* (iOS: the driver of macOS, OpenGL over Metal: vbo_put as there) */
+#define APPLE_GL 1
+#else
+#define APPLE_GL 0
+#endif
 /* n vertices into the stream at vertex `at`, a part no draw has used since the buffer was last orphaned (desktop GL;
    ES puts each batch in a fresh store, gs_flush) */
 static void vbo_put(int at, const GlVertex* v, int n)
@@ -858,7 +863,7 @@ static float auto_scale(void)
     float s;
     if (!cap) {
         const char* e = SDL_getenv("RECVX_AUTO_SCALE_MAX");
-#ifdef __ANDROID__
+#ifdef RECVX_MOBILE
         cap = 2;
 #else
         cap = 8;
@@ -2428,7 +2433,7 @@ void gs_flush(void)
                 if (end > at) memcpy(o + at, vbuf + at, (size_t)(end - at) * sizeof(GlVertex));
                 if (r < nsruns) { memcpy(o + end, &ncache[sruns[r].first], (size_t)sruns[r].count * sizeof(GlVertex)); at = end + sruns[r].count; }
             }
-        } else if (g_gles) {   /* OpenGL ES without GL_EXT_buffer_storage: the batch in a fresh store (glBufferData with the data: the driver renames the buffer
+        } else if (g_gles && !APPLE_GL) {   /* OpenGL ES without GL_EXT_buffer_storage: the batch in a fresh store (glBufferData with the data: the driver renames the buffer
                            instead of waiting; mapping or glBufferSubData cost ~0.75 ms a batch on an Adreno 710). The gaps of
                            the static runs are uploaded too: their vertices are drawn from svbo, the bytes are unused */
             glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)vcount * (GLsizeiptr)sizeof(GlVertex), vbuf, GL_STREAM_DRAW);

@@ -80,6 +80,12 @@ if(APPLE)   # libnatpmp's folder has a file "version", which libc++'s <version> 
     set_property(TARGET natpmp PROPERTY INTERFACE_INCLUDE_DIRECTORIES "$<$<COMPILE_LANGUAGE:C>:${libnatpmp_SOURCE_DIR}>")
 endif()
 
+if(IOS)   # libnatpmp reads the gateway from the routing table; the iOS SDK leaves the header out, the kernel's is macOS's
+    execute_process(COMMAND xcrun --sdk macosx --show-sdk-path OUTPUT_VARIABLE MACOS_SDK OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
+    file(COPY ${MACOS_SDK}/usr/include/net/route.h DESTINATION ${CMAKE_CURRENT_BINARY_DIR}/macos_include/net)
+    target_include_directories(natpmp PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/macos_include)
+endif()
+
 # zstd (BSD-3-Clause): only its decompressor, for Wii disc images in Dolphin's RVZ format (src/import/rvz.c) and CHD images (src/import/chd.c)
 FetchContent_Declare(zstd URL https://github.com/facebook/zstd/archive/916e8e70b33317d469a41ee837e47317807815c8.tar.gz   # v1.6.0
                     URL_HASH SHA256=c6fef18ad5398c2d09fdacc58955ba5e8a088494b876aad9d8bb4d7258ead641 SOURCE_SUBDIR none)
@@ -105,7 +111,15 @@ add_subdirectory(biorand)
 add_compile_options(${RECVX_FP_FLAGS})
 # OpenGL ES 3.0 in place of desktop OpenGL 3.3 core by default (Android: always): host.c asks SDL for an ES context;
 # elsewhere RECVX_GLES=0/1 or --gles choose at run time (gs_gl.c gs_gl_es_wanted, docs/ARCHITECTURE.md "OpenGL ES")
-option(RECVX_GLES "OpenGL ES 3.0 (Android)" ${ANDROID})
+set(RECVX_MOBILE OFF)
+if(ANDROID OR IOS)   # the phone and tablet apps: src/host/mobile.h
+    set(RECVX_MOBILE ON)
+    add_compile_definitions(RECVX_MOBILE)
+endif()
+if(IOS)
+    add_compile_definitions(RECVX_IOS GLES_SILENCE_DEPRECATION)
+endif()
+option(RECVX_GLES "OpenGL ES 3.0 (Android, iOS)" ${RECVX_MOBILE})
 if(RECVX_GLES)
     add_compile_definitions(RECVX_GLES)
 endif()
@@ -210,7 +224,15 @@ file(GLOB_RECURSE PLATFORM_SOURCES CONFIGURE_DEPENDS
     ${CMAKE_CURRENT_SOURCE_DIR}/src/*.c
     ${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp)
 if(NOT ANDROID)   # (the Android app's glue: lifecycle, the disc image through the system's file picker, logcat)
-    list(FILTER PLATFORM_SOURCES EXCLUDE REGEX "/src/host/(android|biorand_zip)\\.c$")   # (and Import BioRand Pack: the desktop generates packs)
+    list(FILTER PLATFORM_SOURCES EXCLUDE REGEX "/src/host/android\\.c$")
+endif()
+if(NOT RECVX_MOBILE)   # (mobile.c; and Import BioRand Pack: the desktop generates packs)
+    list(FILTER PLATFORM_SOURCES EXCLUDE REGEX "/src/host/(mobile|biorand_zip)\\.c$")
+endif()
+if(IOS)
+    enable_language(OBJC)
+    list(APPEND PLATFORM_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/src/host/ios.m)
+    set_source_files_properties(src/host/ios.m PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 endif()
 # native BioRand's core (pc/biorand/core: the JSON reader, the option definition and configurations; plain C, no float)
 list(APPEND PLATFORM_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/biorand/core/brn_json.c ${CMAKE_CURRENT_SOURCE_DIR}/biorand/core/brn_config.c ${CMAKE_CURRENT_SOURCE_DIR}/biorand/core/brn_looks.c)
@@ -232,6 +254,9 @@ set_property(SOURCE src/gs/gs_gl.c src/gs/stream.c src/gs/gs_mem.c src/gs/textur
 # identities): 3 % of its cycles on a Cortex-A78; -O3 for the whole game gave no more, ThinLTO and -mtune nothing
 if(ANDROID)
     set_property(SOURCE src/ps2/vu.c glue/native_glue.c glue/texture_glue.c APPEND PROPERTY COMPILE_OPTIONS -O3)
+endif()
+if(IOS)
+    target_compile_definitions(imgui PUBLIC IMGUI_IMPL_OPENGL_ES3)
 endif()
 # Android: ImGui's GL backend without its desktop loader (imgl3w opens libGL/libEGL.so.1): it calls libGLESv3
 if(ANDROID)
@@ -292,12 +317,17 @@ add_executable(recvx ${LAYOUT_PAD_SRC} ${RECVX_RES} $<TARGET_OBJECTS:recvx_game>
                $<$<TARGET_EXISTS:glibc_compat>:$<TARGET_OBJECTS:glibc_compat>>)
 endif()
 target_link_libraries(recvx PRIVATE imgui SDL3::SDL3 miniupnpc::miniupnpc natpmp monocypher zstd_dec m)
-add_dependencies(recvx recvx_biorand)   # native BioRand's generator module, loaded at run time (src/host/brn.c): built with the game
 if(APPLE)
     # The game writes into its string literals and constants. Pages of a signed image that are not data can't be made
     # writable at run time (memory.c does that elsewhere): these sections go into the data segment here
     target_link_options(recvx PRIVATE -Wl,-rename_section,__TEXT,__cstring,__DATA,__cstring_rw -Wl,-rename_section,__TEXT,__const,__DATA,__const_rw
                         -Wl,-no_data_const)
+endif()
+if(IOS)
+    target_link_libraries(recvx PRIVATE biorand_capi "-framework OpenGLES" "-framework UniformTypeIdentifiers")   # (native BioRand linked in; the rest SDL names)
+    set_target_properties(recvx PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)   # (biorand_capi's file)
+else()
+    add_dependencies(recvx recvx_biorand)   # native BioRand's generator module, loaded at run time (src/host/brn.c): built with the game
 endif()
 if(WIN32)
     target_link_libraries(recvx PRIVATE ws2_32 pthread shell32 dwmapi)   # co-op UDP (src/net); clock_gettime (winpthreads); borderless corners (settings.c)

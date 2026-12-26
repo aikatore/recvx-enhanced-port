@@ -568,7 +568,7 @@ static void build(void)
         head(N_("PROFILES"), NULL);
         action(ID_SAVE, tr("SAVE OPTIONS AS..."));
         for (int i = 0; i < b->nprof; i++) action(ID_PROF + i, b->names[i]);
-#ifndef __ANDROID__
+#ifndef RECVX_MOBILE
         action(ID_FOLDER, tr("OPEN PROFILE FOLDER"));
 #endif
         head("RUN CODE AND HINTS", NULL);
@@ -843,7 +843,7 @@ static void run_code(int id)   /* COPY RUN CODE, EXPORT HINT SHEET */
         host_log("biorand: copied run code %s\n", code);
     } else if (ok && (ok = brn_export_hints(code, path, sizeof(path)))) {
         tr_snprintf(t, sizeof(t), tr("Hint sheet: %s"), path);
-#ifndef __ANDROID__
+#ifndef RECVX_MOBILE
         rec_open_folder(path);
 #endif
     } else tr_snprintf(t, sizeof(t), "%s", tr("GENERATE this game first."));
@@ -1091,7 +1091,7 @@ static int frame(void)
     if (b->typing) {
         int k;
         case_draw(c, NULL);
-#ifdef __ANDROID__
+#ifdef RECVX_MOBILE
         pc_ui_text_wrap(20, 424, 600, tr("Type with the keyboard; a direction button: the grid. Enter: OK; Back: leave it as it was."), 0.45f, 0xFFC8C8C2u, 2);
 #else
         pc_ui_text_wrap(20, 424, 600, tr("Choose characters on the grid, or type them. Start or Enter: OK; Cancel or Esc: leave it as it was."), 0.45f, 0xFFC8C8C2u, 2);

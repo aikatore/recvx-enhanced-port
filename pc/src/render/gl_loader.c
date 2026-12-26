@@ -72,13 +72,18 @@ static void census_install(void);
 
 /* the framebuffer bindings (gl_loader.h), by a wrapper always put over glBindFramebuffer / glDeleteFramebuffers; a bind of
    what is bound is not passed on (as the other render state below) */
+extern SDL_Window* g_window;
 GLuint gl_fb_draw, gl_fb_read;
 static PFN_glBindFramebuffer trk_BindFramebuffer;
 static PFN_glDeleteFramebuffers trk_DeleteFramebuffers;
 static void GLAPIENTRY t_BindFramebuffer(GLenum a, GLuint fb)
 {
     if ((a == GL_READ_FRAMEBUFFER || gl_fb_draw == fb) && (a == GL_DRAW_FRAMEBUFFER || gl_fb_read == fb)) return;
+#ifdef RECVX_IOS   /* no framebuffer 0 there: SDL's view has one of its own */
+    trk_BindFramebuffer(a, fb ? fb : (GLuint)SDL_GetNumberProperty(SDL_GetWindowProperties(g_window), SDL_PROP_WINDOW_UIKIT_OPENGL_FRAMEBUFFER_NUMBER, 0));
+#else
     trk_BindFramebuffer(a, fb);
+#endif
     if (a != GL_READ_FRAMEBUFFER) gl_fb_draw = fb;
     if (a != GL_DRAW_FRAMEBUFFER) gl_fb_read = fb;
 }

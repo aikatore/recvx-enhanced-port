@@ -1602,7 +1602,7 @@ static void draw(void)
         for (int i = 0; i < st.depth && !st.search; i++) path[n++] = menu_cats[st.stack[i]].name;
         if (!st.search || st.depth) path[n++] = menu_cats[st.cat].name;
         frame(st.root, path, n,
-#ifdef __ANDROID__
+#ifdef RECVX_MOBILE
               st.edit ? NULL : cat_listed,   /* (editing: no category list, its text would show through the edit box) */
 #else
               cat_listed,
@@ -1612,7 +1612,7 @@ static void draw(void)
     }
     if (st.edit) {   /* the character grid draws itself over this (text_grid.c): the help line alone */
         char nm[96];
-#ifdef __ANDROID__   /* (the system's keyboard: text_grid.c) */
+#ifdef RECVX_MOBILE   /* (the system's keyboard: text_grid.c) */
         const char* h = tr("Type with the keyboard; a direction button: the grid. Enter: OK; Back: leave it as it was.");
 #else
         const char* h = tr("Choose characters on the grid, or type them. Start or Enter: OK; Cancel or Esc: leave it as it was.");

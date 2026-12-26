@@ -9,6 +9,7 @@
 #include "net/net.h"
 #include "import/import.h"
 #include <SDL3/SDL.h>
+#include "mobile.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -45,7 +46,7 @@ void lobby_io_event(const void* e)
     }
     if (ev->type == SDL_EVENT_TEXT_INPUT) push_text(ev->text.text);
     else if (ev->type == SDL_EVENT_KEY_DOWN) {
-#ifdef __ANDROID__
+#ifdef RECVX_MOBILE
         if (ev->key.scancode == SDL_SCANCODE_AC_BACK && !ev->key.repeat) { push(LK_ESC); return; }   /* (the keyboard's down: the first Back closed it) */
 #endif
         switch (ev->key.key) {
@@ -98,7 +99,7 @@ static void SDLCALL file_picked(void* ud, const char* const* files, int filter)
     __atomic_store_n(&g_lobby_io.file_req, files && files[0] ? 3 : 4, __ATOMIC_RELEASE);
 }
 
-#ifdef __ANDROID__
+#ifdef RECVX_MOBILE
 /* the soft keyboard for a field of kind (TGK_* + 1; 0 plain text, SDL's default), or text input without it (the grid) */
 static void ime_start(SDL_Window* w, int kind, int keyboard)
 {
@@ -108,6 +109,16 @@ static void ime_start(SDL_Window* w, int kind, int keyboard)
     SDL_PropertiesID p = 0;
     bool ok;
     if (kind > 0 && kind <= 5) { p = SDL_CreateProperties(); SDL_SetNumberProperty(p, SDL_PROP_TEXTINPUT_ANDROID_INPUTTYPE_NUMBER, type[kind - 1]); }
+#ifdef RECVX_IOS   /* (SDL's own properties) */
+    {
+        static const int ios[] = { SDL_TEXTINPUT_TYPE_TEXT_NAME, SDL_TEXTINPUT_TYPE_TEXT, SDL_TEXTINPUT_TYPE_TEXT, SDL_TEXTINPUT_TYPE_TEXT_PASSWORD_VISIBLE, SDL_TEXTINPUT_TYPE_NUMBER };
+        if (!p) p = SDL_CreateProperties();
+        if (kind > 0 && kind <= 5) SDL_SetNumberProperty(p, SDL_PROP_TEXTINPUT_TYPE_NUMBER, ios[kind - 1]);
+        SDL_SetNumberProperty(p, SDL_PROP_TEXTINPUT_CAPITALIZATION_NUMBER, kind == 2 ? SDL_CAPITALIZE_LETTERS : SDL_CAPITALIZE_NONE);
+        SDL_SetBooleanProperty(p, SDL_PROP_TEXTINPUT_AUTOCORRECT_BOOLEAN, false);
+        SDL_SetBooleanProperty(p, SDL_PROP_TEXTINPUT_MULTILINE_BOOLEAN, false);
+    }
+#endif
     SDL_StopTextInput(w);
     if (!keyboard) SDL_SetHint(SDL_HINT_ENABLE_SCREEN_KEYBOARD, "0");
     ok = SDL_StartTextInputWithProperties(w, p);
@@ -121,7 +132,7 @@ void lobby_io_frame(void* window)
 {
     static int started;
     int on = g_lobby_io.text_on;
-#ifdef __ANDROID__
+#ifdef RECVX_MOBILE
     int req = on == started && on ? __atomic_exchange_n(&g_lobby_io.ime_req, 0, __ATOMIC_ACQ_REL) : 0;
     if (on != started || req) {
         if (on) ime_start((SDL_Window*)window, g_lobby_io.text_kind, req != 2); else SDL_StopTextInput((SDL_Window*)window);
@@ -149,7 +160,7 @@ void lobby_io_frame(void* window)
         g_lobby_io.file_req = 2;
         filters[0].name = import_filter_name(g_lobby_io.file_src);
         filters[0].pattern = import_filter_pattern(g_lobby_io.file_src);
-#ifdef __ANDROID__
+#ifdef RECVX_MOBILE
         if (g_lobby_io.file_src == LOBBY_FILE_ZIP) filters[0].name = "BioRand pack (*.zip)", filters[0].pattern = "zip";   /* (Import BioRand Pack) */
 #endif
         if (test) { const char* f[2] = { test, NULL }; file_picked(NULL, test[0] ? f : NULL, 0); }

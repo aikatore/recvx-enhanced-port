@@ -346,7 +346,7 @@ static void pack_opts(void)   /* Android: the options shown are the pack's (read
     if (!ps[0] || biorand_seed_decode(ps, &bm.o)) biorand_opts_default(&bm.o);
     biorand_seed_encode(&bm.o, bm.str, sizeof(bm.str));
 }
-#ifdef __ANDROID__
+#ifdef RECVX_MOBILE
 static char imp_zip[1024];   /* the ZIP chosen (a content:// URI) */
 static void imp_pick(void)   /* the system's file dialog (lobby_io.c), in BS_WORK until it answers */
 {
@@ -460,7 +460,7 @@ static int choose(int yes)
         return bm.ask == A_DOWNLOAD ? 1 : to_menu();
     }
     if (bm.state == BS_RESULT) return to_menu();
-#ifdef __ANDROID__
+#ifdef RECVX_MOBILE
     if (bm.imp) {   /* (the file dialog's own answer comes; the unpacking stops at the next file) */
         if (bm.imp == 2) brzip_cancel();
         bm.cancelling = bm.imp == 2;
@@ -1270,7 +1270,7 @@ static void draw_work(void)
     biorand_cli_status(&s);
     dlg_box(&y0, &y1);
     line[0] = 0;
-#ifdef __ANDROID__
+#ifdef RECVX_MOBILE
     if (bm.imp) {   /* (the file dialog is up, or the ZIP unpacks) */
         int64_t d = 0, t = 0;
         brzip_status(&d, &t, NULL);
@@ -1312,7 +1312,7 @@ void pc_biorand_menu_close(void)
 {
     if (!bm.open) return;
     if (bm.state == BS_WORK) biorand_cli_cancel();   /* the title ends (a soft reset): the download with it */
-#ifdef __ANDROID__
+#ifdef RECVX_MOBILE
     if (bm.state == BS_WORK && bm.imp == 2) brzip_cancel();   /* (an import too: the pack there stays) */
 #endif
     if (bm.host) coop_biorand_reply(bm.done ? 2 : 0);   /* the lobby again: the pack compared, or we leave */

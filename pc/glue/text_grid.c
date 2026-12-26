@@ -40,7 +40,7 @@ static struct {
     int on, kind, max, masked, lower, r, c, pasting;
     char title[64], buf[128], keep[128];
     unsigned int blink;
-#ifdef __ANDROID__
+#ifdef RECVX_MOBILE
     int ime;                            /* the soft keyboard and the edit box, not the grid */
 #endif
 } tg;
@@ -58,7 +58,7 @@ void tg_open(const char* title, const char* text, int max, int kind, int masked)
     tg.lower = kind == TGK_SERVER || kind == TGK_NAME;   /* (names and server names: lower case after the first letter is the usual) */
     if (kind == TGK_DIGITS) tg.r = 2;
     g_lobby_io.tail = g_lobby_io.head;   /* (nothing typed before counts) */
-#ifdef __ANDROID__
+#ifdef RECVX_MOBILE
     tg.ime = 1;
     g_lobby_io.text_kind = kind + 1;
     g_lobby_io.ime_req = 0;
@@ -76,7 +76,7 @@ const char* tg_text(void) { return tg.buf; }
 void tg_close(void)
 {
     g_lobby_io.text_on = 0;
-#ifdef __ANDROID__
+#ifdef RECVX_MOBILE
     g_lobby_io.text_kind = 0;   /* (the settings search: plain text) */
 #endif
     rdv_wipe(tg.buf, sizeof(tg.buf));   /* (a password's copy) */
@@ -87,7 +87,7 @@ void tg_close(void)
 static void put(int k)
 {
     int n = (int)strlen(tg.buf);
-#ifdef __ANDROID__
+#ifdef RECVX_MOBILE
     if (tg.kind == TGK_JOIN && k >= 'a' && k <= 'z') k -= 32;   /* (a room code in capitals, as the grid types it: keyboards may ignore the caps hint) */
 #endif
     if (!tg_allowed(tg.kind, k) || n >= tg.max) { CallSystemSe(0, 1); return; }
@@ -168,7 +168,7 @@ static void draw(void)
     AdvEasySetTextureList(0);
 }
 
-#ifdef __ANDROID__
+#ifdef RECVX_MOBILE
 #define IME_Y Y0                        /* the edit box's top: the grid's (the screens draw nothing there), above the soft keyboard */
 #define IME_Y1 (IME_Y + 90.0f)
 #define BW 96.0f                        /* its OK and Cancel buttons */
@@ -230,7 +230,7 @@ int tg_run(int port)
         else if (k == LK_BACK || k == LK_DEL) del();
         else if (k >= 32 && k < 127) put(k);
     }
-#ifdef __ANDROID__
+#ifdef RECVX_MOBILE
     if (tg.ime && g_lobby_io.ime_state < 0) tg.ime = 0;   /* (no text input: the grid) */
     if (tg.ime && !r) {
         if (rept & (P_UP | P_DOWN | P_LEFT | P_RIGHT)) { tg.ime = 0; g_lobby_io.ime_req = 2; CallSystemSe(0, 2); }   /* the grid */

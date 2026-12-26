@@ -521,7 +521,7 @@ static const char* const* btns(int* n)
     case D_REC_WAIT: *n = 1; b[0] = tr("CANCEL"); break;
     case D_RESULT:
         *n = 2; b[0] = "OK"; b[1] = tr(dl.copied ? "COPIED" : "COPY REPORT");
-#ifndef __ANDROID__
+#ifndef RECVX_MOBILE
         *n = 3; b[2] = tr("OPEN FOLDER");
 #endif
         break;

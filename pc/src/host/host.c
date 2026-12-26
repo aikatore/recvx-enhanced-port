@@ -27,14 +27,15 @@ extern char g_lang_us_iso[1024];   /* import/lang.c */
 #include "hub.h"
 void render_loop(void);
 #include <SDL3/SDL.h>
+#ifdef RECVX_MOBILE
+#include "mobile.h"
+#include <SDL3/SDL_main.h>   /* main is SDL_main, which SDL's Java activity or iOS's UIApplicationMain calls (docs/ANDROID.md, docs/IOS.md) */
+#endif
 #ifdef __ANDROID__
-#include <SDL3/SDL_main.h>   /* main is SDL_main, which SDL's Java activity calls (docs/ANDROID.md) */
 #include <setjmp.h>
 static jmp_buf quit_jmp;   /* main, before render_loop: where quit() returns from SDL_main */
 extern void* __dso_handle __attribute__((visibility("hidden")));   /* (libmain.so's, crtbegin_so) */
 void __cxa_finalize(void* dso);
-void android_init(void), android_start(void), android_event(const SDL_Event* e);   /* android.c */
-const char* android_home(void);
 #endif
 #include <stdarg.h>
 #include <stdio.h>
@@ -191,7 +192,7 @@ static void quit(void)
     uint64_t until = SDL_GetTicks() + 2000;
     int parked, busy;
     update_quit();   /* (waits for an install's renames: a quit never leaves the game folder half-swapped) */
-#ifdef __ANDROID__
+#ifdef RECVX_MOBILE
     brzip_cancel();   /* (Import BioRand Pack) */
 #define BRZIP_BUSY (brzip_status(NULL, NULL, NULL) == BZ_BUSY)
 #else
@@ -222,9 +223,12 @@ void host_pump_events(void)
     SDL_Event ev;
     bind_test_frame();
     touch_pump();
+#ifdef RECVX_IOS
+    ios_frame();
+#endif
     while (SDL_PollEvent(&ev)) {
-#ifdef __ANDROID__
-        android_event(&ev);
+#ifdef RECVX_MOBILE
+        mobile_event(&ev);
 #endif
         if (ev.type == SDL_EVENT_GAMEPAD_ADDED || ev.type == SDL_EVENT_GAMEPAD_REMOVED) { extern void pad_devices_changed(void); pad_devices_changed(); }
         if (touch_event(&ev)) continue;   /* the on-screen pad's (touch.c) */
@@ -345,10 +349,10 @@ static void iso_from(const char* s)
    instances with their own folders, test setups). */
 static void home_dir(void)
 {
-#ifdef __ANDROID__
-    if (!save_given) {   /* the app's folder on the shared storage (android.c); save/ in it by its full path (SDL takes a
+#ifdef RECVX_MOBILE
+    if (!save_given) {   /* the app's folder (android.c, ios.m); save/ in it by its full path (SDL on Android takes a
                             relative one from the app's internal folder) */
-        const char* home = android_home();
+        const char* home = mobile_home();
         if (home) SDL_snprintf(save_default, sizeof(save_default), "%s/save", home);
         SDL_strlcpy(g_config.save_dir, save_default, sizeof(g_config.save_dir));
     }
@@ -454,7 +458,11 @@ static void pick_iso(void)
     SDL_SetPointerProperty(props, SDL_PROP_FILE_DIALOG_FILTERS_POINTER, (void*)filters);
     SDL_SetNumberProperty(props, SDL_PROP_FILE_DIALOG_NFILTERS_NUMBER, SDL_arraysize(filters));
     SDL_SetStringProperty(props, SDL_PROP_FILE_DIALOG_TITLE_STRING, "Select the Resident Evil Code: Veronica X disc image (SLUS-20184)");
+#ifdef RECVX_IOS
+    ios_open_file(iso_picked, &done, 1);
+#else
     SDL_ShowFileDialogWithProperties(SDL_FILEDIALOG_OPENFILE, iso_picked, &done, props);
+#endif
     SDL_DestroyProperties(props);
     while (!SDL_GetAtomicInt(&done)) { SDL_Event ev; SDL_WaitEventTimeout(&ev, 50); }
 }
@@ -472,18 +480,41 @@ static int SDLCALL game_thread(void* ud)
     prof_thread(PROF_LOGIC);
     { extern void profile_thread(char); profile_thread('g'); }   /* RECVX_PROFILE */
 #ifdef __ANDROID__
-    { extern void android_big_cores_game(void); android_big_cores_game(); }   /* off the little cores (android.c) */
+    android_big_cores_game();   /* off the little cores (android.c) */
 #endif
     exit(recvx_game_main(1, game_argv));
 }
 
-#ifdef __ANDROID__
+#ifdef RECVX_MOBILE
 /* the disc image the file picker gave (or recvx.ini remembers): readable and the game's disc (its SLUS_201.84) */
 static int disc_ok(void)
 {
     uint32_t lsn, size;
     return g_config.iso_path[0] && cdvd_open_image(g_config.iso_path) && cdvd_find_file("\\SLUS_201.84;1", &lsn, &size);
 }
+#ifdef RECVX_IOS
+/* a disc image lying in the app's folder (put there with the Files app or from a computer, or copied by the picker before
+   the settings were lost): taken without asking */
+static int disc_in_folder(void)
+{
+    static const char* const dir[] = { ".", "disc" }, *const ext[] = { "*.iso", "*.chd" };
+    int first = !g_config.iso_path[0], n;
+    for (int i = 0; i < 4; i++) {
+        char** l = SDL_GlobDirectory(dir[i & 1], ext[i >> 1], SDL_GLOB_CASEINSENSITIVE, &n);
+        for (int k = 0; l && k < n; k++) {
+            SDL_snprintf(g_config.iso_path, sizeof(g_config.iso_path), "%s%s", i & 1 ? "disc/" : "", l[k]);
+            if (disc_ok()) { SDL_free(l); host_log("disc: %s found in the app's folder\n", g_config.iso_path); config_save(); return 1; }
+        }
+        SDL_free(l);
+    }
+    if (first) g_config.iso_path[0] = 0;
+    return 0;
+}
+#define PICK_NOTE "\n\nThe app copies it into its own folder, disc in the Files app, and needs as much free space for it (up to 4.5 GB). You can delete the original afterwards."
+#else
+#define disc_in_folder() 0
+#define PICK_NOTE ""
+#endif
 #endif
 
 int main(int argc, char** argv)
@@ -494,7 +525,7 @@ int main(int argc, char** argv)
     main_argc = argc;
     main_argv = argv;
     { char* cwd = SDL_GetCurrentDirectory(); if (cwd) { SDL_strlcpy(start_dir, cwd, sizeof(start_dir)); SDL_free(cwd); } }
-#ifdef __ANDROID__
+#ifdef RECVX_MOBILE
     /* first-start defaults for a phone's or tablet's GPU (desktop's stay): Dynamic Resolution, which lowers Auto's
        internal resolution (at most 2x there, gs_gl.c auto_scale) while the GPU cannot keep up, and a 60 FPS limit, so a
        90/120 Hz display gets one in-between image a game frame (each a replay of the frame's draws), not three */
@@ -502,13 +533,13 @@ int main(int argc, char** argv)
     g_config.fps_limit = 2;
 #endif
     menu_defaults_capture();   /* the settings' defaults, before the command line and recvx.ini (the new menu's Default) */
-#ifdef __ANDROID__
-    android_init();   /* (SDL's hints first) */
+#ifdef RECVX_MOBILE
+    mobile_init();   /* (SDL's hints first) */
 #endif
     parse_args(argc, argv);
     home_dir();
     { extern void crash_init(const char*); crash_init(RECVX_VERSION); }   /* recvx-crash.log on a crash, with or without --log */
-#ifdef __ANDROID__
+#ifdef RECVX_MOBILE
     if (!log_path[0]) SDL_strlcpy(log_path, "recvx.log", sizeof(log_path));   /* always: the file in the app's folder, and logcat (log.c) */
 #endif
     if (log_path[0]) { extern void log_start(const char*); log_start(log_path); }
@@ -535,12 +566,12 @@ int main(int argc, char** argv)
             g_chd_iso.active = 1;
         }
     }
-#ifdef __ANDROID__
+#ifdef RECVX_MOBILE
     g_config.fullscreen = 1, g_config.fullscreen_exclusive = 0;   /* the whole screen, immersive (SDL) */
 #endif
     menu_choice_apply();   /* the new menus, or the old ones (Menu Style Legacy, --legacy-menu) */
     { extern void variants_load(void); variants_load(); enemy_rates_load(); }   /* mods/enemies.ini: custom enemies (variants.h), then "Custom"'s rates of them (enemies.h) */
-#ifdef __ANDROID__
+#ifdef RECVX_MOBILE
     brzip_recover(SDL_getenv("RECVX_MODS") ? SDL_getenv("RECVX_MODS") : "mods");
 #endif
     biorand_scan();   /* mods/biorand: BioRand's pack (biorand.h) */
@@ -575,7 +606,7 @@ int main(int argc, char** argv)
     SDL_SetHint(SDL_HINT_JOYSTICK_WGI, "0");
 #endif
     int headless = 0;
-#ifdef __APPLE__   /* the test scripts' SDL_VIDEO_DRIVER=offscreen needs EGL, which macOS has not: a window that is never shown */
+#if defined(__APPLE__) && !defined(RECVX_IOS)   /* the test scripts' SDL_VIDEO_DRIVER=offscreen needs EGL, which macOS has not: a window that is never shown */
     if (SDL_getenv("SDL_VIDEO_DRIVER") && !strcmp(SDL_getenv("SDL_VIDEO_DRIVER"), "offscreen")) {
         SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "cocoa", SDL_HINT_OVERRIDE);
         SDL_SetHint(SDL_HINT_MAC_BACKGROUND_APP, "1");
@@ -587,15 +618,15 @@ int main(int argc, char** argv)
         host_fatal("Cannot start the game: %s", SDL_GetError());
     bind_apply_source();   /* Gamepad only: gamepads also in the background */
     touch_init();   /* the on-screen pad (Android, RECVX_TOUCH_SIM) */
-#ifdef __ANDROID__
-    android_start();
+#ifdef RECVX_MOBILE
+    mobile_start();
     /* first start (docs/ANDROID.md): the player's own disc image through the system's file picker, checked; a wrong one
        asks again, cancelling closes the app */
-    if (!disc_ok()) {
+    if (!disc_ok() && !disc_in_folder()) {
         int first = !g_config.iso_path[0];
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "CVX Enhanced Port", first ?
-            "Choose your own disc image of Resident Evil Code: Veronica X (NTSC-U, SLUS-20184, a .iso or .chd file) in the next screen." :
-            "The disc image chosen before cannot be read. Choose it again in the next screen.", NULL);
+            "Choose your own disc image of Resident Evil Code: Veronica X (NTSC-U, SLUS-20184, a .iso or .chd file) in the next screen." PICK_NOTE :
+            "The disc image chosen before cannot be read. Choose it again in the next screen." PICK_NOTE, NULL);
         for (;;) {
             pick_iso();
             if (!g_config.iso_path[0]) host_fatal("No disc image chosen. Start the app again to choose one.");
@@ -637,7 +668,7 @@ int main(int argc, char** argv)
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
     if (gs_gl_debug_wanted()) SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_DEBUG_FLAG);   /* (gs_gl.c gl_debug_setup) */
     int win_w = g_config.window_w, win_h = g_config.window_h;
-#ifdef __APPLE__
+#if defined(__APPLE__) && !defined(RECVX_IOS)
     {   /* a window bigger than the desktop (the default 1280x960 on a MacBook's 900 points): as big as fits, in the same shape */
         SDL_Rect u;
         if (SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(), &u) && (win_w > u.w || win_h > u.h - 32)) {   /* (32: the title bar) */
@@ -663,7 +694,7 @@ int main(int argc, char** argv)
 
     stream_init();
 #ifdef __ANDROID__
-    { extern void android_big_cores(void); android_big_cores(); }   /* this thread, which renders, off the little cores (android.c) */
+    android_big_cores();   /* this thread, which renders, off the little cores (android.c) */
 #endif
 #if defined(__ANDROID__) || defined(__APPLE__)
     {   /* the game thread's stack as on Linux and Windows (8 MB; bionic's default is 1 MB, macOS's 512 KB): packets in the game's locals */

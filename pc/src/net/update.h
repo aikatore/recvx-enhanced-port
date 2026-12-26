@@ -29,6 +29,10 @@
 #define UPD_TAIL ".apk"
 #define UPD_PLATFORM "-android-arm64_experimental"
 #define UPD_EXE "libmain.so"
+#elif defined(RECVX_IOS)   /* a sideloaded app: as Android */
+#define UPD_TAIL ".ipa"
+#define UPD_PLATFORM "-ios-arm64"
+#define UPD_EXE "recvx"
 #elif defined(__APPLE__)   /* an app in a disk image: the title names the newest version and opens its page (UPD_NOTICE_ONLY) */
 #define UPD_TAIL ".dmg"
 #define UPD_PLATFORM "-macos-arm64"

@@ -202,7 +202,7 @@ void rec_input_now(RecInput* in, double probe)
     const SDL_DisplayMode* m = g_window ? SDL_GetDesktopDisplayMode(SDL_GetDisplayForWindow(g_window)) : NULL;
     int h = m ? m->h : 1080, cap = 8, s;
     const char* e = SDL_getenv("RECVX_AUTO_SCALE_MAX");
-#ifdef __ANDROID__
+#ifdef RECVX_MOBILE
     cap = 2;
 #endif
     if (e && SDL_atoi(e) >= 1 && SDL_atoi(e) <= 8) cap = SDL_atoi(e);

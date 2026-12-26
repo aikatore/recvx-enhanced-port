@@ -53,6 +53,11 @@ static const char* mods_dir(void) { return SDL_getenv("RECVX_MODS") ? SDL_getenv
 /* the module next to the program (Android: in the APK's library folder, found by its name) */
 static int load(void)
 {
+#ifdef RECVX_IOS   /* linked in: an app there has no loose library beside it, and each more is one more thing to sign */
+    g.generate = brn_generate;
+    g.prune = brn_prune_runs;
+    return 1;
+#else
     char path[1200];
     BrnApiVersionFn ver;
     BrnGeneratorVersionFn gen;
@@ -80,6 +85,7 @@ static int load(void)
     SDL_UnloadObject(g.so);
     g.so = NULL;
     return 0;
+#endif
 }
 
 /* capi.h BrnRead over the disc image the game plays (its own handle on this thread: an ISO or a CHD) */

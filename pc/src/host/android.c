@@ -3,23 +3,19 @@
  * (android/app/src/main/java/org/libsdl/app, ours: de/cvxenhanced/recvx/RecvxActivity.java) calls SDL_main on its thread.
  *
  * - Files: settings, saves, mods and the log live in the app's folder on the shared storage (getExternalFilesDir:
- *   Android/data/<app id>/files, reachable over USB), the current directory from android_home on.
+ *   Android/data/<app id>/files, reachable over USB), the current directory from mobile_home on.
  * - The disc image is the player's file, chosen through the system's file picker (ACTION_OPEN_DOCUMENT; SDL's file
  *   dialog); its content:// URI is kept in recvx.ini and the activity keeps the read permission across starts.
  *   Only the disc's grant is kept (RecvxActivity.keep: a ZIP's is for this run, so the system's cap on grants never drops
  *   the disc's). pc_fopen opens such a URI here: one file descriptor per URI from the ContentResolver (through SDL), shared by every
  *   FILE* opened on it, each with its own position (funopen64 over pread), so the game thread, the audio streams and the
  *   movie player read the disc at once as they do from a path.
- * - Lifecycle: going to the background pauses the game thread at its next vblank (SDL already stops the render thread
- *   and the audio), coming back lets it go on. A lost GL context (SDL made a new one) goes to gs_context_reset.
- * - The back button presses Select (in a game: the PAUSE menu; a text field: Esc, lobby_io.c); so does a tap in the screen's top right corner with Touch
- *   Controls off (the on-screen pad, touch.c, has a Select of its own).
+ * - A lost GL context (SDL made a new one) goes to gs_context_reset.
+ * The background and the back button: mobile.c.
  */
 #define _BSD_SOURCE   /* funopen64 */
 #include "ps2_platform.h"
-#include "touch.h"
-#include "lobby.h"
-#include "settings.h"
+#include "mobile.h"
 #include "bigcores.h"
 #include <SDL3/SDL.h>
 #include <android/log.h>
@@ -38,7 +34,7 @@
 /* the app's folder (NULL: none). SDL's file functions (SDL_GetPathInfo, SDL_CreateDirectory, SDL_EnumerateDirectory,
    SDL_IOFromFile, ...) take a relative path from the app's internal folder (getFilesDir), not from the working
    directory: save/ (host.c home_dir) and mods/ (RECVX_MODS, read wherever the mods are) become absolute paths here */
-const char* android_home(void)
+const char* mobile_home(void)
 {
     const char* d = (SDL_GetAndroidExternalStorageState() & SDL_ANDROID_EXTERNAL_STORAGE_WRITE) ? SDL_GetAndroidExternalStoragePath() : NULL;
     if (!d) d = SDL_GetAndroidInternalStoragePath();   /* (no shared storage mounted: the app's private folder) */
@@ -148,48 +144,14 @@ FILE* android_fopen_uri(const char* uri, const char* mode)
     return f;
 }
 
-/* ---------------------------------------------------------------- lifecycle and the controller-less presses */
-
-static SDL_AtomicInt in_background;
-static SDL_AtomicInt select_presses;   /* back button and corner tap presses so far (android_pad_bits holds Select for each) */
-
-static void press_select(void) { SDL_AddAtomicInt(&select_presses, 1); }
-
-/* any thread SDL sends events from (SDL's own and the activity's, the lifecycle ones on the render thread just before
-   it blocks): before the event queue, so the pause holds while the render thread waits */
-static bool SDLCALL watch(void* ud, SDL_Event* e)
-{
-    (void)ud;
-    switch (e->type) {
-    case SDL_EVENT_WILL_ENTER_BACKGROUND: SDL_SetAtomicInt(&in_background, 1); host_log("android: background, the game pauses\n"); break;
-    case SDL_EVENT_DID_ENTER_FOREGROUND: SDL_SetAtomicInt(&in_background, 0); host_log("android: foreground\n"); break;
-    case SDL_EVENT_KEY_DOWN:   /* Back: the top layer first (a text field: lobby_io.c cancels it; an F window: overlay.cpp closes it; the
-                                  touch layout editor: overlay.cpp ends it), else Select */
-        if (e->key.scancode == SDL_SCANCODE_AC_BACK && !e->key.repeat && !g_lobby_io.text_on && !overlay_windows_open() && !touch_editing()) press_select();
-        break;
-    case SDL_EVENT_FINGER_DOWN:   /* the top right corner, with Touch Controls off (the on-screen pad has a Select of its own: touch.c) */
-        if (e->tfinger.x >= 0.88f && e->tfinger.y <= 0.15f && !g_touch.mode && !touch_editing() && !g_lobby_io.text_on) press_select();   /* (not the editor's own controls there, not a text field) */
-        break;
-    }
-    return true;
-}
-
-/* main(), before SDL_Init: the hints SDL reads at start */
-void android_init(void)
-{
-    SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");   /* back: a key event (Select), not the activity's end */
-    SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
-}
-/* main(), after SDL_Init */
-void android_start(void) { SDL_AddEventWatch(watch, NULL); }
-
+/* ---------------------------------------------------------------- the cores */
 /* The game thread and the render thread, at their start: kept off the slowest cores (a mask of the others; not a priority,
    that stays normal). On the tablet (Snapdragon 7s Gen 2: 4 Cortex-A78 + 4 Cortex-A55) the scheduler, seeing the game
    thread busy ~9 ms of each 33 ms game frame, put it on a little core for 7-13 % of the frames, where a frame's work takes
    ~3 times as long: the slowest 1 % of the frames took 23-43 ms (the worst 42-63), over the game frame; kept on the big
    cores 11-16 ms (the worst 13-17), the mean a little lower. The render thread spent up to two thirds of its cycles on
    one and missed in-between images for it. Which cores: bigcores.h; the capacities are the kernel's (cpu_capacity, else
-   the highest clock). Set again every 2 to 4 seconds (android_pause_gate): moving the app between the system's core sets, as
+   the highest clock). Set again every 2 to 4 seconds (android_big_cores_again): moving the app between the system's core sets, as
    on the way to the background and back, resets a thread's mask on older kernels, and the way back does it some time
    after the app is told that it is in front. Test aid RECVX_BIG_CORES=0: not done, 1: the game thread only. */
 static unsigned long big_mask;   /* 0: none (not done) */
@@ -232,38 +194,13 @@ void android_big_cores(void)
     if (want != 1) { render_tid = gettid(); big_cores_set(0, "render"); }
 }
 
-/* game thread, at each vblank wait (kernel.c): held while the app is in the background */
-void android_pause_gate(void)
-{
-    static unsigned n;
-    if (++n % 120 == 0) { big_cores_set(0, NULL); if (render_tid) big_cores_set(render_tid, NULL); }   /* (android_big_cores) */
-    while (SDL_GetAtomicInt(&in_background)) SDL_Delay(20);   /* ponytail: polled; a condition variable if 20 ms of wake-up ever matter */
-}
+void android_big_cores_again(void) { big_cores_set(0, NULL); if (render_tid) big_cores_set(render_tid, NULL); }   /* game thread (mobile_pause_gate) */
 
-/* game thread (pad.c): the DS2 bits the back button and the corner tap hold: Select for two game frames from a press (by
-   game frames, not time: a slow frame does not eat the press) */
-uint64_t gs_frame_count(void);
-uint32_t android_pad_bits(void)
-{
-    static int seen;
-    static uint64_t until;
-    int n = SDL_GetAtomicInt(&select_presses);
-    uint64_t f = gs_frame_count();
-    if (n != seen) { seen = n; until = f + 2; }
-    return f < until ? 1u /* Select */ : 0;
-}
-
-/* the renderer's re-upload after SDL replaced a lost GL context (gs_gl.c, OpenGL ES work) */
+/* the renderer's re-upload after SDL replaced a lost GL context (gs_gl.c, OpenGL ES work); main thread */
 void gs_context_reset(void) __attribute__((weak));
 extern SDL_GLContext g_gl;
-
-/* main thread, every event host_pump_events takes */
-void android_event(const SDL_Event* e)
+void android_context_lost(void)
 {
-    /* the app goes to the background: the system may end it there without a quit, so a settings change still due is written
-       now (SDL pumps these once more before it blocks) */
-    if (e->type == SDL_EVENT_WILL_ENTER_BACKGROUND || e->type == SDL_EVENT_DID_ENTER_BACKGROUND) settings_flush();
-    if (e->type != SDL_EVENT_RENDER_DEVICE_RESET) return;
     g_gl = SDL_GL_GetCurrentContext();
     host_log("android: the GL context was lost and made again\n");
     if (gs_context_reset) gs_context_reset();
