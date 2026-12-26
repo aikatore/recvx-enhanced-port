@@ -430,7 +430,11 @@ void cheat_game_exit(void) { warp_sound = warp_mnw = 0; nsite = recording = 0; k
    The room file is RM_<stage><room><case>: a door's script picks the case (RoomCaseNo) before it calls the
    door, a warp has none of its own. It loads `rcase` (the co-op host's), or our case as it is, as the room
    has it; else the room's first case. A case only another room has (the prison yard 0/3 has two, 0/10 one)
-   was a file the loader waited for for good: stuck in the load screen. */
+   was a file the loader waited for for good: stuck in the load screen.
+   Out of a scene whose skip was just asked for: the request goes. A door leaves the scene's events standing still
+   (sp_flg), but the room's per-frame script answers the request during the fade, and the scene's end opens the scene's
+   own door (9/37 to 9/36) or starts its movie (9/36): a second transition across the first, after which the new room
+   drew the old one's freed objects (a crash in bhDrawObjItm, njCnkCsUvh; pc/tools/retry_check.sh). */
 int GetFileSize(char* FileName);   /* gdlib.c: 0 when neither the disc nor the mods folder has it */
 static int room_case_exists(int stg, int rom, int c)
 {
@@ -458,6 +462,7 @@ void cheat_room_warp(int stg, int rom, int pos, int rcase)
     sys->rcase = (char)rcase;
     plp->mnwP = plp->mnwPb;
     warp_sound = warp_mnw = 1;
+    sys->cb_flg &= ~0x10000000;
     bhSetDoorDemo(0, stg, rom, pos, 255);
 }
 void cheat_warp_arrive(void)
@@ -487,10 +492,12 @@ static void teleport(int stg, int rom, int pos, int rcase)
    runs, or the continue's game is not there yet): the door never ran, stuck for good. Nor before the player's first step in
    a new game (mode0 0: bhSetPlayer is still to come): the next room's bhInitRoomChangePlayer sets mode0 1, and the player
    stays without flg 0x1 until the next new game (its lighter gave no light in any room: bhControlLight turns off a light
-   whose holder is not there) */
+   whose holder is not there). Nor in the title's attract demo (ss_flg 0x400000): the player's button that ends it, on the
+   frame between the room's end of load and its entry script, leaves the enemies without their first step (sp_flg 0x20),
+   which the demos' three rooms get by with but not every room (0/7's script on a zombie without its link: a crash) */
 static int teleport_refused(void)
 {
-    return !plp->mode0 || (sys->gm_flg & 0x9) || !(sys->ts_flg & 0x4000) || (sys->cb_flg & 0x1) || (sys->stg_no == 5 && sys->rom_no == 50);
+    return !plp->mode0 || (sys->gm_flg & 0x9) || !(sys->ts_flg & 0x4000) || (sys->cb_flg & 0x1) || (sys->ss_flg & 0x400000) || (sys->stg_no == 5 && sys->rom_no == 50);
 }
 
 /* RECVX_MONKEY=seed[:pace] (pc/tools/playtest.py): a random player for crash hunting. Its own generator from the seed (the game's
