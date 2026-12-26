@@ -500,15 +500,17 @@ static int teleport_refused(void)
     return !plp->mode0 || (sys->gm_flg & 0x9) || !(sys->ts_flg & 0x4000) || (sys->cb_flg & 0x1) || (sys->ss_flg & 0x400000) || (sys->stg_no == 5 && sys->rom_no == 50);
 }
 
-/* RECVX_MONKEY=seed[:pace] (pc/tools/playtest.py): a random player for crash hunting. Its own generator from the seed (the game's
+/* RECVX_MONKEY=seed[:pace[:walk]] (pc/tools/playtest.py): a random player for crash hunting. Its own generator from the seed (the game's
    random numbers are left alone): random pad input (monkey_pad, read by pad.c and tps_input.c; also in the title and the
    menus), and in game every few frames (pace: the longest wait, default 150) something a player or a room can do: a teleport
    to any room, entry and case (or back to the last room), the player put before one of the room's doors with the action
    button pressed, enemies, health down to a game over and back, a retry point, weapons, saving, loading, the item box, the
-   character played or shown, cutscene skips, the full-screen distortion. Logged as "monkey: ..." lines. */
+   character played or shown, cutscene skips, the full-screen distortion. Logged as "monkey: ..." lines. walk 1: only what a
+   player walking through the rooms does (doors, fights, no menus, no teleports), so two of them in co-op meet; +2: dying too; +4: with enemies of the F2 spawner */
 static uint32_t mk_rng[2];   /* 0 the pad's, 1 the game's */
 static unsigned int mk_seed;
 static int mk_pace = -1;     /* 0: off */
+static int mk_walk;
 static int mk_press;         /* reports for which the action button is pressed now and then */
 static int mk_begun;         /* a game was played: three of four seeds leave the title to RECVX_INPUT's NEW GAME before */
 static int mk_skip;          /* reports for which START is up, then pressed (a cutscene skip) */
@@ -526,7 +528,7 @@ static int monkey_on(void)
         unsigned int seed = 0;
         int pace = 150;
         mk_pace = 0;
-        if (e && sscanf(e, "%u:%d", &seed, &pace) >= 1) {
+        if (e && sscanf(e, "%u:%d:%d", &seed, &pace, &mk_walk) >= 1) {
             mk_seed = seed;
             mk_rng[0] = seed * 2654435761u | 1; mk_rng[1] = seed * 2246822519u | 1;
             mk_pace = pace < 1 ? 1 : pace;
@@ -551,7 +553,7 @@ int monkey_pad(int advance, uint32_t* buttons, float* stick)
     if (!mk_begun && (mk_seed & 3)) return 0;
     if (advance && --left < 0) {
         left = mk_rand(0, 4) ? mk_rand(0, 12) : mk_rand(0, 60);
-        held = act[mk_rand(0, (int)(sizeof(act) / sizeof(act[0])))];
+        held = act[mk_rand(0, mk_walk ? 13 : (int)(sizeof(act) / sizeof(act[0])))];   /* (13: up to the menus' buttons) */
         if (mk_rand(0, 3)) held |= mk_rand(0, 3) ? UP : 1u << (4 + mk_rand(0, 4));
         if (!mk_rand(0, 3)) held |= mk_rand(0, 2) ? LEFT : RIGHT;
         for (int i = 0; i < 4; i++) st[i] = mk_rand(0, 3) ? 0.0f : mk_rand(0, 3) ? (float)(mk_rand(0, 201) - 100) / 100.0f : (float)(mk_rand(0, 3) - 1);
@@ -577,6 +579,7 @@ static void monkey_frame(int clock)   /* a game frame of a game in play */
     if (--wait > 0) return;
     wait = 1 + mk_rand(1, mk_rand(1, 4) ? mk_pace : (mk_pace + 9) / 10);   /* (now and then several at once) */
     what = mk_rand(1, 100);
+    if (mk_walk) what = what < 72 ? 36 + mk_rand(1, 20) : what < 82 ? (mk_walk & 4 ? 62 : 76) : what < 96 || !(mk_walk & 2) ? 76 : 70;   /* doors; an enemy (4); health back; little health or none (2) */
     if (what < 36 && tp_count()) {
         if (teleport_refused()) { wait = 1 + mk_rand(1, 10); return; }
         i = what < 10 && last_i >= 0 ? last_i : mk_rand(1, tp_count());
