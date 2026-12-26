@@ -24,7 +24,7 @@ static int resp(const char* r, const char* want)   /* want NULL: refused */
 static const struct { const char *plat, *tail; } archs[] = {
     {"-linux-i686", ".tar.gz"}, {"-linux-x86_64", ".tar.gz"}, {"-linux-arm64", ".tar.gz"},
     {"-windows-x86", ".zip"}, {"-windows-x64", ".zip"}, {"-windows-arm64", ".zip"},
-    {"-android-arm64_experimental", ".apk"}, {"-macos-arm64", ".dmg"},
+    {"-android-arm64_experimental", ".apk"}, {"-macos-arm64", ".dmg"}, {"-ios-arm64", ".ipa"},
 };
 #define NARCH (int)(sizeof(archs) / sizeof(archs[0]))
 
@@ -116,7 +116,7 @@ static void package_names(const char* root)
             n++;
         }
     }
-    CHECK(n == NARCH - 2);   /* every desktop name of the table is made, Android is CI's, macOS package_macos.sh's */
+    CHECK(n == NARCH - 3);   /* every desktop name of the table is made, Android is CI's, macOS and iOS package_macos.sh's and package_ios.sh's */
     CHECK(strstr(ci, "recvx-enhanced-port-$ver-android-arm64_experimental.apk") != NULL);
     {   /* the desktop archives CI releases: its package.sh option and the archive that option makes */
         static const char* const rel[][2] = {

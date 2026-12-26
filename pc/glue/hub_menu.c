@@ -152,7 +152,7 @@ static void setup_text(const HubSetup* s, char* o, int n)
 
 static const char* plat_text(int plat)   /* the host's system (names: not translated) */
 {
-    static const char* const os[] = { "?", "Windows", "Linux", "Android", "macOS" };
+    static const char* const os[] = { "?", "Windows", "Linux", "Android", "macOS/iOS" };
     return os[(plat & 15) < 5 ? plat & 15 : 0];
 }
 

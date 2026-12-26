@@ -73,6 +73,7 @@ int  touch_editing(void);                       /* the editor is up: the control
 int  touch_edit_sel(void);                      /* the selected control (TC_*), -1 none */
 void touch_edit_done(void);                     /* main thread: its DONE (also Esc, Back, a controller's B / Back / Start, a right click: overlay.cpp) */
 int  overlay_windows_open(void);                /* overlay.cpp: an F window is open (over the editor and the game: Back closes it first) */
+int  overlay_covers(float x, float y);         /* overlay.cpp: one of them is at this point (SDL window coordinates) */
 int  touch_hidden(int ctl);                     /* the player hid it */
 int  touch_scale(int ctl);                      /* its size, percent of the Size setting */
 void touch_edit_ui(TouchCtl* b);                /* the editor's buttons (TE_N pills) */

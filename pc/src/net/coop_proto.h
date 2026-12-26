@@ -236,11 +236,11 @@ typedef struct PoseExt {                /* lobby extension: in the first datagra
                                            any other value, or none: chr, the character played */
 } PoseExt;
 enum { ITEMS_NEW, ITEMS_SAVE, ITEMS_HOST, ITEMS_CURRENT };   /* PoseExt.items */
-enum { COOP_OS_UNKNOWN, COOP_OS_WINDOWS, COOP_OS_LINUX, COOP_OS_ANDROID, COOP_OS_OTHER };   /* PoseExt.plat & 15; OTHER is macOS, nothing else is left */
+enum { COOP_OS_UNKNOWN, COOP_OS_WINDOWS, COOP_OS_LINUX, COOP_OS_ANDROID, COOP_OS_OTHER };   /* PoseExt.plat & 15; OTHER is macOS and iOS, no value is left for a second one */
 enum { COOP_ARCH_UNKNOWN, COOP_ARCH_I686, COOP_ARCH_X86_64, COOP_ARCH_ARM64, COOP_ARCH_OTHER };   /* PoseExt.plat >> 4 */
 #define COOP_CAP_BIORAND_GEN 1          /* PoseExt.caps: it generates BioRand packs (biorand.h BIORAND_GENERATES; not Android) */
 #define COOP_CAPS_ALL COOP_CAP_BIORAND_GEN
-const char* coop_os_name(int plat);     /* "Windows", "Linux", "Android", "macOS" ("" unknown) */
+const char* coop_os_name(int plat);     /* "Windows", "Linux", "Android", "macOS/iOS" ("" unknown) */
 const char* coop_arch_name(int plat);   /* "i686", "x86_64", "arm64", "other" ("" unknown) */
 enum { REC_UNKNOWN, REC_NONE, REC_HAVE, REC_OFF };   /* PoseExt.rec: not known yet (or a guest), no saved items for you, some,
                                                          the host keeps none ("Remember partner inventories" off) */

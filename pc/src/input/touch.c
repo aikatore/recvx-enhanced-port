@@ -664,9 +664,9 @@ int touch_event(const void* ev)
         if (e->type == SDL_EVENT_FINGER_DOWN) {   /* (+ 1: 0 is a free slot) */
             Finger* f;
             int lw, lh;
-            if (!shown()) break;
-            finger_down(e->tfinger.fingerID + 1, x, y);
             SDL_GetWindowSize(g_window, &lw, &lh);
+            if (!shown() || overlay_covers(e->tfinger.x * lw, e->tfinger.y * lh)) break;
+            finger_down(e->tfinger.fingerID + 1, x, y);
             if ((f = finger_of(e->tfinger.fingerID + 1))) f->wx = e->tfinger.x * lw, f->wy = e->tfinger.y * lh;
         }
         else if (e->type == SDL_EVENT_FINGER_MOTION) finger_move(e->tfinger.fingerID + 1, x, y);
@@ -699,7 +699,7 @@ int touch_event(const void* ev)
         if (d) {
             to_screen(px * k, py * k, &x, &y);
             twin_pad = g_touch.mode && pad_game_input_enabled() && (m == TM_PLAY || m == TM_LOOK || hit_as(x, y, 1) >= 0);
-            if (!pad_game_input_enabled() && shown() && hit_as(x, y, 1) >= 0) twin_pad = 1;   /* (the F key over an overlay window) */
+            if (!pad_game_input_enabled() && shown() && hit_as(x, y, 1) >= 0 && !overlay_covers(px, py)) twin_pad = 1;   /* (the F key beside an overlay window) */
         }
         if (sim && (d || u)) host_log("touch: frame %llu mouse twin %s at %.0f %.0f: %s\n", (unsigned long long)gs_frame_count(), d ? "down" : "up", px, py, twin_pad ? "the pad's" : "a click");
         if (twin_pad) { if (u) twin_pad = 0; return 1; }

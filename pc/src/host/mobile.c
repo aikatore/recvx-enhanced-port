@@ -27,7 +27,7 @@ static bool SDLCALL watch(void* ud, SDL_Event* e)
     (void)ud;
     switch (e->type) {
     case SDL_EVENT_WILL_ENTER_BACKGROUND:
-        SDL_SetAtomicInt(&in_background, 1);
+        if (SDL_SetAtomicInt(&in_background, 1)) break;   /* (iOS tells twice, for the app and for its scene) */
         host_log("app: background, the game pauses\n");
 #ifdef RECVX_IOS
         audio_hold(1);
@@ -35,7 +35,7 @@ static bool SDLCALL watch(void* ud, SDL_Event* e)
 #endif
         break;
     case SDL_EVENT_DID_ENTER_FOREGROUND:
-        SDL_SetAtomicInt(&in_background, 0);
+        if (!SDL_SetAtomicInt(&in_background, 0)) break;
         host_log("app: foreground\n");
 #ifdef RECVX_IOS
         audio_hold(0);

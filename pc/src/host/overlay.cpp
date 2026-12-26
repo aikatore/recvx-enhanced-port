@@ -32,6 +32,7 @@ extern "C" {
 #include <SDL3/SDL.h>
 #include "mobile.h"
 #include <imgui.h>
+#include <imgui_internal.h>   /* FindHoveredWindowEx */
 #include <imgui_impl_sdl3.h>
 #include <imgui_impl_opengl3.h>
 #include <ctype.h>
@@ -108,6 +109,15 @@ void overlay_init(void* window, void* gl_context)
 }
 
 extern "C" int overlay_windows_open(void) { return visible || cheats_visible || coop_visible || import_visible || devcine_visible; }
+/* an F window (or its list) is at that point of the window: a touch there is the F window's, not the on-screen pad's under it (a screen
+   that is not wide: the F key lies under the windows' close button and scroll bar) */
+extern "C" int overlay_covers(float x, float y)
+{
+    ImGuiWindow* w = NULL;
+    if (!ready || !overlay_windows_open()) return 0;
+    ImGui::FindHoveredWindowEx(ImVec2(x, y), true, &w, NULL);
+    return w != NULL;
+}
 
 int overlay_event(const void* e)
 {
