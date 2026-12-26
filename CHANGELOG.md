@@ -43,6 +43,7 @@
 - **Crashes**: fixed rare crashes when saving, loading or reading a document, when an Armored Knight and a Monster
   Steve were in the same room, and when a Giant Black Widow was added to a room with Black Widows. If the game has to
   stop because of an error, it now shows a message instead of just closing.
+- **Crashes**: the game could crash when an enemy grabbed or killed you just as you were leaving a room.
 - **Battle Game**: pressing the action button in some rooms no longer shows a broken message that never ends.
 - **Co-op**: with Follow Host, the game could crash when the host changed rooms just as you opened the map or the
   inventory. It could also crash when the host left the room while a Hunter was jumping, and crash or stay black when
