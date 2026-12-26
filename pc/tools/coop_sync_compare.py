@@ -2,7 +2,7 @@
 """coop_sync_compare.py HOSTLOG GUESTLOG [--samples 4]: do both games of a co-op session agree?
 
 Compares the "coop: sync" lines (RECVX_COOP_SYNC=n on both sides, coop_glue.c sync_trace) of the same host frame and lists each
-difference that stayed for --samples lines in a row (shorter ones are on their way): shared flag bits, the partner's room, and
+difference that stayed for --samples lines in a row with both players in control (shorter ones are on their way): shared flag bits, the partner's room, and
 with both in one room and nothing stopping either game, enemies missing, dead on one side only, with other health or more than
 15 units apart. Exit 1 with any. --self-test: the comparison itself."""
 import argparse, re, sys
@@ -44,7 +44,8 @@ def differ(h, g):
             elif a[0] != b[0]: d['enemy %d type' % s] = '%s and %s' % (a[0], b[0])
             elif a[4] != b[4]: d['enemy %d dead' % s] = '%s and %s' % (a, b)
             elif not a[4] and a[5] != b[5]: d['enemy %d hidden' % s] = '%s and %s' % (a, b)
-            elif not a[4] and a[3] != b[3]: d['enemy %d health' % s] = '%s and %s' % (a, b)
+            elif not a[4] and not a[5] and a[3] != b[3]:   # (hidden ones get the runner's with their first state)
+                d['enemy %d health' % s] = '%s and %s' % (a, b)
             elif not a[4] and not a[5] and max(abs(a[1] - b[1]), abs(a[2] - b[2])) > 15: d['enemy %d place' % s] = '%s and %s' % (a, b)
     return d
 
@@ -54,6 +55,7 @@ def compare(ht, gt, samples):
     both = sorted(set(h) & set(g))
     open_, out = {}, []
     for f in both + [None]:
+        if f is not None and (h[f]['busy'][0] or g[f]['busy'][0]): continue   # (a scene, screen or door: what came is taken after it)
         now = differ(h[f], g[f]) if f is not None else {}
         for k in [k for k in open_ if k not in now]:
             first, last, n, text, room = open_.pop(k)
