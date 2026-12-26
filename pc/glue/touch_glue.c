@@ -126,6 +126,8 @@ static int game_mode(void)
 
 /* what a gamepad input (binding code) does now: the first row bound to it that does something, cut to its first action
    (the modern third-person rows first while they play: they take their buttons over) */
+static const int act_code[TC_N] = { [TC_L1] = 1 + 9 /* leftshoulder */, [TC_R1] = 1 + 10, [TC_L2] = BIND_AXIS + 4 * 2, [TC_R2] = BIND_AXIS + 5 * 2,
+                                    [TC_R3] = 1 + 8 /* rightstick */, [TC_START] = 1 + 6, [TC_SELECT] = 1 + 4 /* back */ };
 static const char* action(int code, char* buf, int n)
 {
     const char* none = tr("Not used");
@@ -141,6 +143,13 @@ static const char* action(int code, char* buf, int n)
                     }
     buf[0] = 0;
     return buf;
+}
+
+/* overlay.cpp deck_draw (main thread; it only reads): the word under a control of the deck, "" none */
+const char* pc_touch_action(int ctl, char* buf, int n)
+{
+    buf[0] = 0;
+    return act_code[ctl] ? action(act_code[ctl], buf, n) : buf;
 }
 
 static void text_c(float cx, float y, const char* s, float sc, unsigned argb) { pc_ui_text(cx - pc_ui_text_w(s, sc) / 2, y, s, sc, argb); }
@@ -218,8 +227,6 @@ static void pill(const TouchCtl* c, const char* name, const char* act, int act_a
 /* control i at c (held: down, the stick's knob dx, dy); acts: the words under the buttons */
 static void draw_ctl(int i, const TouchCtl* c, int down, float dx, float dy, int mode, float s, int acts)
 {
-    static const int code[TC_N] = { [TC_L1] = 1 + 9 /* leftshoulder */, [TC_R1] = 1 + 10, [TC_L2] = BIND_AXIS + 4 * 2, [TC_R2] = BIND_AXIS + 5 * 2,
-                                    [TC_R3] = 1 + 8 /* rightstick */, [TC_START] = 1 + 6, [TC_SELECT] = 1 + 4 /* back */ };
     static const char* const names[TC_N] = { [TC_L1] = "L1", [TC_R1] = "R1", [TC_L2] = "L2", [TC_R2] = "R2", [TC_R3] = "R3",
                                              [TC_START] = "START", [TC_SELECT] = "SELECT" };
     char buf[96];
@@ -249,7 +256,7 @@ static void draw_ctl(int i, const TouchCtl* c, int down, float dx, float dy, int
     case TC_R3:
         body(c, down, 1);
         text_c(c->x, c->y - 8 * ts, "R3", 0.5f * ts, col(1, 0xFFFFFF));
-        if (acts) text_c(c->x, c->y - c->w - 15 * s, action(code[i], buf, sizeof(buf)), 0.4f * s, col(1, 0xFFFFFF));
+        if (acts) text_c(c->x, c->y - c->w - 15 * s, action(act_code[i], buf, sizeof(buf)), 0.4f * s, col(1, 0xFFFFFF));
         break;
     case TC_FKEY:
         body(c, down || touch_fmenu(), 1);
@@ -269,7 +276,7 @@ static void draw_ctl(int i, const TouchCtl* c, int down, float dx, float dy, int
         pill(c, tr("BACK"), NULL, 0, down, ts, 0);
         break;
     default:
-        pill(c, names[i], acts ? action(code[i], buf, sizeof(buf)) : NULL, i == TC_L2 || i == TC_R2, down, ts, 0);
+        pill(c, names[i], acts ? action(act_code[i], buf, sizeof(buf)) : NULL, i == TC_L2 || i == TC_R2, down, ts, 0);
     }
 }
 
@@ -282,7 +289,7 @@ static void draw_editor(const TouchCtl* c, float l, float r, float s)
     float ty;
     char buf[TR_TEXT_MAX];
     pc_ui_rrect(l, 0, r, 480, 0, 0x90000000, Z - 0.05f);
-    for (int i = 0; i < TC_EDIT_N; i++) {
+    if (!touch_upright_now()) for (int i = 0; i < TC_EDIT_N; i++) {   /* (upright they are on the deck: overlay.cpp) */
         alpha = touch_hidden(i) ? 0.3f : 0.95f;
         if (i == sel) {   /* the outline */
             if (c[i].h) pc_ui_rring(c[i].x - c[i].w / 2 - 5, c[i].y - c[i].h / 2 - 5, c[i].x + c[i].w / 2 + 5, c[i].y + c[i].h / 2 + 5, c[i].h / 2 + 5, 3.5f, 0xFFFFD040, Z);
@@ -333,7 +340,7 @@ void pc_frame_2d(void)
     pc_options_buttons = 0;
     touch_set_mode(mode, ok < 0 ? 0x4000 | 0x8 /* Cross, Start */ : (unsigned)ok, skip < 0 ? 0 : (unsigned)skip, cancel < 0 ? 0x2000 /* Circle */ : (unsigned)cancel,
                    pc_in_game() && g_tps.pad_play, back);
-    if (!touch_visible(&mode)) return;
+    if (!touch_visible(&mode) || (touch_upright_now() && !touch_editing())) return;   /* (upright: overlay.cpp deck_draw) */
     tex_list = Ps2_current_texlist; tex_no = Ps2_current_texno; tex_mem = Ps2_current_texmemlist; tex_now = Ps2_now_tex; tex_g = Ps2_current_gindex;
     l = 320.0f - 320.0f * pc_hor_scale();
     r = 320.0f + 320.0f * pc_hor_scale();

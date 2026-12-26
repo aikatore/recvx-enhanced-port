@@ -16,6 +16,7 @@
 #include "textures.h"
 #include "hdpack.h"
 #include "../host/prof.h"
+#include "../host/touch.h"
 #include "stream.h"
 #include "../ps2_platform.h"
 #include "../render/gl_loader.h"
@@ -860,7 +861,7 @@ static float auto_scale(void)
        RECVX_AUTO_SCALE_MAX (test aid): another cap */
     static float cap;
     int ww, wh;
-    float s;
+    float s, x, y, k;
     if (!cap) {
         const char* e = SDL_getenv("RECVX_AUTO_SCALE_MAX");
 #ifdef RECVX_MOBILE
@@ -871,6 +872,8 @@ static float auto_scale(void)
         if (e && SDL_atof(e) >= 1 && SDL_atof(e) <= 8) cap = (float)SDL_atof(e);
     }
     SDL_GetWindowSizeInPixels(g_window, &ww, &wh);
+    if (wh > ww * 3 / 4 && (g_config.aspect != ASPECT_STRETCH || touch_upright(ww, wh, &x, &y, &k))) wh = ww * 3 / 4;   /* the picture's
+        lines, not the bars' or the touch deck's */
     s = floorf((float)wh / 448.0f + 0.5f);
     return s < 1.0f ? 1.0f : s > cap ? cap : s;
 }
@@ -2771,6 +2774,7 @@ static void gs_native_cache_upload(void)
    the whole widened target (dw = 640 + margins wide) for hor+ */
 static void display_rect(int ww, int wh, int* vx, int* vy, int* vw, int* vh, float* dw)
 {
+    float ux, uy, uk;
     *dw = 640.0f;
     *vw = (int)(wh * 4.0f / 3.0f); *vh = wh;
     if (*vw > ww) { *vw = ww; *vh = (int)(ww * 3.0f / 4.0f); }
@@ -2781,7 +2785,11 @@ static void display_rect(int ww, int wh, int* vx, int* vy, int* vw, int* vh, flo
         *vw = (int)(wh * a + 0.5f); *vh = wh;
         if (*vw > ww) { *vw = ww; *vh = (int)(ww / a + 0.5f); }
     }
-    *vx = (ww - *vw) / 2; *vy = (wh - *vh) / 2;
+    *vx = (ww - *vw) / 2; *vy = wh - *vh - (wh - *vh) / 2;   /* (from the top; an odd line is above) */
+    if (touch_upright(ww, wh, &ux, &uy, &uk)) {   /* 4:3 at the top, the touch deck below it (touch.h) */
+        *dw = 640.0f;
+        *vx = (int)ux; *vy = (int)uy; *vw = (int)(640 * uk); *vh = (int)(480 * uk);
+    }
 }
 
 /* window pixel (from the top left) -> the game's 2D screen space (0..640 x 0..480, hor+
@@ -2815,7 +2823,7 @@ static void draw_display(GLuint tex, int rt_vw, int rt_vh, int dith)
         float dw, dh = 480.0f;
         int vx, vy, vw, vh;
         display_rect(ww, wh, &vx, &vy, &vw, &vh, &dw);
-        glViewport(vx, vy, vw, vh);
+        glViewport(vx, wh - vy - vh, vw, vh);   /* (GL counts from the bottom) */
         dith = !!dith;
         glUseProgram(present_progs[dith]);
         glActiveTexture(GL_TEXTURE0);

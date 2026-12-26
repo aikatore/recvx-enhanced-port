@@ -63,6 +63,35 @@ static ImVec2 dp_size(float w, float h, float x, float y)
     ImVec2 d = ImGui::GetIO().DisplaySize;
     return ImVec2(SDL_min(w * ui_k, d.x - x), SDL_min(h * ui_k, d.y - y));
 }
+/* the upright layout (touch.h) in ImGui's units (iOS: points) */
+static bool upright(float* x, float* y, float* k)
+{
+    int ww = 0, wh = 0;
+    SDL_GetWindowSizeInPixels(win, &ww, &wh);
+    if (!touch_upright(ww, wh, x, y, k)) return false;
+    float d = ImGui::GetIO().DisplaySize.x / ww;
+    *x *= d; *y *= d; *k *= d;
+    return true;
+}
+
+/* F window i (0..3) at x, y with that first size in dp; anew when the device was turned or unfolded (touch). Upright it ends above the
+   deck's F key, whose list closes it as well as its own X */
+static void win_place(int i, float x, float y, float w, float h)
+{
+    static ImVec2 was[4];
+    ImVec2 d = ImGui::GetIO().DisplaySize;
+    ImGuiCond c = touch_available() && was[i].x > 0 && (was[i].x != d.x || was[i].y != d.y) ? ImGuiCond_Always : ImGuiCond_FirstUseEver;
+    was[i] = d;
+    ImGui::SetNextWindowPos(ImVec2(x, y), c);
+    ImGui::SetNextWindowSize(dp_size(w, h, x, y), c);
+    float x0, y0, k;
+    if (upright(&x0, &y0, &k)) {
+        TouchCtl t[TC_N];
+        touch_layout(t, 0, 640);
+        float end = y0 + (t[TC_FKEY].y - t[TC_FKEY].w - 8) * k - y;
+        if (end > y0 + 240 * k) ImGui::SetNextWindowSizeConstraints(ImVec2(0, 0), ImVec2(FLT_MAX, end));   /* (an F key the player moved up: no limit) */
+    }
+}
 extern "C" void overlay_request(int which) { __atomic_store_n(&open_req, which, __ATOMIC_RELEASE); }
 
 void overlay_init(void* window, void* gl_context)
@@ -487,8 +516,7 @@ static void settings_window(void)
     int ww, wh;
     SDL_GetWindowSizeInPixels(win, &ww, &wh);
 
-    ImGui::SetNextWindowPos(ImVec2(20, 20), ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowSize(dp_size(460, 0, 20, 20), ImGuiCond_FirstUseEver);
+    win_place(0, 20, 20, 460, 0);
     char title[160];
     if (ov_rtl()) SDL_snprintf(title, sizeof title, RECVX_VERSION "%s###f1", tr("Resident Evil Code: Veronica X  -  settings (F1)  -  "));
     else SDL_snprintf(title, sizeof title, "%s" RECVX_VERSION "###f1", tr("Resident Evil Code: Veronica X  -  settings (F1)  -  "));
@@ -605,8 +633,7 @@ static float fit_x(float x, float w)
 static void cheat_window(void)
 {
     CheatState* c = &g_cheat;
-    ImGui::SetNextWindowPos(ImVec2(fit_x(500, dp(420)), 20), ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowSize(dp_size(420, 0, 0, 20), ImGuiCond_FirstUseEver);
+    win_place(1, fit_x(500, dp(420)), 20, 420, 0);
     if (!ImGui::Begin(tr("Cheats (F2)"), &cheats_visible)) { ImGui::End(); return; }
     ImGui::Text(tr("%s  HP %d   stage %d  room %d  pos %d"), c->player ? "Chris" : "Claire", c->hp, c->stg, c->rom, c->pos);
     bool b = c->inf_health;
@@ -773,8 +800,7 @@ static void coop_window(void)
 {
     CoopState* c = &g_coop;
     bool off = cs.state == COOP_OFF, changed = false;
-    ImGui::SetNextWindowPos(ImVec2(fit_x(940, dp(420)), 20), ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowSize(dp_size(420, 0, 0, 20), ImGuiCond_FirstUseEver);
+    win_place(2, fit_x(940, dp(420)), 20, 420, 0);
     if (!ImGui::Begin(tr(cs.at_title ? "Co-op lobby (F3)###coop" : "Co-op (F3)###coop"), &coop_visible)) { ImGui::End(); return; }
     auto tr_item = [](void* d, int i) -> const char* { return tr(((const char* const*)d)[i]); };   /* a list's names in the language */
     static const char* loots[] = { "Shared loot", "Individual loot" };
@@ -973,6 +999,8 @@ static float picture(float* x0, float* y0, float* vw, float* vh)
     if (*vw > ds.x) { *vw = ds.x; *vh = ds.x / a; }
     if (g_config.aspect == ASPECT_STRETCH && hs == 1.0f) { *vw = ds.x; *vh = ds.y; }
     *x0 = (ds.x - *vw) * 0.5f; *y0 = (ds.y - *vh) * 0.5f;
+    float k;
+    if (upright(x0, y0, &k)) { *vw = 640 * k; *vh = 480 * k; }
     return hs;
 }
 
@@ -1167,6 +1195,103 @@ static void hud_draw(void)
     }
 }
 
+/* the font has every letter of s (the letters of some languages come from a font of the system, which may be missing: lang_fonts) */
+static bool deck_has(const char* s)
+{
+    for (unsigned c; *s;) {
+        s += ImTextCharFromUtf8(&c, s, NULL);
+        if (c > 127 && !ImGui::GetFont()->IsGlyphInFont((ImWchar)c)) return false;
+    }
+    return true;
+}
+static const char* deck_word(const char* s) { const char* t = tr(s); return deck_has(t) ? t : s; }
+
+/* The deck of the upright layout (touch.h): a calm dark field with the controls, drawn whole at the screen's own resolution. Nothing of the
+   game lies under it, so Style and Opacity (how much of the picture a button covers) do not apply */
+extern "C" const char* pc_touch_action(int ctl, char* buf, int n);   /* touch_glue.c */
+static void deck_draw(void)
+{
+    static const char* const names[TC_N] = { "", "", "", "", "", "L1", "R1", "L2", "R2", "R3", "START", "SELECT", "F" };
+    float x0, y0, k, dx, dy;
+    TouchCtl d, c[TC_N];
+    int mode, on = touch_deck(&d), edit = touch_editing();
+    if (!on || !upright(&x0, &y0, &k)) return;
+    ImDrawList* dl = ImGui::GetBackgroundDrawList();
+    ImFont* font = ImGui::GetFont();
+    ImVec2 ds = ImGui::GetIO().DisplaySize;
+    float a = 1, w = 1.5f * k;
+    auto P = [&](float x, float y) { return ImVec2(x0 + x * k, y0 + y * k); };
+    auto C = [&a](unsigned rgb, float m = 1) { return IM_COL32(rgb >> 16, rgb >> 8 & 255, rgb & 255, (int)(255 * a * m)); };
+    auto text = [&](float x, float y, const char* s, float size, float max, ImU32 col) {   /* centred on x, y, smaller if it is wider than max */
+        ImVec2 t = font->CalcTextSizeA(size * k, FLT_MAX, 0, s);
+        float f = t.x > max * k ? max * k / t.x : 1;
+        ImVec2 p = P(x, y);
+        dl->AddText(font, size * k * f, ImVec2(p.x - t.x * f * 0.5f, p.y - t.y * f * 0.5f), col, s);
+    };
+    dl->AddRectFilled(ImVec2(0, P(0, 480).y), ds, IM_COL32(13, 14, 17, 255));
+    if (on < 2) return;
+    touch_visible(&mode);
+    touch_layout(c, 0, 640);
+    tr_overlay(0);   /* (the pad's words are the game's, in its language) */
+    for (int i = 0; i < TC_LOOK; i++) {
+        const TouchCtl* t = &c[i];
+        int live = touch_live(i), down = touch_state(i, &dx, &dy);
+        float r = t->h ? t->h / 2 : t->w;
+        if (edit ? i >= TC_EDIT_N : !live && (touch_hidden(i) || i >= TC_EDIT_N || i == TC_CLOSE || touch_fmenu())) continue;
+        a = edit ? (touch_hidden(i) ? 0.3f : 1) : live ? 1 : 0.35f;   /* (an F window is open: the F key alone takes a touch) */
+        const ImU32 fill = down || (i == TC_FKEY && touch_fmenu()) ? C(0x5A5F6B) : C(0x24272E), rim = C(0x555B68), ink = C(0xD4D7DE);
+        auto body = [&](float x, float y, float r, ImU32 f) { dl->AddCircleFilled(P(x, y), r * k, f, 64); dl->AddCircle(P(x, y), r * k, rim, 64, w); };
+        if (t->h) {
+            ImVec2 p = P(t->x - t->w / 2, t->y - r), q = P(t->x + t->w / 2, t->y + r);
+            dl->AddRectFilled(p, q, fill, r * k);
+            dl->AddRect(p, q, rim, r * k, w);
+        } else if (i == TC_STICK) {
+            float bx = t->x, by = t->y;
+            if (down) touch_stick_base(&bx, &by);
+            body(bx, by, r, C(0x15171B));
+            if (mode == TM_DPAD && !edit)   /* the d-pad's arrows, the held ones lit */
+                for (int j = 0; j < 4; j++) {
+                    float ux = j == 1 ? 1 : j == 3 ? -1 : 0, uy = j == 0 ? -1 : j == 2 ? 1 : 0, m = r * 0.62f, z = r * 0.24f;
+                    dl->AddTriangleFilled(P(bx + ux * (m + z), by + uy * (m + z)), P(bx + ux * (m - z * 0.5f) - uy * z, by + uy * (m - z * 0.5f) + ux * z),
+                                          P(bx + ux * (m - z * 0.5f) + uy * z, by + uy * (m - z * 0.5f) - ux * z), touch_dpad() >> j & 1 ? C(0xFFFFFF) : C(0x7E8494));
+                }
+            else body(bx + dx * r * 0.8f, by + dy * r * 0.8f, r * 0.45f, down ? C(0x5A5F6B) : C(0x2E323B));
+        } else body(t->x, t->y, r, fill);
+        if (edit && i == touch_edit_sel()) {
+            if (t->h) dl->AddRect(P(t->x - t->w / 2 - 5, t->y - r - 5), P(t->x + t->w / 2 + 5, t->y + r + 5), IM_COL32(255, 208, 64, 255), (r + 5) * k, 3 * k);
+            else dl->AddCircle(P(t->x, t->y), (r + 5) * k, IM_COL32(255, 208, 64, 255), 64, 3 * k);
+        }
+        float s = r * 0.42f, sw = r * 0.17f * k, z = (t->h ? r : r * 0.8f) * 0.95f;
+        char buf[96], key[32], name[64];
+        switch (i) {   /* the menus' icons, in their colours */
+        case TC_STICK: break;
+        case TC_CROSS:
+            dl->AddLine(P(t->x - s, t->y - s), P(t->x + s, t->y + s), C(0x8DB2F0), sw);
+            dl->AddLine(P(t->x - s, t->y + s), P(t->x + s, t->y - s), C(0x8DB2F0), sw);
+            break;
+        case TC_CIRCLE: dl->AddCircle(P(t->x, t->y), r * 0.5f * k, C(0xF07A78), 48, sw); break;
+        case TC_SQUARE: dl->AddRect(P(t->x - s, t->y - s), P(t->x + s, t->y + s), C(0xE89CD0), 0, sw); break;
+        case TC_TRIANGLE: dl->AddTriangle(P(t->x, t->y - r * 0.55f), P(t->x + r * 0.54f, t->y + r * 0.38f), P(t->x - r * 0.54f, t->y + r * 0.38f), C(0x5CD0A8), sw); break;
+        case TC_CLOSE: text(t->x, t->y, deck_word("BACK"), z, t->w * 0.8f, ink); break;
+        case TC_FEDIT: text(t->x, t->y, deck_word("Edit Touch Layout"), z, t->w * 0.9f, ink); break;
+        case TC_F1: case TC_F2: case TC_F3: {
+            const int row = B_SETTINGS + i - TC_F1;
+            bind_row_label(row, name, sizeof(name));
+            if (!deck_has(name)) { tr_overlay(1); bind_row_label(row, name, sizeof(name)); tr_overlay(0); }
+            snprintf(buf, sizeof(buf), "%s  %s", bind_code_name(BIND_KB, bind_get(row, BIND_KB, 0), key, sizeof(key)), name);
+            text(t->x, t->y, buf, z, t->w * 0.9f, ink);
+            break;
+        }
+        default:
+            text(t->x, t->y, names[i], z, t->w * 1.6f, ink);
+            pc_touch_action(i, buf, sizeof(buf));   /* what it does now, below it */
+            if (!deck_has(buf)) { tr_overlay(1); pc_touch_action(i, buf, sizeof(buf)); tr_overlay(0); }
+            if (buf[0] && !edit) text(t->x, t->y + r * 1.42f, buf, r * 0.72f, t->h ? t->w * 1.2f : r * 4, C(0x8C92A0));
+        }
+    }
+    tr_overlay(1);
+}
+
 /* the title screen: what a co-op session started from F3 waits for (no hint without one: the menu has MULTIPLAYER) */
 static const char* lobby_hint(void)
 {
@@ -1211,8 +1336,7 @@ static void import_window(void)
         SDL_SetAtomicInt(&picked_src, -1);
         settings_save_later();
     }
-    ImGui::SetNextWindowPos(ImVec2(60, 60), ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowSize(dp_size(820, 560, 60, 60), ImGuiCond_FirstUseEver);
+    win_place(3, 60, 60, 820, 560);
     if (!ImGui::Begin(tr("Import (F9)"), &import_visible)) { ImGui::End(); return; }
     wrapped("%s", tr("Import from your own disc images: character models (Character Model) and languages (Language)."));
     for (int s = 0; s < IMPORT_SOURCES; s++) {
@@ -1340,12 +1464,13 @@ static void import_window(void)
    Italian); the letters of Japanese, Korean, Russian, Turkish and Arabic (its presentation forms: our Arabic texts are in
    display order, lang_shape) come from a font of the system, merged in once such a language is chosen (none found: they
    stay missing) */
+#define MAC_ARIAL "/System/Library/Fonts/Supplemental/Arial.ttf", "/System/Library/Fonts/CoreAddition/Arial.ttf"   /* (macOS, iOS) */
 static void lang_fonts(void)
 {
     static const char* const ar[] = { "C:/Windows/Fonts/tahoma.ttf", "C:/Windows/Fonts/arial.ttf", "C:/Windows/Fonts/segoeui.ttf",
         "/usr/share/fonts/TTF/DejaVuSans.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/dejavu/DejaVuSans.ttf",
         "/usr/share/fonts/noto/NotoSansArabic-Regular.ttf", "/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf",
-        "/system/fonts/NotoNaskhArabic-Regular.ttf", NULL };
+        "/system/fonts/NotoNaskhArabic-Regular.ttf", MAC_ARIAL, NULL };
     static const char* const ja[] = { "C:/Windows/Fonts/meiryo.ttc", "C:/Windows/Fonts/msgothic.ttc", "C:/Windows/Fonts/YuGothM.ttc",
         "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc", "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
         "/usr/share/fonts/google-noto-cjk/NotoSansCJK-Regular.ttc", "/system/fonts/NotoSansCJK-Regular.ttc", NULL };
@@ -1354,7 +1479,7 @@ static void lang_fonts(void)
         "/usr/share/fonts/TTF/NanumGothic.ttf", "/usr/share/fonts/truetype/nanum/NanumGothic.ttf", "/usr/share/fonts/nanum/NanumGothic.ttf",
         "/usr/share/fonts/TTF/gulim.ttf", "/usr/share/fonts/truetype/baekmuk/gulim.ttf", "/system/fonts/NotoSansCJK-Regular.ttc", NULL };
     static const char* const ru[] = { "C:/Windows/Fonts/segoeui.ttf", "C:/Windows/Fonts/arial.ttf", "/usr/share/fonts/TTF/DejaVuSans.ttf",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/dejavu/DejaVuSans.ttf", "/system/fonts/Roboto-Regular.ttf", NULL };
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/dejavu/DejaVuSans.ttf", "/system/fonts/Roboto-Regular.ttf", MAC_ARIAL, NULL };
     static bool done[LANG_COUNT];
     int l = lang_installed(g_lang) ? g_lang : LANG_EN;
     if ((l != LANG_JA && l != LANG_KO && l != LANG_RU && l != LANG_TR && l != LANG_AR) || done[l]) return;   /* (Turkish: ğ ı İ ş, Latin Extended-A) */
@@ -1586,6 +1711,17 @@ static void overlay_frame(void)
 {
     drawn = false;
     if (!ready) return;
+    {   /* readable on large displays: scale text with the window height (1080p = 1x). Before
+           lang_fonts: ImGui picks its default font by it */
+        int ww, wh;
+        SDL_GetWindowSize(win, &ww, &wh);   /* (ImGui's units: pixels, on a Mac's Retina display points) */
+#ifdef RECVX_MOBILE
+        (void)wh;
+        ImGui::GetStyle().FontScaleDpi = ui_k;
+#else
+        ImGui::GetStyle().FontScaleDpi = wh > 1080 ? wh / 1080.0f : 1.0f;
+#endif
+    }
     lang_fonts();
     coop_status_get(&cs);
     placer_poll(cheats_visible);
@@ -1621,20 +1757,14 @@ static void overlay_frame(void)
     }
     bool tag = coop_on && tag_flags && !cs.trade_open && (g_coop.nametag || cs.busy_kind || cs.trade_hint[0]);   /* co-op: the partner is drawn in the frame shown */
     bool ping = g_config.show_ping && coop_on && cs.state == COOP_CONNECTED;   /* co-op: next to the frame rate */
-    if (!visible && !cheats_visible && !coop_visible && !import_visible && !devcine_on && !g_config.show_fps && !g_perf_graph && !ping && !crosshair && !hint && !tag && hud.a0 <= 0.0f && hud.a <= 0.0f) return;
-    {   /* readable on large displays: scale text with the window height (1080p = 1x) */
-        int ww, wh;
-        SDL_GetWindowSize(win, &ww, &wh);   /* (ImGui's units: pixels, on a Mac's Retina display points) */
-#ifdef RECVX_MOBILE
-        (void)wh;
-        ImGui::GetStyle().FontScaleDpi = ui_k;
-#else
-        ImGui::GetStyle().FontScaleDpi = wh > 1080 ? wh / 1080.0f : 1.0f;
-#endif
-    }
+    if (!visible && !cheats_visible && !coop_visible && !import_visible && !devcine_on && !g_config.show_fps && !g_perf_graph && !ping && !crosshair && !hint && !tag && !touch_upright_now() && hud.a0 <= 0.0f && hud.a <= 0.0f) return;
     ImGui_ImplOpenGL3_NewFrame();
     ImGui_ImplSDL3_NewFrame();
     ImGui::NewFrame();
+    float px, py, pw, ph;   /* the game's picture: what belongs to it stays on it */
+    picture(&px, &py, &pw, &ph);
+    float top = touch_upright_now() ? py : 0, bottom = touch_upright_now() ? py + ph : ImGui::GetIO().DisplaySize.y;
+    deck_draw();
     hud_draw();
     if (devcine_on && (dc_list || (dc_list = (DevCine*)SDL_malloc(sizeof(DevCine) * DC_MAX)))) {
         int open, n = devcine_snapshot(dc_list, &open);
@@ -1648,14 +1778,14 @@ static void overlay_frame(void)
     if (import_visible) import_window();
     if (crosshair && hud.crosshair == 1) {   /* first person, the weapon down: a small light dot where the view looks */
         ImDrawList* dl = ImGui::GetForegroundDrawList();
-        ImVec2 c(ImGui::GetIO().DisplaySize.x * 0.5f, ImGui::GetIO().DisplaySize.y * 0.5f);
-        float t = ImGui::GetIO().DisplaySize.y / 400.0f;
+        ImVec2 c(px + pw * 0.5f, py + ph * 0.5f);
+        float t = ph / 400.0f;
         dl->AddCircleFilled(ImVec2(c.x + 1, c.y + 1), t, IM_COL32(0, 0, 0, 120));
         dl->AddCircleFilled(c, t, IM_COL32(230, 230, 230, 150));
     } else if (crosshair) {   /* third person: the screen centre is where the shot goes (tps_glue.c) */
         ImDrawList* dl = ImGui::GetForegroundDrawList();
-        ImVec2 c(ImGui::GetIO().DisplaySize.x * 0.5f, ImGui::GetIO().DisplaySize.y * 0.5f);
-        float s = ImGui::GetIO().DisplaySize.y / 120.0f, g = s * 0.6f, t = s > 8 ? 2.0f : 1.5f;
+        ImVec2 c(px + pw * 0.5f, py + ph * 0.5f);
+        float s = ph / 120.0f, g = s * 0.6f, t = s > 8 ? 2.0f : 1.5f;
         ImU32 col = IM_COL32(255, 60, 40, 220), shadow = IM_COL32(0, 0, 0, 160);
         for (int pass = 0; pass < 2; pass++) {
             ImU32 k = pass ? col : shadow;
@@ -1669,7 +1799,7 @@ static void overlay_frame(void)
     }
     if (tag) name_tag();
     if (hint) {
-        ImGui::SetNextWindowPos(ImVec2(10, ImGui::GetIO().DisplaySize.y - 10), ImGuiCond_Always, ImVec2(0, 1));
+        ImGui::SetNextWindowPos(ImVec2(10, bottom - 10), ImGuiCond_Always, ImVec2(0, 1));
         ImGui::SetNextWindowBgAlpha(0.4f);
         ImGui::SetNextWindowContentSize(ImVec2(fminf(ImGui::CalcTextSize(hint).x + 1, ImGui::GetIO().DisplaySize.x - 40), 0));   /* (the sound message is long: wrapped in a small window) */
         ImGui::Begin(tr("##coophint"), nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoInputs |
@@ -1678,7 +1808,7 @@ static void overlay_frame(void)
         ImGui::End();
     }
     if (g_config.show_fps || ping) {
-        ImGui::SetNextWindowPos(ImVec2(ImGui::GetIO().DisplaySize.x - 10, 10), ImGuiCond_Always, ImVec2(1, 0));
+        ImGui::SetNextWindowPos(ImVec2(ImGui::GetIO().DisplaySize.x - 10, top + 10), ImGuiCond_Always, ImVec2(1, 0));
         ImGui::SetNextWindowBgAlpha(0.4f);
         ImGui::Begin(tr("##fps"), nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoInputs |
                                        ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoFocusOnAppearing);
@@ -1688,7 +1818,7 @@ static void overlay_frame(void)
         ImGui::End();
     }
     if (g_perf_graph) {   /* the new menu's Performance Graph: F1's Performance section as a panel, under the frame rate */
-        ImGui::SetNextWindowPos(ImVec2(ImGui::GetIO().DisplaySize.x - 10, (g_config.show_fps || ping) ? 50.0f : 10.0f), ImGuiCond_Always, ImVec2(1, 0));
+        ImGui::SetNextWindowPos(ImVec2(ImGui::GetIO().DisplaySize.x - 10, top + ((g_config.show_fps || ping) ? 50.0f : 10.0f)), ImGuiCond_Always, ImVec2(1, 0));
         ImGui::SetNextWindowSize(ImVec2(420.0f * ImGui::GetStyle().FontScaleDpi, 0));
         ImGui::SetNextWindowBgAlpha(0.5f);
         ImGui::Begin(tr("##perf"), nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav |

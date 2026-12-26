@@ -1254,7 +1254,7 @@ village, collision. The render thread (GS emulation, replays: `r_exec`, `r_inter
   finger there is a control's or the menu's until it is lifted (`gest_*`): lifted within `SLOP` a click, up or down
   `MenuMouse.scroll` (lists read `MouseTake.rows`), sideways a held button where the screen has knobs (`hdrag`), else
   `swipe`; in `grab` (a scroll bar, a map, CHECK's 3D view) it is the held button from the start. A menu that comes up
-  or goes lets go of the held controls (`mode_change`). `test_touch_menus` drives all of it on ten screen shapes. The screens the game reads with the d-pad and
+  or goes lets go of the held controls (`mode_change`). `test_touch_menus` drives all of it on fifteen screen shapes. The screens the game reads with the d-pad and
   nothing else (`touch_glue.c dpad_screen`: a terminal's keyboard `sp_evt.c` with `com_flg` 0x10, the
   effects `bhEff133` dial, `134` crane, `137` monitor camera, `138` tanks, the Battle Game's select in
   RM_5500 while `sp_flg` 0x4000000, the game over's Retry? question) are `TM_DPAD`: the stick, fixed, is a
