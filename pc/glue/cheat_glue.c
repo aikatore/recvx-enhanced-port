@@ -428,7 +428,11 @@ void cheat_game_exit(void) { warp_sound = warp_mnw = 0; nsite = recording = 0; k
    The room file is RM_<stage><room><case>: a door's script picks the case (RoomCaseNo) before it calls the
    door, a warp has none of its own. It loads `rcase` (the co-op host's), or our case as it is, as the room
    has it; else the room's first case. A case only another room has (the prison yard 0/3 has two, 0/10 one)
-   was a file the loader waited for for good: stuck in the load screen. */
+   was a file the loader waited for for good: stuck in the load screen.
+   Out of a scene whose skip was just asked for: the request goes. A door leaves the scene's events standing still
+   (sp_flg), but the room's per-frame script answers the request during the fade, and the scene's end opens the scene's
+   own door (9/37 to 9/36) or starts its movie (9/36): a second transition across the first, after which the new room
+   drew the old one's freed objects (a crash in bhDrawObjItm, njCnkCsUvh; pc/tools/retry_check.sh). */
 int GetFileSize(char* FileName);   /* gdlib.c: 0 when neither the disc nor the mods folder has it */
 static int room_case_exists(int stg, int rom, int c)
 {
@@ -456,6 +460,7 @@ void cheat_room_warp(int stg, int rom, int pos, int rcase)
     sys->rcase = (char)rcase;
     plp->mnwP = plp->mnwPb;
     warp_sound = warp_mnw = 1;
+    sys->cb_flg &= ~0x10000000;
     bhSetDoorDemo(0, stg, rom, pos, 255);
 }
 void cheat_warp_arrive(void)
