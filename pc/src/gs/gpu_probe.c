@@ -79,6 +79,10 @@ static const char* probe_fs =
     "    c += t * (0.4 + 0.1 * float(i)) + vec4(dot(t.rgb, vec3(0.299, 0.587, 0.114)) * 0.05);\n"
     "  }\n"
     "  o = c * 0.08;\n"
+#ifdef __APPLE__   /* Apple's GPUs shade only the last of several opaque passes over a pixel (1024 passes took as long as
+                      one): not with a discard in the shader, though it never happens */
+    "  if (c.a < 0.0) discard;\n"
+#endif
     "}\n";
 
 double gs_gpu_probe(void)
@@ -125,10 +129,6 @@ double gs_gpu_probe(void)
         glViewport(0, 0, PROBE_W, PROBE_H);
         glDisable(GL_BLEND); glDisable(GL_SCISSOR_TEST); glDisable(GL_DEPTH_TEST);
         glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-#ifdef __APPLE__   /* Apple's GPUs shade only the last of several opaque passes over a pixel: 1024 passes took as long as one.
-                      With the alpha kept from the pass before none is opaque */
-        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE);
-#endif
         glUseProgram(prog);
         glUniform1i(glGetUniformLocation(prog, "u_tex"), 0);
         glBindVertexArray(vao);
@@ -206,6 +206,9 @@ void rec_input_now(RecInput* in, double probe)
     cap = 2;
 #endif
     if (e && SDL_atoi(e) >= 1 && SDL_atoi(e) <= 8) cap = SDL_atoi(e);
+#ifdef __APPLE__
+    if (m) h = (int)(h * m->pixel_density);   /* (points; the window draws in pixels, host.c WINDOW_HIDPI) */
+#endif
     if (m && m->w < m->h) h = m->w;   /* (a phone held upright reports its portrait size; the game plays landscape) */
     s = (int)(h / 448.0 + 0.5);
     in->probe = probe;

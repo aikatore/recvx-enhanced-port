@@ -289,7 +289,7 @@ if(APPLE)
     # The game writes into its string literals and constants. Pages of a signed image that are not data can't be made
     # writable at run time (memory.c does that elsewhere): these sections go into the data segment here
     target_link_options(recvx PRIVATE -Wl,-rename_section,__TEXT,__cstring,__DATA,__cstring_rw -Wl,-rename_section,__TEXT,__const,__DATA,__const_rw
-                        -Wl,-no_data_const)
+                        -Wl,-no_data_const -Wl,-max_default_common_align,0x4000)
 endif()
 if(WIN32)
     target_link_libraries(recvx PRIVATE ws2_32 pthread shell32 dwmapi)   # co-op UDP (src/net); clock_gettime (winpthreads); borderless corners (settings.c)

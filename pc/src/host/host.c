@@ -637,7 +637,7 @@ int main(int argc, char** argv)
     }
 #endif
     g_window = SDL_CreateWindow("Resident Evil Code: Veronica X", win_w, win_h,
-                                SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIDDEN | WINDOW_HIDPI);
+                                SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIDDEN | (headless ? 0 : WINDOW_HIDPI));
     if (!g_window) host_fatal("Cannot open the game window: %s", SDL_GetError());
     settings_display_modes();
     settings_apply_display();   /* hidden: fullscreen (and its mode) are taken when it is shown */
