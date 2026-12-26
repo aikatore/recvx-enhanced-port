@@ -98,6 +98,12 @@ void pc_gif_regs(const void* gif, unsigned int qwc);
 #ifdef __APPLE__   /* the EE's section names (.vutext, .vudata) stand on declarations only; Mach-O refuses such names */
 #define section(name) unused
 #endif
+
+/* the game's own exit(0)s (a full texture heap, a bad texture list) are errors, and on the game thread: a message with the
+   place, and an exit that does not take the graphics driver from the main thread (host.c host_exit) */
+void pc_game_exit(const char* file, int line);
+#define exit(code) pc_game_exit(__FILE__, __LINE__)
+
 /* decomp function names that collide with libc symbols */
 #define index recvx_index
 #if defined(_WIN32) || !defined(__GLIBC__)
