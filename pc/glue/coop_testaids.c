@@ -47,7 +47,7 @@ void coop_test_aids(CoopTest* t)
         if (kl && sys && plp && t->in_game && sscanf(kl, "%u:%d%n", &f, &k, &n) == 2 && t->clock >= f) {
             if (kl[n] == ':' && sscanf(kl + n + 1, "%d%n", &dam, &m) == 1) n += m + 1;
             if (dam != 1000) host_log("coop: test: hit %d on enemy %d (%s) at host frame %u\n", dam, k, k >= 0 && k < PC_ENE_SLOTS && t->owned[k] != t->host ? "we run it" : "a puppet", t->clock);
-            if (k >= 0 && k < PC_ENE_SLOTS && (ene[k].flg & 0x1) && ene[k].mlwP) {
+            if (k >= 0 && k < PC_ENE_SLOTS && (ene[k].flg & 0x1) && ene[k].mode0 && ene[k].mlwP) {
                 ene[k].dam[1] += dam;   /* (bhEne_CalcDamage skips joint 0) */
                 ene[k].flg |= 0x4;
                 ene[k].djnt_no = 1;

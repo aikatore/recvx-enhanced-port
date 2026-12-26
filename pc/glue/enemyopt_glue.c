@@ -1282,7 +1282,8 @@ static void kill_test(void)
         int extra = i >= nrec;
         if (!(ep->flg & 0x1) || ep->id < 1 || ep->id > 30 || (only == 'r' && extra) || (only == 'x' && !extra)) continue;
         if ((ep->flg & 0x2) && hit[k] && !died[k]) { died[k] = 1; printf("test: room %04d %s %d (type %d) died after %d frames\n", room, extra ? "extra in slot" : "record", k, ep->id, t - n); }
-        if ((ep->flg & 0x2) || (ep->stflg & 0x1000000) || ep->mode0 == 5 || (t - n) % 20) continue;
+        if (!ep->mode0 || (ep->flg & 0x2) || (ep->stflg & 0x1000000) || ep->mode0 == 5 || (t - n) % 20) continue;   /* (mode0 0: not set up yet,
+                                        a joining guest's room counts frames before its enemies' first step) */
         hit[k] = 1;
         ep->flg |= 0x4;
         ep->dpx = ep->px; ep->dpy = ep->py + 10.0f; ep->dpz = ep->pz;

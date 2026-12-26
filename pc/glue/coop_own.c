@@ -1621,6 +1621,8 @@ void hit_apply(const Event* e)
     BH_PWORK* ep = &ene[e->idx];
     int n;
     if (e->idx >= sys->ewk_n || !(ep->flg & 0x1) || !ep->mlwP) return;
+    if (!ep->mode0) return;   /* its Init has not run yet (the room just loaded, or loaded again by a retry: the hit was
+                                    on the old load's enemy): its damage code reads the work Init makes */
     if (e->u.eh.flg & COOP_HIT_SHOVE) {   /* (protocol 59) a push, not a hit */
         int m0 = ep->mode0, m2 = ep->mode2, ok = pc_shove_apply(ep, e->u.eh.dp[0], e->u.eh.dp[2]);
         host_log("breakfree: enemy %d (id %d) mode %d/%d %s for the partner%s\n", e->idx, ep->id, m0, m2, ok ? "pushed" : "not pushed",

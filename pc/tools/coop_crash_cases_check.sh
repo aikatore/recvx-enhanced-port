@@ -5,6 +5,8 @@
 #            and the screen the follow's door ran together with the screen and freed the room under it (crashes in bhExitMap, StatusMain)
 #   jump     the host leaves the barracks (0/6, randomized enemies) as its Hunters jump to a ledge: the guest's game takes them in the jump, with the
 #            ledge's record (coop_own.c own_types atr; kept as the guest's own before, NULL: a crash in en05 MV07)
+#   join     the guest joins a host in a room of zombies and hits them at once (RECVX_ENEMY_KILL): the hits reached them before
+#            their first step, which reads the work it has yet to make (NULL: a crash in bhEne01_DmgCheck)
 # About 3 minutes.
 #   pc/tools/coop_crash_cases_check.sh OUT [PORT]
 # Environment: RECVX_ISO (disc image), RECVX_BIN (host, default build/pc/recvx), RECVX_BIN2 (guest, default RECVX_BIN), SERIAL=1: one session
@@ -36,6 +38,13 @@ o=$out/jump; q=$((port + i)); mkdir -p "$o"
 INI="enemy_random = 1\nenemy_seed = 88119" RECVX_COOP_CODE=TEST-KEYS RECVX_INPUT="$ng" RECVX_TELEPORT=30:0:6:0 RECVX_COOP_JUMP=1300 run "$o/host" "$bin" 1700 --coop-host "$q" &
 (sleep 2; INI="coop_follow = 0" RECVX_TELEPORT=30:0:6:0 run "$o/guest" "${RECVX_BIN2:-$bin}" 1800 --coop-join "127.0.0.1:$q#TEST-KEYS") &
 wait
+o=$out/join; q=$((port + i + 1)); mkdir -p "$o"
+RECVX_COOP_CODE=TEST-KEYS RECVX_INPUT="$ng" RECVX_TELEPORT=30:0:6:0 run "$o/host" "$bin" 2000 --coop-host "$q" &
+(sleep 14; RECVX_ENEMY_KILL=1 run "$o/guest" "${RECVX_BIN2:-$bin}" 900 --coop-join "127.0.0.1:$q#TEST-KEYS") &
+wait
+n=$(grep -ac 'test: room 0060 .*living enemies' "$o/guest/log.txt")
+if [ "$(cat "$o/host/exit" "$o/guest/exit" | tr '\n' ' ')" = "0 0 " ] && [ "$n" -ge 1 ]; then echo "ok:   join"
+else echo "FAIL: join: $n rooms hit, exits $(cat "$o/host/exit" "$o/guest/exit" | tr '\n' ' ') $(grep -am1 'fatal' "$o/guest/log.txt")"; fail=1; fi
 g=$out/jump/guest/log.txt; n=$(grep -c '(id 5) comes from the partner.s game (it leaves)' "$g")
 if [ "$(cat "$out/jump/host/exit" "$out/jump/guest/exit" | tr '\n' ' ')" = "0 0 " ] && [ "$n" -ge 1 ]; then echo "ok:   jump ($n Hunters)"
 else echo "FAIL: jump: $n Hunters came with their state, exits $(cat "$out/jump/host/exit" "$out/jump/guest/exit" | tr '\n' ' ') $(grep -am1 'fatal' "$g")"; fail=1; fi
