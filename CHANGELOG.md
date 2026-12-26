@@ -36,13 +36,14 @@
   pages, ○ closes); close-up views that wait for ○ or a direction (such as the Palace office's) can be left again, and
   a question's answers can be chosen during an event.
 - **64-bit versions**: opening the map on the training facility's lower floor could crash the game.
-- **Weapon wheel and Quick Knife**: opening the options, map or inventory right after a weapon change could crash the
-  game, as could an enemy or effect that appeared at that moment.
-- **Crashes**: fixed several rare crashes, for example when saving, loading or reading a document with effects on screen,
-  when an Armored Knight and a Monster Steve met, and in Battle Game rooms where pressing the action button showed a
-  broken message.
+- **Weapon wheel and Quick Knife**: the game could crash when you opened the options, map or inventory right after a
+  weapon change, or when an enemy appeared at that moment.
+- **Teleport cheat**: teleporting out of a cutscene could crash the game or leave the screen black.
+- **Crashes**: fixed rare crashes when saving, loading or reading a document, and when an Armored Knight and a Monster
+  Steve were in the same room.
+- **Battle Game**: pressing the action button in some rooms no longer shows a broken message that never ends.
 - **Co-op**: with Follow Host, the game could crash when the host changed rooms just as you opened the map or the
-  inventory, and when a Hunter was jumping as the host left the room.
+  inventory. It could also crash when the host left the room while a Hunter was jumping.
 
 ## 0.9.1 (2026-12-18)
 
