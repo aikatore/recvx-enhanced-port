@@ -122,11 +122,16 @@ keeps it). The floating stick works on the side its ring is on; the look area is
 
 #### Held upright
 
-In a window clearly taller than wide (an unfolded iPhone Duo held upright, an iPad held upright; Android's app stays locked to
-sideways for now) the picture stands at the top, 4:3 at the full width, and the controls have the part below it to themselves:
+Turn the phone or tablet upright (Android, iPhone, iPad; with the system's rotation lock on it stays as it is locked) and the picture stands at the top, 4:3 at the full width, and the controls have the part below it to themselves:
 
 - Nothing lies over the picture, so all controls are there all the time, as on a controller in the hand: in menus, in the
   inventory, in cutscenes, doors and movies too. BACK shows where there is a step back.
+- **Your inventory** lies below the picture: every slot with its count, the equipped weapon framed, the lighter's slot at the end. A tap
+  on a weapon equips it, as a weapon shortcut does (only when you could change weapons right now; the lighter counts as one). A tap on
+  anything else opens the inventory with the cursor on it. With Weapon Shortcuts off a weapon opens the inventory too.
+- **Your health** is the inventory's heartbeat line with its word. It replaces the HUD in the picture's corner, which only shows sideways;
+  HUD Off hides it here too. In co-op your partner's name and connection stand beside it.
+- In menus, cutscenes and doors both are dimmed and take no taps. They are hidden at the title and in the co-op hub.
 - The stick starts where the thumb lands on the left of the lower part (Stick on Fixed: only its ring). It also moves a menu's cursor.
 - The picture takes the same touches as sideways: tap and drag in menus, a tap goes on in a cutscene or skips a movie. In Over Shoulder
   and First Person, drag on the picture or beside the buttons to look.
@@ -257,5 +262,4 @@ Copying the folder by hand into `Android/data/de.cvxenhanced.recvx/files/mods/bi
   `.chd`, Umbrella Chronicles `.rvz`, Dreamcast `.chd`); Dreamcast `.gdi`/`.cue` sheets do not (their track files are separate
   files the picker does not give).
 - What the app shares with the iPhone and iPad app is in `pc/src/host/mobile.c` ([BUILDING.md](BUILDING.md#ios)).
-- The window settings (display mode, resolution, window size) do nothing: the app is always fullscreen,
-  in landscape.
+- The window settings (display mode, resolution, window size) do nothing: the app is always fullscreen.

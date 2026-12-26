@@ -110,7 +110,7 @@ The app is not in the App Store. You sign it with your own Apple ID (a free one 
   them all: copy `save/` away first.
 - The touch controls and game controllers work as on Android ([ANDROID.md](ANDROID.md#controls)). To leave the game, swipe up twice; it
   pauses in the background. The silent switch also silences the game.
-- Hold an iPad or an unfolded iPhone upright: the picture is at the top and the controls are below it
+- Hold it upright: the picture is at the top, your inventory, your health and the controls are below it
   ([ANDROID.md](ANDROID.md#held-upright)). Sideways the picture fills the screen.
 - New versions are announced on the title screen: install the new `.ipa` over the app with the same Apple ID.
 - **BIORAND** is built in and works. **BIORAND LEGACY** only plays packs made on a PC (Import BioRand Pack).

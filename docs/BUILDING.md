@@ -396,9 +396,9 @@ pc/tools/package_ios.sh dist build-ios    # dist/recvx-enhanced-port-VER-ios-arm
   The simulator draws on the processor (a few frames a second), and that renderer loses triangles close to the camera (a corner
   of the floor, a searchlight); the frame stream and the sound are those of Linux (`identity_check.sh` with `mac_run.sh`,
   `INI="aspect=0 touch_controls=0"`).
-- `RECVX_MOBILE` is Android and iOS: `mobile.c` (background, landscape), the touch controls, the menus' choices. `RECVX_IOS` alone:
+- `RECVX_MOBILE` is Android and iOS: `mobile.c` (background, ways to hold it), the touch controls, the menus' choices. `RECVX_IOS` alone:
   `ios.m` (the Documents folder, the document picker and its copy of the disc image, haptics, the screen's scale) and the safe
-  area in `touch.c`. The BioRand generator is linked in; no child processes, no code made at run time.
+  area sideways (`touch.c`). The BioRand generator is linked in; no child processes, no code made at run time.
 - In the background nothing may draw: the render thread waits in `mobile_event`, the game thread at its next vblank.
 - iOS moves the app's folder at every install: `recvx.ini`'s paths are moved along (`ios.m mobile_home`).
 - Without Apple's multicast entitlement (paid accounts) the app finds no router by UPnP; NAT-PMP and the co-op server work.
@@ -658,7 +658,7 @@ more):
 | `recommend` | the first start's recommended settings: an existing `recvx.ini` (every combination of the five touched keys) is never changed, a launcher's partial one only in the keys it left out, a fresh install all; the model's picks for a weak, the reference and a strong GPU |
 | `recommend_check` | (disc, `RECVX_ISO`) the same with the real game: a fresh start detects and leaves Banding Reduction off, 32 existing files stay byte for byte, a launcher's keys are kept; the in-game benchmark leaves the save folder byte for byte and writes its report (`pc/tools/recommend_check.sh`) |
 | `privacy_check` | (disc, `RECVX_ISO`) an older `recvx.ini`'s `coop_player_key` and `hub_identity` move to `recvx.key` (mode 600, same values, the other lines byte for byte, a second start changes nothing); a crash report names the program without its folders and says `~` for the home folder (`pc/tools/privacy_check.sh`) |
-| `touch_menus` | the touch controls over the menus, the real `touch.c` fed finger events on fifteen screen shapes, sideways and upright (iPhone Duo folded and unfolded, phones, foldable, iPad, tablet), four sizes and saved layouts, turned with fingers down: no control lies over a menu or another control, a tap is one click, a drag only scrolls, a finger on a control never reaches the menu (`tests/test_touch_menus.c`) |
+| `touch_menus` | the touch controls over the menus, the real `touch.c` fed finger events on all screen shapes we know of, sideways and upright (iPhone Duo folded and unfolded, phones, foldable, iPad, tablet), four sizes and saved layouts, turned with fingers down: no control lies over a menu or another control, a tap is one click, a drag only scrolls, a finger on a control never reaches the menu; upright the inventory's cells lie over nothing and a tap gives its item once (`tests/test_touch_menus.c`) |
 | `touch_doc_check` | (disc, `RECVX_ISO`) the Android touch controls in the desktop simulation: a document read page by page takes the d-pad (its arrows turn the pages, ○ closes), 1/09's close-up that waits for cancel takes it too and ○ leaves (`pc/tools/touch_doc_check.sh`, [ANDROID.md](ANDROID.md#screens-that-take-input)) |
 | `push_check` | (disc, `RECVX_ISO`) the analog stick pushed all the way turns the statue of 0/15 and pushes a box (fixed cameras' Modern, third and first person), and so do walking and the run button with Classic (`pc/tools/push_check.sh`, `modern_glue.c push_pad`) |
 | `room_ambience_check` | (disc, `RECVX_ISO`) a room's background sound starts although the room before still faded its own out at the door: Chris's airport office into the submarine dock, the palace passage's stairs into the residence's front garden (`pc/tools/room_ambience_check.sh`, `sdfunc.c PcStopFadingBgSe`) |

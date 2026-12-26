@@ -1306,6 +1306,13 @@ village, collision. The render thread (GS emulation, replays: `r_exec`, `r_inter
   deck is never the menu's (`hit_as`, `finger_down`). `shape_change` (each `touch_pump`) switches and lets go of what the
   fingers held. The editor's places are apart (`pos_of[2]`, `touch_deck_<control>`: parts of the deck). The F windows open below
   the picture's top and end above the F key (`win_place`). Auto resolution counts the picture's lines only (`auto_scale`).
+  The bag and the health meter: place `TC_BAG` (above the controls on a deck tall enough, else between the shoulder buttons), its
+  cells `touch_bag`, look `overlay.cpp deck_panel`. What it shows is copied each game frame into `g_hud` (`hud_glue.c
+  deck_frame`), which goes with the frame's stream as the HUD's values do: the drawing never reads the player or the room. Icons, heartbeat lines
+  and words are the disc's (`ITEM?.AFS` file 145), read at run time; the line runs as `sub1.c PulseAnim` moves it. A
+  tapped cell (`touch_take_bag`) goes to `weapon_glue.c bag_tap` on the game thread: a weapon is a shortcut's request, anything else
+  presses the inventory's button on the virtual pad, so the game's own rules decide, and sets the cursor once the list is up.
+  Safe area: iOS always, Android only upright (`RecvxActivity`: the camera's cut-out alone, not the system's gesture strips).
 - **Idle dimming**: the game's screen saver (`bhSysCallScreenSaver`, 50% black after 10800
   frames without pad input) only reads the PS2 pad. `pc_input_active` (`tps_glue.c`) also counts
   third-person mouse motion and PC-only input, so it no longer dims during mouse/keyboard play.

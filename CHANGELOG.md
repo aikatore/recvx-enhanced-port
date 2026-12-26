@@ -22,8 +22,8 @@
   is now "Player", not your login name.
 - **Touch controls** now show only their border and symbol, so you see more of the picture. SETTINGS > CONTROLS > TOUCH
   has the new Style (Outline or Filled) and an Opacity down to 5%.
-- **Touch controls**: on an iPad or an unfolded iPhone held upright, the picture is at the top and the controls are below
-  it, so nothing covers the game.
+- **Phones and tablets**: you can now also play upright. The picture is at the top; below it are the controls, your whole
+  inventory and your health. Tap a weapon to equip it, or another item to open the inventory there.
 - **Performance**: less work for the graphics card and the processor, most noticeable on weak devices. On Android the
   picture also stutters less.
 - **Banding Reduction** is no longer turned on by itself on new installs; you can turn it on in SETTINGS > GRAPHICS.
