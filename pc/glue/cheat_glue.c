@@ -52,6 +52,8 @@ int pc_test_read_hold(void)
    through plp too. */
 int pad_noclip_vertical(void);
 int pc_in_play(const BH_PWORK* p, int scope);   /* reload_glue.c */
+int pc_weapon_at_rest(void);                    /* knife_glue.c */
+uint64_t gs_frame_count(void);
 unsigned int pc_noclip(void)
 {
     static int flew, base, room;   /* base: floor number at take-off, in that room */
@@ -500,6 +502,7 @@ static int teleport_refused(void)
 static uint32_t mk_rng[2];   /* 0 the pad's, 1 the game's */
 static int mk_pace = -1;     /* 0: off */
 static int mk_press;         /* reports for which the action button is pressed now and then */
+static int mk_skip;          /* reports for which START is up, then pressed (a cutscene skip) */
 static int mk_rand(int s, int n)
 {
     uint32_t x = mk_rng[s];
@@ -531,6 +534,10 @@ int monkey_pad(int advance, uint32_t* buttons, float* stick)
     static float st[4];
     static int left;
     if (!monkey_on()) return 0;
+    if (advance) {   /* (a sign of life for playtest.py: also in menus and the title) */
+        static unsigned int n;
+        if (++n % 600 == 0) printf("monkey: report %u, room %d/%d, task %x\n", n, sys ? sys->stg_no : -1, sys ? sys->rom_no : -1, sys ? sys->tk_flg : 0);
+    }
     if (advance && --left < 0) {
         left = mk_rand(0, 4) ? mk_rand(0, 12) : mk_rand(0, 60);
         held = act[mk_rand(0, (int)(sizeof(act) / sizeof(act[0])))];
@@ -538,7 +545,8 @@ int monkey_pad(int advance, uint32_t* buttons, float* stick)
         if (!mk_rand(0, 3)) held |= mk_rand(0, 2) ? LEFT : RIGHT;
         for (int i = 0; i < 4; i++) st[i] = mk_rand(0, 3) ? 0.0f : mk_rand(0, 3) ? (float)(mk_rand(0, 201) - 100) / 100.0f : (float)(mk_rand(0, 3) - 1);
     }
-    *buttons = mk_press > 0 ? (mk_press & 4 ? CROSS : 0) : held;
+    *buttons = mk_skip > 0 ? (mk_skip > 2 ? 0 : START) : mk_press > 0 ? (mk_press & 4 ? CROSS : 0) : held;
+    if (advance && mk_skip > 0) mk_skip--;
     if (advance && mk_press > 0) mk_press--;
     memcpy(stick, st, sizeof(st));
     return 1;
@@ -546,12 +554,14 @@ int monkey_pad(int advance, uint32_t* buttons, float* stick)
 static void monkey_frame(int clock)   /* a game frame of a game in play */
 {
     static const unsigned short arms[] = { 9, 2, 8, 6, 0x1006, 0x2006, 0x4006, 11, 5, 7, 0x2007, 10, 32, 4, 142, 55 };   /* (sub1.c WeaponSet's item numbers; 55 the lighter) */
-    static int wait = 60, last_i = -1, now_i = -1, cine;
+    static int wait = 60, last_i = -1, now_i = -1, cine, distort = -1;
     int what, i, n;
     if (sys->cb_flg & 0x4) {   /* a cutscene: skipped at any moment of it, or watched */
         if (cine <= 0) cine = 1 + mk_rand(1, 400);
-        if (--cine == 0 && !(sys->st_flg & 0x1C040008) && mk_rand(1, 4)) { sys->cb_flg |= 0x10000000; printf("monkey: %d cutscene skipped in %d/%d\n", clock, sys->stg_no, sys->rom_no); }
+        if (--cine == 0 && mk_rand(1, 4)) { mk_skip = 4; printf("monkey: %d START in the cutscene of %d/%d\n", clock, sys->stg_no, sys->rom_no); }
     }
+    if (sys->stg_no == 5 && sys->rom_no == 50) return;   /* the Battle Game's character select: only the buttons */
+    if (distort >= 0 && eff[distort].id == 110 && eff[distort].mode0) { eff[distort].mode1 = 1; distort = -1; }   /* (once its Init ran, as a room script does) */
     if (--wait > 0) return;
     wait = 1 + mk_rand(1, mk_rand(1, 4) ? mk_pace : (mk_pace + 9) / 10);   /* (now and then several at once) */
     what = mk_rand(1, 100);
@@ -594,7 +604,7 @@ static void monkey_frame(int clock)   /* a game frame of a game in play */
         __atomic_or_fetch(&g_cheat.request, req[i], __ATOMIC_ACQ_REL);
     } else if (what < 94) {
         unsigned int* inv = &sys->itm[sys->ply_id * 16];
-        if (sys->mn_mode0 == 0 && pc_in_play(plp, 0) && plp->mnwP == plp->mnwPb && plp->mode1 == 0) {   /* (as RECVX_EQUIP) */
+        if (pc_weapon_at_rest()) {   /* (as the weapon wheel) */
             i = arms[mk_rand(1, (int)(sizeof(arms) / sizeof(arms[0])))];
             printf("monkey: %d equip %d\n", clock, i);
             inv[2] = (unsigned int)i << 16 | 50; inv[0] = 0; plp->wpnr_no = 0; swork.pip = inv;
@@ -604,7 +614,7 @@ static void monkey_frame(int clock)   /* a game frame of a game in play */
     else if (what < 98) { g_coop.chr = mk_rand(1, 60); printf("monkey: %d appear as %d\n", clock, g_coop.chr); }
     else if (pc_in_play(plp, 0)) {
         POINT pt = { plp->px, plp->py, plp->pz, 0, 0, 0 };
-        if ((i = bhSetEffectEvt(110, &pt, 0, 0, 0)) >= 0) eff[i].mode1 = 1;
+        distort = bhSetEffectEvt(110, &pt, 0, 0, 0);
         printf("monkey: %d distortion\n", clock);
     }
 }
@@ -877,7 +887,7 @@ static void scripted(unsigned int* inv)
        weapon's motion on the new one (crash in bhSetMotion) */
     if (eq && sscanf(eq, "%d:%d:%d%n", &f, &a, &b, &n) == 3 && clock >= f && sys->mn_mode0 == 0 && pc_in_play(plp, 0) &&
         plp->mnwP == plp->mnwPb && plp->mode1 == 0) {
-        printf("test: equip item %d at game frame %d\n", a, clock);
+        printf("test: equip item %d at game frame %d (presented %u)\n", a, clock, (unsigned)gs_frame_count());
         inv[2] = (unsigned int)a << 16 | b;
         inv[0] = 0;
         plp->wpnr_no = 0;
@@ -893,7 +903,6 @@ static void scripted(unsigned int* inv)
         static const char* bag = (const char*)-1;
         if (bag == (const char*)-1) bag = getenv("RECVX_BAG");
         int slot, pf = bag && *bag == 'p';   /* "p<frame>": a presented frame (the first game frame after it) */
-        uint64_t gs_frame_count(void);
         if (bag && sscanf(bag + pf, "%d:%d%n", &f, &slot, &n) == 2 && (pf ? (int)gs_frame_count() : clock) >= f) {
             printf("test: bag set at game frame %d, equipped slot %d\n", clock, slot);
             for (bag += pf + n, c = 2; c < 12 && sscanf(bag, "%*[:,]%d:%d%n", &a, &b, &n) == 2; bag += n) inv[c++] = (unsigned int)a << 16 | b;
@@ -906,7 +915,6 @@ static void scripted(unsigned int* inv)
 /* RECVX_ITEM_TRACE=1: the inventory (equipped index, lighter slot, slots), the item box's first 16 entries
    (sys->itm[64]) and the two security boxes (sys->itm[192], [224]: the metal detector's trays in 0/9) whenever a word changes, with
    the box screen's cursors (listcsr_0/listcsr_2, ips1); by presented frame, as RECVX_INPUT */
-uint64_t gs_frame_count(void);
 static void item_trace(const unsigned int* inv)
 {
     static int on = -1;
@@ -1001,7 +1009,7 @@ int pc_cheat_load_exit(void)
    (pc_rules.h pc_inv_add: onto stacks, a two-slot item into two cells; the lighter / Claire's lockpick into the special
    slot while it is empty); full and box: into the main item box (sys->itm[64..191]; not in co-op: the box is the
    session's). Returns CHEAT_GIVE_*. Game thread (also inside the OPTION task: the inventory is plain data there). */
-extern short standard[3][2];   /* sub1.c: the special slot's items per player */
+extern short standard[4][2];   /* sub1.c: the special slot's items per player */
 int cheat_give(int id, int count, int box)
 {
     unsigned int* inv, w;

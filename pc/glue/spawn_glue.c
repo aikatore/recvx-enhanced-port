@@ -239,7 +239,7 @@ int spawn_room_left(void) { return (int)(sys->endp - sys->memp) - room_tex_push(
 static int ready(void)
 {
     return sys && plp && rom && sys->rdtp && (sys->tk_flg & 0x80) && (sys->sp_flg & 0x2) && !(sys->gm_flg & 0x9) && !(sys->cb_flg & 0x1) &&
-           !*(int*)&sys->mn_mode0;
+           !*(int*)&sys->mn_mode0 && !*(int*)&sys->mn_md0;
 }
 
 /* Sounds: enemies play their sound ids in SE bank 3, which the room's sound pack fills with the
