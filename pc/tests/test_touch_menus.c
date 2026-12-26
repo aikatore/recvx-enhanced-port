@@ -49,6 +49,7 @@ int lang_rtl_text(void) { return rtl; }
 void menu_mouse_event(const void* e) { if (((const SDL_Event*)e)->button.down) clicks++; else ups++; }
 int overlay_covers(float x, float y) { (void)x; (void)y; return 0; }
 int overlay_windows_open(void) { return 0; }
+void overlay_windows_close(void) {}
 void settings_save_later(void) {}
 
 static int fails;

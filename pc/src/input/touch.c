@@ -544,7 +544,7 @@ static void finger_down(SDL_FingerID id, float x, float y, float wx, float wy)
         stick_by = stick_floating ? y : l[TC_STICK].y;
         stick_to(x, y);
     } else if (c != TC_LOOK && g_touch.vibrate) vibrate(0.5f, 18);
-    if (c == TC_FKEY) fmenu = !fmenu;
+    if (c == TC_FKEY) { if (overlay_windows_open()) { overlay_windows_close(); fmenu = 0; } else fmenu = !fmenu; }   /* (its list may lie under the window) */
     if (c >= TC_F1 && c <= TC_F3) { push_hotkey(B_SETTINGS + c - TC_F1); fmenu = 0; }
     if (c == TC_FEDIT) {   /* the editor; in play over the PAUSE menu, so the game waits (its press read before the editor
                               takes the input) */

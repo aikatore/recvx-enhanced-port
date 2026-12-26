@@ -75,17 +75,21 @@ static bool upright(float* x, float* y, float* k)
 }
 
 /* F window i (0..3) at x, y with that first size in dp; anew when the device was turned or unfolded (touch). Upright it ends above the
-   deck's F key, whose list closes it as well as its own X */
+   deck's F key, which closes it as well as its own X */
 static void win_place(int i, float x, float y, float w, float h)
 {
     static ImVec2 was[4];
     ImVec2 d = ImGui::GetIO().DisplaySize;
     ImGuiCond c = touch_available() && was[i].x > 0 && (was[i].x != d.x || was[i].y != d.y) ? ImGuiCond_Always : ImGuiCond_FirstUseEver;
-    was[i] = d;
-    ImGui::SetNextWindowPos(ImVec2(x, y), c);
-    ImGui::SetNextWindowSize(dp_size(w, h, x, y), c);
     float x0, y0, k;
-    if (upright(&x0, &y0, &k)) {
+    bool u = upright(&x0, &y0, &k);
+    was[i] = d;
+    if (u) y += y0;   /* (its X clear of a camera above the picture) */
+    ImGui::SetNextWindowPos(ImVec2(x, y), c);
+    ImVec2 size = dp_size(w, h, x, y);
+    if (u && size.x > d.x - x) size.x = d.x - x;   /* (a folded phone's is narrower) */
+    ImGui::SetNextWindowSize(size, c);
+    if (u) {
         TouchCtl t[TC_N];
         touch_layout(t, 0, 640);
         float end = y0 + (t[TC_FKEY].y - t[TC_FKEY].w - 8) * k - y;
@@ -138,6 +142,7 @@ void overlay_init(void* window, void* gl_context)
 }
 
 extern "C" int overlay_windows_open(void) { return visible || cheats_visible || coop_visible || import_visible || devcine_visible; }
+extern "C" void overlay_windows_close(void) { visible = cheats_visible = coop_visible = import_visible = devcine_visible = false; }
 /* an F window (or its list) is at that point of the window: a touch there is the F window's, not the on-screen pad's under it (a screen
    that is not wide: the F key lies under the windows' close button and scroll bar) */
 extern "C" int overlay_covers(float x, float y)
@@ -154,7 +159,7 @@ int overlay_event(const void* e)
     if (!ready) return 0;
     if (ev->type == SDL_EVENT_KEY_DOWN && ev->key.scancode == SDL_SCANCODE_AC_BACK && overlay_windows_open()) {   /* Android's Back: the
         windows close first (android.c presses no Select under them) */
-        if (!ev->key.repeat) visible = cheats_visible = coop_visible = import_visible = devcine_visible = false;
+        if (!ev->key.repeat) overlay_windows_close();
         return 1;
     }
     if (touch_editing() && !overlay_windows_open()) {   /* the touch layout editor without a finger (a keyboard, a controller, a mouse; Back):
