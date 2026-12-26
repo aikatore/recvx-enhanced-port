@@ -154,7 +154,8 @@ static void request(int slot, int id, const char* how)   /* slot: the shortcut, 
         return;
     }
     pending = id;
-    pending_t = 15;   /* game frames: a press just before the weapon is down counts */
+    pending_t = touch_aim_on() ? 45 : 15;   /* game frames: a press just before the weapon is down counts (longer with the touch
+                                               controls' aim left on: the weapon goes down for it, wpn_pad) */
 }
 
 static void equip(int id)
@@ -223,7 +224,7 @@ static unsigned int bag_tap(unsigned int pad)
         if (weapon(id) && pc_weapon_shortcuts_on()) request(-1, id, "tap");
         else if (id) {
             if (c > 1 && w[c - 2] == w[c - 1]) c--;   /* (a two-slot item: its left half) */
-            open_cell = c + 1; open_t = 2;
+            open_cell = c + 1; open_t = touch_aim_on() ? 62 : 2;   /* (once the weapon is down: touch_aim_pad) */
             host_log("bag: a tap on %s (item %d) opens the inventory\n", name(id), id);
             pad |= 0x4000;
         }
@@ -450,7 +451,16 @@ static unsigned int wpn_keys(unsigned int pad)
 }
 /* pad.c bhSetPad, the last of its PC steps: the shortcuts; in the co-op hub none, and no aiming, firing, status screen or map
    (hub_glue.c hub_pad) */
-unsigned int wpn_pad(unsigned int pad) { return pc_hub_on() ? hub_pad(pad) : wpn_keys(pad); }
+unsigned int touch_aim_pad(unsigned int pad);   /* touch_glue.c */
+unsigned int wpn_pad(unsigned int pad)
+{
+    if (pc_hub_on()) return hub_pad(pad);
+    pad = wpn_keys(pad);
+    /* an aim left on by a tap (touch.h): the weapon comes down while another is chosen and loads, and goes up again with it */
+    touch_aim_pause(pending || g_wpn_overlay || (sys && (*(int*)&sys->mn_mode0 == 3 || sys->mn_md0 == 3)) ||
+                    (plp && pc_weapon_shortcuts_on() && pc_in_play(plp, 0) && pad_wpn_hold()));
+    return touch_aim_pad(pad);
+}
 
 /* ---------------------------------------------------------------- drawing */
 static void dim(void)

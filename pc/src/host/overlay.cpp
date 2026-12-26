@@ -1340,7 +1340,7 @@ static void deck_draw(void)
         float r = t->h ? t->h / 2 : t->w;
         if (edit ? i >= TC_EDIT_N : !live && (touch_hidden(i) || i >= TC_EDIT_N || i == TC_CLOSE || touch_fmenu())) continue;
         a = edit ? (touch_hidden(i) ? 0.3f : 1) : live ? 1 : 0.35f;   /* (an F window is open: the F key alone takes a touch) */
-        const ImU32 fill = down || (i == TC_FKEY && touch_fmenu()) ? C(0x5A5F6B) : C(0x24272E), rim = C(0x555B68), ink = C(0xD4D7DE);
+        const ImU32 fill = down == 2 ? C(0xFFC83C) : down || (i == TC_FKEY && touch_fmenu()) ? C(0x5A5F6B) : C(0x24272E), rim = C(0x555B68), ink = C(down == 2 ? 0x101010 : 0xD4D7DE);   /* (2: the aim button left on) */
         auto body = [&](float x, float y, float r, ImU32 f) { dl->AddCircleFilled(P(x, y), r * k, f, 64); dl->AddCircle(P(x, y), r * k, rim, 64, w); };
         if (t->h) {
             ImVec2 p = P(t->x - t->w / 2, t->y - r), q = P(t->x + t->w / 2, t->y + r);

@@ -406,6 +406,7 @@ static const char* const button_icon_names[] = { "Automatic", "Xbox", "PlayStati
 static const char* const sources[] = { "Auto", "Keyboard and Mouse", "Gamepad Only" };
 static const char* const touch_modes[] = { "Off", "Auto", "On" };
 static const char* const touch_sticks[] = { "Floating", "Fixed" };
+static const char* const touch_aims[] = { "Hold", "Toggle" };
 static const char* const touch_styles[] = { "Filled", "Outline" };
 static const char* const extras[ENEMY_EXTRA_MAX + 1] = { "Off", "Up to 1", "Up to 2", "Up to 3", "Up to 4", "Up to 5", "Up to 6", "Up to 7", "Up to 8" };
 static const char* const varieties[] = { "Mild", "Wild", "Custom" };
@@ -563,6 +564,8 @@ const Setting g_settings[] = {
       .help = "Filled draws the on-screen buttons with a grey body. Outline draws only their border and symbol." },
     { SP_CONTROLS, "Touch Stick", V(g_touch.stick), 0, 1, 1, touch_sticks, .shown = touch_available,
       .help = "Floating puts the stick where your thumb lands on the left side. Fixed keeps it in its corner." },
+    { SP_CONTROLS, "Touch Aim", V(g_touch.aim), 0, 1, 1, touch_aims, .shown = touch_available,
+      .help = "Toggle: tap the aim button to keep aiming, tap it again or press Run to stop. Hold: aim only while you hold it." },
     { SP_CONTROLS, "Touch Look Sensitivity", V(g_touch.look), 10, 300, 10, .fmt = "%d%%", .shown = touch_available,
       .help = "How fast dragging on the right side turns the third-person and first-person camera." },
     { SP_CONTROLS, "Touch Vibration", V(g_touch.vibrate), 0, 1, 1, .shown = touch_available,

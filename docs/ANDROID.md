@@ -66,7 +66,7 @@ PlayStation controller does (with the game's KEY CONFIG type A and the default b
 |---|---|---|
 | Stick | left (the ring), or anywhere on the left half in play | moves; beside a menu also its cursor |
 | ✕ ○ □ △ | right | ✕ action / fire / confirm, ○ run / cancel, △ map (fixed cameras) |
-| L1 L2 / R1 R2 | left and right edges, above the stick and the buttons | R1 aims, L1 changes the target, L2 aims without auto-aim, R2 the quick knife |
+| L1 L2 / R1 R2 | left and right edges, above the stick and the buttons | R1 aims (a tap: on, another: off, see [Aiming](#aiming)), L1 changes the target, L2 aims without auto-aim (the same way), R2 the quick knife |
 | R3 | left of ✕ | hold: the weapon shortcuts (then the stick picks) |
 | SELECT / START | top corners | the PAUSE menu / the inventory |
 | F | beside START | a list of the F1, F2 and F3 windows (settings, cheats, co-op) and Edit Touch Layout; F again closes the window. F1's last part, Licences, shows the licence texts of the software the app is built with |
@@ -78,7 +78,19 @@ PlayStation controller does (with the game's KEY CONFIG type A and the default b
 - **Look** (Over Shoulder, First Person): drag on the right half of the screen (not on a button). Look
   Sensitivity sets how fast.
 - Each finger keeps the control it landed on until it is lifted, so the stick, a shoulder button and a
-  face button can be held at once (aim with R1, fire with ✕).
+  face button can be held at once.
+- <a id="aiming"></a>**Aiming**: tap the aim button and the character aims and goes on aiming; the button lights up yellow, in both styles.
+  Now one thumb aims with the stick (Over Shoulder: also by dragging on the right half), the other one fires: ✕, or R2 in Over Shoulder.
+  Tap the button again to stop. It works the same for every button that aims: R1, Free Aim (L2), L2 in Over Shoulder, or
+  the one you chose in KEY CONFIG or under bindings. Tapping the other aim button changes over.
+  - **To get away fast, press the run button** (○; □ in Over Shoulder): the weapon comes down and you can run. In
+    Over Shoulder's rifle scope it zooms instead.
+  - START, SELECT and the map button also lower the weapon first and then open their screen.
+  - Aiming ends by itself where you could not go on: in a menu, the inventory, the map, a document, a door or another room, a cutscene
+    or movie, a grab, at death, without a weapon that aims (the lighter), in an F window, when the app goes to the background, when a
+    controller is connected or used, and when the screen is turned or folded. It never starts again by itself.
+  - It goes on through reloading, a new target, a plain hit and a change of weapon (weapon shortcuts, a tap on the bag upright).
+  - SETTINGS > CONTROLS > TOUCH > Aim: Hold brings back the button that only aims while you hold it.
 - **In a menu** no control lies over anything you can tap, and a finger does one thing from the moment it lands until
   it is lifted:
   - a tap (lifted where it landed) presses what is there;
@@ -110,8 +122,8 @@ PlayStation controller does (with the game's KEY CONFIG type A and the default b
 **SETTINGS > CONTROLS > TOUCH** (Android, iPhone and iPad): Touch Controls (Off, Auto, On; Off: taps are
 clicks everywhere, as without the pad), Size (50-130%), Opacity (5-100%: how much of the picture a
 button covers), Style (Outline, the default: only each button's border and symbol; Filled: with a grey
-body), Stick (Floating: where the thumb lands on the left half in play; Fixed: its ring), Look
-Sensitivity, Vibration on Press, Edit Touch Layout.
+body), Stick (Floating: where the thumb lands on the left half in play; Fixed: its ring), Aim (Toggle, the
+default, or Hold: [Aiming](#aiming)), Look Sensitivity, Vibration on Press, Edit Touch Layout.
 
 **Edit Touch Layout** (also in the F list; in play it opens over the PAUSE menu, so the game waits):
 drag a control to move it, pinch it or tap - and + to resize the chosen one (50-200% of Size), HIDE /

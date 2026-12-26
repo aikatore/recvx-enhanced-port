@@ -13,6 +13,8 @@
 #include "../src/host/menu_mouse.h"
 #include "../src/host/bindings.h"
 #include "../src/host/lang.h"
+#include "../src/host/cheat.h"
+#include "../src/host/hub.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -127,7 +129,7 @@ static int game_mode(void)
 
 /* what a gamepad input (binding code) does now: the first row bound to it that does something, cut to its first action
    (the modern third-person rows first while they play: they take their buttons over) */
-static const int act_code[TC_N] = { [TC_L1] = 1 + 9 /* leftshoulder */, [TC_R1] = 1 + 10, [TC_L2] = BIND_AXIS + 4 * 2, [TC_R2] = BIND_AXIS + 5 * 2,
+static const int act_code[TC_N] = { [TC_CROSS] = 1 + 0, [TC_CIRCLE] = 1 + 1, [TC_SQUARE] = 1 + 2, [TC_TRIANGLE] = 1 + 3, [TC_L1] = 1 + 9 /* leftshoulder */, [TC_R1] = 1 + 10, [TC_L2] = BIND_AXIS + 4 * 2, [TC_R2] = BIND_AXIS + 5 * 2,
                                     [TC_R3] = 1 + 8 /* rightstick */, [TC_START] = 1 + 6, [TC_SELECT] = 1 + 4 /* back */ };
 static const char* action(int code, char* buf, int n)
 {
@@ -153,7 +155,50 @@ const char* pc_touch_action(int ctl, char* buf, int n)
     return act_code[ctl] ? action(act_code[ctl], buf, n) : buf;
 }
 
-static void text_c(float cx, float y, const char* s, float sc, unsigned argb) { pc_ui_text(cx - pc_ui_text_w(s, sc) / 2, y, s, sc, argb); }
+/* ---- "Aim" Toggle (touch.h): the aim button a tap left on is a held one to the game. Where the player cannot go on aiming it is let go
+   for good, so nobody comes out of a door, a scene, a menu or a grab with the weapon up by surprise (a held button does that in the
+   original): no play, an enemy's grab or a death (mode0 4, 5, 3), nothing in the hand that aims (flg 0x20000: not the lighter).
+   It stays through a plain hit (mode0 2: the weapon comes up again after it, as with a held button), a reload, a change of target and a change
+   of weapon (mn_md0 3: its file loads) */
+int pc_trade_screen(void);   /* trade_glue.c */
+static void aim_state(int mode)
+{
+    int load = plp && plp->mode0 == 1 && (*(int*)&sys->mn_mode0 == 3 || sys->mn_md0 == 3);
+    int play = plp == &ply && pc_in_game() && !pc_hub_on() && !pc_trade_screen() && plp->hp > 0;
+    int keep = play && (load || ((mode == TM_PLAY || mode == TM_LOOK) && (plp->mode0 == 1 || plp->mode0 == 2) && (plp->flg & 0x20000)));
+    unsigned c = 0;
+    for (int i = TC_CROSS; keep && g_cheat.noclip != 2 && i <= TC_SELECT; i++) if (bind_pad_aims(act_code[i])) c |= 1u << i;
+    if (!keep) touch_aim_off(!play ? "not in play" : plp->mode0 != 1 && plp->mode0 != 2 ? "grabbed or dead" : !(plp->flg & 0x20000) ? "no weapon" : "no control");
+    else if (!load && !(c >> touch_aim_on() & 1)) touch_aim_off("it aims no more");
+    touch_aim_set(g_wpn_overlay ? 0 : c);   /* (the weapon wheel is up: the button turns its page) */
+}
+
+/* pad.c bhSetPad, after every other step (weapon_glue.c wpn_pad): the ways out of an aim that a tap left on. The game opens no inventory,
+   map or options and does not run while the weapon is up, which a player who holds the button knows: here those buttons lower it, and the
+   screen opens once it is down */
+unsigned int touch_aim_pad(unsigned int pad)
+{
+    static unsigned int was, want;
+    static int left;
+    unsigned int press = pad & ~was;
+    if (!sys || !plp || !touch_available()) return pad;
+    was = pad;
+    if (touch_aim_on() && plp->mode0 == 1 && plp->mode1 == 1) {
+        if (press & 0xE000) { want = press & 0xE000; left = 60; touch_aim_off("a menu's button"); }
+        else if ((press & 0x400) && !(g_tps.on && plp->mode2 == 71)) touch_aim_off("run");   /* (Over Shoulder's scope: run zooms) */
+    }
+    if (want) {
+        pad &= ~want;
+        if (plp->mode0 != 1 || --left < 0) want = 0;
+        else if (!(sys->st_flg & 0x4)) { pad |= want; want = 0; }
+    }
+    return pad;
+}
+
+#define AIM_ON 0xE0FFC83C               /* the aim button left on: bright, at any Style and Opacity, */
+#define AIM_INK 0xFF101010              /* ... its letters dark, without the font's shadow */
+void pc_ui_text_flat(float x, float y, const char* s, float sc, unsigned int argb);
+static void text_c(float cx, float y, const char* s, float sc, unsigned argb) { (argb == AIM_INK ? pc_ui_text_flat : pc_ui_text)(cx - pc_ui_text_w(s, sc) / 2, y, s, sc, argb); }
 
 /* A control's look ("Style"): Filled, a grey body with a light rim and the symbol; Outline, the rim and the symbol alone, each
    with a thin dark edge so they show on bright pictures too. No layer lies on another of the same control, so the picture is
@@ -166,7 +211,7 @@ static unsigned lit(void) { float a = alpha * 0.5f + 0.25f; return (unsigned)(a 
 static void body(const TouchCtl* c, int down, float k)   /* k: how strong, of the setting */
 {
     float x0 = c->x - c->w / 2, y0 = c->y - c->h / 2, x1 = c->x + c->w / 2, y1 = c->y + c->h / 2, r = c->h / 2;
-    unsigned rim = col(k, 0xD8D8D8), fill = down ? lit() : col(k, 0x606060);
+    unsigned rim = col(k, 0xD8D8D8), fill = down == 2 ? AIM_ON : down ? lit() : col(k, 0x606060);
     if (c->h) {
         if (g_touch.style) pc_ui_rring(x0 - EDGE, y0 - EDGE, x1 + EDGE, y1 + EDGE, r + EDGE, EDGE, DARK, Z);
         pc_ui_rring(x0, y0, x1, y1, r, RIM, rim, Z);
@@ -220,7 +265,7 @@ static void pill(const TouchCtl* c, const char* name, const char* act, int act_a
     else {   /* (a long word made smaller to fit) */
         float sc = 0.55f * s, tw = pc_ui_text_w(name, sc);
         if (tw > c->w - 10 * s) sc *= (c->w - 10 * s) / tw;
-        text_c(c->x, c->y - 8 * s, name, sc, col(1, 0xFFFFFF));
+        text_c(c->x, c->y - 8 * s, name, sc, down == 2 ? AIM_INK : col(1, 0xFFFFFF));
     }
     if (act && act[0]) text_c(c->x, act_above ? y0 - 15 * s : y1 + 3 * s, act, 0.4f * s, col(1, 0xFFFFFF));
 }
@@ -256,7 +301,7 @@ static void draw_ctl(int i, const TouchCtl* c, int down, float dx, float dy, int
         break;
     case TC_R3:
         body(c, down, 1);
-        text_c(c->x, c->y - 8 * ts, "R3", 0.5f * ts, col(1, 0xFFFFFF));
+        text_c(c->x, c->y - 8 * ts, "R3", 0.5f * ts, down == 2 ? AIM_INK : col(1, 0xFFFFFF));
         if (acts) text_c(c->x, c->y - c->w - 15 * s, action(act_code[i], buf, sizeof(buf)), 0.4f * s, col(1, 0xFFFFFF));
         break;
     case TC_FKEY:
@@ -341,6 +386,7 @@ void pc_frame_2d(void)
     pc_options_buttons = 0;
     touch_set_mode(mode, ok < 0 ? 0x4000 | 0x8 /* Cross, Start */ : (unsigned)ok, skip < 0 ? 0 : (unsigned)skip, cancel < 0 ? 0x2000 /* Circle */ : (unsigned)cancel,
                    pc_in_game() && g_tps.pad_play, back);
+    aim_state(mode);
     if (!touch_visible(&mode) || (touch_upright_now() && !touch_editing())) return;   /* (upright: overlay.cpp deck_draw) */
     tex_list = Ps2_current_texlist; tex_no = Ps2_current_texno; tex_mem = Ps2_current_texmemlist; tex_now = Ps2_now_tex; tex_g = Ps2_current_gindex;
     l = 320.0f - 320.0f * pc_hor_scale();

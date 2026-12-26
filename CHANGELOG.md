@@ -22,6 +22,8 @@
   is now "Player", not your login name.
 - **Touch controls** now show only their border and symbol, so you see more of the picture. SETTINGS > CONTROLS > TOUCH
   has the new Style (Outline or Filled) and an Opacity down to 5%.
+- **Touch controls**: tap the aim button to keep aiming, so one thumb can aim and the other can shoot. Tap it again or
+  press run to stop. SETTINGS > CONTROLS > TOUCH > Aim: Hold brings back the old way.
 - **Phones and tablets**: you can now also play upright. The picture is at the top; below it are the controls, your whole
   inventory and your health. Tap a weapon to equip it, or another item to open the inventory there.
 - **Performance**: less work for the graphics card and the processor, most noticeable on weak devices. On Android the

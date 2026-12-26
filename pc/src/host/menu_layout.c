@@ -102,6 +102,7 @@ const MenuRow menu_rows[] = {
     { MC_CONTROLS, NULL, ML_SET, "Touch Controls Opacity", .label = "Opacity" },
     { MC_CONTROLS, NULL, ML_SET, "Touch Controls Style", .label = "Style" },
     { MC_CONTROLS, NULL, ML_SET, "Touch Stick", .label = "Stick" },
+    { MC_CONTROLS, NULL, ML_SET, "Touch Aim", .label = "Aim" },
     { MC_CONTROLS, NULL, ML_SET, "Touch Look Sensitivity", .label = "Look Sensitivity" },
     { MC_CONTROLS, NULL, ML_SET, "Touch Vibration", .label = "Vibration on Press" },
     { MC_CONTROLS, NULL, ML_SET, "Edit Touch Layout" },

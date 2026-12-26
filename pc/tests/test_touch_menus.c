@@ -9,7 +9,10 @@
    area and over no other, every one works in every mode, the picture takes taps and the look drag, the deck between the
    controls nothing; the shape changing under held fingers lets go of all of them; both layouts of the editor are kept.
    The deck's bag (touch_bag, 8 and 10 slots): its cells and the health meter lie on the deck over no control and not over one
-   another, a two-slot item's halves side by side; a tap gives its cell once, when lifted there, and only in play. */
+   another, a two-slot item's halves side by side; a tap gives its cell once, when lifted there, and only in play.
+   "Aim" Toggle: a tap on whichever control aims leaves it on, the next one ends it, the stick and CROSS work meanwhile, the two
+   aims (R1, L2) change over; a menu, a turn, an F window, a movie, the background, a gamepad and the game let go of it, a change
+   of weapon only lifts it. */
 #include <SDL3/SDL.h>
 static int win_w = 640, win_h = 480;
 int touch_upright(int ww, int wh, float* x, float* y, float* k);
@@ -39,8 +42,9 @@ static void to_win(float x, float y, float* px, float* py)
     *px = ((x - 320) * k + win_w / 2.0f) / win_w; *py = ((y - 240) * k + win_h / 2.0f) / win_h;
 }
 void pad_devices_changed(void) {}
-int pad_game_input_enabled(void) { return 1; }
-int pc_movie_on(void) { return 0; }
+static int input_on = 1, movie;
+int pad_game_input_enabled(void) { return input_on; }
+int pc_movie_on(void) { return movie; }
 uint64_t gs_frame_count(void) { return 0; }
 int bind_capture_left_ms(void) { return 0; }
 int bind_get(int r, int d, int s) { (void)r; (void)d; (void)s; return 0; }
@@ -258,6 +262,66 @@ static void turn_checks(void)   /* the Duo turned, folded, unfolded with fingers
     shape(1000, 1010, (float[4]){ 0 }); CHECK(!up, "a square window is upright");
 }
 
+static int aims(int c)   /* the control as the virtual gamepad has it */
+{
+    apply();
+    SDL_UpdateJoysticks();
+    return c == TC_L2 ? SDL_GetJoystickAxis(vjoy, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > 0 : SDL_GetJoystickButton(vjoy, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER);
+}
+static void aim_checks(void)
+{
+    static const float none[4] = { 0 };
+    TouchCtl c[TC_N];
+    float dx, dy;
+    SDL_Event e;
+    if (!vjoy) { CHECK(0, "no virtual gamepad: %s", SDL_GetError()); return; }
+    memset(pos_of, 0, sizeof(pos_of)); g_touch.size = 100;
+    memset(hold_until, 0, sizeof(hold_until));
+    for (int s = 0; s < 2; s++) {
+        what = s ? "aim, upright" : "aim, sideways";
+        shape(s ? 2007 : 2853, s ? 2853 : 2007, none); mode(TM_PLAY); did();
+        touch_layout_for(c, edge_l(), edge_r(), TM_PLAY);
+#define TAP(i) do { DOWN(5, c[i].x, c[i].y); UP(5, c[i].x, c[i].y); hold_until[i] = 0; } while (0)
+        for (int k = 0; k < 2; k++) {
+            int i = k ? TC_L2 : TC_R1, o = k ? TC_R1 : TC_L2;
+            touch_aim_set(1u << TC_R1 | 1u << TC_L2);
+            CHECK(!aims(i), "%d: on before the tap", i);
+            DOWN(5, c[i].x, c[i].y); CHECK(aims(i), "%d: not on as the finger lands", i);
+            UP(5, c[i].x, c[i].y); hold_until[i] = 0;
+            CHECK(aims(i) && touch_state(i, &dx, &dy) == 2, "%d: a tap does not leave it on", i);
+            /* the stick and CROSS, held and tapped, while it is on */
+            DOWN(1, c[TC_STICK].x, c[TC_STICK].y); slide(1, c[TC_STICK].x, c[TC_STICK].y, c[TC_STICK].x, c[TC_STICK].y - 60);
+            for (int n = 0; n < 3; n++) { DOWN(2, c[TC_CROSS].x, c[TC_CROSS].y); CHECK(aims(i) && held[TC_CROSS] && stick_dy < -0.5f, "%d: aim, stick and CROSS together", i); UP(2, c[TC_CROSS].x, c[TC_CROSS].y); }
+            UP(1, 0, 0);
+            CHECK(aims(i), "%d: off after firing", i);
+            TAP(o); CHECK(aims(o) && !aims(i), "%d: %d does not take over", i, o);
+            TAP(o); CHECK(!aims(o) && !aims(i) && !touch_state(o, &dx, &dy), "%d: the second tap does not end it", o);
+            TAP(i); touch_aim_pause(1); CHECK(!aims(i) && touch_aim_on() == i, "%d: not lifted for a change of weapon", i);
+            touch_aim_pause(0); CHECK(aims(i), "%d: not back after it", i);
+            touch_aim_off("test"); CHECK(!aims(i), "%d: the game does not end it", i);
+#define ENDS(name, how) do { TAP(i); CHECK(aims(i), "%d: not on before %s", i, name); how; CHECK(!touch_aim_on() && !aims(i), "%d: still on after %s", i, name); did(); } while (0)
+            ENDS("a menu", (mode(TM_MENU), mode(TM_PLAY)));
+            ENDS("the inventory", (mode(TM_GMENU), mode(TM_PLAY)));
+            ENDS("a turn", (shape(s ? 2853 : 2007, s ? 2007 : 2853, none), shape(s ? 2007 : 2853, s ? 2853 : 2007, none)));
+            ENDS("the background", to_back());
+            ENDS("a movie", (movie = 1, touch_pump(), movie = 0));
+            ENDS("an F window", (input_on = 0, touch_pump(), input_on = 1));
+            SDL_zero(e); e.type = SDL_EVENT_GAMEPAD_BUTTON_DOWN; e.gbutton.which = vid + 1;
+            ENDS("a gamepad's press", touch_event(&e));
+            set_real(0, ""); SDL_zero(e); e.type = SDL_EVENT_GAMEPAD_ADDED; e.gdevice.which = vid + 1;
+            ENDS("a gamepad connected", touch_event(&e));
+            memset(real, 0, sizeof(real));
+            /* it does not aim now (no weapon, a door), or "Hold": held as any button */
+            for (int h = 0; h < 2; h++) {
+                g_touch.aim = h; touch_aim_set(h ? 0 : 1u << i);
+                DOWN(5, c[i].x, c[i].y); CHECK(aims(i) && touch_state(i, &dx, &dy) == 1, "%d: not held (%d)", i, h);
+                UP(5, c[i].x, c[i].y); hold_until[i] = 0; CHECK(!aims(i) && !touch_aim_on(), "%d: left on (%d)", i, h);
+            }
+        }
+    }
+    touch_aim_set(0);
+}
+
 static void top_check(const TouchCtl* c)   /* the frame rate and ping (overlay.cpp) lie over no control */
 {
     float x0, y0, x1, y1, x = edge_l() + touch_top_mid() * (edge_r() - edge_l());
@@ -350,6 +414,8 @@ int main(void)
     static const int sizes[] = { 50, 80, 100, 130 };
     char t[128];
     avail = 1;
+    SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
+    if (SDL_Init(SDL_INIT_GAMEPAD)) touch_init();
     for (size_t i = 0; i < SDL_arraysize(dev); i++) for (int s = 0; s < 4; s++) for (size_t p = 0; p < SDL_arraysize(saved); p++) for (int m = 0; m < 2; m++) {
         int md = m ? TM_GMENU : TM_MENU;
         g_touch.size = sizes[s];
@@ -406,6 +472,7 @@ int main(void)
     }
     /* a gamepad plays (Auto), or the controls are off: nothing of ours over our menus (the game's keep BACK), and a tap still clicks */
     turn_checks();
+    aim_checks();
     what = "no pad"; memset(pos_of, 0, sizeof(pos_of)); g_touch.size = 100; rtl = 0; shape(2853, 2007, (float[4]){ 0 });
     for (int off = 0; off < 2; off++) for (int m = 0; m < 2; m++) {
         int n = 0;

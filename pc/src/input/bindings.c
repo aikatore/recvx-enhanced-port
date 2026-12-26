@@ -739,6 +739,16 @@ static int aim_row(int row, int dev)
     return row < 16 ? m > 0 && (m & (1 << row)) : row == B_TPS_AIM && (dev == BIND_PAD || g_tps.on);
 }
 
+/* the gamepad input aims now, in third person or not (the touch controls' "Aim" toggle, touch_glue.c). Not pad_row_reads: an
+   input held as the rows change hands reads as up there, but it is still the aim button */
+int bind_pad_aims(int code)
+{
+    for (int r = 0; code && r < B_COUNT; r++)
+        if (aim_row(r, BIND_PAD) && (bind_get(r, BIND_PAD, 0) == code || bind_get(r, BIND_PAD, 1) == code) &&
+            (bind_rows[r].group == BG_TPS ? g_tps.pad_play : !(g_tps.pad_play && tps_uses(BIND_PAD, code)))) return 1;
+    return 0;
+}
+
 int bind_combo(int row, int dev, int slot)
 {
     int c = is_reload(row) ? bind_get(row, dev, slot) : 0, shared = 0;

@@ -18,6 +18,7 @@ typedef struct TouchConfig {
     int stick;     /* 0 Floating (centred where the thumb lands), 1 Fixed */
     int look;      /* third-person look area, percent */
     int vibrate;   /* a short vibration on a button press */
+    int aim;       /* "Aim": 0 Hold, 1 Toggle: a tap on the aim button keeps it down until the next one */
 } TouchConfig;
 extern TouchConfig g_touch;
 
@@ -79,7 +80,12 @@ void touch_layout_for(TouchCtl* c, float left, float right, int mode);   /* ... 
 int  touch_tap_menu(int mode);                  /* a screen of that mode takes taps: the controls stand beside it */
 int  touch_pointer(void);                       /* the last input was a finger's (a phone: also before any): no keys to name */
 int  touch_live(int ctl);                       /* the control is shown and takes touches now */
-int  touch_state(int ctl, float* dx, float* dy);   /* held; the stick: its knob's offset (-1..1) */
+int  touch_state(int ctl, float* dx, float* dy);   /* held (2: the aim button, left on by a tap); the stick: its knob's offset (-1..1) */
+/* "Aim" Toggle: which control aims, and when the aim cannot go on, is the game thread's to say (touch_glue.c aim_state) */
+void touch_aim_set(unsigned ctls);              /* game thread, each frame: the controls that aim now (1 << TC_*), 0: a press is only held */
+int  touch_aim_on(void);                        /* any thread: the aim button a tap left on (TC_*), 0 none */
+void touch_aim_off(const char* why);            /* any thread: lets go of it */
+void touch_aim_pause(int on);                   /* game thread, each frame: up for a moment, but still on (the weapon is changed) */
 unsigned touch_dpad(void);                      /* TM_DPAD: the d-pad's directions held (1 up, 2 right, 4 down, 8 left) */
 /* the d-pad's direction for the stick's offset (in travels, unclamped): 8 sectors of 45 degrees (sin 22.5 = 0.383) past a
    third of the travel (a tap on an arm); test_touch_dpad */

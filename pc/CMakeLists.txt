@@ -684,6 +684,10 @@ if(NOT WIN32)   # the same with the game (RECVX_ISO; skipped without): 64 existi
     add_test(NAME touch_doc_check COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tools/touch_doc_check.sh)
     set_tests_properties(touch_doc_check PROPERTIES SKIP_RETURN_CODE 77 LABELS disc TIMEOUT 600
                          ENVIRONMENT "RECVX_BIN=$<TARGET_FILE:recvx>")
+    # the touch controls' aim button as a toggle: on and off, changed weapons, and every moment that lets go of it (docs/ANDROID.md)
+    add_test(NAME touch_aim_check COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tools/touch_aim_check.sh)
+    set_tests_properties(touch_aim_check PROPERTIES SKIP_RETURN_CODE 77 LABELS disc TIMEOUT 600
+                         ENVIRONMENT "RECVX_BIN=$<TARGET_FILE:recvx>")
     # a full analog stick (which runs) turns the statue of 0/15 and pushes a box, and so does Classic's run button (modern_glue.c push_pad)
     add_test(NAME push_check COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tools/push_check.sh)
     set_tests_properties(push_check PROPERTIES SKIP_RETURN_CODE 77 LABELS disc TIMEOUT 600

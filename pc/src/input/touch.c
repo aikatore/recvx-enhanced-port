@@ -18,6 +18,9 @@
  * button's, so the game's own repeat applies; a tap off the pad does nothing there. A real gamepad's press makes it the
  * gamepad read (Auto also hides the pad, but for the game's menus' CROSS, CIRCLE and CLOSE); a touch makes the pad the
  * one read again (and shows it).
+ * The aim button ("Aim" Toggle; any button that aims now, the plain and the free aim: touch_glue.c says which) stays down after a
+ * tap (aim_ctl) until the next one: aim and fire are under the same thumb. The game thread lets go of it where the player cannot
+ * go on aiming (touch_glue.c aim_state), and here a menu, a turned device, the background or a gamepad does.
  * Two fingers off the pad on a screen with mouse support pinch (MenuMouse.pinch: the spoiler log's door map zooms).
  * The layout editor: a finger on a control selects and drags it, a second finger pinches its size; the buttons resize,
  * hide, reset and close. Positions are kept as parts of the screen's width and height (touch_pos_ lines in recvx.ini).
@@ -40,7 +43,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-TouchConfig g_touch = { .mode = 1, .size = 100, .opacity = 50, .style = 1, .stick = 0, .look = 100, .vibrate = 1 };
+TouchConfig g_touch = { .mode = 1, .size = 100, .opacity = 50, .style = 1, .stick = 0, .look = 100, .vibrate = 1, .aim = 1 };
 
 extern SDL_Window* g_window;
 void gs_window_to_screen(float px, float py, float* x, float* y);
@@ -72,6 +75,9 @@ typedef struct { SDL_FingerID id; int ctl, cell; float x, y; } Finger;   /* ctl:
 static Finger fingers[10];
 static int held[TC_N];
 static Uint64 hold_until[TC_N];       /* a quick tap stays down this long (ms), so a game frame sees it */
+static volatile unsigned aim_ctls;    /* the controls that aim now, a bit each (touch_aim_set, game thread) */
+static volatile int aim_pause;        /* the weapon comes down for a moment (touch_aim_pause, game thread) */
+static int aim_ctl;                   /* the one a tap left on (TC_*), 0 none (atomic) */
 static float stick_bx, stick_by, stick_dx, stick_dy;   /* the stick's base (2D) and its knob (-1..1) */
 static unsigned dpad_dir;             /* TM_DPAD: the stick's 8-way direction (touch_dpad bits), kept past a quick tap's lift */
 static volatile int bag_n;            /* the panel's cells that take taps (touch_set_bag, game thread) */
@@ -441,6 +447,14 @@ static void stick_to(float x, float y)
     stick_dx = dx; stick_dy = dy;
 }
 
+int touch_aim_on(void) { return __atomic_load_n(&aim_ctl, __ATOMIC_RELAXED); }
+void touch_aim_off(const char* why)
+{
+    if (__atomic_exchange_n(&aim_ctl, 0, __ATOMIC_RELAXED) && sim) host_log("touch: frame %llu aim off (%s)\n", (unsigned long long)gs_frame_count(), why);
+}
+void touch_aim_set(unsigned ctls) { aim_ctls = ctls; }
+void touch_aim_pause(int on) { aim_pause = on; }
+
 /* the gamepad's state from the controls held (a quick tap held a little longer) */
 static void apply(void)
 {
@@ -463,7 +477,7 @@ static void apply(void)
         if (sim) host_log("touch: frame %llu d-pad %x\n", (unsigned long long)gs_frame_count(), dir);
     }
     for (int i = TC_CROSS; i <= TC_SELECT; i++) {
-        int down = held[i] > 0 || now < hold_until[i];
+        int down = held[i] > 0 || now < hold_until[i] || (i == touch_aim_on() && !aim_pause);
         if (down == was[i]) continue;
         was[i] = down;
         if (btn[i]) SDL_SetJoystickVirtualButton(vjoy, btn[i] - 1, down);
@@ -578,6 +592,16 @@ static void finger_down(SDL_FingerID id, float x, float y, float wx, float wy)
         return;
     }
     if (c < 0) return;
+    if (g_touch.aim && (aim_ctls >> c & 1)) {   /* aim, a toggle: the finger has nothing more to do */
+        int on = touch_aim_on() != c;
+        f->ctl = -4;
+        __atomic_store_n(&aim_ctl, on ? c : 0, __ATOMIC_RELAXED);
+        hold_until[c] = on ? SDL_GetTicks() + 70 : 0;
+        if (sim) host_log("touch: frame %llu aim %s (control %d)\n", (unsigned long long)gs_frame_count(), on ? "on" : "off", c);
+        if (g_touch.vibrate) vibrate(0.5f, 18);
+        apply();
+        return;
+    }
     f->cell = c == TC_BAG ? bag_hit(x, y) : -1;
     held[c]++;
     hold_until[c] = SDL_GetTicks() + 70;
@@ -664,6 +688,7 @@ static void finger_up(SDL_FingerID id, int cancelled)
    nothing more until it is lifted, so a thumb that walked does not go on in the menu */
 static void let_go(void)
 {
+    touch_aim_off("a menu or another shape");
     for (int i = 0; i < 10; i++)
         if (fingers[i].id && fingers[i].ctl >= 0) { if (held[fingers[i].ctl]) held[fingers[i].ctl]--; fingers[i].ctl = -4; }
     if (!held[TC_STICK]) stick_dx = stick_dy = 0;
@@ -694,6 +719,7 @@ static void shape_change(void)
 
 static void release_all(void)   /* (the editor opens, the app goes to the background: nothing stays held) */
 {
+    touch_aim_off("everything let go");
     if (gest.st == G_HOLD) button(0);
     memset(fingers, 0, sizeof(fingers));
     memset(held, 0, sizeof(held));
@@ -863,7 +889,7 @@ static void set_real(int on, const char* why)
 {
     if (real_plays == on) return;
     real_plays = on;
-    if (on) finger_plays = 0;
+    if (on) { finger_plays = 0; touch_aim_off("a gamepad plays"); }
     pad_devices_changed();
     host_log("touch: %s\n", why);
 }
@@ -880,6 +906,7 @@ int touch_event(const void* ev)
         break;
     case SDL_EVENT_GAMEPAD_ADDED:
         if (e->gdevice.which == vid) break;
+        touch_aim_off("a gamepad was connected");
         for (int i = 0; i < 8; i++)
             if (!real[i]) {
                 real[i] = SDL_OpenGamepad(e->gdevice.which);
@@ -1048,7 +1075,7 @@ float touch_top_mid(void)
 int touch_state(int ctl, float* dx, float* dy)
 {
     if (ctl == TC_STICK) { *dx = stick_dx; *dy = stick_dy; }
-    return held[ctl] > 0;
+    return ctl && ctl == touch_aim_on() ? 2 : held[ctl] > 0;
 }
 
 unsigned touch_dpad(void) { return cur_mode() == TM_DPAD && (held[TC_STICK] > 0 || SDL_GetTicks() < hold_until[TC_STICK]) ? dpad_dir : 0; }
@@ -1150,6 +1177,7 @@ void touch_pump(void)
     shape_change();
     mode_change();
     if (edit_req && gs_frame_count() >= edit_at) edit_open();
+    if (touch_aim_on() && (!g_touch.aim || !pad_game_input_enabled() || pc_movie_on())) touch_aim_off("an F window or a movie");
     apply();   /* (quick taps let go) */
     if (!checked++) p = SDL_getenv("RECVX_TOUCH_SCRIPT");
     now = gs_frame_count();

@@ -131,6 +131,7 @@ static const struct { const char* key; int* val; int lo, hi; } keys[] = {
     { "touch_opacity", &g_touch.opacity, 5, 100 },
     { "touch_style", &g_touch.style, 0, 1 },     /* 0 filled, 1 outline */
     { "touch_stick", &g_touch.stick, 0, 1 },     /* 0 floating, 1 fixed */
+    { "touch_aim", &g_touch.aim, 0, 1 },         /* 0 hold, 1 toggle */
     { "touch_look", &g_touch.look, 10, 300 },
     { "touch_vibration", &g_touch.vibrate, 0, 1 },
     { "input_source", &g_input_source, 0, 2 },            /* INPUT_*: Auto, Keyboard/mouse only, Gamepad only */

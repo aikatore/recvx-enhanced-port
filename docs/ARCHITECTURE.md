@@ -1297,6 +1297,14 @@ village, collision. The render thread (GS emulation, replays: `r_exec`, `r_inter
   SDL's haptic device "VIBRATOR_SERVICE" (the phone), a short pulse per button press and the game's
   rumble through the virtual gamepad's rumble callback. With the pad unavailable (the desktop default)
   none of it runs: no virtual gamepad, `pc_frame_2d` returns at once.
+  **Aim as a toggle** (`g_touch.aim`, `touch_aim` 1, the default): `aim_ctl` is the control a tap left on; `apply` holds its button on the
+  virtual gamepad, so the game and the reload combination see a held button. Which controls aim comes from the bindings each frame
+  (`touch_glue.c aim_state`, `bind_pad_aims`), and so does the end: no play, `mode0` other than 1 (control) and 2 (a plain hit),
+  nothing in the hand that aims (`flg` 0x20000). `touch.c` ends it with `let_go`, `release_all`, an F window, a movie and a real gamepad.
+  `touch_aim_pad` (the last step of `bhSetPad`, from `wpn_pad`): a press of run ends it (not in Over Shoulder's scope), one of
+  the inventory, map or options too, kept back until the weapon is down (`st_flg` 0x4; the game ignores them before).
+  `touch_aim_pause` lifts it while a weapon shortcut waits, the wheel's button is held or the weapon's file loads. Checks:
+  `test_touch_menus` (`aim_checks`), `pc/tools/touch_aim_check.sh`.
   **Upright** (`touch_upright`: taller than wide, at least `UPRIGHT_MIN_DECK` 2D units left below a 4:3 picture of the safe
   area's width, Touch Controls not Off; the window's shape decides, not the device): `gs_gl.c display_rect` puts the picture at
   the safe area's top, and the 2D space goes on below y 480 to the safe area's end, so layout and hits stay in 2D units. That
@@ -1490,7 +1498,7 @@ options: [ENEMIES.md](ENEMIES.md#enemy-options); bindings: [Binding ini format](
 | Show Randomized Item Models | `biorand_item_models` ([BIORAND_INGAME.md](BIORAND_INGAME.md#item-models-2026-11-21)) |
 | Input Devices, Gamepad | `input_source` (0 Auto, 1 Keyboard and Mouse, 2 Gamepad Only), `input_pad` (0 Any, 1-4) |
 | Vibration Strength, Mouse In Menus, Fixed Camera Controls | `rumble_strength`, `menu_mouse`, `fixed_cam_controls` (0 Classic, 1 Modern, 2 Combined) |
-| Touch Controls, Size, Opacity, Style, Stick, Look Sensitivity, Vibration on Press (Android) | `touch_controls` (0 Off, 1 Auto, 2 On), `touch_size`, `touch_opacity` (percent), `touch_style` (0 Filled, 1 Outline; a file without it: `touch_opacity` 60, the old default, becomes the new default look, any other value stays, Filled), `touch_stick` (0 Floating, 1 Fixed), `touch_look` (percent), `touch_vibration`; Edit Touch Layout: `touch_pos_<control> = <x> <y> <size%> <shown>` (touch.c) |
+| Touch Controls, Size, Opacity, Style, Stick, Aim, Look Sensitivity, Vibration on Press (Android) | `touch_controls` (0 Off, 1 Auto, 2 On), `touch_size`, `touch_opacity` (percent), `touch_style` (0 Filled, 1 Outline; a file without it: `touch_opacity` 60, the old default, becomes the new default look, any other value stays, Filled), `touch_stick` (0 Floating, 1 Fixed), `touch_aim` (0 Hold, 1 Toggle), `touch_look` (percent), `touch_vibration`; Edit Touch Layout: `touch_pos_<control> = <x> <y> <size%> <shown>` (touch.c) |
 | Move While Aiming (Fixed Cameras) | `fixed_aim_walk` ([THIRDPERSON.md](THIRDPERSON.md#moving-while-aiming)) |
 | Weapon Shortcuts; (no row) their slots | `weapon_shortcuts`; `weapon_slots_claire`, `_chris`, `_steve`, `_wesker` (eight item ids, 0 none; assigned in the inventory) |
 | Music And Voice, Sound Effects | `music_volume`, `sfx_volume` |
