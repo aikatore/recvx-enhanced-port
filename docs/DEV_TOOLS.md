@@ -146,7 +146,7 @@ unshare -rn python3 pc/tools/scene_sweep.py /tmp/sweep-new --bin build64/pc/recv
 By default nothing waits for the clock. `RECVX_AUDIO_DUMP=/dev/null` takes the vblank wait out (one vblank per wait, the
 sound driver's clock is the sample count) and `RECVX_DISPLAY_HZ=2000` the render thread's: the 541 scenes take
 7 to 10 minutes with 6 workers instead of 83, with the same result for each scene (16 threads, an RTX 4090).
-`identity_check.sh` (but its movie: the decoder goes by the clock), `layout_check.sh`, `screens_check.sh`, `scene_grab_check.sh`, `hands_check.sh`, `retry_check.sh`,
+`crash_cases_check.sh`, `identity_check.sh` (but its movie: the decoder goes by the clock), `layout_check.sh`, `screens_check.sh`, `scene_grab_check.sh`, `hands_check.sh`, `retry_check.sh`,
 `room_ambience_check.sh`, `push_check.sh`, `recommend_check.sh`, `test_voice_plan_game.py` and the `enemy_bounds`, `_door`, `_floor` and
 `_revisit` checks run the same way (`enemy_rates_check.sh` not: its 36 games at once are held up by the machine, not the clock).
 
@@ -180,6 +180,16 @@ the performance catalogue's method made repeatable: one process per room (a new 
 images as fast as the render thread and GPU allow), `unshare -rn` (no network), a fresh save and mods folder per run.
 The camera points are read from the player's own disc at run time (`pc/tools/rdx.py`); the plan is kept in the run
 folder, nothing of the disc is in the repo.
+
+## A random player
+
+`pc/tools/playtest.py OUT --seeds 1-40 -j 6 --seconds 240` plays headless games with a random player (`RECVX_MONKEY`: buttons
+and sticks, teleports, doors, enemies, deaths, saves, weapons, characters) and random settings per seed, also switched while
+playing (`RECVX_STRESS_SETTINGS`), with windows resized and GL contexts lost, and sorts them into ok, CRASH and HANG; `--bin` takes
+any build, best one with `-fsanitize=address,undefined`; `--coop` plays two at a time over a local connection, one leaving and
+coming back (`NETEM="delay 60ms 20ms loss 5%"` for a bad line). Its `--help` has the rest. The game's own memory (`Ps2_malloc_mem`) is one block
+to AddressSanitizer: an overflow inside it shows only by what it breaks. What it found so far is kept as short scripted games
+in `pc/tools/crash_cases_check.sh` (ctest `crash_cases`).
 
 ## Benchmarking two versions
 

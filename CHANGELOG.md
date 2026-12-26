@@ -39,6 +39,14 @@
 - **Android**: documents can be read page by page and closed with the touch controls (the d-pad's arrows turn the
   pages, ○ closes); close-up views that wait for ○ or a direction (such as the Palace office's) can be left again, and
   a question's answers can be chosen during an event.
+- **64-bit versions**: opening the map on the training facility's lower floor could crash the game.
+- **Weapon wheel and Quick Knife**: opening the options, map or inventory right after a weapon change could crash the
+  game, as could an enemy or effect that appeared at that moment.
+- **Crashes**: fixed several rare crashes, for example when saving, loading or reading a document with effects on screen,
+  when an Armored Knight and a Monster Steve met, and in Battle Game rooms where pressing the action button showed a
+  broken message.
+- **Co-op**: with Follow Host, the game could crash when the host changed rooms just as you opened the map or the
+  inventory, and when a Hunter was jumping as the host left the room.
 
 ## 0.9.1 (2026-12-18)
 

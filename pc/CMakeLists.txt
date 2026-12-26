@@ -664,6 +664,9 @@ if(NOT WIN32)   # the same with the game (RECVX_ISO; skipped without): 64 existi
     # recvx.key (an older recvx.ini's two secrets moved out, mode 600) and the crash report without the user's folders
     add_test(NAME privacy_check COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tools/privacy_check.sh $<TARGET_FILE_DIR:recvx>)
     set_tests_properties(privacy_check PROPERTIES SKIP_RETURN_CODE 77 LABELS disc TIMEOUT 900)
+    # the crashes found by the playtests with a random player (tools/playtest.py), as short scripted games
+    add_test(NAME crash_cases COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tools/crash_cases_check.sh ${CMAKE_CURRENT_BINARY_DIR}/crash_cases)
+    set_tests_properties(crash_cases PROPERTIES SKIP_RETURN_CODE 77 LABELS disc TIMEOUT 600 ENVIRONMENT RECVX_BIN=$<TARGET_FILE:recvx>)
     # the touch controls on a document read page by page and on a close-up that waits for cancel (docs/ANDROID.md)
     add_test(NAME touch_doc_check COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tools/touch_doc_check.sh)
     set_tests_properties(touch_doc_check PROPERTIES SKIP_RETURN_CODE 77 LABELS disc TIMEOUT 600

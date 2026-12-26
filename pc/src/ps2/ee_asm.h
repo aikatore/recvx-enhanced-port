@@ -87,6 +87,9 @@ static inline void ee_sdr(uint32_t a, uint64_t rt)
     uint64_t keep = sh == 0 ? 0 : (~0ull >> ((8 - sh) * 8));
     *p = (*p & keep) | (rt << (sh * 8));
 }
+#ifdef __SANITIZE_ADDRESS__   /* (a point of three floats read as two doublewords: the fourth word goes nowhere) */
+__attribute__((no_sanitize_address))
+#endif
 static inline uint64_t ee_ldlp(uint64_t rt, const void* a)
 {
     uint32_t sh = (uintptr_t)a & 7; uint64_t mem = *(const uint64_t*)EE_ALIGN(a, 8);

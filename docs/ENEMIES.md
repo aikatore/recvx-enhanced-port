@@ -400,8 +400,8 @@ jump when the other game has just come into the room.
 6. **Slots**: children within the slots (128; 255 on the PC). Water types (8, 21, 22) need water, fliers (6, 7) head room.
 7. **Variant** in range (zombie 0..15, Tyrant 0..2, others mostly 0..3); waiting variants need the
    room's floor areas.
-8. **Grab motions** come with the type's motion set; Wesker (`ply_id` 3) overruns some 3-row
-   tables.
+8. **Grab motions** come with the type's motion set; Wesker (`ply_id` 3) has Chris's (retail overruns some 3-row
+   tables).
 9. **Co-op**: decide everything from the room file, the flags and a shared seed, at the same
    point of the load on both sides.
 

@@ -286,6 +286,10 @@ A debug APK takes the desktop's test aids as environment variables from its star
 `adb shell am start -n de.cvxenhanced.recvx/.RecvxActivity --es recvx_env "'RECVX_PERF_LOG=5;RECVX_TELEPORT=60:0:11:0'"`
 (start it from stopped: `adb shell am force-stop de.cvxenhanced.recvx` first).
 
+`-PrecvxHwasan` builds the debug APK with HWAddressSanitizer (Android 14 or newer, nearly full speed): a heap,
+stack or global overflow or a use after free ends the game with a report in `adb logcat`. It does not see inside
+the game's own arenas (rooms, `Ps2_malloc_mem`). `RECVX_TEST_CRASH=heap:60` proves that it is on.
+
 **Release build.** There is no release keystore in the repository. Make one once and keep it (an
 update must be signed with the same key):
 

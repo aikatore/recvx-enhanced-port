@@ -2038,7 +2038,7 @@ and game frames for game-state aids, as noted. Co-op test aids (`RECVX_COOP_*`,
 | `RECVX_EXIT_FRAME=n` | exit at presented frame n |
 | `RECVX_DETECT=1` / `=0` | the first start's recommended settings ([DEV_TOOLS.md](DEV_TOOLS.md#in-game-benchmark-and-recommended-settings)) also in a test run (offscreen or dummy video driver, `RECVX_INPUT`: skipped there) / never |
 | `RECVX_BENCH=1` / `=2` / `=3` / `=4`, `RECVX_BENCH_ROOMS=n` | the in-game benchmark at the first title menu without its question (2: exit after its result); 3 Recommended Settings' screen there, 4 the benchmark's question; only its first n rooms |
-| `RECVX_TEST_CRASH=stack\|null[:n]` | crash the game thread at frame hand-off n (default 100) with a stack overflow or a null write (the crash report) |
+| `RECVX_TEST_CRASH=stack\|null\|heap[:n]` | crash the game thread at frame hand-off n (default 100) with a stack overflow or a null write (the crash report); `heap`: a write past a heap block, which only a sanitizer build reports |
 | `RECVX_WATCHDOG=sec` | Linux: print a backtrace after sec seconds and exit |
 | `RECVX_SPR_FORCE=any` / `=address` / `=high` | the scratchpad not at `0x70000000`: where a taken one would go / exactly there (stops if the address breaks a rule or is taken) / above 4 GB as on macOS (64-bit builds) |
 | `RECVX_SPR_BLOCK=1` / `=bytes` | take `0x70000000` (64 KB, or that many bytes) before the scratchpad is mapped, as an injected DLL would |
@@ -2126,7 +2126,8 @@ and game frames for game-state aids, as noted. Co-op test aids (`RECVX_COOP_*`,
 | `RECVX_ENEMY_TRACE=dist` | one line per step of every enemy within dist units of a player |
 | `RECVX_KNIFE_TRACE=1`, `RECVX_KNIFE_DROP=1` | quick knife: log its state; drawing the knife empties the previous weapon's slot |
 | `RECVX_POSE_TRACE=file` | one line per game frame: the player's state (modes, weapon, motion, frame, `at_flg`, `ay`, `wax`) and every node of the body as drawn ("Character Model" included) in its base matrix's frame; twitches show as nodes moving back and forth; the co-op partner's body as drawn goes to `file.partner` (`pc/glue/pose_trace.c`) |
-| `RECVX_STRESS_SETTINGS=1` | volumes change every frame (settings/audio thread test) |
+| `RECVX_STRESS_SETTINGS=1` / `=seed` | volumes change every frame (settings/audio thread test) / 2 or more: now and then a random graphics setting or window size, by that seed (`stress:` lines) |
+| `RECVX_MONKEY=seed[:pace]` | a random player by that seed: pad and sticks, and in game every up to `pace` frames (150) a teleport, a door or trigger, an enemy, a game over, a save, a weapon, ... (`monkey:` lines; `pc/tools/playtest.py`) |
 
 ### Rendering
 

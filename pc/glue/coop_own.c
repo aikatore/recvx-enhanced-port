@@ -150,10 +150,10 @@ static const OwnType own_types[] = {
     { 1, 1, 0xB0, { { 0x00, 0x28 }, { 0x70, 0x78 } } },     /* zombie: 0x00..0x23 its parts (en01 bhEne01_Init), 0x24 its eff[] shadow,
                                                                0x70 the wall in its line of sight (ATR_WORK*, only tested for NULL; protocol 62), 0x74 the stairs
                                                                (ATR_WORK*: their in-use mark is the setter's) */
-    { 4, 1, 0x58, { { 0x3C, 0x48 } } },                     /* Cerberus: 0x3C wall, 0x40 stairs, 0x44 line of sight (ATR_WORK*) */
-    { 5, 1, 0x84, { { 0x60, 0x68 }, { 0x74, 0x78 }, { 0x7C, 0x80 } } },   /* Hunter, Sweeper: 0x60 the other Hunter, 0x64 its helper, 0x74 a
-                                                               floor area (ATR_WORK*), 0x7C into its joint_tree */
-    { 9, 1, 0x7C, { { 0x50, 0x58 } } },                     /* Bandersnatch: 0x50 wall, 0x54 jump or climb target (ATR_WORK*) */
+    { 4, 1, 0x58, { { 0x3C, 0x40 }, { 0x44, 0x48 } }, { 0x40 } },   /* Cerberus: 0x3C wall, 0x40 stairs, 0x44 line of sight (ATR_WORK*) */
+    { 5, 1, 0x84, { { 0x60, 0x68 }, { 0x7C, 0x80 } }, { 0x74 } },   /* Hunter, Sweeper: 0x60 the other Hunter, 0x64 its helper, 0x74 the
+                                                               ledge it jumps to (ATR_WORK*), 0x7C into its joint_tree */
+    { 9, 1, 0x7C, { { 0x50, 0x54 } }, { 0x54 } },           /* Bandersnatch: 0x50 wall, 0x54 jump or climb target (ATR_WORK*) */
     { 26, 1, 0xA0, { { 0x70, 0x74 } } },                    /* anatomist: 0x70 (ATR_WORK*) */
     /* the hand-in only (protocol 54) */
     { 3, 0, 0xF0, { { 0x80, 0xA0 }, { 0xA8, 0xE4 } }, { 0x60, 0x64 } },   /* Black Widow (en03): 0x80 its 8 legs, 0xA8 its 15 dormant babies; 0x60 the
@@ -233,6 +233,16 @@ static ATR_WORK* atr_tab(int k, int* n)
     }
     *n = 0;
     return NULL;
+}
+/* the state is of a step that reads its record atr[0] without asking (a Cerberus on stairs en04 MV11/DG01, a Hunter's jump en05
+   MV07/12/13, a Bandersnatch's climb en09 MV04/DG05, its jump planned JumpCheck). Kept as the receiver's own until protocol
+   64's later builds: a Hunter handed over in its jump crashed the game that took it. NULL (a build before) is refused */
+static int atr_read(int id, const unsigned char* m, const unsigned char* x)
+{
+    if (id == 4) return (m[0] == 1 && m[2] == 11) || (m[0] == 3 && m[2] == 1);
+    if (id == 5) return m[0] == 1 && (m[2] == 7 || m[2] == 12 || m[2] == 13);
+    if (id == 9) return (m[0] == 1 && m[2] == 4) || (m[0] == 3 && m[2] == 5) || (*(const int*)(x + 0x18) & 0x02000000);
+    return 0;
 }
 static uint32_t atr_enc(const ATR_WORK* p)
 {
@@ -512,6 +522,7 @@ int ene_unpack(BH_PWORK* ep, const unsigned char* in, int mdl, int mnw)
         memcpy(&w, x + t->atr[k], 4);
         if (!atr_dec(w, &a[k])) a[k] = PC_SLOT(ATR_WORK*, ep->exp0, t->atr[k]);
     }
+    if (ep->exp0 && t && !a[0] && atr_read(ep->id, &r->mode0, x)) return 0;
     if (ep->id == 3 && ep->exp0 && t && !bw_legs_ok(ep, in + ESTATE_ENE)) return 0;
     if (ep->id == 19 && ep->exp0) {   /* the Tyrant: its action's code, and its claws' effects if it shows them (en19 Mv13/14) */
         memcpy(&w, x + 0x48, 4);

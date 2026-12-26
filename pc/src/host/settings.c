@@ -774,6 +774,38 @@ void settings_flush(void)
     save_at_exit();
 }
 
+/* test aid RECVX_STRESS_SETTINGS=seed (2 or more): now and then a graphics setting changed or the window resized while the game runs */
+static void stress_graphics(uint32_t seed)
+{
+    static int* const vars[] = { &g_config.scale, &g_config.dyn_res, &g_config.anti_aliasing, &g_config.dithering, &g_config.interpolate, &g_config.interp_rate,
+                                 &g_config.interp_adaptive, &g_config.menu_smooth, &g_config.frame_blend, &g_config.aspect, &g_config.native_3d, &g_config.native_tex,
+                                 &g_config.model_cull, &g_config.cinema_bars, &g_config.screen_filter, &g_config.screen_effects, &g_config.fog_intensity,
+                                 &g_config.hd_textures_font, &g_config.hd_textures_ui, &g_config.brightness, &g_tps.on };
+    static uint32_t x;
+    static int wait = 300;
+    int k, v;
+    if (--wait > 0) return;
+    if (!x) x = seed * 2654435761u | 1;
+#define ROLL(n) (x ^= x << 13, x ^= x >> 17, x ^= x << 5, (int)((x >> 8) % (uint32_t)(n)))
+    wait = ROLL(4) ? 1 + ROLL(120) : 1 + ROLL(3);
+    k = ROLL(SDL_arraysize(vars) + 5);
+    if (k >= (int)SDL_arraysize(vars)) {
+        int w = 160 + ROLL(1200), h = 120 + ROLL(800);
+        host_log("stress: window %dx%d\n", w, h);
+        SDL_SetWindowSize(g_window, w, h);
+        return;
+    }
+    for (int i = 0; i < g_settings_n; i++)
+        if (g_settings[i].val == vars[k]) {
+            int hi = vars[k] == &g_config.scale ? 4 : g_settings[i].hi;
+            v = g_settings[i].lo + ROLL(hi - g_settings[i].lo + 1);
+            host_log("stress: %s %d\n", g_settings[i].label, v);
+            settings_set(&g_settings[i], v);
+            return;
+        }
+#undef ROLL
+}
+
 /* main thread, once per pumped frame: changes from either menu are applied here (F1 also
    applies its own widgets at once) and recvx.ini is written once they stop. This and the exit
    are the only places config_save() runs once the game thread is up. */
@@ -781,8 +813,9 @@ void settings_poll(void)
 {
     static int stress = -1, n;
     static uint64_t save_at;
-    if (stress < 0) { stress = SDL_getenv("RECVX_STRESS_SETTINGS") != NULL; atexit(save_at_exit); }
-    if (stress)   /* test aid: both volumes change every pumped frame (applied and saved below) */
+    if (stress < 0) { const char* e = SDL_getenv("RECVX_STRESS_SETTINGS"); stress = e ? SDL_atoi(e) : 0; atexit(save_at_exit); }
+    if (stress > 1) stress_graphics((uint32_t)stress);
+    if (stress == 1)   /* test aid: both volumes change every pumped frame (applied and saved below) */
         for (int i = 0; i < g_settings_n; i++)
             if (g_settings[i].val == &g_config.music_volume || g_settings[i].val == &g_config.sfx_volume)
                 settings_set(&g_settings[i], ++n * 37 % 101);
