@@ -163,7 +163,9 @@ the process or come from the disc. Every form below compiles to the same code on
   `NJS_TEXNAME.texaddr` (`PC_SLOT(NJS_TEXMEMLIST*, &tn->texaddr, 0)`) and the sound driver's
   `SDS_MEMBLK.m_Member[1]`.
 - **The scratchpad base** `ps2_spr_base` is a `uintptr_t`; the scratchpad stays below 2 GB on
-  every build.
+  every build but macOS arm64, which has no memory below 4 GB: there it is a 16 KB aligned block
+  anywhere (`memory.c` `spr_high`), and `0x70000000` stays its DMA address. `RECVX_SPR_FORCE=high`
+  does the same on 64-bit Linux, to test it.
 - **The emulated renderer's DMA addresses**: a DMA tag holds 32 bits. `PS2_DMA_ADDR(p)` turns a
   host pointer into one and `ps2_dma_ptr` back. On i686 it is the pointer (the window). On 64-bit
   it is a handle into the regions registered with `ps2_dma_region` (handle ranges from
@@ -2036,7 +2038,7 @@ and game frames for game-state aids, as noted. Co-op test aids (`RECVX_COOP_*`,
 | `RECVX_BENCH=1` / `=2` / `=3` / `=4`, `RECVX_BENCH_ROOMS=n` | the in-game benchmark at the first title menu without its question (2: exit after its result); 3 Recommended Settings' screen there, 4 the benchmark's question; only its first n rooms |
 | `RECVX_TEST_CRASH=stack\|null[:n]` | crash the game thread at frame hand-off n (default 100) with a stack overflow or a null write (the crash report) |
 | `RECVX_WATCHDOG=sec` | Linux: print a backtrace after sec seconds and exit |
-| `RECVX_SPR_FORCE=any` / `=address` | the scratchpad not at `0x70000000`: where a taken one would go / exactly there (stops if the address breaks a rule or is taken) |
+| `RECVX_SPR_FORCE=any` / `=address` / `=high` | the scratchpad not at `0x70000000`: where a taken one would go / exactly there (stops if the address breaks a rule or is taken) / above 4 GB as on macOS (64-bit builds) |
 | `RECVX_SPR_BLOCK=1` / `=bytes` | take `0x70000000` (64 KB, or that many bytes) before the scratchpad is mapped, as an injected DLL would |
 | `RECVX_FAST_DEMO=1` | start the attract demo right away |
 | `RECVX_SKIP_MOVIES=1` | movies end after 30 game frames without decoding (repeatable test runs) |

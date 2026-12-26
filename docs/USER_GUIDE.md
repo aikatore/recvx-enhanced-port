@@ -12,6 +12,7 @@ How to start the game, play it and change its settings, alone or in co-op. Docum
 - **Windows** 10 or later, or **Linux** with glibc 2.34 or newer and the 32-bit (multilib) OpenGL,
   X11/Wayland and audio libraries (the 64-bit Linux build needs the 64-bit ones; see
   [Which build](#which-build)).
+- Or a **Mac** with an Apple chip (M1 or later) and macOS 11 or later (experimental; [On a Mac](#on-a-mac)).
 - A graphics card with OpenGL 3.3.
 
 ### Which build
@@ -22,10 +23,11 @@ How to start the game, play it and change its settings, alone or in co-op. Docum
 | `linux-i686` (32-bit) | Linux with the 32-bit (multilib) libraries; the tested build |
 | `windows-x64`, `linux-x86_64` (64-bit, experimental, where a release has them) | the same game as a 64-bit program; on Linux it needs no 32-bit libraries (a Steam Deck or a distribution without multilib) |
 | `linux-arm64` (experimental, where a release has it) | Linux on a 64-bit ARM processor (arm64), OpenGL 3.3; the same game, played so far only under emulation |
+| `macos-arm64` (experimental, where a release has it) | Macs with an Apple chip, not Intel Macs |
 
 All builds play the same game. Saves, memory cards and settings work in any of them (copy the
 `save/` folder over). In co-op, 32-bit, 64-bit and arm64 builds of the same
-version play together, on Windows and Linux alike. If a 64-bit build misbehaves where the 32-bit
+version play together, on Windows, Linux and macOS alike. If a 64-bit build misbehaves where the 32-bit
 one does not, please report it with its `recvx.log`.
 
 ## First start
@@ -69,6 +71,24 @@ If the directory you start from has a `save/` folder, that directory is used ins
 and the logs too); `--save-dir` picks another save folder. Two copies of
 the game with different save folders keep separate settings and saves. Started from
 [RecompLauncher](#recomplauncher), all of it lives in the launcher's data folder instead.
+
+### On a Mac
+
+1. Open the `.dmg` and drag **CVX Enhanced Port** onto the Applications folder next to it.
+2. Start it from Applications. The app is not signed with a paid Apple account, so macOS refuses it the first time.
+   Close that message, open **System Settings > Privacy & Security**, scroll down to "CVX Enhanced Port was blocked"
+   and click **Open Anyway**. This is needed once per version.
+3. Pick your disc image, as above. Dropping an `.iso` or `.chd` onto the app's icon works too.
+
+- Your files (`save/`, `mods/`, `recvx.log`) are in `Library/Application Support/CVX Enhanced Port` in your home
+  folder. In the Finder: **Go > Go to Folder**, then `~/Library/Application Support/CVX Enhanced Port`. Replacing or deleting the
+  app leaves them alone.
+- If macOS asks whether the app may read a folder (Downloads, Documents, an external disk) or find devices in your local
+  network, the first is needed when your disc image is there, the second for co-op.
+- The F keys (F1 settings, F11 fullscreen, ...) need **fn** held on a Mac keyboard, unless "Use F1, F2, etc. keys as standard
+  function keys" is on in the keyboard settings.
+- New versions are announced on the title screen, but not installed from there: download the new `.dmg` and replace the app.
+- **BIORAND LEGACY** can't download its generator on a Mac (there is none for macOS). **BIORAND** itself is built in and works.
 
 ### Command-line options
 

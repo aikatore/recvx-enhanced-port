@@ -349,6 +349,31 @@ APEXes): a small host program `dlopen`s the APK's `libmain.so` as the activity d
 URI (several `FILE*`s on one descriptor) with `cdvd_open_image` and the `SLUS_201.84` check on the
 US and a European disc, and the crash report. The Android emulator itself needs KVM.
 
+## macOS
+
+Experimental: the 64-bit game on Macs with an Apple chip (arm64 only), built on a Mac with Xcode's command line tools, CMake
+3.20 or later and Ninja. CMake and Ninja may be unpacked release archives; nothing is installed.
+
+```sh
+cmake -B build -G Ninja -DRECVX_64BIT=ON -DCMAKE_BUILD_TYPE=RelWithDebInfo    # a release: -DRECVX_TEST_OVERRIDES=OFF
+cmake --build build
+pc/tools/package_macos.sh dist build    # dist/recvx-enhanced-port-VER-macos-arm64.dmg and ...-debug.tar.gz
+```
+
+- The oldest macOS is 11.0 (`CMAKE_OSX_DEPLOYMENT_TARGET`, the first for these Macs). The app is `de.cvxenhanced.recvx`, signed ad hoc:
+  no Apple account, so the player allows it once ([USER_GUIDE.md](USER_GUIDE.md#on-a-mac)).
+- `build/pc/recvx game.iso` runs without the app and keeps its files next to itself, as on Linux. From the `.app` they are in
+  `~/Library/Application Support/CVX Enhanced Port`, the log always on.
+- Constants are linked into the data segment (`pc/CMakeLists.txt`): the game writes into its string literals, and pages of a signed
+  image can't be made writable at run time.
+- Graphics are Apple's OpenGL 4.1. `SDL_VIDEO_DRIVER=offscreen` gives a window that is never shown (the offscreen driver
+  needs EGL), so the check scripts run; `--gles` doesn't work.
+- `pc/tools/mac_run.sh` runs the Mac's build over ssh as if it were a local binary: `identity_check.sh BUILD/pc/recvx
+  pc/tools/mac_run.sh OUT` compares it with a Linux build. The frame stream and the sound must be identical; pictures
+  differ by rounding, as between any two OpenGL drivers.
+- ctest skips `launcher_manifest` (GNU tar); a Mac has no network namespaces, so the co-op scripts don't run there.
+- `sample PID` and Instruments replace `--profile-samples`; crash addresses: the report's first line has the `atos` command.
+
 ## Co-op server only
 
 `recvx-server` (see [SERVER.md](SERVER.md)) has no game, SDL or disc dependencies and can be
@@ -504,12 +529,17 @@ but every build has a different key, so an update needs the old app uninstalled 
 release): a release never carries a debug-signed APK. Keep the release keystore safe: every later update must be
 signed with it.
 
+### The macOS job
+
+`macos-arm64_experimental` builds and tests on GitHub's arm64 Mac runner and packs the `.dmg` (`package_macos.sh`). The release job
+does not wait for it or publish it yet: add it to `release`'s `needs` once the build is to be released.
+
 ### Archive names and the updater
 
 The in-game updater (`pc/src/net/update.h`, `UPD_PLATFORM`) looks for exactly the archive of its own OS and
 architecture: `-linux-i686`, `-linux-x86_64`, `-linux-arm64` (`.tar.gz`), `-windows-x86`, `-windows-x64`,
-`-windows-arm64` (`.zip`); Android names `-android-arm64_experimental.apk` (only a notice, no install). Renaming an
-archive in `package.sh` or the APK in `build.yml` strands that build's installs: the `update` test compares the
+`-windows-arm64` (`.zip`); Android names `-android-arm64_experimental.apk` and macOS `-macos-arm64.dmg` (only a notice, no install). Renaming an
+archive in `package.sh`, `package_macos.sh` or the APK in `build.yml` strands that build's installs: the `update` test compares the
 names in `package.sh` and `build.yml` with the updater's.
 
 ## Dependency versions

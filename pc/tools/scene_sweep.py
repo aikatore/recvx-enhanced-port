@@ -27,7 +27,7 @@ the wall clock, movies (skipped in both modes), and anything that depends on ima
 Configs: vanilla; cast (the settings of --ini, --mods = a COPY of a mods folder with imported looks, Claire and Chris swapped
 for --looks by worker, every fourth worker with the emulated renderer); extra (extra enemies and objects, odd workers with
 every random option too).
-Environment: RECVX_ISO (disc image). No network (unshare -rn)."""
+Environment: RECVX_ISO (disc image). No network (unshare -rn; on a Mac: no update check, no co-op)."""
 import argparse, os, re, subprocess, sys, threading, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -84,7 +84,7 @@ def start(d, w, **env):
     if a.config == 'cast' and w % 4 == 3:
         e['RECVX_NATIVE3D'] = '0'
     with open(d + '/log.txt', 'wb') as log:
-        return subprocess.Popen(['unshare', '-rn', binp, iso, '--skip-intro', '--size', '320x240', '--enhanced', '--dev', '--save-dir', d + '/save'],
+        return subprocess.Popen((['unshare', '-rn'] if sys.platform == 'linux' else []) + [binp, iso, '--skip-intro', '--size', '320x240', '--enhanced', '--dev', '--save-dir', d + '/save'],
                                 env=e, stdout=log, stderr=subprocess.STDOUT, cwd=d)
 
 

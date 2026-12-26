@@ -226,6 +226,26 @@ jobs:
             dist/*.tar.gz
           if-no-files-found: error
 
+  macos-arm64_experimental:   # Macs with an Apple chip (docs/BUILDING.md "macOS"); not part of a release yet
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          submodules: recursive
+      - name: Configure
+        run: cmake -B build -DRECVX_64BIT=ON -DCMAKE_BUILD_TYPE=RelWithDebInfo -DRECVX_TEST_OVERRIDES=OFF
+      - name: Build
+        run: cmake --build build -j4
+      - name: Test
+        run: ctest --test-dir build --output-on-failure -j4 -E 'rdv_|hub_load|hub_cli'
+      - name: Package
+        run: pc/tools/package_macos.sh dist build
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: macos-arm64_experimental
+          path: dist/*
+          if-no-files-found: error
+
   windows-x64_experimental:   # the experimental 64-bit Windows build (docs/BUILDING.md "64-bit configuration")
     runs-on: ubuntu-24.04
     env:

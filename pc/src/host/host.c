@@ -605,6 +605,16 @@ int main(int argc, char** argv)
         config_save();
     }
 #else
+#ifdef __APPLE__   /* a disc image dropped onto the app's icon (elsewhere it is an argument): played, and remembered */
+    {
+        SDL_Event ev;
+        SDL_PumpEvents();
+        if (!iso_given && SDL_PeepEvents(&ev, 1, SDL_GETEVENT, SDL_EVENT_DROP_FILE, SDL_EVENT_DROP_FILE) == 1 && ev.drop.data) {
+            SDL_strlcpy(g_config.iso_path, ev.drop.data, sizeof(g_config.iso_path));
+            config_save();
+        }
+    }
+#endif
     if (!iso_given && (!g_config.iso_path[0] || !cdvd_open_image(g_config.iso_path))) {
         pick_iso();
         if (!g_config.iso_path[0]) { usage(); host_fatal("Select a game disc image, or start recvx with the disc image path."); }

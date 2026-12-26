@@ -44,6 +44,7 @@ cat > "$app/Contents/Info.plist" <<EOF
 <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
 <key>CFBundleShortVersionString</key><string>$ver</string>
 <key>CFBundleVersion</key><string>$ver</string>
+<key>CFBundleDocumentTypes</key><array><dict><key>CFBundleTypeName</key><string>PS2 disc image</string><key>CFBundleTypeRole</key><string>Viewer</string><key>LSHandlerRank</key><string>Alternate</string><key>CFBundleTypeExtensions</key><array><string>iso</string><string>chd</string></array></dict></array>
 <key>LSMinimumSystemVersion</key><string>$minos</string>
 <key>LSApplicationCategoryType</key><string>public.app-category.action-games</string>
 <key>NSHighResolutionCapable</key><true/>
