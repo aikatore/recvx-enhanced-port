@@ -29,6 +29,7 @@ static bool SDLCALL watch(void* ud, SDL_Event* e)
     case SDL_EVENT_WILL_ENTER_BACKGROUND:
         if (SDL_SetAtomicInt(&in_background, 1)) break;   /* (iOS tells twice, for the app and for its scene) */
         host_log("app: background, the game pauses\n");
+        settings_flush();   /* the system may end the app there without a quit: a settings change still due is written now */
 #ifdef RECVX_IOS
         audio_hold(1);
         ios_gl_finish();
@@ -88,9 +89,6 @@ uint32_t mobile_pad_bits(void)
 
 void mobile_event(const SDL_Event* e)
 {
-    /* the app goes to the background: the system may end it there without a quit, so a settings change still due is written
-       now (Android: SDL pumps these once more before it blocks) */
-    if (e->type == SDL_EVENT_WILL_ENTER_BACKGROUND || e->type == SDL_EVENT_DID_ENTER_BACKGROUND) settings_flush();
 #ifdef RECVX_IOS
     while (SDL_GetAtomicInt(&in_background)) { SDL_PumpEvents(); SDL_Delay(20); }   /* (the events wait in the queue) */
 #else
