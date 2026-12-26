@@ -20,6 +20,9 @@
 #            sounds were read over its models (sdfunc.c LoadSoundPackFile)
 #   held     a room script opens its door while a zombie holds the player or kills them: the next room posed the player on
 #            the zombie's motions, which went with the old room (player.c bhInitRoomChangePlayer; also crashed 32-bit builds)
+#   screen   the map or status screen's button one frame after the action button at a door a room script opens (9/8 to 9/11): the
+#            door ran under the opening screen, and the next room was read over the screen's memory (room.c bhStartDoorDemo; crashed in
+#            the map, map.c MapFuncExec, and drew the room into the status screen; 32-bit builds too). The door comes once the screen is closed
 #   pc/tools/crash_cases_check.sh OUT [CASES]
 # Environment: RECVX_ISO (disc image), RECVX_BIN (binary, default build64/pc/recvx: most need a 64-bit build to crash).
 out=$1
@@ -38,7 +41,7 @@ run() { # NAME INPUT EXIT [VAR=value ...]
       timeout -s KILL 200 "$bin" "$iso" --skip-intro --legacy-menu --size 320x240 --save-dir save > log.txt 2>&1)
   if [ $? = ${want:-0} ]; then echo "ok:   $n"; else echo "FAIL: $n: $(grep -am1 'fatal' "$d/log.txt")"; fail=1; fi
 }
-for c in ${2:-map weapon spawn axe widow held exit shot}; do
+for c in ${2:-map weapon spawn axe widow held screen exit shot}; do
   case $c in
   map) run map "$ng,900:triangle,905:-" 1100 RECVX_FLAGS=8:118 RECVX_TELEPORT=30:3:21:0 ;;
   weapon) for b in select triangle start; do for k in 9 10 11 14; do run "weapon-$b-$k" "$ng,$((632 + k)):$b,$((637 + k)):-" 900 RECVX_TELEPORT=30:3:7:0 RECVX_EQUIP="300:9:15"; done; done ;;
@@ -52,6 +55,14 @@ for c in ${2:-map weapon spawn axe widow held exit shot}; do
       set -- $t; n=held-${1//:/}-$3
       run "$n" "$ng" 1000 RECVX_SKIP_CINE=99999 RECVX_TELEPORT=30:$1 RECVX_SPAWN=200:1@3,201:1@3 RECVX_HP=$4 RECVX_TEST_EVENT=$3:0:$2
       grep -aq "player hit" "$out/$n/log.txt" && grep -aq "RM_$5 ready" "$out/$n/log.txt" || { echo "FAIL: $n: not hit, or the door's room was not reached"; fail=1; }
+    done ;;
+  screen)
+    for b in triangle start; do   # (the screen left open, then closed)
+      in="$ng,500:cross,501:cross+$b,503:$b,506:-"
+      run "screen-$b-open" "$in" 640 RECVX_TELEPORT=30:9:8:0
+      grep -aq "door: to 9/11" "$out/screen-$b-open/log.txt" && { echo "FAIL: screen-$b-open: the door ran under the screen"; fail=1; }
+      run "screen-$b" "$in,650:$b,655:-" 900 RECVX_TELEPORT=30:9:8:0
+      grep -aq "RM_9110 ready" "$out/screen-$b/log.txt" || { echo "FAIL: screen-$b: the door did not come after the screen"; fail=1; }
     done ;;
   shot)
     mkdir -p "$out/shot-mods"
