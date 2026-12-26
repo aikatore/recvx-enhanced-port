@@ -158,8 +158,9 @@ static void touch_checks(int m)
 
 int main(void)
 {
-    static const struct { const char* name; int w, h; float safe[4]; } dev[] = {
-        { "Duo unfolded", 2853, 2007, { 0, 0, 0, 60 } }, { "Duo folded", 2034, 1398, { 180, 0, 180, 63 } }, { "iPhone 13", 2532, 1170, { 141, 0, 141, 63 } },
+    static const struct { const char* name; int w, h; float safe[4]; } dev[] = {   /* (the Duo's safe areas: as the iOS 27.3 simulator gives them) */
+        { "Duo unfolded", 2853, 2007, { 0, 0, 0, 102 } }, { "Duo unfolded, upright", 2007, 2853, { 0, 0, 0, 102 } },
+        { "Duo folded, camera left", 2034, 1398, { 252, 0, 0, 102 } }, { "Duo folded, camera right", 2034, 1398, { 0, 0, 252, 102 } }, { "iPhone 13", 2532, 1170, { 141, 0, 141, 63 } },
         { "20:9 phone", 2400, 1080, { 0 } }, { "16:9 small phone", 1136, 640, { 0 } }, { "square foldable", 2176, 1812, { 0 } }, { "taller than wide", 1080, 1300, { 0 } },
         { "iPad", 2732, 2048, { 0, 0, 0, 40 } }, { "16:10 tablet", 2560, 1600, { 0 } }, { "4:3", 640, 480, { 0 } } };
     static const char* const saved[][2] = { { NULL }, { "touch_pos_stick", "0.35 0.55 100 1" }, { "touch_pos_close", "0.50 0.50 200 1" }, { "touch_pos_cross", "0.60 0.95 200 1" } };
