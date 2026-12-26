@@ -13,6 +13,7 @@ How to start the game, play it and change its settings, alone or in co-op. Docum
   X11/Wayland and audio libraries (the 64-bit Linux build needs the 64-bit ones; see
   [Which build](#which-build)).
 - Or a **Mac** with an Apple chip (M1 or later) and macOS 11 or later (experimental; [On a Mac](#on-a-mac)).
+- Or an **iPhone** or **iPad** with iOS 15 or later (experimental; [On an iPhone or iPad](#on-an-iphone-or-ipad)).
 - A graphics card with OpenGL 3.3.
 
 ### Which build
@@ -24,6 +25,7 @@ How to start the game, play it and change its settings, alone or in co-op. Docum
 | `windows-x64`, `linux-x86_64` (64-bit, experimental, where a release has them) | the same game as a 64-bit program; on Linux it needs no 32-bit libraries (a Steam Deck or a distribution without multilib) |
 | `linux-arm64` (experimental, where a release has it) | Linux on a 64-bit ARM processor (arm64), OpenGL 3.3; the same game, played so far only under emulation |
 | `macos-arm64` (experimental, where a release has it) | Macs with an Apple chip, not Intel Macs |
+| `ios-arm64` (experimental, where a release has it) | iPhones and iPads with iOS 15 or later |
 
 All builds play the same game. Saves, memory cards and settings work in any of them (copy the
 `save/` folder over). In co-op, 32-bit, 64-bit and arm64 builds of the same
@@ -89,6 +91,28 @@ the game with different save folders keep separate settings and saves. Started f
   function keys" is on in the keyboard settings.
 - New versions are announced on the title screen, but not installed from there: download the new `.dmg` and replace the app.
 - **BIORAND LEGACY** can't download its generator on a Mac (there is none for macOS). **BIORAND** itself is built in and works.
+
+### On an iPhone or iPad
+
+The app is not in the App Store. You sign it with your own Apple ID (a free one will do) and install it from a computer with
+**AltStore**, **SideStore** or **Sideloadly**:
+
+1. Install one of these tools as its website describes and open the `.ipa` with it. It asks for your Apple ID.
+2. On the device, turn on **Settings > Privacy & Security > Developer Mode** (iOS 16 or later; it restarts), and allow your Apple ID under
+   **Settings > General > VPN & Device Management**.
+3. Copy your disc image to the device (AirDrop, iCloud Drive, a USB stick or cable), start **CVX Enhanced** and choose it. The app
+   copies it into its own folder; that can need as much free space as the file (1.9 GB). Then you can delete the original.
+
+- With a free Apple ID Apple allows **three** sideloaded apps on a device, and each runs for **7 days**. Then it has to be signed again: AltStore
+  and SideStore renew it when they can, with Sideloadly install the same `.ipa` again. Your saves stay as long as you don't delete the app.
+- Your files are in the Files app under **On My iPhone > CVX Enhanced**: `save/` (settings, saves, and `recvx.key`, which you never
+  share), `mods/`, `disc/` and `recvx.log`. A disc image put into this folder is found without choosing it. Deleting the app deletes
+  them all: copy `save/` away first.
+- The touch controls and game controllers work as on Android ([ANDROID.md](ANDROID.md#controls)). To leave the game, swipe up twice; it
+  pauses in the background. The silent switch also silences the game.
+- On a phone or tablet held upright, or an unfolded one, the picture may have black bars: turn the device to fill the screen.
+- New versions are announced on the title screen: install the new `.ipa` over the app with the same Apple ID.
+- **BIORAND** is built in and works. **BIORAND LEGACY** only plays packs made on a PC (Import BioRand Pack).
 
 ### Command-line options
 

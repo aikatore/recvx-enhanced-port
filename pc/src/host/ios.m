@@ -1,5 +1,5 @@
 /*
- * The iOS/iPadOS app's native side (docs/IOS.md; what it shares with Android: mobile.c). SDL's UIKit backend gives the
+ * The iOS/iPadOS app's native side (docs/BUILDING.md "iOS"; what it shares with Android: mobile.c). SDL's UIKit backend gives the
  * window, touches, controllers, the sound and the life cycle; here is what it has not.
  *
  * - Files: the app's Documents folder (the Files app and a computer show it) is the current directory: save/, mods/, disc/,

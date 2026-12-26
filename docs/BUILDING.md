@@ -299,7 +299,7 @@ keytool -genkeypair -v -keystore recvx-release.jks -alias recvx -keyalg RSA -key
 the key, `zipalign -c -P 16 -v 4` the 16 KB alignment of the libraries.
 
 What the native side does differently on Android (all behind `__ANDROID__`, so the desktop builds'
-objects are unchanged; `pc/src/host/android.c` is only built there):
+objects are unchanged; `pc/src/host/android.c` is only built there; `RECVX_MOBILE` and `mobile.c` are what it shares with iOS):
 
 - **Compiler.** The NDK's clang: the same compiler as the clang arm64 Linux build that gives the i686
   build's frames and sound (see [arm64](#arm64)). The NDK's default `-Werror=format-security` is a
@@ -373,6 +373,31 @@ pc/tools/package_macos.sh dist build    # dist/recvx-enhanced-port-VER-macos-arm
   differ by rounding, as between any two OpenGL drivers.
 - ctest skips `launcher_manifest` (GNU tar); a Mac has no network namespaces, so the co-op scripts don't run there.
 - `sample PID` and Instruments replace `--profile-samples`; crash addresses: the report's first line has the `atos` command.
+
+## iOS
+
+Experimental: the iPhone and iPad app (arm64), built on a Mac with Xcode (the iOS SDK; no Apple account), CMake and Ninja.
+
+```sh
+cmake -B build-ios -G Ninja -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphoneos -DCMAKE_OSX_ARCHITECTURES=arm64 \
+  -DRECVX_64BIT=ON -DCMAKE_BUILD_TYPE=RelWithDebInfo -DRECVX_TEST_OVERRIDES=OFF
+cmake --build build-ios --target recvx
+pc/tools/package_ios.sh dist build-ios    # dist/recvx-enhanced-port-VER-ios-arm64.ipa and ...-debug.tar.gz
+```
+
+- The `.ipa` is signed ad hoc, without entitlements or a profile: the sideload tool signs it with the player's Apple ID
+  ([USER_GUIDE.md](USER_GUIDE.md#on-an-iphone-or-ipad)). The oldest iOS is 15.0, the oldest Xcode 27 builds for.
+- Simulator: `-DCMAKE_OSX_SYSROOT=iphonesimulator` in a build folder of its own; the script then writes `CVX Enhanced Port.app`
+  for `xcrun simctl install`. `SIMCTL_CHILD_RECVX_...=` before `simctl launch` sets a variable of [DEV_TOOLS.md](DEV_TOOLS.md).
+  The simulator draws on the processor (a few frames a second), and that renderer loses triangles close to the camera (a corner
+  of the floor, a searchlight); the frame stream and the sound are those of Linux (`identity_check.sh` with `mac_run.sh`,
+  `INI="aspect=0 touch_controls=0"`).
+- `RECVX_MOBILE` is Android and iOS: `mobile.c` (background, landscape), the touch controls, the menus' choices. `RECVX_IOS` alone:
+  `ios.m` (the Documents folder, the document picker and its copy of the disc image, haptics, the screen's scale) and the safe
+  area in `touch.c`. The BioRand generator is linked in; no child processes, no code made at run time.
+- In the background nothing may draw: the render thread waits in `mobile_event`, the game thread at its next vblank.
+- iOS moves the app's folder at every install: `recvx.ini`'s paths are moved along (`ios.m mobile_home`).
+- Without Apple's multicast entitlement (paid accounts) the app finds no router by UPnP; NAT-PMP and the co-op server work.
 
 ## Co-op server only
 
@@ -532,14 +557,15 @@ signed with it.
 ### The macOS job
 
 `macos-arm64_experimental` builds and tests on GitHub's arm64 Mac runner and packs the `.dmg` (`package_macos.sh`). The release job
-does not wait for it or publish it yet: add it to `release`'s `needs` once the build is to be released.
+does not wait for it or publish it yet: add it to `release`'s `needs` once the build is to be released. The same goes for
+`ios-arm64_experimental`, which builds the `.ipa` (no tests: they would need a simulator); it has never run yet.
 
 ### Archive names and the updater
 
 The in-game updater (`pc/src/net/update.h`, `UPD_PLATFORM`) looks for exactly the archive of its own OS and
 architecture: `-linux-i686`, `-linux-x86_64`, `-linux-arm64` (`.tar.gz`), `-windows-x86`, `-windows-x64`,
-`-windows-arm64` (`.zip`); Android names `-android-arm64_experimental.apk` and macOS `-macos-arm64.dmg` (only a notice, no install). Renaming an
-archive in `package.sh`, `package_macos.sh` or the APK in `build.yml` strands that build's installs: the `update` test compares the
+`-windows-arm64` (`.zip`); Android names `-android-arm64_experimental.apk` macOS `-macos-arm64.dmg` and iOS `-ios-arm64.ipa` (only a notice, no install). Renaming an
+archive in `package.sh`, `package_macos.sh`, `package_ios.sh` or the APK in `build.yml` strands that build's installs: the `update` test compares the
 names in `package.sh` and `build.yml` with the updater's.
 
 ## Dependency versions

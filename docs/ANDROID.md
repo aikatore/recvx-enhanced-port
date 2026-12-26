@@ -229,5 +229,6 @@ Copying the folder by hand into `Android/data/de.cvxenhanced.recvx/files/mods/bi
 - Imports (EXTRA > IMPORT): single-file images work (Outbreak File 2 and the language discs as `.iso` or
   `.chd`, Umbrella Chronicles `.rvz`, Dreamcast `.chd`); Dreamcast `.gdi`/`.cue` sheets do not (their track files are separate
   files the picker does not give).
+- What the app shares with the iPhone and iPad app is in `pc/src/host/mobile.c` ([BUILDING.md](BUILDING.md#ios)).
 - The window settings (display mode, resolution, window size) do nothing: the app is always fullscreen,
   in landscape.

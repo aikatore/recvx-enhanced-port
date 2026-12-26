@@ -846,6 +846,8 @@ shaders, and the desktop path compiles and runs exactly the shaders and calls it
   the title menu has ~250 a frame, SETTINGS ~1,000 (each letter of the game's font loads its CLUT through a PSMT8
   `TEX0` and draws with PSMT4, two `TEX0` changes a letter). The perf log (`RECVX_PERF_LOG` or the ini's
   `perf_log`) counts and times the calls that can wait (vertex uploads, fence waits, ...) per executed frame.
+- **iOS** (Apple's OpenGL ES 3.0, `gl_loader.c`): SDL draws into a framebuffer of its own, so framebuffer 0 is mapped to it
+  when bound; vertices go through the macOS path (`vbo_put`: a new store per batch), there is no `GL_EXT_buffer_storage`.
 - **A lost context** (Android may drop the GL context while the app is in the background; SDL then
   makes a new one current and sends `SDL_EVENT_RENDER_DEVICE_RESET`): `gs_gl_context_lost()` forgets
   every GL name without a GL call (the objects are gone, and the new context may already be current;

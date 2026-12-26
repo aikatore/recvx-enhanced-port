@@ -16,6 +16,8 @@
 - **BioRand**: with Show Randomized Item Models, mixed herbs are bigger and easier to see, and items no longer float.
 - **macOS** (experimental): the game runs on Macs with an Apple chip (M1 or later). See "On a Mac" in the user guide for
   the first start.
+- **iPhone and iPad** (experimental, iOS 15 or later): with touch controls or a gamepad, installed with your own Apple ID. See "On an iPhone or
+  iPad" in the user guide.
 - **Co-op**: your identity keys moved from `recvx.ini` to `save/recvx.key` (never share that file); the default name
   is now "Player", not your login name.
 - **Performance**: less work for the graphics card and the processor, most noticeable on weak devices. On Android the

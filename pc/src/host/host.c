@@ -29,7 +29,7 @@ void render_loop(void);
 #include <SDL3/SDL.h>
 #ifdef RECVX_MOBILE
 #include "mobile.h"
-#include <SDL3/SDL_main.h>   /* main is SDL_main, which SDL's Java activity or iOS's UIApplicationMain calls (docs/ANDROID.md, docs/IOS.md) */
+#include <SDL3/SDL_main.h>   /* main is SDL_main, which SDL's Java activity or iOS's UIApplicationMain calls (docs/ANDROID.md, docs/BUILDING.md "iOS") */
 #endif
 #ifdef __ANDROID__
 #include <setjmp.h>

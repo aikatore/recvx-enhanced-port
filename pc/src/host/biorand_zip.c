@@ -1,4 +1,4 @@
-/* A BioRand pack from a ZIP (biorand.h "importing"; Android only: the app cannot run BioRand, docs/ANDROID.md "BioRand").
+/* A BioRand pack from a ZIP (biorand.h "importing"; Android and iOS only: the app cannot run BioRand, docs/ANDROID.md "BioRand").
    The ZIP holds a pack as BioRand writes it into <mods>/biorand (docs/BIORAND_INGAME.md "Pack"): RM_*.RDX, SYSTEM.AFS/<n>,
    ADV.AFS/<n>, log_pl0.txt, graph_pl0.dgml - at its top, or in one folder (a zipped mods/biorand). Only those names are
    written, under names of our own spelling: a path is never taken from the ZIP. An entry with "..", an absolute path or a

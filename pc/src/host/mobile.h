@@ -1,5 +1,5 @@
 /* The Android and iOS apps' native side (RECVX_MOBILE): what both share is mobile.c, what only one has android.c / ios.m
-   (docs/ANDROID.md, docs/IOS.md). */
+   (docs/ANDROID.md, docs/BUILDING.md "iOS"). */
 #ifndef RECVX_MOBILE_H
 #define RECVX_MOBILE_H
 #ifdef RECVX_MOBILE

@@ -29,6 +29,8 @@ online co-op and much more, most of it optional.
 - A graphics card with **OpenGL 3.3**.
 - Or a **Mac** with an Apple chip and macOS 11 or later (experimental); the first start needs a click in the system
   settings, see [docs/USER_GUIDE.md](docs/USER_GUIDE.md#on-a-mac).
+- Or an **iPhone** or **iPad** with iOS 15 or later (experimental): you install the app yourself with your own Apple ID, see
+  [docs/USER_GUIDE.md](docs/USER_GUIDE.md#on-an-iphone-or-ipad).
 - Or **Android** 10 or later (experimental): a 64-bit (arm64) phone or tablet with OpenGL ES 3.0. Touch controls
   or a gamepad; see [docs/ANDROID.md](docs/ANDROID.md).
 
@@ -45,11 +47,12 @@ Get the newest release from the [Releases](https://github.com/aikatore/recvx-enh
 | `recvx-enhanced-port-<version>-linux-arm64.tar.gz` | Linux on 64-bit ARM (arm64, experimental): unpack and run `./recvx` |
 | `recvx-enhanced-port-<version>-android-arm64_experimental.apk` | Android (experimental): install the APK, pick your disc image on the first start |
 | `recvx-enhanced-port-<version>-macos-arm64.dmg` | Macs with an Apple chip (experimental): drag the app to Applications |
+| `recvx-enhanced-port-<version>-ios-arm64.ipa` | iPhone and iPad (experimental): install it with AltStore, SideStore or Sideloadly |
 | `recvx-server-<version>-linux-x86_64.tar.gz` | optional: your own co-op server ([docs/SERVER.md](docs/SERVER.md)) |
 
 All builds play the same game: saves work in any of them, and every build plays co-op with every other.
 On PC, later versions can be installed from inside the game: the title screen offers them when they are
-out (**Check For Updates**; your saves and mods are never touched). On Android and macOS the title screen tells
+out (**Check For Updates**; your saves and mods are never touched). On Android, iOS and macOS the title screen tells
 you about a new version; install the new APK or app from the Releases page over the old one.
 
 ### With RecompLauncher
