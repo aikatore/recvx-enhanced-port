@@ -285,26 +285,34 @@ static void mesh_free(void)
 }
 
 /* one room part: its vertex chunks (51 njCnkCvVnPs2, 41 CV_VN) into world space, its strips
-   (64..69; docs/modding/ROOM_FORMAT.md "MLB models and the room model") into triangles */
+   (64..69; docs/modding/ROOM_FORMAT.md "MLB models and the room model") into triangles. The lists were checked
+   with the room file (pc_room_check); one that leaves the room's data was written over since: the part is left out */
 static void mesh_model(const NJS_CNK_MODEL* md, NJS_MATRIX* m)
 {
-    const unsigned char* p;
-    float* w;
+    const unsigned char *p, *lo = sys->rdtp, *hi = lo + sys->rdtsz;
+    float* w = NULL;
     int nv = 0, t0 = mesh_nt;
     if (!md->vlist || !md->plist) return;
-    for (p = (const unsigned char*)md->vlist; *p != 255; p += 4 + 4 * *(const unsigned short*)(p + 2)) {
-        int end = *(const unsigned short*)(p + 4) + *(const unsigned short*)(p + 6);
+    for (p = (const unsigned char*)md->vlist;; p += 4 + 4 * *(const unsigned short*)(p + 2)) {
+        int end;
+        if (p < lo || p >= hi) goto bad;
+        if (*p == 255) break;
+        end = *(const unsigned short*)(p + 4) + *(const unsigned short*)(p + 6);
         if (end > nv) nv = end;
     }
     if (!nv || !(w = calloc((size_t)nv, 3 * sizeof(float)))) return;
     for (p = (const unsigned char*)md->vlist; *p != 255; p += 4 + 4 * *(const unsigned short*)(p + 2)) {
         int first = *p == 51 ? 64 : *p == 41 ? 8 : 0, stride = *p == 51 ? 32 : 24;
         int i0 = *(const unsigned short*)(p + 4), n = *(const unsigned short*)(p + 6);
+        if (first && first + stride * n > hi - p) goto bad;
         for (int i = 0; first && i < n; i++)
             njCalcPoint(m, (NJS_POINT3*)(p + first + stride * i), (NJS_POINT3*)&w[3 * (i0 + i)]);
     }
-    for (p = (const unsigned char*)md->plist; *p != 255;) {
-        int t = *p, size = *(const unsigned short*)(p + 2);
+    for (p = (const unsigned char*)md->plist;;) {
+        int t, size;
+        if (p < lo || p >= hi) goto bad;
+        if (*p == 255) break;
+        t = *p; size = *(const unsigned short*)(p + 2);
         if (t < 8) { p += 2; continue; }
         if (t < 16) { p += 4; continue; }
         if (t < 64) { p += 4 + 2 * size; continue; }
@@ -313,7 +321,9 @@ static void mesh_model(const NJS_CNK_MODEL* md, NJS_MATRIX* m)
             int ns = *(const unsigned short*)(p + 4) & 0x3FFF, user = *(const unsigned short*)(p + 4) >> 14;
             int uv = t == 65 || t == 66 || t == 68 || t == 69;
             for (int s = 0; s < ns; s++) {
-                int cnt = abs(*(const short*)q), ix[3] = { 0, 0, 0 };
+                int cnt, ix[3] = { 0, 0, 0 };
+                if (q >= hi) goto bad;
+                cnt = abs(*(const short*)q);
                 q += 2;
                 for (int i = 0; i < cnt; i++) {
                     ix[0] = ix[1]; ix[1] = ix[2]; ix[2] = *(const unsigned short*)q;
@@ -345,6 +355,12 @@ static void mesh_model(const NJS_CNK_MODEL* md, NJS_MATRIX* m)
         pt->r = sqrtf(r2);
         pt->t0 = t0; pt->n = mesh_nt - t0;
     }
+    return;
+bad:
+    host_log("tps: RM_%d%02d%d's model is damaged in memory (at %d of %d): a part left out of the camera's walls\n", sys->stg_no, sys->rom_no, sys->rcase,
+             (int)(p - lo), (int)(hi - lo));
+    free(w);
+    mesh_nt = t0;
 }
 
 /* the room's object tree as njCnkEasyDrawObject draws it (all parts: third person shows the cuts' hidden ones) */

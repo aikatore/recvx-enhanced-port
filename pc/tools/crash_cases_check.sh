@@ -11,6 +11,10 @@
 #            (en54.c, en55.c CollCheck)
 #   widow    a Giant Black Widow added in 6/9: she took the 45 babies of the room's three Black Widows, 30 fit (en23.c Init;
 #            crashed 32-bit builds)
+#   shot     Steve's scene at the main gate (0/3) left by a teleport while it runs, its room as BioRand's packs have it (the scene
+#            changes no weapon, so the port loads its arms sounds and the player's again after it: biorand_glue.c shot_frame).
+#            The player's came during the next room's load and its end set the free memory back below the room: the room's
+#            sounds were read over its models (sdfunc.c LoadSoundPackFile)
 #   pc/tools/crash_cases_check.sh OUT [CASES]
 # Environment: RECVX_ISO (disc image), RECVX_BIN (binary, default build64/pc/recvx: most need a 64-bit build to crash).
 out=$1
@@ -29,13 +33,27 @@ run() { # NAME INPUT EXIT [VAR=value ...]
       timeout -s KILL 200 "$bin" "$iso" --skip-intro --legacy-menu --size 320x240 --save-dir save > log.txt 2>&1)
   if [ $? = 0 ]; then echo "ok:   $n"; else echo "FAIL: $n: $(grep -am1 'fatal' "$d/log.txt")"; fail=1; fi
 }
-for c in ${2:-map weapon spawn axe widow}; do
+for c in ${2:-map weapon spawn axe widow shot}; do
   case $c in
   map) run map "$ng,900:triangle,905:-" 1100 RECVX_FLAGS=8:118 RECVX_TELEPORT=30:3:21:0 ;;
   weapon) for b in select triangle start; do for k in 9 10 11 14; do run "weapon-$b-$k" "$ng,$((632 + k)):$b,$((637 + k)):-" 900 RECVX_TELEPORT=30:3:7:0 RECVX_EQUIP="300:9:15"; done; done ;;
   spawn) for k in 1 2; do run "spawn-$k" "$ng" 1300 RECVX_TELEPORT=30:3:7:0 RECVX_EQUIP="300:9:15" RECVX_SPAWN="$((300 + k)):1"; done ;;
   axe) run axe "$ng" 1300 RECVX_TELEPORT=30:3:7:0 RECVX_SPAWN="150:55,151:54,300:17" ;;
   widow) run widow "$ng" 1300 RECVX_TELEPORT=30:6:9:0 RECVX_SPAWN=150:23 ;;
+  shot)
+    mkdir -p "$out/shot-mods"
+    RECVX_ISO=$iso python3 -c '
+import sys; sys.path.insert(0, sys.argv[1]); import rdx
+class A: iso = None
+r = rdx.load_room(A, "0030"); d = bytearray(r.d); n = 0
+for l in rdx.disasm(r)[0]:
+    if " ArmsItemChange" in l: o = int(l.split()[0], 16); d[o:o + 2] = b"\3\0"; n += 1   # Endif, as no operation
+assert n == 2
+open(sys.argv[2], "wb").write(rdx.compress(bytes(d)))' "$root/pc/tools" "$out/shot-mods/RM_0030.RDX" || { echo "FAIL: shot: no room file"; fail=1; continue; }
+    for t in 0 1; do   # (fixed cameras, third person)
+      run "shot-$t" "$ng" 1300 RECVX_MODS="$(cd "$out" && pwd)/shot-mods" RECVX_TPS=$t RECVX_TELEPORT="30:0:3:0,200:7:16:0" RECVX_EQUIP=20:7:15 RECVX_WARP=0:3:10:12:45:0 RECVX_SKIP_CINE=99999
+      grep -aq "the scene's weapon" "$out/shot-$t/log.txt" && grep -aq "the player's again" "$out/shot-$t/log.txt" || { echo "FAIL: shot-$t: the scene's sounds were not loaded"; fail=1; }
+    done ;;
   esac
 done
 exit $fail
