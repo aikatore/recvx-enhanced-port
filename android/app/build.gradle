@@ -40,6 +40,10 @@ android {
                 // optimized as on the desktop (RelWithDebInfo: -O2) in debug and release builds alike
                 arguments(*(['-DRECVX_64BIT=ON', '-DANDROID_STL=c++_static', '-DCMAKE_BUILD_TYPE=RelWithDebInfo',
                         "-DRECVX_LICENSES_DIR=${new File(licenseAssets, 'licenses')}"] + depArgs))
+                // -PrecvxHwasan: a memory error finder's build (HWASan; Android 14 or newer runs it through lib/arm64-v8a/wrap.sh)
+                if (project.hasProperty('recvxHwasan'))
+                    arguments '-DCMAKE_C_FLAGS=-fsanitize=hwaddress -fno-omit-frame-pointer', '-DCMAKE_CXX_FLAGS=-fsanitize=hwaddress -fno-omit-frame-pointer',
+                            '-DCMAKE_SHARED_LINKER_FLAGS=-fsanitize=hwaddress'
                 targets 'recvx', 'recvx_biorand'   // (librecvx_biorand.so: native BioRand's generator, loaded at run time)
             }
         }
@@ -74,10 +78,13 @@ android {
         }
     }
     sourceSets {
-        main { assets.srcDirs += licenseAssets }
+        main {
+            assets.srcDirs += licenseAssets
+            if (project.hasProperty('recvxHwasan')) resources.srcDirs += 'src/hwasan/resources'
+        }
     }
     packaging {
-        jniLibs { useLegacyPackaging = false }   // uncompressed, 16 KB aligned in the APK, loaded in place
+        jniLibs { useLegacyPackaging = project.hasProperty('recvxHwasan') }   // uncompressed, 16 KB aligned in the APK, loaded in place
     }
     lint {
         abortOnError = false
