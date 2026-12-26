@@ -166,6 +166,8 @@ const char* pc_touch_action(int ctl, char* buf, int n)
    It stays through a plain hit (mode0 2: the weapon comes up again after it, as with a held button), a reload, a change of target and a change
    of weapon (mn_md0 3: its file loads) */
 int pc_trade_screen(void);   /* trade_glue.c */
+/* a message or prompt shows and the player waits: a tap switches neither on (the character could not follow yet) */
+static int halted(void) { return (sys->st_flg & 0x200) || !(sys->sp_flg & 0x40); }
 static unsigned wheel_pages;   /* the controls that turn the weapon wheel's page now */
 static void aim_state(int mode)
 {
@@ -176,7 +178,7 @@ static void aim_state(int mode)
     for (int i = TC_CROSS; keep && g_cheat.noclip != 2 && i <= TC_SELECT; i++) if (bind_pad_aims(act_code[i])) c |= 1u << i;
     if (!keep) touch_aim_off(!play ? "not in play" : plp->mode0 != 1 && plp->mode0 != 2 ? "grabbed or dead" : !(plp->flg & 0x20000) ? "no weapon" : "no control");
     else if (!load && !(c >> touch_aim_on() & 1)) touch_aim_off("it aims no more");
-    touch_aim_set(c & ~wheel_pages);   /* (the weapon wheel is up: that button turns its page) */
+    touch_aim_set(!touch_aim_on() && halted() ? 0 : c & ~wheel_pages);   /* (the weapon wheel is up: that button turns its page) */
 }
 
 /* the weapon wheel left open by a tap (touch.h): its button is a held one to weapon_glue.c. It closes for good where the aim ends, and
@@ -197,7 +199,7 @@ static void wheel_state(int mode)
     wait = touch_wheel_open() && !g_wpn_overlay ? wait + 1 : 0;
     if (!keep) touch_wheel_off("not in play, grabbed or dead");
     else if (wait > 60) touch_wheel_off("it did not come up");
-    touch_wheel_set(c, wheel_pages, g_wpn_overlay);
+    touch_wheel_set(!touch_wheel_open() && !g_wpn_overlay && halted() ? 0 : c, wheel_pages, g_wpn_overlay);
 }
 
 /* pad.c bhSetPad, after every other step (weapon_glue.c wpn_pad): the ways out of an aim that a tap left on. The game opens no inventory,

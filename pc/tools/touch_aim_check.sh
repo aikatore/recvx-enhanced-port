@@ -17,6 +17,7 @@
 #   wpage    the page button in the middle, R1 too
 #   wassign  a tap on an empty place, a weapon and a slot in the screen that opens, BACK clears nothing
 #   wgrab    a grab closes it
+#   message  while a message shows a tap on R1 or R3 leaves nothing on; after it R1 aims
 # About a minute; the ctest touch_aim_check (label disc).
 #   pc/tools/touch_aim_check.sh [OUT]
 # Environment: RECVX_ISO (disc image; exit 77 without one), RECVX_BIN (binary, default build/pc/recvx). OUT must not
@@ -70,6 +71,7 @@ run wpage 1000 "weapon_slots_claire = 8 0 0 0 0 4 0 0\n" "$(tap 620 $R3),$(tap 6
 run wassign 1100 "" "$(tap 620 $R3),$(tap 680 $WU),$(tap 820 0.272:0.25),$(tap 860 0.625:0.225),$(tap 920 0.925:0.04),$(tap 1000 0.925:0.04)" "$bag" &
 wait
 run wgrab 1100 "$slots" "$(tap 700 $R3)" RECVX_SPAWN=450:1.2@8 "$bag" &
+run message 1200 "" "$(tap 800 $R1),$(tap 840 $R3),$(tap 900 $X),$(tap 960 $X),$(tap 1100 $R1)" RECVX_TEST_EXAMINE=450:4 &
 wait
 fail=0
 check() { if eval "$2"; then echo "ok:   $1"; else echo "FAIL: $1"; fail=1; fi; }
@@ -100,5 +102,6 @@ check "wstick: no step while it is up" "! awk '/wheel up/ {u = 1} /wheel down/ {
 check "wpage: the middle and R1 turn the page" "seq_in wpage 'wheel left open' 'part 4' 'control 6 down' 'part 4' 'part 1' 'weapons: Shotgun'"
 check "wassign: an empty place leads to the shortcuts, BACK keeps them" "seq_in wassign 'an empty place' 'shortcut screen open' 'Combat Knife: shortcut 1' 'shortcut screen closed' && grep -q 'weapon_slots_claire = 8 0 0 0' $out/wassign/save/recvx.ini && ! grep -aq 'shortcut 1 cleared' $out/wassign/log.txt"
 check "wgrab: ends it, it stays away" "seq_in wgrab 'wheel left open' 'wheel closed (not in play' && none_after wgrab 'wheel closed' 'wheel up'"
-check "no crash" "[ -z \"\$(find $out -name recvx-crash.log)\" ] && [ \$(grep -al 'test: exit at frame' $out/*/log.txt | wc -l) = 16 ]"
+check "message: a tap in it leaves nothing on" "seq_in message 'control 6 down' 'control 9 down' 'control 1 down' 'aim on' '$up' && [ \$(grep -ac 'aim on' $out/message/log.txt) = 1 ] && ! grep -aq 'wheel left open' $out/message/log.txt"
+check "no crash" "[ -z \"\$(find $out -name recvx-crash.log)\" ] && [ \$(grep -al 'test: exit at frame' $out/*/log.txt | wc -l) = 17 ]"
 exit $fail

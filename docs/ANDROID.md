@@ -88,7 +88,8 @@ PlayStation controller does (with the game's KEY CONFIG type A and the default b
   - START, SELECT and the map button also lower the weapon first and then open their screen.
   - Aiming ends by itself where you could not go on: in a menu, the inventory, the map, a document, a door or another room, a cutscene
     or movie, a grab, at death, without a weapon that aims (the lighter), in an F window, when the app goes to the background, when a
-    controller is connected or used, and when the screen is turned or folded. It never starts again by itself.
+    controller is connected or used, and when the screen is turned or folded. It never starts again by itself. While a message
+    shows, a tap does not switch it on.
   - It goes on through reloading, a new target, a plain hit and a change of weapon (weapon shortcuts, a tap on the bag upright).
   - SETTINGS > CONTROLS > TOUCH > Aim: Hold brings back the button that only aims while you hold it.
 - <a id="weapon-wheel"></a>**Weapon wheel**: tap R3 (it lights up yellow) and the wheel with your
