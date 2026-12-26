@@ -113,6 +113,7 @@ static int game_mode(void)
     if (!sys) return TM_HIDDEN;
     wait = script_waits() && pc_in_game();
     if (pc_in_game() && (dpad_screen() || file_reading())) return TM_DPAD;
+    if (!pc_in_game() && g_menu_mouse.active) return TM_MENU;   /* (the title: Load Game leaves the sub-screen flags pc_game_menu reads) */
     if (pc_game_menu()) return TM_GMENU;   /* the inventory, the item box, the files, the map, a message's choices (also in
                                               an event's cinema, where a tap only confirmed the highlighted choice) */
     if (sys->cb_flg & 0x4) return wait ? TM_DPAD : TM_CUT;
