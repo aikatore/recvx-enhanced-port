@@ -95,6 +95,11 @@ void pc_send_end(const void* tags);   /* a chain of one END tag (ps2_loadtim2.c)
 void pc_send_regs(const void* tags);  /* ... on the native path: its register writes, no DMA, no GIF */
 void pc_gif_regs(const void* gif, unsigned int qwc);
 
+/* the game's own exit(0)s (a full texture heap, a bad texture list) are errors, and on the game thread: a message with the
+   place, and an exit that does not take the graphics driver from the main thread (host.c host_exit) */
+void pc_game_exit(const char* file, int line);
+#define exit(code) pc_game_exit(__FILE__, __LINE__)
+
 /* decomp function names that collide with libc symbols */
 #define index recvx_index
 #if defined(_WIN32) || !defined(__GLIBC__)

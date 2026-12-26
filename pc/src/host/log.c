@@ -84,7 +84,8 @@ void log_keep(const char* fmt, va_list ap)
 }
 
 /* test aid, game thread: RECVX_TEST_CRASH="stack" (a stack overflow) or "null" (a write through a null
-   pointer) or "heap" (a byte past a block: only a sanitizer build stops there) at frame hand-off n ("stack:n", default 100), to check the crash report */
+   pointer) or "heap" (a byte past a block: only a sanitizer build stops there) or "exit" (host_fatal on the game thread
+   while the main thread draws: must end with exit code 1 and no crash) at frame hand-off n ("stack:n", default 100), to check the crash report */
 static __attribute__((noinline)) int overflow(volatile char* p)
 {
     volatile char b[4096];
@@ -100,6 +101,7 @@ void crash_test(unsigned hand)
     host_log("test: crash (%s) at hand-off %u\n", how, hand);
     if (!SDL_strncmp(how, "stack", 5)) { volatile char c = 0; overflow(&c); }
     if (!SDL_strncmp(how, "heap", 4)) { volatile char* b = SDL_malloc(32); if (b) b[32] = 1; SDL_free((void*)b); how = NULL; return; }
+    if (!SDL_strncmp(how, "exit", 4)) host_fatal("Test: the game ends itself.");
     *(volatile int*)(uintptr_t)SDL_atoi("0") = 1;
 }
 

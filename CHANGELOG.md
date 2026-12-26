@@ -40,7 +40,8 @@
   weapon change, or when an enemy appeared at that moment.
 - **Teleport cheat**: teleporting out of a cutscene could crash the game or leave the screen black.
 - **Crashes**: fixed rare crashes when saving, loading or reading a document, when an Armored Knight and a Monster
-  Steve were in the same room, and when a Giant Black Widow was added to a room with Black Widows.
+  Steve were in the same room, and when a Giant Black Widow was added to a room with Black Widows. If the game has to
+  stop because of an error, it now shows a message instead of just closing.
 - **Battle Game**: pressing the action button in some rooms no longer shows a broken message that never ends.
 - **Co-op**: with Follow Host, the game could crash when the host changed rooms just as you opened the map or the
   inventory. It could also crash when the host left the room while a Hunter was jumping.

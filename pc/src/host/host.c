@@ -158,7 +158,29 @@ void host_fatal(const char* fmt, ...)
     va_end(ap);
     fprintf(stderr, "fatal: %s\n", buf);
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Code: Veronica X", buf, g_window);
-    exit(1);
+    host_exit(1);
+}
+
+/* exit() for any thread. exit() runs the libraries' exit handlers too, and the graphics driver's unmaps its context: called on
+   the game thread (host_fatal, the decomp's exit(0) for a full texture heap or a bad texture list) while the main thread
+   draws, that thread crashed inside the driver (NVIDIA: nearly every time). So the main thread exits, at its next
+   host_pump_events, and the caller stays here; if it does not come (it waits for something of the caller's), the process
+   ends after 3 s without any handler */
+static int exit_code = -1;   /* asked for by another thread; -1 no */
+void host_exit(int code)
+{
+    if (SDL_IsMainThread()) exit(code);
+    __atomic_store_n(&exit_code, code & 0xFF, __ATOMIC_RELEASE);
+    SDL_Delay(3000);
+    if (__atomic_load_n(&exit_code, __ATOMIC_ACQUIRE) >= 0) _exit(code);
+    for (;;) SDL_Delay(1000);   /* (the main thread is in its exit handlers) */
+}
+
+/* pc_prelude.h: exit() in the decomp, always an error of the game's own */
+void pc_game_exit(const char* file, int line)
+{
+    const char* s = strrchr(file, '/');
+    host_fatal("The game stopped because of an error (%s:%d).", s ? s + 1 : file, line);
 }
 
 static int main_argc;           /* main's arguments (UTF-8), for the restart after an update */
@@ -172,6 +194,20 @@ void host_quit(void)
     SDL_zero(e);
     e.type = SDL_EVENT_QUIT;
     SDL_PushEvent(&e);
+}
+
+/* the main thread's end inside render_loop (quit, host_exit), after audio_close */
+static void leave(int code)
+{
+#ifdef __ANDROID__
+    /* exit() would also run the system libraries' destructors while Android's graphics threads (hwui) still use them: an
+       abort ("pthread_mutex_lock called on a destroyed mutex"). Only exit()'s handlers of libmain.so (ours, above), then
+       SDL_main returns: SDL's activity finishes and RecvxActivity.onDestroy ends the process */
+    host_log("quit: the app ends\n");
+    __cxa_finalize(&__dso_handle);
+    longjmp(quit_jmp, 1);
+#endif
+    exit(code);
 }
 
 /* SDL_EVENT_QUIT (the window's close, the title's EXIT, SIGTERM/SIGINT through SDL, Android's end), one sequence for
@@ -200,20 +236,14 @@ static void quit(void)
     if (busy) host_log("quit: a background job did not stop in time\n");
     audio_close();   /* (SDL_CloseAudioDevice ends the sound thread; Android: no exit() under AAudio's threads) */
     update_relaunch(main_argc, main_argv, start_dir);   /* after an update's RESTART NOW (net/update.h) */
-#ifdef __ANDROID__
-    /* exit() would also run the system libraries' destructors while Android's graphics threads (hwui) still use them: an
-       abort ("pthread_mutex_lock called on a destroyed mutex"). Only exit()'s handlers of libmain.so (ours, above), then
-       SDL_main returns: SDL's activity finishes and RecvxActivity.onDestroy ends the process */
-    host_log("quit: the app ends\n");
-    __cxa_finalize(&__dso_handle);
-    longjmp(quit_jmp, 1);
-#endif
-    exit(0);
+    leave(0);
 }
 
 void host_pump_events(void)
 {
     SDL_Event ev;
+    int code = __atomic_exchange_n(&exit_code, -1, __ATOMIC_ACQ_REL);
+    if (code >= 0) { audio_close(); leave(code); }   /* (host_exit) */
     bind_test_frame();
     touch_pump();
     while (SDL_PollEvent(&ev)) {
@@ -461,7 +491,8 @@ static int SDLCALL game_thread(void* ud)
 #ifdef __ANDROID__
     { extern void android_big_cores_game(void); android_big_cores_game(); }   /* off the little cores (android.c) */
 #endif
-    exit(recvx_game_main(1, game_argv));
+    host_exit(recvx_game_main(1, game_argv));
+    return 0;
 }
 
 #ifdef __ANDROID__
