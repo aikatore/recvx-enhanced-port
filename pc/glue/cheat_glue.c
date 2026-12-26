@@ -500,8 +500,10 @@ static int teleport_refused(void)
    button pressed, enemies, health down to a game over and back, a retry point, weapons, saving, loading, the item box, the
    character played or shown, cutscene skips, the full-screen distortion. Logged as "monkey: ..." lines. */
 static uint32_t mk_rng[2];   /* 0 the pad's, 1 the game's */
+static unsigned int mk_seed;
 static int mk_pace = -1;     /* 0: off */
 static int mk_press;         /* reports for which the action button is pressed now and then */
+static int mk_begun;         /* a game was played: three of four seeds leave the title to RECVX_INPUT's NEW GAME before */
 static int mk_skip;          /* reports for which START is up, then pressed (a cutscene skip) */
 static int mk_rand(int s, int n)
 {
@@ -518,6 +520,7 @@ static int monkey_on(void)
         int pace = 150;
         mk_pace = 0;
         if (e && sscanf(e, "%u:%d", &seed, &pace) >= 1) {
+            mk_seed = seed;
             mk_rng[0] = seed * 2654435761u | 1; mk_rng[1] = seed * 2246822519u | 1;
             mk_pace = pace < 1 ? 1 : pace;
         }
@@ -538,6 +541,7 @@ int monkey_pad(int advance, uint32_t* buttons, float* stick)
         static unsigned int n;
         if (++n % 600 == 0) printf("monkey: report %u, room %d/%d, task %x\n", n, sys ? sys->stg_no : -1, sys ? sys->rom_no : -1, sys ? sys->tk_flg : 0);
     }
+    if (!mk_begun && (mk_seed & 3)) return 0;
     if (advance && --left < 0) {
         left = mk_rand(0, 4) ? mk_rand(0, 12) : mk_rand(0, 60);
         held = act[mk_rand(0, (int)(sizeof(act) / sizeof(act[0])))];
@@ -556,6 +560,7 @@ static void monkey_frame(int clock)   /* a game frame of a game in play */
     static const unsigned short arms[] = { 9, 2, 8, 6, 0x1006, 0x2006, 0x4006, 11, 5, 7, 0x2007, 10, 32, 4, 142, 55 };   /* (sub1.c WeaponSet's item numbers; 55 the lighter) */
     static int wait = 60, last_i = -1, now_i = -1, cine, distort = -1;
     int what, i, n;
+    mk_begun = 1;
     if (sys->cb_flg & 0x4) {   /* a cutscene: skipped at any moment of it, or watched */
         if (cine <= 0) cine = 1 + mk_rand(1, 400);
         if (--cine == 0 && mk_rand(1, 4)) { mk_skip = 4; printf("monkey: %d START in the cutscene of %d/%d\n", clock, sys->stg_no, sys->rom_no); }
@@ -570,7 +575,7 @@ static void monkey_frame(int clock)   /* a game frame of a game in play */
         i = what < 10 && last_i >= 0 ? last_i : mk_rand(1, tp_count());
         if (tp_room(i)->stg == 5 && tp_room(i)->rom == 50) return;   /* (the Battle Game's character select) */
         last_i = now_i; now_i = i;
-        if (!mk_rand(1, 12)) { sys->cng_pid = mk_rand(1, 4); sys->cb_flg |= 0x80; printf("monkey: %d character %d with it\n", clock, sys->cng_pid); }
+        if (!mk_rand(1, 12) && plp->hp >= 0) {   /* (a dead one would stay dead at the retry point it sets) */ sys->cng_pid = mk_rand(1, 4); sys->cb_flg |= 0x80; printf("monkey: %d character %d with it\n", clock, sys->cng_pid); }
         n = tp_entries(i) > 0 ? mk_rand(1, tp_entries(i)) : 0;
         what = mk_rand(1, 3) ? -1 : mk_rand(1, 3);
         printf("monkey: %d teleport to %d/%d/%d case %d (st %08x cb %08x hp %d)\n", clock, tp_room(i)->stg, tp_room(i)->rom, n, what, sys->st_flg, sys->cb_flg, plp->hp);

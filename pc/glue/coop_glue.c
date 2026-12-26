@@ -3803,7 +3803,6 @@ static void grant_frame(void)
     }
     if ((sys->cb_flg & 0x5) || !local_visible()) return;   /* not in an event, a cutscene, a door */
     if (gk < 0) {
-        if (*(int*)&sys->mn_mode0 || *(int*)&sys->mn_md0) return;   /* a file on its way into sys->memp, where grant_model writes (spawn_glue.c ready) */
         for (i = 0; i < GRANT_N; i++) {
             int item = g_item(i);
             if (!item || (int)gw(i)[1] != room) continue;
