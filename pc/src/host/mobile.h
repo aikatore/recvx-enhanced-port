@@ -13,6 +13,7 @@ void mobile_init(void);                   /* main(), before SDL_Init: the hints 
 void mobile_start(void);                  /* main(), after SDL_Init */
 void mobile_event(const SDL_Event* e);    /* main thread, every event host_pump_events takes; iOS: returns only in the foreground */
 void mobile_pause_gate(void);             /* game thread, at each vblank wait (kernel.c): held while the app is in the background */
+int  mobile_in_background(void);           /* any thread */
 uint32_t mobile_pad_bits(void);           /* game thread (pad.c): the DS2 bits the back button and the corner tap hold */
 #ifdef __ANDROID__
 void android_big_cores(void), android_big_cores_game(void), android_big_cores_again(void);

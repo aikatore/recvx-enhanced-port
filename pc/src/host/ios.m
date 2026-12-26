@@ -8,7 +8,6 @@
  * - The disc image is copied into disc/ (a file of another app or of iCloud Drive can go away or need the net; on the same
  *   volume iOS clones it: no time, no space). A disc to import from is read where it is.
  */
-#import <CoreHaptics/CoreHaptics.h>
 #import <OpenGLES/ES3/gl.h>
 #import <UIKit/UIKit.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
@@ -53,33 +52,6 @@ void ios_frame(void)
 }
 
 void ios_gl_finish(void) { if ([EAGLContext currentContext]) glFinish(); }
-
-/* ---------------------------------------------------------------- vibration */
-static CHHapticEngine* engine;
-int ios_haptic_available(void) { return CHHapticEngine.capabilitiesForHardware.supportsHaptics; }
-void ios_haptic(float k, int ms)
-{
-    dispatch_async(dispatch_get_main_queue(), ^{
-        static id<CHHapticPatternPlayer> player;
-        CHHapticEvent* e;
-        CHHapticPattern* p;
-        [player stopAtTime:CHHapticTimeImmediate error:nil];
-        player = nil;
-        if (k <= 0 || !ios_haptic_available()) return;
-        if (!engine) {
-            engine = [[CHHapticEngine alloc] initAndReturnError:nil];
-            engine.playsHapticsOnly = YES;   /* (the sound is SDL's) */
-            engine.autoShutdownEnabled = YES;
-        }
-        if (![engine startAndReturnError:nil]) return;   /* (it stops by itself, and in the background) */
-        e = [[CHHapticEvent alloc] initWithEventType:CHHapticEventTypeHapticContinuous
-                                          parameters:@[ [[CHHapticEventParameter alloc] initWithParameterID:CHHapticEventParameterIDHapticIntensity value:k < 1 ? k : 1] ]
-                                        relativeTime:0 duration:ms / 1000.0];
-        p = [[CHHapticPattern alloc] initWithEvents:@[ e ] parameters:@[] error:nil];
-        player = p ? [engine createPlayerWithPattern:p error:nil] : nil;
-        [player startAtTime:CHHapticTimeImmediate error:nil];
-    });
-}
 
 /* ---------------------------------------------------------------- the document picker */
 static UIViewController* top(void)

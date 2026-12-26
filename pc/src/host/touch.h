@@ -52,6 +52,9 @@ void touch_set_mode(int mode, unsigned confirm, unsigned skip, unsigned cancel, 
                                                    third-person rows play), else Select does; back: the menu has
                                                    something to go back to (BACK shows) */
 int  touch_visible(int* mode);                  /* the pad is drawn (its mode); with an overlay window open only its F key */
+float touch_top_mid(void);                     /* 0..1 of the width: the middle of the frame rate at the top, clear of the controls */
+#define TOUCH_TOP_W 182.0f                      /* ... the room it needs with the ping (13 point font, iPhone Duo folded), 2D units */
+#define TOUCH_TOP_H 32.0f
 void touch_layout(TouchCtl* c, float left, float right);   /* the controls at the size setting and the player's layout, between
                                                               the screen's edges */
 #define TOUCH_MENU_TOP 36.0f                    /* no menu of ours or the game's has anything to tap above this y at its right end */
