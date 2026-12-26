@@ -44,7 +44,10 @@
   stop because of an error, it now shows a message instead of just closing.
 - **Battle Game**: pressing the action button in some rooms no longer shows a broken message that never ends.
 - **Co-op**: with Follow Host, the game could crash when the host changed rooms just as you opened the map or the
-  inventory. It could also crash when the host left the room while a Hunter was jumping.
+  inventory. It could also crash when the host left the room while a Hunter was jumping, and crash or stay black when
+  the host left during a cutscene you had asked to skip.
+- **Co-op**: enemies added with the F2 window no longer stand frozen or stay invisible for the partner after the host
+  has left the room and come back.
 
 ## 0.9.1 (2026-12-18)
 

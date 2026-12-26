@@ -48,6 +48,15 @@ public class RecvxActivity extends SDLActivity {
         }
     }
 
+    /** The same for the command line (--es recvx_args "--save-dir /sdcard/Android/data/de.cvxenhanced.recvx/files/test --coop-host 7140"),
+     *  separated by spaces: a test in a save folder of its own leaves the player's alone. */
+    @Override
+    protected String[] getArguments() {
+        String args = getIntent() != null ? getIntent().getStringExtra("recvx_args") : null;
+        if (args == null || args.isEmpty() || (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) == 0) return super.getArguments();
+        return args.split(" ");
+    }
+
     /** Audio focus while in front (SDL does not ask for it): other apps' music pauses as with other games; in the background
      *  the game pauses with its sound (android.c). Short sounds of others (navigation, notifications) are ducked by the system. */
     private AudioFocusRequest focus;

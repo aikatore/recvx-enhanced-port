@@ -1358,7 +1358,8 @@ partner's weapon's arms sound bank is loaded beside ours (programs `0x40 + n`).
   the Tyrant of a fight, type 1, whose room script talks to it through `rm_flg`). The host, once its copy in that slot is
   there and set up (an extra comes at the room's first frame: it waits up to 150 frames), answers 4 (the joiner's game runs
   it, the host's copy shows its snapshots; a dead one also when its copy is hidden or dead already, so the corpse shows) or 2
-  (not the same enemy: the host's runs, the joiner's takes its state). Protocol 56: the joiner runs the claimed ones on until
+  (not the same enemy: the host's runs, the joiner's takes its state; with `stflg_b` 1 the host does not have it, one of the
+  F2 spawner from its last visit: the joiner's goes). Protocol 56: the joiner runs the claimed ones on until
   it leaves the room ("Who runs the enemies"); only a record the room's scripts act on goes to the host's game with its whole
   state (a hand-over, EV_ENEOWN 1) once it can go:
   * a Shared Enemy Control type: at once in its Move (walking, standing, lying), after 90 frames in any other mode, never
@@ -2438,7 +2439,7 @@ Environment variables for headless and scripted runs. Frames are co-op frames un
 | `RECVX_COOP_OWNERSHIP=0\|1` | Host: forces "Shared Enemy Control" (engaged-player ownership) off (0: the host runs the enemies, only zombie grabs of the joiner go over) or on (1), whatever the setting says; the joiner follows the host's rule either way. |
 | `RECVX_COOP_SCENE="hostframe:slot:frames"` | Host: from that frame its game stops its enemies as a scene does (`Pose.busy` `BUSY_PAUSED`; after `PAUSE_LEAVE` frames they go to the joiner, leaving), and in the frame it hands `slot` over the scene's event takes that one back (`EV_ENEOWN` 2 in the same datagram as the hand-over; `coop_scene_check.sh`). |
 | `RECVX_COOP_PTRSCAN=1` | Linux: log every word we send in an event or an enemy state that points into our image ("pointer on the wire"; 64-bit: also cut to 4 bytes; "Windows and Linux", `coop_crossplay_check.sh`). |
-| `RECVX_COOP_ALIVE="hostframe,..."` | Log the room's living, shown enemies (slot:type), how many `ed_flg` bits are set, and `rm_flg` (a kill-count door's bit). |
+| `RECVX_COOP_ALIVE="hostframe,..."` | Log the room's living, shown enemies (slot:type), how many `ed_flg` bits are set, `rm_flg` (a kill-count door's bit), and the story flags word by word ("flags at host frame"). |
 | `RECVX_COOP_ENEPOS="hostframe,..."` | Log the room's enemies (not linked parts): slot:type.look@x,z,hp,mode0, `D` dead, `H` hidden (also one of ours waiting for the runner's state, protocol 56; `coop_handin_check.sh`, `coop_owner_check.sh`), `G` the guest's game runs it. |
 | `RECVX_COOP_WARP="hostframe:x:z,..."` | Both players to x/z at that host frame. |
 | `RECVX_COOP_VOMIT="hostframe,..."` | Host: the walking zombie nearest the partner vomits. |
@@ -2501,7 +2502,9 @@ frames in a row, no puppet shows the same host frame for 15 frames in a row, and
 (before the upper half was posed, nearly every pose was off).
 
 `pc/tools/coop_crash_cases_check.sh OUT [PORT]` (the same needs, about three minutes): the crashes the random players found
-(`pc/tools/playtest.py --coop`): the guest follows the host as its map or status screen opens; Hunters handed over in a jump.
+(`pc/tools/playtest.py --coop`): the guest follows the host as its map or status screen opens; Hunters handed over in a jump; an
+enemy of the F2 spawner that the host's fresh load of the room no longer has goes for the guest too; and a guest that asked to
+skip a cutscene the host then leaves arrives in the host's room (no request is answered during a door).
 
 `pc/tools/coop_roomchange_check.sh OUT [PORT]` (the same needs, about two minutes): both in 0/8 of a new game, the
 host goes to the heliport 6/10, whose entry block fires at once, and the joiner follows while `RECVX_TEST_READ_HOLD=150`

@@ -3874,10 +3874,13 @@ static unsigned int pad_test;           /* test aid (RECVX_COOP_PAD, coop_testai
 #define PAD_SKIP 0x10000                /* the game's skip button (pad.c pad_type entry 16, system.c bhSysCallGame) */
 extern unsigned int* pad_type[4];       /* pad.c: the key types' button tables */
 
-/* the skip button would skip the cutscene we are in now (bhSysCallGame's test) */
+/* the skip button would skip the cutscene we are in now (bhSysCallGame's test). Not on the way through a door (cb_flg 0x1, no pad
+   then): the partner left, we follow, and the request made before, answered during the fade ("not in it any more"), ran the scene's
+   end and its own room change across the follow's: stuck in the fade, or a crash on the old room's objects (bhDrawObjItm). Not
+   sp_flg 0x20 (the pad is read): that is off in a scene's movie too, and the partner still before it, waiting, skipped alone */
 static int cine_now(void)
 {
-    return sys && (sys->tk_flg & 0x80) && (sys->cb_flg & 0x4) && !(sys->cb_flg & 0x10000000) && !(sys->st_flg & 0x1C040008) &&
+    return sys && !(sys->cb_flg & 0x1) && (sys->tk_flg & 0x80) && (sys->cb_flg & 0x4) && !(sys->cb_flg & 0x10000000) && !(sys->st_flg & 0x1C040008) &&
            !(sys->ss_flg & 0x80000000);
 }
 /* the partner plays a cutscene in our room too: a skip waits for both */

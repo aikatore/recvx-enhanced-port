@@ -487,6 +487,14 @@ void spawn_replay(void)
     if (added_n) host_log("spawn: %d added enemies sent to the partner (it entered the room)\n", added_n);
 }
 
+int spawn_added(int slot)   /* an enemy added in this room stands in that slot */
+{
+    int i;
+    added_room();
+    for (i = 0; i < added_n && added_slot[i] != slot; i++);
+    return i < added_n;
+}
+
 /* guest: the host's added enemy `n` into slot `slot` of room stg/rom, now */
 static void note_apply(int slot, const SpawnNote* n, int stg, int rom_no)
 {

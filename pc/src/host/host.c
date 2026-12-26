@@ -376,6 +376,10 @@ static void home_dir(void)
         const char* home = android_home();
         if (home) SDL_snprintf(save_default, sizeof(save_default), "%s/save", home);
         SDL_strlcpy(g_config.save_dir, save_default, sizeof(g_config.save_dir));
+    } else {   /* (a debug build's recvx_args, RecvxActivity: a test in a folder of its own; the logs beside its save folder, the player's untouched) */
+        char d[sizeof(g_config.save_dir) + 4];
+        SDL_snprintf(d, sizeof(d), "%s/..", g_config.save_dir);
+        pc_chdir(d);
     }
     return;
 #endif

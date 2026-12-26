@@ -2123,7 +2123,7 @@ and game frames for game-state aids, as noted. Co-op test aids (`RECVX_COOP_*`,
 | `RECVX_KNIFE_TRACE=1`, `RECVX_KNIFE_DROP=1` | quick knife: log its state; drawing the knife empties the previous weapon's slot |
 | `RECVX_POSE_TRACE=file` | one line per game frame: the player's state (modes, weapon, motion, frame, `at_flg`, `ay`, `wax`) and every node of the body as drawn ("Character Model" included) in its base matrix's frame; twitches show as nodes moving back and forth; the co-op partner's body as drawn goes to `file.partner` (`pc/glue/pose_trace.c`) |
 | `RECVX_STRESS_SETTINGS=1` / `=seed` | volumes change every frame (settings/audio thread test) / 2 or more: now and then a random graphics setting or window size, by that seed (`stress:` lines) |
-| `RECVX_MONKEY=seed[:pace]` | a random player by that seed: pad and sticks, and in game every up to `pace` frames (150) a teleport, a door or trigger, an enemy, a game over, a save, a weapon, ... (`monkey:` lines; `pc/tools/playtest.py`) |
+| `RECVX_MONKEY=seed[:pace[:walk]]` | a random player by that seed: pad and sticks, and in game every up to `pace` frames (150) a teleport, a door or trigger, an enemy, a game over, a save, a weapon, ... (`monkey:` lines; `pc/tools/playtest.py`); walk 1: only doors and fights, no menus (two of them in co-op meet), +2: dying too, +4: with spawned enemies |
 
 ### Rendering
 
