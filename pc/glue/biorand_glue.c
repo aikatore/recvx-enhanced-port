@@ -476,13 +476,13 @@ int pc_biorand_arms_skip(int w)
     return 1;
 }
 
-/* every frame: the scene's arms bank while its event runs, the player's after it; one sound bank request at a time
-   (the room's loading waits for ours as for its own) */
+/* every frame: the scene's arms bank while its event runs, the player's after it (a scene left by a teleport: once the
+   next room is loaded); one sound bank request at a time (the room's loading waits for ours as for its own) */
 static void shot_frame(void)
 {
     int b;
     if (shot_w >= 0 && (!pc_in_game() || !rom || rom->evtp != shot_evtp || !bhEtask[shot_lvl].status)) shot_w = -1;
-    if (!pc_in_game() || !plp || CheckTransEndSoundBank()) return;
+    if (!pc_in_game() || !plp || *(int*)&sys->mn_mode0 || *(int*)&sys->mn_md0 || CheckTransEndSoundBank()) return;   /* (mn_: a room or weapon is loading) */
     if (shot_w >= 0 && !shot_bank && arms_bank(shot_w) != arms_bank(plp->wpnr_no)) b = arms_bank(shot_w), shot_bank = 1;
     else if (shot_w < 0 && shot_bank) b = arms_bank(plp->wpnr_no), shot_bank = 0;
     else return;
