@@ -14,56 +14,58 @@
   - Share a game with a friend or co-op partner using COPY RUN CODE and PASTE RUN CODE.
   - Stuck? Open the spoiler log with its door map, or save a page of hints with EXPORT HINT SHEET.
 - **BioRand**: with Show Randomized Item Models, mixed herbs are bigger and easier to see, and items no longer float.
-- **macOS** (experimental): the game runs on Macs with an Apple chip (M1 or later). See "On a Mac" in the user guide for
-  the first start.
-- **iPhone and iPad** (experimental, iOS 15 or later): with touch controls or a gamepad, installed with your own Apple ID. See "On an iPhone or
-  iPad" in the user guide.
-- **Co-op**: your identity keys moved from `recvx.ini` to `save/recvx.key` (never share that file); the default name
-  is now "Player", not your login name.
-- **Touch controls** now show only their border and symbol, so you see more of the picture. SETTINGS > CONTROLS > TOUCH
-  has the new Style (Outline or Filled) and an Opacity down to 5%.
-- **Touch controls**: tap the aim button to keep aiming, so one thumb can aim and the other can shoot. Tap it again or
-  press run to stop. Quick Knife works the same way, so you can aim it down at crawling zombies and stab. SETTINGS >
-  CONTROLS > TOUCH > Aim: Hold brings back the old way.
-- **Touch controls**: tap R3 to open the weapon shortcuts, then tap a weapon. A tap on an empty place lets you assign one.
-- **Phones and tablets**: you can now also play upright. The picture is at the top; below it are the controls, your whole
-  inventory and your health. Tap a weapon to equip it, or another item to open the inventory there.
+- **New platforms** (experimental), see the user guide for how to install and start them:
+  - **macOS**: Macs with an Apple chip (M1 or later).
+  - **iPhone and iPad**: iOS 15 or later, with touch controls or a gamepad, installed with your own Apple ID.
+- **Touch controls** on phones and tablets are much improved:
+  - **Play upright**: the picture is at the top; below it are the controls, your whole inventory and your health. Tap a
+    weapon to equip it, or another item to open the inventory there.
+  - **Aim and Quick Knife** stay on after a tap, so one thumb can aim and the other can attack. Tap again or press run
+    to stop.
+  - **Weapon shortcuts**: tap R3, then a weapon. A tap on an empty place lets you assign one.
+  - **Menus**: the controls no longer cover the rows or press what is behind them. Drag a list to scroll it.
+  - **Look**: only borders and symbols, so you see more of the picture. SETTINGS > CONTROLS > TOUCH has the Style, an
+    Opacity down to 5%, and Aim: Hold for the old way of aiming.
 - **Performance**: less work for the graphics card and the processor, most noticeable on weak devices. On Android the
   picture also stutters less.
-- **Banding Reduction** is no longer turned on by itself on new installs; you can turn it on in SETTINGS > GRAPHICS.
 - **Dynamic Resolution** also uses 1.5x, so it no longer has to drop straight from 2x to 1x.
+- **Banding Reduction** is no longer turned on by itself on new installs; you can turn it on in SETTINGS > GRAPHICS.
+- **Co-op**: your identity keys moved from `recvx.ini` to `save/recvx.key` (never share that file); the default name
+  is now "Player", not your login name.
 
 ### Fixes
 
-- **Touch controls**: the weapon shortcuts can now be used with the on-screen stick. Before, the character walked instead.
-- **Windows**: the game no longer hangs at startup with some wired Xbox 360 controllers.
+- **Crashes** that could happen:
+  - when opening the map on the training facility's lower floor (64-bit versions), or at some doors right after
+    pressing the action button
+  - when opening the options, map or inventory right after a weapon change, or when an enemy appeared at that moment
+  - when an enemy grabbed or killed you just as you were leaving a room
+  - when choosing a character model with several games imported
+  - rarely, when saving, loading or reading a document
+  - with an Armored Knight and a Monster Steve in the same room, or a Giant Black Widow added to a room with Black
+    Widows
+- **Errors**: if the game has to stop because of an error, it now shows a message instead of just closing.
+- **Co-op**:
+  - With Follow Host, the game could crash when the host changed rooms just as you opened the map or the inventory.
+  - It could also crash when the host left the room while a Hunter was jumping, and crash or stay black when the host
+    left during a cutscene you had asked to skip.
+  - Enemies added with the F2 window no longer stand frozen or stay invisible for the partner after the host has left
+    the room and come back.
+- **Teleport cheat**: teleporting out of a cutscene could crash the game or leave the screen black, and teleporting with
+  the map or the inventory open left you stuck in that screen.
+- **Quick Knife**: if you died with the knife out, it stayed your equipped weapon. You now get your previous weapon back.
+- **Battle Game**: pressing the action button in some rooms no longer shows a broken message that never ends.
 - **Controls**: the statue in the torture chamber's basement can be turned while running, too.
 - **Subtitles**: French, German, Spanish, Italian, Turkish and Arabic subtitles no longer run ahead of the speech in
   the pre-rendered movies. Thanks @GonzaCass for this fix.
-- **Linux**: fixed missing sound on some systems. If no sound output is found, the game now says so and names the package
-  to install.
 - **Graphics**: no more single black images when Dynamic Resolution changes the resolution.
-- **Model lists**: choosing a character model with several games imported could crash the game.
 - **Model lists**: with Smooth Menus, markers and lines no longer slide apart from their names while scrolling.
-- **Touch controls**: in menus they no longer lie over the rows or press what is behind them. Drag a list to scroll it, tap
-  to choose, BACK goes back.
 - **Android**: documents can be read page by page and closed with the touch controls (the d-pad's arrows turn the
   pages, ○ closes); close-up views that wait for ○ or a direction (such as the Palace office's) can be left again, and
   a question's answers can be chosen during an event.
-- **64-bit versions**: opening the map on the training facility's lower floor could crash the game.
-- **Weapon wheel and Quick Knife**: the game could crash when you opened the options, map or inventory right after a
-  weapon change, or when an enemy appeared at that moment.
-- **Teleport cheat**: teleporting out of a cutscene could crash the game or leave the screen black, also in BioRand games
-  out of Claire's first meeting with Steve.
-- **Crashes**: fixed rare crashes when saving, loading or reading a document, when an Armored Knight and a Monster
-  Steve were in the same room, and when a Giant Black Widow was added to a room with Black Widows. If the game has to
-  stop because of an error, it now shows a message instead of just closing.
-- **Battle Game**: pressing the action button in some rooms no longer shows a broken message that never ends.
-- **Co-op**: with Follow Host, the game could crash when the host changed rooms just as you opened the map or the
-  inventory. It could also crash when the host left the room while a Hunter was jumping, and crash or stay black when
-  the host left during a cutscene you had asked to skip.
-- **Co-op**: enemies added with the F2 window no longer stand frozen or stay invisible for the partner after the host
-  has left the room and come back.
+- **Windows**: the game no longer hangs at startup with some wired Xbox 360 controllers.
+- **Linux**: fixed missing sound on some systems. If no sound output is found, the game now says so and names the package
+  to install.
 
 ## 0.9.1 (2026-12-18)
 
