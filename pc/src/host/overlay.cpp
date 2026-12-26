@@ -1930,9 +1930,12 @@ static void overlay_frame(void)
         ImGui::End();
     }
     int tm;
-    bool mid = touch_visible(&tm) && !touch_upright_now();   /* the touch controls have the top corners (START, SELECT, a menu's BACK), upright none */
+    bool pad = touch_visible(&tm), mid = pad && !touch_upright_now();   /* the touch controls have the top corners (START, SELECT, a menu's BACK), upright none */
+    bool left = pad && !mid && tm == TM_MENU && !touch_live(TC_CLOSE);   /* upright on the title: WHAT'S NEW has the right corner */
     if (g_config.show_fps || ping) {
-        ImGui::SetNextWindowPos(ImVec2(mid ? ImGui::GetIO().DisplaySize.x * touch_top_mid() : ImGui::GetIO().DisplaySize.x - 10, top + (mid ? 2.0f : 10.0f)), ImGuiCond_Always, ImVec2(mid ? 0.5f : 1, 0));
+        float w = ImGui::GetIO().DisplaySize.x;
+        ImGui::SetNextWindowPos(ImVec2(mid ? w * touch_top_mid() : left ? 10 : w - 10, top + (mid || left ? 2.0f : 10.0f)), ImGuiCond_Always, ImVec2(mid ? 0.5f : left ? 0 : 1, 0));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8, mid || left ? 1.0f : 8.0f));   /* (flat: a menu's title lies close below) */
         ImGui::SetNextWindowBgAlpha(0.4f);
         ImGui::Begin(tr("##fps"), nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoInputs |
                                        ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoFocusOnAppearing);
@@ -1940,6 +1943,7 @@ static void overlay_frame(void)
         else if (ping) ImGui::Text(tr("ping %d ms"), cs.ping_ms);
         else ImGui::Text(tr("%.1f fps"), ImGui::GetIO().Framerate);
         ImGui::End();
+        ImGui::PopStyleVar();
     }
     if (g_perf_graph) {   /* the new menu's Performance Graph: F1's Performance section as a panel, under the frame rate */
         ImGui::SetNextWindowPos(ImVec2(ImGui::GetIO().DisplaySize.x - 10, top + ((g_config.show_fps || ping) ? 50.0f : 10.0f)), ImGuiCond_Always, ImVec2(1, 0));
