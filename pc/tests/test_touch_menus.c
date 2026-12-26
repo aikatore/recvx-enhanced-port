@@ -322,6 +322,63 @@ static void aim_checks(void)
     touch_aim_set(0);
 }
 
+/* the weapon wheel by touch (R3): held, tapped open, its parts, a tap beside it, the stick as its d-pad */
+static int r3(void) { apply(); SDL_UpdateJoysticks(); return SDL_GetJoystickButton(vjoy, SDL_GAMEPAD_BUTTON_RIGHT_STICK); }
+static void wheel_checks(void)
+{
+    static const float none[4] = { 0 };
+    static const struct { int w, h; } shapes[] = { { 640, 480 }, { 2853, 2007 }, { 1600, 720 }, { 2007, 2853 } };
+    const unsigned hold = 1u << TC_R3, page = 1u << TC_R1;
+    TouchCtl c[TC_N], w[5];
+    float x0, y0, x1, y1, k;
+    if (!vjoy) return;
+    memset(pos_of, 0, sizeof(pos_of)); memset(hold_until, 0, sizeof(hold_until)); g_touch.size = 100;
+    for (int s = 0; s < 4; s++) {
+        what = "wheel";
+        shape(shapes[s].w, shapes[s].h, none); mode(TM_PLAY); did();
+        touch_layout_for(c, edge_l(), edge_r(), TM_PLAY);
+        k = touch_wheel(w);
+        CHECK(k >= 1 && k <= 1.5f, "shape %d: scale %.2f", s, k);
+        for (int i = 0; i < 5; i++) for (int j = TC_STICK; j <= TC_SELECT; j++) {
+            box(&c[j], &x0, &y0, &x1, &y1);
+            CHECK(fabsf(w[i].x - (x0 + x1) / 2) >= w[i].w / 2 + (x1 - x0) / 2 - 1 || fabsf(w[i].y - (y0 + y1) / 2) >= w[i].h / 2 + (y1 - y0) / 2 - 1, "shape %d: part %d lies on control %d", s, i, j);
+        }
+#define UPW(on) (touch_wheel_set(hold, (on) ? page : 0, on), apply())
+#define OPEN() do { UPW(0); DOWN(5, c[TC_R3].x, c[TC_R3].y); UPW(1); UP(5, 0, 0); hold_until[TC_R3] = 0; CHECK(r3() && touch_wheel_open() == TC_R3 && wheel_stick, "shape %d: a tap does not leave it open", s); } while (0)
+#define SHUT(name) do { CHECK(!touch_wheel_open() && !r3() && !wheel_stick, "shape %d: still open after %s", s, name); UPW(0); did(); } while (0)
+        OPEN(); DOWN(6, c[TC_R3].x, c[TC_R3].y); UP(6, 0, 0); SHUT("its button");
+        OPEN(); DOWN(6, 320, 420); UP(6, 320, 420); SHUT("a tap beside it");
+        OPEN(); DOWN(6, c[TC_CIRCLE].x, c[TC_CIRCLE].y); CHECK(held[TC_CIRCLE], "shape %d: run does nothing", s); UP(6, 0, 0); hold_until[TC_CIRCLE] = 0; SHUT("run");
+        OPEN(); DOWN(6, c[TC_STICK].x, c[TC_STICK].y); UP(6, c[TC_STICK].x, c[TC_STICK].y); SHUT("a tap on the stick's side");
+        for (int i = 0; i < 5; i++) {   /* (what it picks, and that it closes then, is the game's) */
+            OPEN(); touch_take_wheel(); DOWN(6, w[i].x, w[i].y); UP(6, 0, 0);
+            CHECK(touch_take_wheel() == 1u << i && touch_wheel_open(), "shape %d: a tap on part %d", s, i);
+            touch_wheel_off("picked"); SHUT("a pick");
+        }
+        OPEN(); DOWN(6, c[TC_R1].x, c[TC_R1].y); CHECK(held[TC_R1] && touch_wheel_open(), "shape %d: the page button closes it", s); UP(6, 0, 0); hold_until[TC_R1] = 0;
+        /* the stick: a d-pad, no axes; the thumb that picked does not walk on, a new one does */
+        DOWN(1, c[TC_STICK].x, c[TC_STICK].y); slide(1, c[TC_STICK].x, c[TC_STICK].y, c[TC_STICK].x + 60, c[TC_STICK].y); apply(); SDL_UpdateJoysticks();
+        CHECK(touch_dpad() == 2 && !SDL_GetJoystickAxis(vjoy, SDL_GAMEPAD_AXIS_LEFTX), "shape %d: the stick is no d-pad", s);
+        touch_wheel_off("picked"); apply(); SDL_UpdateJoysticks();
+        CHECK(!touch_dpad() && !SDL_GetJoystickAxis(vjoy, SDL_GAMEPAD_AXIS_LEFTX) && !SDL_GetJoystickButton(vjoy, SDL_GAMEPAD_BUTTON_DPAD_RIGHT), "shape %d: the pick walks on", s);
+        SHUT("the stick's pick"); UP(1, 0, 0);
+        /* one that walked as it came up picks nothing before it was back in the middle */
+        DOWN(1, c[TC_STICK].x, c[TC_STICK].y); slide(1, c[TC_STICK].x, c[TC_STICK].y, c[TC_STICK].x + 60, c[TC_STICK].y); apply(); SDL_UpdateJoysticks();
+        CHECK(SDL_GetJoystickAxis(vjoy, SDL_GAMEPAD_AXIS_LEFTX) > 20000, "shape %d: the stick does not walk", s);
+        OPEN(); SDL_UpdateJoysticks();
+        CHECK(!touch_dpad() && !SDL_GetJoystickAxis(vjoy, SDL_GAMEPAD_AXIS_LEFTX), "shape %d: the walking thumb walks or picks", s);
+        slide(1, c[TC_STICK].x + 60, c[TC_STICK].y, c[TC_STICK].x, c[TC_STICK].y); apply(); slide(1, c[TC_STICK].x, c[TC_STICK].y, c[TC_STICK].x, c[TC_STICK].y - 60); apply();
+        CHECK(touch_dpad() == 1, "shape %d: then it does not pick", s);
+        UP(1, 0, 0); hold_until[TC_STICK] = 0;
+        mode(TM_MENU); mode(TM_PLAY); SHUT("a menu");
+        OPEN(); to_back(); SHUT("the background");
+        /* held: open while held; a pick with it held is no tap */
+        UPW(0); DOWN(5, c[TC_R3].x, c[TC_R3].y); UPW(1); wheel_at -= WHEEL_TAP; UP(5, 0, 0); hold_until[TC_R3] = 0; r3(); SHUT("holding it");
+        DOWN(5, c[TC_R3].x, c[TC_R3].y); UPW(1); touch_wheel_off("picked"); CHECK(r3() && wheel_stick, "shape %d: a pick closes a held one", s); UP(5, 0, 0); hold_until[TC_R3] = 0; r3(); SHUT("a pick, held");
+        touch_wheel_set(0, 0, 0); DOWN(5, c[TC_R3].x, c[TC_R3].y); UP(5, 0, 0); hold_until[TC_R3] = 0; r3(); SHUT("a tap where it cannot be");
+    }
+}
+
 static void top_check(const TouchCtl* c)   /* the frame rate and ping (overlay.cpp) lie over no control */
 {
     float x0, y0, x1, y1, x = edge_l() + touch_top_mid() * (edge_r() - edge_l());
@@ -473,6 +530,7 @@ int main(void)
     /* a gamepad plays (Auto), or the controls are off: nothing of ours over our menus (the game's keep BACK), and a tap still clicks */
     turn_checks();
     aim_checks();
+    wheel_checks();
     what = "no pad"; memset(pos_of, 0, sizeof(pos_of)); g_touch.size = 100; rtl = 0; shape(2853, 2007, (float[4]){ 0 });
     for (int off = 0; off < 2; off++) for (int m = 0; m < 2; m++) {
         int n = 0;

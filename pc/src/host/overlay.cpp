@@ -1340,7 +1340,7 @@ static void deck_draw(void)
         float r = t->h ? t->h / 2 : t->w;
         if (edit ? i >= TC_EDIT_N : !live && (touch_hidden(i) || i >= TC_EDIT_N || i == TC_CLOSE || touch_fmenu())) continue;
         a = edit ? (touch_hidden(i) ? 0.3f : 1) : live ? 1 : 0.35f;   /* (an F window is open: the F key alone takes a touch) */
-        const ImU32 fill = down == 2 ? C(0xFFC83C) : down || (i == TC_FKEY && touch_fmenu()) ? C(0x5A5F6B) : C(0x24272E), rim = C(0x555B68), ink = C(down == 2 ? 0x101010 : 0xD4D7DE);   /* (2: the aim button left on) */
+        const ImU32 fill = down == 2 ? C(0xFFC83C) : down || (i == TC_FKEY && touch_fmenu()) ? C(0x5A5F6B) : C(0x24272E), rim = C(0x555B68), ink = C(down == 2 ? 0x101010 : 0xD4D7DE);   /* (2: left on by a tap) */
         auto body = [&](float x, float y, float r, ImU32 f) { dl->AddCircleFilled(P(x, y), r * k, f, 64); dl->AddCircle(P(x, y), r * k, rim, 64, w); };
         if (t->h) {
             ImVec2 p = P(t->x - t->w / 2, t->y - r), q = P(t->x + t->w / 2, t->y + r);
@@ -1350,7 +1350,7 @@ static void deck_draw(void)
             float bx = t->x, by = t->y;
             if (down) touch_stick_base(&bx, &by);
             body(bx, by, r, C(0x15171B));
-            if (mode == TM_DPAD && !edit)   /* the d-pad's arrows, the held ones lit */
+            if (touch_stick_dpad() && !edit)   /* the d-pad's arrows, the held ones lit */
                 for (int j = 0; j < 4; j++) {
                     float ux = j == 1 ? 1 : j == 3 ? -1 : 0, uy = j == 0 ? -1 : j == 2 ? 1 : 0, m = r * 0.62f, z = r * 0.24f;
                     dl->AddTriangleFilled(P(bx + ux * (m + z), by + uy * (m + z)), P(bx + ux * (m - z * 0.5f) - uy * z, by + uy * (m - z * 0.5f) + ux * z),

@@ -1,5 +1,5 @@
 #!/bin/bash
-# The touch controls' "Aim" Toggle (docs/ANDROID.md "Aiming") in the desktop's touch simulation (RECVX_TOUCH_SIM), headless:
+# The touch controls' "Aim" Toggle and weapon wheel (docs/ANDROID.md "Aiming", "Weapon wheel") in the desktop's touch simulation (RECVX_TOUCH_SIM), headless:
 #   fire     fixed cameras: a tap on R1 aims and stays, the stick turns, CROSS fires, CIRCLE (run) ends it and she runs; free aim (L2) alike
 #   tps      Over Shoulder: L2 aims, R2 fires, SQUARE (run) ends it
 #   bound    aim on TRIANGLE (own bindings): the toggle follows it
@@ -11,6 +11,12 @@
 #   scene    a scene that starts with the aim on (the music box room's) ends it for good
 #   lighter  nothing that aims in the hand: the button is only held
 #   hold     the setting on Hold
+#   wheel    a tap on R3 leaves the wheel open: a tap on a weapon takes it; a tap beside it, on R3 again: closed without one; with the aim on
+#            the weapon goes down for it and up again
+#   wstick   the stick picks (also with R3 held) and does not walk, neither while it is up nor on after the pick; a new touch walks
+#   wpage    the page button in the middle, R1 too
+#   wassign  a tap on an empty place, a weapon and a slot in the screen that opens, BACK clears nothing
+#   wgrab    a grab closes it
 # About a minute; the ctest touch_aim_check (label disc).
 #   pc/tools/touch_aim_check.sh [OUT]
 # Environment: RECVX_ISO (disc image; exit 77 without one), RECVX_BIN (binary, default build/pc/recvx). OUT must not
@@ -30,6 +36,7 @@ out=$(realpath "$out"); iso=$(realpath "$iso")
 ng="90:down,93:-,100:cross,103:-,110:cross,113:-,160:cross,163:-,200:cross,203:-,240:cross,243:-,280:cross,283:-"
 # the default layout at 640x480 (window fractions)
 R1=0.8875:0.383 L2=0.1125:0.2917 R2=0.8875:0.2917 X=0.8188:0.704 O=0.90:0.596 T=0.8188:0.4875 Q=0.7375:0.596 START=0.903:0.0625
+R3=0.6875:0.9125 WU=0.4875:0.3958 WR=0.628:0.5 WC=0.4875:0.5 FREE=0.55:0.75   # the wheel: up, right, the page, beside it
 run() { # NAME EXIT INI TOUCH [env...]
   local d=$out/$1 x=$2 ini=$3 t=$4; shift 4
   mkdir -p "$d/save" "$d/mods"
@@ -56,6 +63,14 @@ run lighter 800 "" "$A" RECVX_EQUIP=300:55:1 &
 run scene 1700 "" "$(tap 900 $R1)" RECVX_FLAGS=1:164,1:61 "RECVX_INPUT=$ng,1000:left,1010:-,1100:left,1103:-" &   # (the entry scene runs until about 820)
 run hold 800 "touch_aim = 0\n" "620:down:2:$R1,700:up:2" &
 wait
+bag="RECVX_BAG=301:2:5:60,8:1,4:7,14:50" slots="weapon_slots_claire = 8 4 0 0 0 0 0 0\n"
+run wheel 1300 "$slots" "$(tap 620 $R3),$(tap 680 $FREE),$(tap 720 $R3),$(tap 760 $R3),$(tap 800 $R3),$(tap 860 $WU),$(tap 960 $R1),$(tap 1040 $R3),$(tap 1100 $WR),$(tap 1220 $X)" "$bag" &
+run wstick 1300 "$slots" "620:down:1:0.175:0.62,622:move:1:0.05:0.62,$(tap 660 $R3),720:up:1,$(stick 760 800 0.30:0.62),$(stick 880 920 0.05:0.62),1000:down:2:$R3,$(stick 1040 1060 0.175:0.45),1100:up:2,$(stick 1160 1200 0.05:0.62)" "$bag" &
+run wpage 1000 "weapon_slots_claire = 8 0 0 0 0 4 0 0\n" "$(tap 620 $R3),$(tap 660 $WC),$(tap 700 $R1),$(tap 740 $WC),$(tap 780 $WR)" "$bag" &
+run wassign 1100 "" "$(tap 620 $R3),$(tap 680 $WU),$(tap 820 0.272:0.25),$(tap 860 0.625:0.225),$(tap 920 0.925:0.04),$(tap 1000 0.925:0.04)" "$bag" &
+wait
+run wgrab 1100 "$slots" "$(tap 700 $R3)" RECVX_SPAWN=450:1.2@8 "$bag" &
+wait
 fail=0
 check() { if eval "$2"; then echo "ok:   $1"; else echo "FAIL: $1"; fail=1; fi; }
 seq_in() { # CASE PATTERN... : the patterns appear in this order
@@ -77,5 +92,13 @@ check "room: ends it" "seq_in room 'aim on' '$up' 'aim off' && none_after room '
 check "scene: ends it, she is free after it" "seq_in scene 'aim on' '$up' 'aim off (no control)' 'game pad .* mode 0/2' && none_after scene 'aim off' '$up'"
 check "lighter: no aim" "! grep -aq 'aim on' $out/lighter/log.txt && ! grep -aq 'mode 1/' $out/lighter/log.txt"
 check "hold: up while held" "seq_in hold 'control 6 down' '$up' 'control 6 up' '$down' && ! grep -aq 'aim on' $out/hold/log.txt"
-check "no crash" "[ -z \"\$(find $out -name recvx-crash.log)\" ] && [ \$(grep -al 'test: exit at frame' $out/*/log.txt | wc -l) = 11 ]"
+check "wheel: a tap opens it, one beside it or on R3 closes it, one on a weapon takes it" "seq_in wheel 'wheel left open' 'wheel closed (a tap beside it)' 'wheel left open' 'wheel closed (its button)' 'wheel left open' 'wheel closed (picked)' 'weapons: Combat Knife' && [ \$(grep -ac 'for item' $out/wheel/log.txt) = 2 ]"
+check "wheel: with the aim on, up again with the other weapon" "seq_in wheel 'aim on' '$up' '$down' 'wheel up' 'weapons: Shotgun' '$up' '$shot'"
+check "wstick: a walking thumb stops and picks nothing, then the stick picks, a new touch walks" "seq_in wstick 'stick -1.00' 'wheel up' 'stick 0.00' 'd-pad 2' 'wheel closed (picked)' 'weapons: Shotgun' 'stick -1.00' 'game pad 00401'"
+check "wstick: held R3 and the stick" "seq_in wstick 'weapons: Shotgun' 'stick -1.00' 'wheel up' 'd-pad 1' 'weapons: Combat Knife' 'wheel down' 'stick -1.00'"
+check "wstick: no step while it is up" "! awk '/wheel up/ {u = 1} /wheel down/ {u = 0} u && /game pad/ && !/game pad 0000[04] / {f = 1} END {exit !f}' $out/wstick/log.txt"
+check "wpage: the middle and R1 turn the page" "seq_in wpage 'wheel left open' 'part 4' 'control 6 down' 'part 4' 'part 1' 'weapons: Shotgun'"
+check "wassign: an empty place leads to the shortcuts, BACK keeps them" "seq_in wassign 'an empty place' 'shortcut screen open' 'Combat Knife: shortcut 1' 'shortcut screen closed' && grep -q 'weapon_slots_claire = 8 0 0 0' $out/wassign/save/recvx.ini && ! grep -aq 'shortcut 1 cleared' $out/wassign/log.txt"
+check "wgrab: ends it, it stays away" "seq_in wgrab 'wheel left open' 'wheel closed (not in play' && none_after wgrab 'wheel closed' 'wheel up'"
+check "no crash" "[ -z \"\$(find $out -name recvx-crash.log)\" ] && [ \$(grep -al 'test: exit at frame' $out/*/log.txt | wc -l) = 16 ]"
 exit $fail

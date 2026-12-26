@@ -80,13 +80,22 @@ void touch_layout_for(TouchCtl* c, float left, float right, int mode);   /* ... 
 int  touch_tap_menu(int mode);                  /* a screen of that mode takes taps: the controls stand beside it */
 int  touch_pointer(void);                       /* the last input was a finger's (a phone: also before any): no keys to name */
 int  touch_live(int ctl);                       /* the control is shown and takes touches now */
-int  touch_state(int ctl, float* dx, float* dy);   /* held (2: the aim button, left on by a tap); the stick: its knob's offset (-1..1) */
+int  touch_state(int ctl, float* dx, float* dy);   /* held (2: left on by a tap: the aim button, the weapon wheel's); the stick: its knob's offset (-1..1) */
 /* "Aim" Toggle: which control aims, and when the aim cannot go on, is the game thread's to say (touch_glue.c aim_state) */
 void touch_aim_set(unsigned ctls);              /* game thread, each frame: the controls that aim now (1 << TC_*), 0: a press is only held */
 int  touch_aim_on(void);                        /* any thread: the aim button a tap left on (TC_*), 0 none */
 void touch_aim_off(const char* why);            /* any thread: lets go of it */
 void touch_aim_pause(int on);                   /* game thread, each frame: up for a moment, but still on (the weapon is changed) */
-unsigned touch_dpad(void);                      /* TM_DPAD: the d-pad's directions held (1 up, 2 right, 4 down, 8 left) */
+/* The weapon wheel (weapon_glue.c): its button held, or a tap on it, which leaves it open (wheel_ctl); the stick is a d-pad while it is up */
+float touch_wheel(TouchCtl* c);                 /* any thread: the wheel's parts for a finger, [0..3] up, right, down, left, [4] the page in the
+                                                   middle; returns its scale, 0: the touch pad does not play (the wheel where it always is) */
+void touch_wheel_set(unsigned hold, unsigned page, int on);   /* game thread, each frame: the controls (1 << TC_*) that open it (0: it cannot
+                                                   be now) and turn its page; it is up */
+int  touch_wheel_open(void);                    /* any thread: the control whose tap left it open (TC_*), 0 none */
+void touch_wheel_off(const char* why);          /* any thread: closes it (one that is held stays, and is no tap any more) */
+unsigned touch_take_wheel(void);                /* game thread: its parts tapped since the last call (1 << part: pad_wpn_dirs' bits) */
+int  touch_stick_dpad(void);                    /* the stick is a d-pad now (TM_DPAD, the wheel) */
+unsigned touch_dpad(void);                      /* then the d-pad's directions held (1 up, 2 right, 4 down, 8 left) */
 /* the d-pad's direction for the stick's offset (in travels, unclamped): 8 sectors of 45 degrees (sin 22.5 = 0.383) past a
    third of the travel (a tap on an arm); test_touch_dpad */
 static inline unsigned touch_dpad_dir(float dx, float dy)

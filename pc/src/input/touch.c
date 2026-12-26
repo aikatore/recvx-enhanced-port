@@ -21,6 +21,9 @@
  * The aim button ("Aim" Toggle; any button that aims now, the plain and the free aim: touch_glue.c says which) stays down after a
  * tap (aim_ctl) until the next one: aim and fire are under the same thumb. The game thread lets go of it where the player cannot
  * go on aiming (touch_glue.c aim_state), and here a menu, a turned device, the background or a gamepad does.
+ * The weapon wheel's button (R3) works held, as on a controller, and tapped: the wheel stays open (wheel_ctl) until a weapon is
+ * picked, by a tap on it or with the stick, or a tap lands beside it. While it is up the stick is a d-pad (it does not walk),
+ * and what it held as the wheel came or went counts for nothing until it is let go.
  * Two fingers off the pad on a screen with mouse support pinch (MenuMouse.pinch: the spoiler log's door map zooms).
  * The layout editor: a finger on a control selects and drags it, a second finger pinches its size; the buttons resize,
  * hide, reset and close. Positions are kept as parts of the screen's width and height (touch_pos_ lines in recvx.ini).
@@ -78,6 +81,13 @@ static Uint64 hold_until[TC_N];       /* a quick tap stays down this long (ms), 
 static volatile unsigned aim_ctls;    /* the controls that aim now, a bit each (touch_aim_set, game thread) */
 static volatile int aim_pause;        /* the weapon comes down for a moment (touch_aim_pause, game thread) */
 static int aim_ctl;                   /* the one a tap left on (TC_*), 0 none (atomic) */
+static volatile unsigned wheel_ctls, wheel_page;   /* the controls that open the weapon wheel, and turn its page (touch_wheel_set, game thread) */
+static volatile int wheel_up;         /* it is up (game thread) */
+static int wheel_ctl;                 /* the control whose tap left it open (TC_*), 0 none (atomic) */
+static unsigned wheel_tapped;         /* its parts tapped (atomic) */
+static Uint64 wheel_at;               /* when its button went down (ms), 0 once something was picked: no tap (atomic) */
+static volatile int wheel_stick;      /* it is up by a button of ours: the stick picks (apply) */
+static int stick_stale;               /* ... but not with where it stood as the wheel came up */
 static float stick_bx, stick_by, stick_dx, stick_dy;   /* the stick's base (2D) and its knob (-1..1) */
 static unsigned dpad_dir;             /* TM_DPAD: the stick's 8-way direction (touch_dpad bits), kept past a quick tap's lift */
 static volatile int bag_n;            /* the panel's cells that take taps (touch_set_bag, game thread) */
@@ -455,6 +465,37 @@ void touch_aim_off(const char* why)
 void touch_aim_set(unsigned ctls) { aim_ctls = ctls; }
 void touch_aim_pause(int on) { aim_pause = on; }
 
+int touch_wheel_open(void) { return __atomic_load_n(&wheel_ctl, __ATOMIC_RELAXED); }
+void touch_wheel_off(const char* why)
+{
+    __atomic_store_n(&wheel_at, 0, __ATOMIC_RELAXED);
+    if (__atomic_exchange_n(&wheel_ctl, 0, __ATOMIC_RELAXED) && sim) host_log("touch: frame %llu wheel closed (%s)\n", (unsigned long long)gs_frame_count(), why);
+}
+void touch_wheel_set(unsigned hold, unsigned page, int on) { wheel_ctls = hold; wheel_page = page; wheel_up = on; }
+unsigned touch_take_wheel(void) { return __atomic_exchange_n(&wheel_tapped, 0, __ATOMIC_RELAXED); }
+static void toggles_off(const char* why) { touch_aim_off(why); touch_wheel_off(why); }
+
+/* in the middle of the picture, as large as fits between the stick and the face buttons (upright nothing lies on the picture) */
+float touch_wheel(TouchCtl* c)
+{
+    static const float off[5][2] = { { 0, -50 }, { 90, 0 }, { 0, 50 }, { -90, 0 }, { 0, 0 } };
+    TouchCtl t[TC_N];
+    float a = 0, b = 640, k = 1.5f, x = 320;
+    if (!shown() || real_plays) return 0;
+    if (!up) {
+        a = edge_l(); b = edge_r();
+        layout(t, a, b, 1);
+        for (int i = TC_STICK; i <= TC_TRIANGLE; i++) {
+            if (touch_hidden(i)) continue;
+            if (t[i].x < 320) a = fmaxf(a, t[i].x + t[i].w); else b = fminf(b, t[i].x - t[i].w);
+        }
+        k = fmaxf(1, fminf(k, (b - a - 8) / 264));   /* (264: its width at 1; never smaller, it comes before the controls: finger_down) */
+        x = (a + b) / 2;
+    }
+    for (int i = 0; i < 5; i++) c[i] = (TouchCtl){ x + off[i][0] * k, 240 + off[i][1] * k, 84 * k, 50 * k };
+    return k;
+}
+
 /* the gamepad's state from the controls held (a quick tap held a little longer) */
 static void apply(void)
 {
@@ -466,10 +507,25 @@ static void apply(void)
     static Sint16 was_x, was_y;
     static unsigned was_dir;
     Uint64 now = SDL_GetTicks();
-    int dpad = cur_mode() == TM_DPAD;   /* (the stick is the d-pad: digital directions, as the screen reads them, no axes) */
-    Sint16 sx = dpad ? 0 : (Sint16)(stick_dx * 32767), sy = dpad ? 0 : (Sint16)(stick_dy * 32767);
-    unsigned dir = touch_dpad();
+    int dpad, wheel = 0;   /* (the stick is the d-pad: digital directions, as the screen reads them, no axes) */
+    Sint16 sx, sy;
+    unsigned dir;
     if (!vjoy) return;
+    for (int i = TC_CROSS; i <= TC_SELECT && wheel_up; i++) wheel |= (wheel_ctls >> i & 1) && (held[i] > 0 || now < hold_until[i] || i == touch_wheel_open());
+    if (wheel != wheel_stick) {
+        wheel_stick = wheel;
+        stick_stale = wheel && held[TC_STICK] > 0;
+        if (wheel) hold_until[TC_STICK] = 0;
+        else {   /* the thumb that picked does not walk on */
+            for (int i = 0; i < 10; i++) if (fingers[i].id && fingers[i].ctl == TC_STICK) { fingers[i].ctl = -4; held[TC_STICK] = 0; }
+            if (!held[TC_STICK]) { stick_dx = stick_dy = 0; hold_until[TC_STICK] = 0; }
+        }
+        if (sim) host_log("touch: frame %llu wheel %s\n", (unsigned long long)gs_frame_count(), wheel ? "up" : "down");
+    }
+    if (!dpad_dir || !held[TC_STICK]) stick_stale = 0;
+    dpad = touch_stick_dpad();
+    sx = dpad ? 0 : (Sint16)(stick_dx * 32767); sy = dpad ? 0 : (Sint16)(stick_dy * 32767);
+    dir = touch_dpad();
     if (dir != was_dir) {
         static const int b[4] = { SDL_GAMEPAD_BUTTON_DPAD_UP, SDL_GAMEPAD_BUTTON_DPAD_RIGHT, SDL_GAMEPAD_BUTTON_DPAD_DOWN, SDL_GAMEPAD_BUTTON_DPAD_LEFT };
         for (int k = 0; k < 4; k++) if ((dir ^ was_dir) >> k & 1) SDL_SetJoystickVirtualButton(vjoy, b[k], dir >> k & 1);
@@ -477,7 +533,7 @@ static void apply(void)
         if (sim) host_log("touch: frame %llu d-pad %x\n", (unsigned long long)gs_frame_count(), dir);
     }
     for (int i = TC_CROSS; i <= TC_SELECT; i++) {
-        int down = held[i] > 0 || now < hold_until[i] || (i == touch_aim_on() && !aim_pause);
+        int down = held[i] > 0 || now < hold_until[i] || (i == touch_aim_on() && !aim_pause) || i == touch_wheel_open();
         if (down == was[i]) continue;
         was[i] = down;
         if (btn[i]) SDL_SetJoystickVirtualButton(vjoy, btn[i] - 1, down);
@@ -488,7 +544,7 @@ static void apply(void)
         was_x = sx; was_y = sy;
         SDL_SetJoystickVirtualAxis(vjoy, SDL_GAMEPAD_AXIS_LEFTX, sx);
         SDL_SetJoystickVirtualAxis(vjoy, SDL_GAMEPAD_AXIS_LEFTY, sy);
-        if (sim) host_log("touch: frame %llu stick %.2f %.2f\n", (unsigned long long)gs_frame_count(), stick_dx, stick_dy);
+        if (sim) host_log("touch: frame %llu stick %.2f %.2f\n", (unsigned long long)gs_frame_count(), sx / 32767.0, sy / 32767.0);
     }
 }
 
@@ -582,7 +638,25 @@ static void finger_down(SDL_FingerID id, float x, float y, float wx, float wy)
     for (int i = 0; i < 10 && !f; i++) if (!fingers[i].id) f = &fingers[i];
     if (!f) return;
     f->id = id; f->x = x; f->y = y;
+    if (wheel_stick) {   /* the weapon wheel comes before what lies under it */
+        TouchCtl w[5];
+        for (int i = touch_wheel(w) > 0 ? 4 : -1; i >= 0; i--)
+            if (inside(&w[i], x, y, 0)) {
+                f->ctl = -4;
+                __atomic_or_fetch(&wheel_tapped, 1u << i, __ATOMIC_RELAXED);
+                if (sim) host_log("touch: frame %llu a tap on the wheel's part %d\n", (unsigned long long)gs_frame_count(), i);
+                if (g_touch.vibrate) vibrate(0.5f, 18);
+                return;
+            }
+    }
     c = f->ctl = hit_as(x, y, 1);
+    if (touch_wheel_open()) {   /* a tap on its button closes it and does nothing more; one beside it closes it (the stick: finger_up) */
+        int own = c == touch_wheel_open();
+        if (own || (wheel_stick && c != TC_STICK && !(c >= 0 && (wheel_page >> c & 1)))) touch_wheel_off(own ? "its button" : "a tap beside it");
+        if (own) { f->ctl = -4; if (g_touch.vibrate) vibrate(0.5f, 18); }
+        apply();
+        if (own) return;
+    }
     if (c < 0 && up && y >= 480) { f->ctl = -4; return; }   /* (the deck between its controls: nothing) */
     if (c < 0 && tap_menu(m) && pad_game_input_enabled()) { gest_down(id, x, y, wx, wy); return; }
     if (c < 0 && g_touch.mode && m != TM_MENU && m != TM_PLAY && m != TM_LOOK && m != TM_GMENU && m != TM_DPAD && pad_game_input_enabled()) {   /* no pad: a tap confirms or skips */
@@ -602,7 +676,8 @@ static void finger_down(SDL_FingerID id, float x, float y, float wx, float wy)
         apply();
         return;
     }
-    f->cell = c == TC_BAG ? bag_hit(x, y) : -1;
+    f->cell = c == TC_BAG ? bag_hit(x, y) : c == TC_STICK && wheel_stick ? 0 : -1;   /* (the stick: 1 once it pointed anywhere) */
+    if (wheel_ctls >> c & 1) __atomic_store_n(&wheel_at, SDL_GetTicks(), __ATOMIC_RELAXED);
     held[c]++;
     hold_until[c] = SDL_GetTicks() + 70;
     if (c == TC_STICK) {
@@ -612,6 +687,7 @@ static void finger_down(SDL_FingerID id, float x, float y, float wx, float wy)
         stick_bx = stick_floating ? x : l[TC_STICK].x;
         stick_by = stick_floating ? y : l[TC_STICK].y;
         stick_to(x, y);
+        if (!f->cell && dpad_dir) f->cell = 1;
     } else if (c != TC_LOOK && c != TC_BAG && g_touch.vibrate) vibrate(0.5f, 18);
     if (c == TC_FKEY) { if (overlay_windows_open()) { overlay_windows_close(); fmenu = 0; } else fmenu = !fmenu; }   /* (its list may lie under the window) */
     if (c >= TC_F1 && c <= TC_F3) { push_hotkey(B_SETTINGS + c - TC_F1); fmenu = 0; }
@@ -631,6 +707,7 @@ static void finger_down(SDL_FingerID id, float x, float y, float wx, float wy)
     apply();
 }
 
+#define WHEEL_TAP 350                  /* ms: longer is a hold */
 static Finger* finger_of(SDL_FingerID id)
 {
     for (int i = 0; i < 10; i++) if (fingers[i].id == id) return &fingers[i];
@@ -655,7 +732,7 @@ static void finger_move(SDL_FingerID id, float x, float y, float wx, float wy)
     Finger* f = finger_of(id);
     if (!f) return;
     if (f->ctl == -1 && gest.st && gest.id == id) gest_move(x, y, wx, wy);
-    if (f->ctl == TC_STICK) { stick_to(x, y); apply(); }
+    if (f->ctl == TC_STICK) { stick_to(x, y); if (!f->cell && dpad_dir) f->cell = 1; apply(); }
     if (f->ctl == TC_LOOK) {   /* as mouse pixels: half the 4:3 width is 800 at 100% (96 degrees at the mouse's 100%) */
         float k = 2.5f * g_touch.look / 100.0f;
         __atomic_add_fetch(&look_x, (int)((x - f->x) * k * 64), __ATOMIC_RELAXED);
@@ -680,6 +757,14 @@ static void finger_up(SDL_FingerID id, int cancelled)
         }
     }
     if (f->ctl == TC_STICK && !held[TC_STICK]) stick_dx = stick_dy = 0;
+    if (f->ctl == TC_STICK && wheel_stick && !f->cell && !cancelled) touch_wheel_off("a tap beside it");   /* (the floating stick's area) */
+    if (f->ctl >= 0 && (wheel_ctls >> f->ctl & 1) && !cancelled) {   /* a tap on the wheel's button leaves it open */
+        Uint64 at = __atomic_exchange_n(&wheel_at, 0, __ATOMIC_RELAXED);
+        if (at && SDL_GetTicks() - at < WHEEL_TAP) {
+            __atomic_store_n(&wheel_ctl, f->ctl, __ATOMIC_RELAXED);
+            if (sim) host_log("touch: frame %llu wheel left open (control %d)\n", (unsigned long long)gs_frame_count(), f->ctl);
+        }
+    }
     f->id = 0;
     apply();
 }
@@ -688,7 +773,7 @@ static void finger_up(SDL_FingerID id, int cancelled)
    nothing more until it is lifted, so a thumb that walked does not go on in the menu */
 static void let_go(void)
 {
-    touch_aim_off("a menu or another shape");
+    toggles_off("a menu or another shape");
     for (int i = 0; i < 10; i++)
         if (fingers[i].id && fingers[i].ctl >= 0) { if (held[fingers[i].ctl]) held[fingers[i].ctl]--; fingers[i].ctl = -4; }
     if (!held[TC_STICK]) stick_dx = stick_dy = 0;
@@ -719,7 +804,7 @@ static void shape_change(void)
 
 static void release_all(void)   /* (the editor opens, the app goes to the background: nothing stays held) */
 {
-    touch_aim_off("everything let go");
+    toggles_off("everything let go");
     if (gest.st == G_HOLD) button(0);
     memset(fingers, 0, sizeof(fingers));
     memset(held, 0, sizeof(held));
@@ -889,7 +974,7 @@ static void set_real(int on, const char* why)
 {
     if (real_plays == on) return;
     real_plays = on;
-    if (on) { finger_plays = 0; touch_aim_off("a gamepad plays"); }
+    if (on) { finger_plays = 0; toggles_off("a gamepad plays"); }
     pad_devices_changed();
     host_log("touch: %s\n", why);
 }
@@ -906,7 +991,7 @@ int touch_event(const void* ev)
         break;
     case SDL_EVENT_GAMEPAD_ADDED:
         if (e->gdevice.which == vid) break;
-        touch_aim_off("a gamepad was connected");
+        toggles_off("a gamepad was connected");
         for (int i = 0; i < 8; i++)
             if (!real[i]) {
                 real[i] = SDL_OpenGamepad(e->gdevice.which);
@@ -1075,10 +1160,11 @@ float touch_top_mid(void)
 int touch_state(int ctl, float* dx, float* dy)
 {
     if (ctl == TC_STICK) { *dx = stick_dx; *dy = stick_dy; }
-    return ctl && ctl == touch_aim_on() ? 2 : held[ctl] > 0;
+    return ctl && (ctl == touch_aim_on() || ctl == touch_wheel_open()) ? 2 : held[ctl] > 0;
 }
 
-unsigned touch_dpad(void) { return cur_mode() == TM_DPAD && (held[TC_STICK] > 0 || SDL_GetTicks() < hold_until[TC_STICK]) ? dpad_dir : 0; }
+int touch_stick_dpad(void) { return wheel_stick || cur_mode() == TM_DPAD; }
+unsigned touch_dpad(void) { return touch_stick_dpad() && !(wheel_stick && stick_stale) && (held[TC_STICK] > 0 || SDL_GetTicks() < hold_until[TC_STICK]) ? dpad_dir : 0; }
 
 int touch_stick_base(float* x, float* y)
 {
@@ -1177,7 +1263,8 @@ void touch_pump(void)
     shape_change();
     mode_change();
     if (edit_req && gs_frame_count() >= edit_at) edit_open();
-    if (touch_aim_on() && (!g_touch.aim || !pad_game_input_enabled() || pc_movie_on())) touch_aim_off("an F window or a movie");
+    if (!pad_game_input_enabled() || pc_movie_on()) toggles_off("an F window or a movie");
+    if (!g_touch.aim) touch_aim_off("Hold");
     apply();   /* (quick taps let go) */
     if (!checked++) p = SDL_getenv("RECVX_TOUCH_SCRIPT");
     now = gs_frame_count();

@@ -67,7 +67,7 @@ PlayStation controller does (with the game's KEY CONFIG type A and the default b
 | Stick | left (the ring), or anywhere on the left half in play | moves; beside a menu also its cursor |
 | ✕ ○ □ △ | right | ✕ action / fire / confirm, ○ run / cancel, △ map (fixed cameras) |
 | L1 L2 / R1 R2 | left and right edges, above the stick and the buttons | R1 aims (a tap: on, another: off, see [Aiming](#aiming)), L1 changes the target, L2 aims without auto-aim (the same way), R2 the quick knife |
-| R3 | left of ✕ | hold: the weapon shortcuts (then the stick picks) |
+| R3 | left of ✕ | the weapon shortcuts: a tap opens them, another closes them, see [Weapon wheel](#weapon-wheel) |
 | SELECT / START | top corners | the PAUSE menu / the inventory |
 | F | beside START | a list of the F1, F2 and F3 windows (settings, cheats, co-op) and Edit Touch Layout; F again closes the window. F1's last part, Licences, shows the licence texts of the software the app is built with |
 | BACK | in every menu that has a step back: beside the menu, or in the free line above it | one step back; closes the inventory, the item box, the files or the map |
@@ -91,6 +91,16 @@ PlayStation controller does (with the game's KEY CONFIG type A and the default b
     controller is connected or used, and when the screen is turned or folded. It never starts again by itself.
   - It goes on through reloading, a new target, a plain hit and a change of weapon (weapon shortcuts, a tap on the bag upright).
   - SETTINGS > CONTROLS > TOUCH > Aim: Hold brings back the button that only aims while you hold it.
+- <a id="weapon-wheel"></a>**Weapon wheel**: tap R3 (it lights up yellow) and the wheel with your
+  [weapon shortcuts](USER_GUIDE.md#weapon-shortcuts) stays open in the middle of the picture. Tap a weapon, or push the
+  stick towards it: your character takes it and the wheel closes. The box in the middle turns to shortcuts 5-8 and back.
+  - Tap R3 again, or anywhere beside the wheel, to close it without a change. A button you tap there does its own work too, so run
+    gets you away at once.
+  - A place with a + is free: tap it and the shortcuts' screen opens. There tap a weapon, then a shortcut.
+  - Holding R3, picking with the stick and letting go works too.
+  - The character stands still while the wheel is open, but the game goes on. If you were aiming, the weapon comes down and goes up again
+    afterwards.
+  - It closes by itself where aiming ends by itself.
 - **In a menu** no control lies over anything you can tap, and a finger does one thing from the moment it lands until
   it is lifted:
   - a tap (lifted where it landed) presses what is there;

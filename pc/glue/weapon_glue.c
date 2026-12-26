@@ -144,18 +144,20 @@ int wpn_hold_ok(void)
     return wheel && plp == &ply && plp->mode0 == 1 && plp->mode1 == 0 && (*(int*)&sys->mn_mode0 == 3 || sys->mn_md0 == 3);
 }
 
-static void request(int slot, int id, const char* how)   /* slot: the shortcut, -1 none (a tap on the weapon) */
+static int request(int slot, int id, const char* how)   /* slot: the shortcut, -1 none (a tap on the weapon). 1: that
+   weapon is or will be in the hand */
 {
     int at;
     unsigned int* iv = inv();
     at = wpn_bag_find(iv, bag_n(), id);
     if (!id || !at || (iv[0] && ID(iv[iv[0]]) == id)) {
         host_log("weapons: shortcut %d (%s): %s\n", slot + 1, how, !id ? "empty" : !at ? "not in the bag" : "already in the hand");
-        return;
+        return id && at;
     }
     pending = id;
     pending_t = touch_aim_on() ? 45 : 15;   /* game frames: a press just before the weapon is down counts (longer with the touch
                                                controls' aim left on: the weapon goes down for it, wpn_pad) */
+    return 1;
 }
 
 static void equip(int id)
@@ -172,21 +174,27 @@ static void equip(int id)
     WeaponSet(at, at);   /* as the inventory: weapon number, equipped slot, weapon file load, motion reset */
 }
 
-static void play_frame(unsigned int key_press)
+/* returns the pad bits it presses (the inventory, for a tap on an empty place) */
+static int assign_t;   /* game frames in which the inventory that opens goes on to the shortcuts' screen */
+static unsigned int play_frame(unsigned int key_press)
 {
-    unsigned int dirs = (unsigned int)pad_wpn_dirs(), press = dirs & ~was_dirs;
+    unsigned int dirs = (unsigned int)pad_wpn_dirs(), tap = touch_take_wheel(), press = (dirs & ~was_dirs) | tap, bits = 0;
     int n;
     was_dirs = dirs;
     wheel = g_wpn_overlay;
     if (wheel) {
         if (press & 0x10) { page ^= 1; CallSystemSe(0, 2); }
-        for (n = 0; n < 4; n++) if (press & 1u << n) request(page * 4 + n, g_wpn_slots[chr()][page * 4 + n], "d-pad");
+        for (n = 0; n < 4; n++) if (press & 1u << n) {
+            int id = g_wpn_slots[chr()][page * 4 + n];
+            if (request(page * 4 + n, id, tap & 1u << n ? "tap" : "d-pad")) touch_wheel_off("picked");   /* (one a tap left open) */
+            else if (!id && (tap & 1u << n)) { touch_wheel_off("an empty place"); assign_t = 62; bits = 0x4000; }   /* (a finger has no other way there: no R3 in the inventory sideways) */
+        }
     } else page = 0;
     if (pc_weapon_shortcuts_on() && pc_in_play(plp, 0))
         for (n = 0; n < WPN_SLOTS; n++) if (key_press & 1u << n) request(n, g_wpn_slots[chr()][n], "key");
     if (key_press && pc_weapon_shortcuts_on() && !pc_in_play(plp, 0) && !(sys->ts_flg & 0x80))
         host_log("weapons: shortcut key ignored (not in play: event, door, menu or first person)\n");
-    if (!pending) return;
+    if (!pending) return bits;
     if (!pc_weapon_shortcuts_on() || !pc_in_play(plp, 0) || --pending_t < 0) {
         host_log("weapons: item %d dropped (%s)\n", pending, pending_t < 0 ? "not at rest in time" : "no longer in play");
         pending = 0;
@@ -194,9 +202,10 @@ static void play_frame(unsigned int key_press)
         equip(pending);
         pending = 0;
     }
+    return bits;
 }
 
-void wpn_game_exit(void) { pending = 0; page = 0; wheel = 0; }
+void wpn_game_exit(void) { pending = 0; assign_t = 0; page = 0; wheel = 0; }
 
 /* ---------------------------------------------------------------- the inventory */
 static int inventory(void)   /* the item list (CursorMove), taking input */
@@ -405,7 +414,7 @@ static unsigned int screen_pad(unsigned int pad, int hold_press, unsigned int ke
     if (press & 0x2) move(0, 1);
     if (ms.mouse.left) { if (c >= 0) { cursor(side, c); activate(); } }
     else if (press & 0xB00) activate();   /* confirm (Cross / the key type's fire) */
-    if (ms.mouse.right) { if (c >= 0) cursor(side, c); back(); }
+    if (ms.mouse.right) { if (touch_pointer()) ms.side = SIDE_CLOSE; else if (c >= 0) cursor(side, c); back(); }   /* (a finger's BACK: it clears nothing) */
     else if (press & 0x1000) back();
     if (ms.open && (hold_press || (press & 0x4000))) close_screen();   /* the button that opened it, or the inventory's */
     for (n = 0; n < WPN_SLOTS && ms.open; n++)   /* a shortcut key: the weapon under the cursor (or picked) to that slot */
@@ -436,17 +445,17 @@ static unsigned int wpn_keys(unsigned int pad)
     if (note_t > 0) note_t--;
     pad = bag_tap(pad);
     if (ms.open || ms.mask) return screen_pad(pad, hold_press, key_press);
-    if (plp) play_frame(key_press);
+    if (plp) pad |= play_frame(key_press);
     else wheel = 0;
     if (pc_weapon_shortcuts_on() && inventory()) {
         int id = ID(swork.pip[swork.listcsr_0 < 12 ? swork.listcsr_0 : 0]);
-        if (hold_press) { open_screen(); return 0; }
+        if (hold_press || assign_t) { assign_t = 0; open_screen(); return 0; }
         for (n = 0; n < WPN_SLOTS; n++)   /* a shortcut key on the weapon under the cursor */
             if (key_press & 1u << n) {
                 if (weapon(id)) assign(n, id);
                 else { CallSystemSe(0, 1); say(tr("Only weapons can have a shortcut")); }
             }
-    }
+    } else if (assign_t && !(sys->st_flg & 0x8)) assign_t--;   /* (it did not open) */
     return pad;
 }
 /* pad.c bhSetPad, the last of its PC steps: the shortcuts; in the co-op hub none, and no aiming, firing, status screen or map
@@ -648,8 +657,10 @@ void wpn_draw(void)
 {
     static const float off[4][2] = { { 0, -50 }, { 90, 0 }, { 0, 50 }, { -90, 0 } };
     unsigned int* iv;
-    int icons, d, any = 0;
-    char t[96], k[32];
+    int icons, d, any = 0, touch = 0;
+    char t[96], kn[32];
+    TouchCtl c[5];
+    float k;
     if (pc_hub_on()) hub_tags_draw();   /* (the co-op hub: the other players' name tags, hub_ghost.c) */
     hub_prompt_draw();   /* (its note line: in the hub, and a join request to our listed game in a game outside it; nothing else) */
     icons = pc_item_icons(ICON_USER, wheel || ms.open);
@@ -657,28 +668,42 @@ void wpn_draw(void)
     iv = inv();
     njColorBlendingMode(0, 8);
     njColorBlendingMode(1, 6);
+    if ((k = touch_wheel(c)) > 0) touch = 1;   /* (a finger taps on it: in the middle, larger, with a page button) */
+    else {
+        k = 1;
+        for (d = 0; d < 4; d++) c[d] = (TouchCtl){ WX + off[d][0], WY + off[d][1], WW, WH };
+        c[4] = (TouchCtl){ WX, WY, WW, WH };
+    }
     for (d = 0; d < WPN_SLOTS; d++) any |= g_wpn_slots[chr()][d] != 0;
     for (d = 0; d < 4; d++) {
         int s = page * 4 + d, id = g_wpn_slots[chr()][s], have = id && wpn_bag_find(iv, bag_n(), id);
         int eq = have && iv[0] && ID(iv[iv[0]]) == id, two = (itemdata[id].type & 0x100) != 0;
-        float cx = WX + off[d][0], cy = WY + off[d][1];
-        pc_ui_rect(cx - WW / 2, cy - WH / 2, cx + WW / 2, cy + WH / 2, 0xB0000810, Z_WHEEL);
-        frame(cx - WW / 2, cy - WH / 2, cx + WW / 2, cy + WH / 2, eq ? 2 : 1, eq ? 0xFFF0D040 : 0xFF405878, Z_WHEEL);
-        if (!id) { text_c(cx, cy - 8, "-", 0.6f, 0xFF707070); continue; }
-        if (icons) pc_item_icon((unsigned int)id << 16, cx - (two ? 34 : 17), cy - 22, 0.5f, have ? 0xFFFFFFFF : 0xFF484848, Z_WHEEL);
-        text_fit(cx, icons ? cy + 2 : cy - 22, icons ? 21 : 44, name(id), 0.36f, WW - 6, have ? 0xFFE0E0E0 : 0xFF707070, 1);
+        float cx = c[d].x, cy = c[d].y;
+        pc_ui_rect(cx - WW * k / 2, cy - WH * k / 2, cx + WW * k / 2, cy + WH * k / 2, 0xB0000810, Z_WHEEL);
+        frame(cx - WW * k / 2, cy - WH * k / 2, cx + WW * k / 2, cy + WH * k / 2, eq ? 2 : 1, eq ? 0xFFF0D040 : 0xFF405878, Z_WHEEL);
+        if (!id) { text_c(cx, cy - (touch ? 12 : 8) * k, touch ? "+" : "-", (touch ? 1 : 0.6f) * k, touch ? 0xFFB0B0B0 : 0xFF707070); continue; }
+        if (icons) pc_item_icon((unsigned int)id << 16, cx - (two ? 34 : 17) * k, cy - 22 * k, 0.5f * k, have ? 0xFFFFFFFF : 0xFF484848, Z_WHEEL);
+        text_fit(cx, icons ? cy + 2 * k : cy - 22 * k, (icons ? 21 : 44) * k, name(id), 0.36f * k, (WW - 6) * k, have ? 0xFFE0E0E0 : 0xFF707070, 1);
     }
     snprintf(t, sizeof(t), "%d-%d", page * 4 + 1, page * 4 + 4);
-    text_c(WX, WY - 7, t, 0.45f, 0xFF90D0FF);
-    snprintf(t, sizeof(t), "%s: %d-%d", key_name(B_WPN_PAGE, k, sizeof(k)), (!page) * 4 + 1, (!page) * 4 + 4);   /* the other page */
-    text_c(WX + 90, WY + 40, t, 0.36f, 0xFFA0A0A0);
+    if (touch) {
+        frame(c[4].x - 30 * k, c[4].y - 20 * k, c[4].x + 30 * k, c[4].y + 20 * k, 1, 0xFF6080A0, Z_WHEEL);
+        text_c(c[4].x, c[4].y - 17 * k, t, 0.5f * k, 0xFF90D0FF);
+        snprintf(t, sizeof(t), "> %d-%d", (!page) * 4 + 1, (!page) * 4 + 4);
+        text_c(c[4].x, c[4].y + 2 * k, t, 0.42f * k, 0xFFA0A0A0);
+    } else {
+        text_c(WX, WY - 7, t, 0.45f, 0xFF90D0FF);
+        snprintf(t, sizeof(t), "%s: %d-%d", key_name(B_WPN_PAGE, kn, sizeof(kn)), (!page) * 4 + 1, (!page) * 4 + 4);   /* the other page */
+        text_c(WX + 90, WY + 40, t, 0.36f, 0xFFA0A0A0);
+    }
     if (!any) {
-        float hw;
-        snprintf(t, sizeof(t), tr("Assign them in the inventory: %s"), key_name(B_WPN_HOLD, k, sizeof(k)));
+        float hw, y = touch ? c[4].y - 96 * k : WY - 96;
+        if (touch) snprintf(t, sizeof(t), "%s", tr("Tap a free place to assign a weapon"));
+        else snprintf(t, sizeof(t), tr("Assign them in the inventory: %s"), key_name(B_WPN_HOLD, kn, sizeof(kn)));
         float hx;
         hw = pc_ui_text_w(t, 0.42f) / 2 + 8;
-        hx = WX + hw > 632 ? 632 - hw : WX;
-        pc_ui_rect(hx - hw, WY - 96, hx + hw, WY - 78, 0xB0000000, Z_WHEEL);
-        text_c(hx, WY - 94, t, 0.42f, 0xFFFFE080);
+        hx = c[4].x + hw > 632 ? 632 - hw : c[4].x;
+        pc_ui_rect(hx - hw, y, hx + hw, y + 18, 0xB0000000, Z_WHEEL);
+        text_c(hx, y + 2, t, 0.42f, 0xFFFFE080);
     }
 }

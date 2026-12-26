@@ -131,10 +131,15 @@ static int game_mode(void)
    (the modern third-person rows first while they play: they take their buttons over) */
 static const int act_code[TC_N] = { [TC_CROSS] = 1 + 0, [TC_CIRCLE] = 1 + 1, [TC_SQUARE] = 1 + 2, [TC_TRIANGLE] = 1 + 3, [TC_L1] = 1 + 9 /* leftshoulder */, [TC_R1] = 1 + 10, [TC_L2] = BIND_AXIS + 4 * 2, [TC_R2] = BIND_AXIS + 5 * 2,
                                     [TC_R3] = 1 + 8 /* rightstick */, [TC_START] = 1 + 6, [TC_SELECT] = 1 + 4 /* back */ };
+int pc_weapon_shortcuts_on(void);   /* host.c */
 static const char* action(int code, char* buf, int n)
 {
     const char* none = tr("Not used");
     char* cut;
+    if (pc_in_game() && pc_weapon_shortcuts_on() && (bind_get(B_WPN_HOLD, BIND_PAD, 0) == code || bind_get(B_WPN_HOLD, BIND_PAD, 1) == code)) {
+        snprintf(buf, n, "%s", tr("Weapon Shortcuts"));
+        return buf;
+    }   /* (before Center Camera, R3's in third person: the wheel takes the button) */
     if (pc_in_game())
         for (int pass = !g_tps.pad_play; pass < 2; pass++)
             for (int r = pass ? 0 : B_TPS_FWD; r < (pass ? B_TPS_FWD : B_TPS_TOGGLE); r++)
@@ -161,6 +166,7 @@ const char* pc_touch_action(int ctl, char* buf, int n)
    It stays through a plain hit (mode0 2: the weapon comes up again after it, as with a held button), a reload, a change of target and a change
    of weapon (mn_md0 3: its file loads) */
 int pc_trade_screen(void);   /* trade_glue.c */
+static unsigned wheel_pages;   /* the controls that turn the weapon wheel's page now */
 static void aim_state(int mode)
 {
     int load = plp && plp->mode0 == 1 && (*(int*)&sys->mn_mode0 == 3 || sys->mn_md0 == 3);
@@ -170,7 +176,28 @@ static void aim_state(int mode)
     for (int i = TC_CROSS; keep && g_cheat.noclip != 2 && i <= TC_SELECT; i++) if (bind_pad_aims(act_code[i])) c |= 1u << i;
     if (!keep) touch_aim_off(!play ? "not in play" : plp->mode0 != 1 && plp->mode0 != 2 ? "grabbed or dead" : !(plp->flg & 0x20000) ? "no weapon" : "no control");
     else if (!load && !(c >> touch_aim_on() & 1)) touch_aim_off("it aims no more");
-    touch_aim_set(g_wpn_overlay ? 0 : c);   /* (the weapon wheel is up: the button turns its page) */
+    touch_aim_set(c & ~wheel_pages);   /* (the weapon wheel is up: that button turns its page) */
+}
+
+/* the weapon wheel left open by a tap (touch.h): its button is a held one to weapon_glue.c. It closes for good where the aim ends, and
+   when it cannot come up within two seconds (climbing, the quick knife, a trade: nobody finds it open later by surprise) */
+static void wheel_state(int mode)
+{
+    static int wait;
+    int load = plp && plp->mode0 == 1 && (*(int*)&sys->mn_mode0 == 3 || sys->mn_md0 == 3);
+    int keep = plp == &ply && pc_in_game() && !pc_hub_on() && !pc_trade_screen() && plp->hp > 0 && g_cheat.noclip != 2 && pc_weapon_shortcuts_on() &&
+               (load || ((mode == TM_PLAY || mode == TM_LOOK) && (plp->mode0 == 1 || plp->mode0 == 2)));
+    unsigned c = 0;
+    wheel_pages = 0;
+    for (int i = TC_CROSS; keep && i <= TC_SELECT; i++)
+        for (int k = 0; k < BIND_SLOTS; k++) {
+            if (bind_get(B_WPN_HOLD, BIND_PAD, k) == act_code[i]) c |= 1u << i;
+            if (g_wpn_overlay && bind_get(B_WPN_PAGE, BIND_PAD, k) == act_code[i]) wheel_pages |= 1u << i;
+        }
+    wait = touch_wheel_open() && !g_wpn_overlay ? wait + 1 : 0;
+    if (!keep) touch_wheel_off("not in play, grabbed or dead");
+    else if (wait > 60) touch_wheel_off("it did not come up");
+    touch_wheel_set(c, wheel_pages, g_wpn_overlay);
 }
 
 /* pad.c bhSetPad, after every other step (weapon_glue.c wpn_pad): the ways out of an aim that a tap left on. The game opens no inventory,
@@ -281,7 +308,8 @@ static void draw_ctl(int i, const TouchCtl* c, int down, float dx, float dy, int
     case TC_STICK: {
         TouchCtl b = *c, n;
         float idle = !down && !g_touch.stick && mode != TM_MENU && mode != TM_GMENU ? 0.6f : 1, k = g_touch.style ? idle : idle * 0.5f;
-        if (mode == TM_DPAD) {   /* the d-pad: four arrows, the held ones lit */
+        if (down) touch_stick_base(&b.x, &b.y);
+        if (mode != TM_MENU && touch_stick_dpad()) {   /* the d-pad: four arrows, the held ones lit */
             static const float ax[4] = { 0, 1, 0, -1 }, ay[4] = { -1, 0, 1, 0 };
             unsigned held = touch_dpad();
             body(&b, 0, g_touch.style ? 1 : 0.5f);
@@ -290,7 +318,6 @@ static void draw_ctl(int i, const TouchCtl* c, int down, float dx, float dy, int
                     held >> j & 1 ? 0xFFFFFFFF : col(1, 0xD8D8D8));
             break;
         }
-        if (down) touch_stick_base(&b.x, &b.y);
         body(&b, 0, k);
         n = (TouchCtl){ b.x + dx * b.w * 0.8f, b.y + dy * b.w * 0.8f, b.w * 0.45f, 0 };
         body(&n, down, g_touch.style ? idle : (1 - k) / (1 - k * alpha));   /* (with the field under it: as the setting) */
@@ -386,6 +413,7 @@ void pc_frame_2d(void)
     pc_options_buttons = 0;
     touch_set_mode(mode, ok < 0 ? 0x4000 | 0x8 /* Cross, Start */ : (unsigned)ok, skip < 0 ? 0 : (unsigned)skip, cancel < 0 ? 0x2000 /* Circle */ : (unsigned)cancel,
                    pc_in_game() && g_tps.pad_play, back);
+    wheel_state(mode);
     aim_state(mode);
     if (!touch_visible(&mode) || (touch_upright_now() && !touch_editing())) return;   /* (upright: overlay.cpp deck_draw) */
     tex_list = Ps2_current_texlist; tex_no = Ps2_current_texno; tex_mem = Ps2_current_texmemlist; tex_now = Ps2_now_tex; tex_g = Ps2_current_gindex;

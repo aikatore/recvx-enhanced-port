@@ -1305,6 +1305,14 @@ village, collision. The render thread (GS emulation, replays: `r_exec`, `r_inter
   the inventory, map or options too, kept back until the weapon is down (`st_flg` 0x4; the game ignores them before).
   `touch_aim_pause` lifts it while a weapon shortcut waits, the wheel's button is held or the weapon's file loads. Checks:
   `test_touch_menus` (`aim_checks`), `pc/tools/touch_aim_check.sh`.
+  **The weapon wheel by touch**: a short tap (`WHEEL_TAP`) on the control bound to `weapons` leaves it held (`wheel_ctl`), so
+  `weapon_glue.c` sees its button held as from a controller. While `g_wpn_overlay` is up by a control of ours (`wheel_stick`) the
+  stick goes out as d-pad buttons, which the wheel reads, and not as axes; what it held as the wheel came up counts only after it was in
+  the middle, and as the wheel goes its finger is spent. `touch_wheel` places the wheel for fingers (drawing and hits alike) between
+  the stick and the face buttons; a tap on a part reaches `play_frame` as a press of that direction or the page row
+  (`touch_take_wheel`), one on an empty place opens the inventory and there the shortcuts' screen (`assign_t`). A pick, a tap
+  beside it, `toggles_off` (where the aim ends too) and `touch_glue.c wheel_state` (not in play, grabbed, dead, or not up within two
+  seconds) close it. Checks: `wheel_checks` and the same script.
   **Upright** (`touch_upright`: taller than wide, at least `UPRIGHT_MIN_DECK` 2D units left below a 4:3 picture of the safe
   area's width, Touch Controls not Off; the window's shape decides, not the device): `gs_gl.c display_rect` puts the picture at
   the safe area's top, and the 2D space goes on below y 480 to the safe area's end, so layout and hits stay in 2D units. That

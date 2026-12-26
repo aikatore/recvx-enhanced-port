@@ -255,6 +255,7 @@ Game) has eight shortcuts, kept in `recvx.ini`, so they stay with every save and
   nothing happens. While you hold it the d-pad and RB do not move you or aim (the stick still moves
   you; LB keeps its own use). Holding C on the keyboard does the same with the arrow keys, E switching
   the page (outside the wheel E is still free aim, and action in third person).
+- **Touch controls**: tap R3, then a weapon; see [ANDROID.md](ANDROID.md#weapon-wheel).
 
 A shortcut works when you could open the inventory and the weapon is lowered: standing, walking or
 running. Aiming, reloading, climbing, doors, events and menus wait; a press up to half a second before

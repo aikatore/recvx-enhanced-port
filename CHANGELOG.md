@@ -24,6 +24,7 @@
   has the new Style (Outline or Filled) and an Opacity down to 5%.
 - **Touch controls**: tap the aim button to keep aiming, so one thumb can aim and the other can shoot. Tap it again or
   press run to stop. SETTINGS > CONTROLS > TOUCH > Aim: Hold brings back the old way.
+- **Touch controls**: tap R3 to open the weapon shortcuts, then tap a weapon. A tap on an empty place lets you assign one.
 - **Phones and tablets**: you can now also play upright. The picture is at the top; below it are the controls, your whole
   inventory and your health. Tap a weapon to equip it, or another item to open the inventory there.
 - **Performance**: less work for the graphics card and the processor, most noticeable on weak devices. On Android the
@@ -33,6 +34,7 @@
 
 ### Fixes
 
+- **Touch controls**: the weapon shortcuts can now be used with the on-screen stick. Before, the character walked instead.
 - **Windows**: the game no longer hangs at startup with some wired Xbox 360 controllers.
 - **Controls**: the statue in the torture chamber's basement can be turned while running, too.
 - **Subtitles**: French, German, Spanish, Italian, Turkish and Arabic subtitles no longer run ahead of the speech in
