@@ -147,6 +147,7 @@ static float axis(SDL_GamepadAxis a) { return SDL_GetGamepadAxis((SDL_Gamepad*)b
    presented frame until the next entry, read here on the game thread (RECVX_VPAD's axes are set per pumped frame on the
    main thread, which the game frames do not follow exactly). Needs a gamepad: RECVX_VPAD="1:leftx=0" plugs a virtual
    one. Returns 1 with an entry in force */
+int monkey_pad(int advance, uint32_t* buttons, float* stick);   /* cheat_glue.c: test aid RECVX_MONKEY */
 static int scripted_sticks(float* v)
 {
     static const char* script; static int checked;
@@ -172,7 +173,8 @@ int tps_pad_sticks(float* lx, float* ly, float* rx, float* ry)
     *rx = axis(SDL_GAMEPAD_AXIS_RIGHTX); *ry = -axis(SDL_GAMEPAD_AXIS_RIGHTY);
     {
         float v[4];
-        if (scripted_sticks(v)) *lx = v[0], *ly = v[1], *rx = v[2], *ry = v[3];
+        uint32_t b;
+        if (scripted_sticks(v) || monkey_pad(0, &b, v)) *lx = v[0], *ly = v[1], *rx = v[2], *ry = v[3];
     }
     return 1;
 }

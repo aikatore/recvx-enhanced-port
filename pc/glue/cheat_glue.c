@@ -491,6 +491,124 @@ static int teleport_refused(void)
     return !plp->mode0 || (sys->gm_flg & 0x9) || !(sys->ts_flg & 0x4000) || (sys->cb_flg & 0x1) || (sys->stg_no == 5 && sys->rom_no == 50);
 }
 
+/* RECVX_MONKEY=seed[:pace] (pc/tools/playtest.py): a random player for crash hunting. Its own generator from the seed (the game's
+   random numbers are left alone): random pad input (monkey_pad, read by pad.c and tps_input.c; also in the title and the
+   menus), and in game every few frames (pace: the longest wait, default 150) something a player or a room can do: a teleport
+   to any room, entry and case (or back to the last room), the player put before one of the room's doors with the action
+   button pressed, enemies, health down to a game over and back, a retry point, weapons, saving, loading, the item box, the
+   character played or shown, cutscene skips, the full-screen distortion. Logged as "monkey: ..." lines. */
+static uint32_t mk_rng[2];   /* 0 the pad's, 1 the game's */
+static int mk_pace = -1;     /* 0: off */
+static int mk_press;         /* reports for which the action button is pressed now and then */
+static int mk_rand(int s, int n)
+{
+    uint32_t x = mk_rng[s];
+    x ^= x << 13; x ^= x >> 17; x ^= x << 5;
+    mk_rng[s] = x;
+    return (int)((x >> 8) % (uint32_t)n);
+}
+static int monkey_on(void)
+{
+    if (mk_pace < 0) {
+        const char* e = getenv("RECVX_MONKEY");
+        unsigned int seed = 0;
+        int pace = 150;
+        mk_pace = 0;
+        if (e && sscanf(e, "%u:%d", &seed, &pace) >= 1) {
+            mk_rng[0] = seed * 2654435761u | 1; mk_rng[1] = seed * 2246822519u | 1;
+            mk_pace = pace < 1 ? 1 : pace;
+        }
+    }
+    return mk_pace;
+}
+/* the DS2 buttons (active high) and the sticks (-1..1, y up: left x y, right x y) of this report; 0: no monkey */
+int monkey_pad(int advance, uint32_t* buttons, float* stick)
+{
+    enum { SELECT = 1, R3 = 4, START = 8, UP = 0x10, RIGHT = 0x20, DOWN = 0x40, LEFT = 0x80, L2 = 0x100, R2 = 0x200, L1 = 0x400, R1 = 0x800,
+           TRIANGLE = 0x1000, CIRCLE = 0x2000, CROSS = 0x4000, SQUARE = 0x8000 };
+    static const uint32_t act[] = { 0, 0, SQUARE, SQUARE, CROSS, CROSS, CROSS, R1, R1 | CROSS, R1 | CROSS, L1, CIRCLE, CIRCLE, TRIANGLE, SELECT, START, L2, R2, R3 };
+    static uint32_t held;
+    static float st[4];
+    static int left;
+    if (!monkey_on()) return 0;
+    if (advance && --left < 0) {
+        left = mk_rand(0, 4) ? mk_rand(0, 12) : mk_rand(0, 60);
+        held = act[mk_rand(0, (int)(sizeof(act) / sizeof(act[0])))];
+        if (mk_rand(0, 3)) held |= mk_rand(0, 3) ? UP : 1u << (4 + mk_rand(0, 4));
+        if (!mk_rand(0, 3)) held |= mk_rand(0, 2) ? LEFT : RIGHT;
+        for (int i = 0; i < 4; i++) st[i] = mk_rand(0, 3) ? 0.0f : mk_rand(0, 3) ? (float)(mk_rand(0, 201) - 100) / 100.0f : (float)(mk_rand(0, 3) - 1);
+    }
+    *buttons = mk_press > 0 ? (mk_press & 4 ? CROSS : 0) : held;
+    if (advance && mk_press > 0) mk_press--;
+    memcpy(stick, st, sizeof(st));
+    return 1;
+}
+static void monkey_frame(int clock)   /* a game frame of a game in play */
+{
+    static const unsigned short arms[] = { 9, 2, 8, 6, 0x1006, 0x2006, 0x4006, 11, 5, 7, 0x2007, 10, 32, 4, 142, 55 };   /* (sub1.c WeaponSet's item numbers; 55 the lighter) */
+    static int wait = 60, last_i = -1, now_i = -1, cine;
+    int what, i, n;
+    if (sys->cb_flg & 0x4) {   /* a cutscene: skipped at any moment of it, or watched */
+        if (cine <= 0) cine = 1 + mk_rand(1, 400);
+        if (--cine == 0 && !(sys->st_flg & 0x1C040008) && mk_rand(1, 4)) { sys->cb_flg |= 0x10000000; printf("monkey: %d cutscene skipped in %d/%d\n", clock, sys->stg_no, sys->rom_no); }
+    }
+    if (--wait > 0) return;
+    wait = 1 + mk_rand(1, mk_rand(1, 4) ? mk_pace : (mk_pace + 9) / 10);   /* (now and then several at once) */
+    what = mk_rand(1, 100);
+    if (what < 36 && tp_count()) {
+        if (teleport_refused()) { wait = 1 + mk_rand(1, 10); return; }
+        i = what < 10 && last_i >= 0 ? last_i : mk_rand(1, tp_count());
+        if (tp_room(i)->stg == 5 && tp_room(i)->rom == 50) return;   /* (the Battle Game's character select) */
+        last_i = now_i; now_i = i;
+        if (!mk_rand(1, 12)) { sys->cng_pid = mk_rand(1, 4); sys->cb_flg |= 0x80; printf("monkey: %d character %d with it\n", clock, sys->cng_pid); }
+        n = tp_entries(i) > 0 ? mk_rand(1, tp_entries(i)) : 0;
+        what = mk_rand(1, 3) ? -1 : mk_rand(1, 3);
+        printf("monkey: %d teleport to %d/%d/%d case %d (st %08x cb %08x hp %d)\n", clock, tp_room(i)->stg, tp_room(i)->rom, n, what, sys->st_flg, sys->cb_flg, plp->hp);
+        cheat_room_warp(tp_room(i)->stg, tp_room(i)->rom, n, what);
+    } else if (what < 62) {   /* a door (hitchk.c bhCheckExmAtari type 0), or any other trigger, the action button before it */
+        const ATR_WORK* a;
+        int ay;
+        if (!pc_in_play(plp, 0) || !rom->etcp || rom->etc_n <= 0) { wait = 1 + mk_rand(1, 10); return; }
+        i = mk_rand(1, rom->etc_n);
+        for (n = 0; n < rom->etc_n && what < 56 && rom->etcp[i].type != 0; n++) i = (i + 1) % rom->etc_n;
+        a = &rom->etcp[i];
+        ay = mk_rand(1, 4) * 0x4000;
+        plp->py = a->py; plp->flr_no = a->flr_no;
+        cheat_put_player(a->px + a->w / 2 + (ay == 0x4000 ? 3.0f : ay == 0xC000 ? -3.0f : 0.0f), a->pz + a->d / 2 + (ay == 0 ? 3.0f : ay == 0x8000 ? -3.0f : 0.0f), ay);
+        mk_press = 24;
+        printf("monkey: %d before trigger %d (type %d flg %x) of %d/%d\n", clock, i, a->type, a->flg, sys->stg_no, sys->rom_no);
+    } else if (what < 70) {
+        g_cheat.spawn_idx = mk_rand(1, spawn_count());
+        printf("monkey: %d spawn %d\n", clock, g_cheat.spawn_idx);
+        __atomic_or_fetch(&g_cheat.request, CHEAT_SPAWN, __ATOMIC_ACQ_REL);
+    } else if (what < 76) {
+        plp->hp = mk_rand(1, 3) ? 1 + mk_rand(1, 40) : -1;
+        printf("monkey: %d health %d\n", clock, plp->hp);
+    } else if (what < 82) plp->hp = 160;
+    else if (what < 85) {
+        if (!(sys->cb_flg & 0x1) && pc_in_play(plp, 0)) { bhPushGameData(); printf("monkey: %d retry point in %d/%d\n", clock, sys->stg_no, sys->rom_no); }
+    } else if (what < 91) {
+        static const int req[] = { CHEAT_SAVE, CHEAT_LOAD, CHEAT_BOX };
+        i = mk_rand(1, 3);
+        printf("monkey: %d open %s\n", clock, i == 0 ? "save" : i == 1 ? "load" : "item box");
+        __atomic_or_fetch(&g_cheat.request, req[i], __ATOMIC_ACQ_REL);
+    } else if (what < 94) {
+        unsigned int* inv = &sys->itm[sys->ply_id * 16];
+        if (sys->mn_mode0 == 0 && pc_in_play(plp, 0) && plp->mnwP == plp->mnwPb && plp->mode1 == 0) {   /* (as RECVX_EQUIP) */
+            i = arms[mk_rand(1, (int)(sizeof(arms) / sizeof(arms[0])))];
+            printf("monkey: %d equip %d\n", clock, i);
+            inv[2] = (unsigned int)i << 16 | 50; inv[0] = 0; plp->wpnr_no = 0; swork.pip = inv;
+            WeaponSet(2, 2);
+        }
+    } else if (what < 96) { g_cheat.unlock = mk_rand(1, 2); g_cheat.inf_ammo = mk_rand(1, 2); }
+    else if (what < 98) { g_coop.chr = mk_rand(1, 60); printf("monkey: %d appear as %d\n", clock, g_coop.chr); }
+    else if (pc_in_play(plp, 0)) {
+        POINT pt = { plp->px, plp->py, plp->pz, 0, 0, 0 };
+        if ((i = bhSetEffectEvt(110, &pt, 0, 0, 0)) >= 0) eff[i].mode1 = 1;
+        printf("monkey: %d distortion\n", clock);
+    }
+}
+
 /* Testing aid for headless runs, keyed to game frames since start (frames in which the game
    task advanced sys->gfrm_ct, which restarts per room):
    RECVX_TELEPORT="frame:stage:room:pos[:case],delay:stage:room:pos,..." (later entries: frames after
@@ -588,7 +706,10 @@ static void scripted(unsigned int* inv)
         } else cine = 0;
     }
     if (coop_room_key() != room) { room = coop_room_key(); in_room = 0; }
-    if (sys->gfrm_ct != prev) { prev = sys->gfrm_ct; clock++; in_room++; }
+    if (sys->gfrm_ct != prev) {
+        prev = sys->gfrm_ct; clock++; in_room++;
+        if (monkey_on()) monkey_frame(clock);
+    }
     if (tp && sscanf(tp, "%d:%d:%d:%d%n", &f, &a, &b, &c, &n) == 4 && clock >= f + last &&
         !teleport_refused()) {
         int rc = -1, m = 0;
