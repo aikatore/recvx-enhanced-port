@@ -28,6 +28,9 @@ extern "C" {
 #include "../import/import.h"
 #include "lang.h"
 #include "devcine.h"
+#ifdef __APPLE__
+#include <CoreText/CoreText.h>
+#endif
 #include "touch.h"
 #include <SDL3/SDL.h>
 #include "mobile.h"
@@ -279,6 +282,39 @@ static bool cast_custom_imgui(int list)
     return changed;
 }
 
+/* ImGui::TextWrapped, but an Arabic text (in display order: lang.h lang_shape) wrapped from its right end, where it
+   starts (ImGui has no right-to-left layout) */
+static float rtl_width(const char* s, int n, void*) { return ImGui::CalcTextSize(s, s + n).x; }
+static void wrapped(const char* fmt, ...)
+{
+    char b[2048];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(b, sizeof(b), fmt, ap);
+    va_end(ap);
+    if (!lang_rtl(b)) { ImGui::TextWrapped("%s", b); return; }
+    float w = ImGui::GetContentRegionAvail().x;
+    for (int len = (int)strlen(b); len > 0;) {
+        int cut = lang_rtl_cut(b, len, w, rtl_width, NULL);
+        ImGui::TextUnformatted(b + cut, b + len);
+        for (len = cut; len > 0 && b[len - 1] == ' '; len--) {}
+    }
+}
+
+/* ImGui::SetTooltip, a line longer than the screen (a phone held upright) wrapped */
+static void tip(const char* fmt, ...)
+{
+    char b[2048];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(b, sizeof(b), fmt, ap);
+    va_end(ap);
+    float w = ImGui::GetIO().DisplaySize.x - 40;
+    if (ImGui::CalcTextSize(b).x <= w) { ImGui::SetTooltip("%s", b); return; }
+    ImGui::SetNextWindowContentSize(ImVec2(w, 0));
+    if (ImGui::BeginTooltip()) { wrapped("%s", b); ImGui::EndTooltip(); }
+}
+
 /* the enemy randomizer's "Custom" rates under Enemy Selection (enemies.h; the lobby and the BIORAND screen list the same) */
 static bool enemy_rates_imgui()
 {
@@ -291,7 +327,7 @@ static bool enemy_rates_imgui()
         char label[96];
         SDL_snprintf(label, sizeof label, "%s##er%d", tr(enemy_rate_name(i)), k);
         if (ImGui::SliderInt(label, &v, 0, ENEMY_RATE_MAX, v ? "%d" : tr("Off"))) { g_enemy_opts.rate[i] = (unsigned char)v; changed = true; }
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr("How often this enemy is chosen, against the others. Note: Some rooms can only contain certain enemies."));
+        if (ImGui::IsItemHovered()) tip("%s", tr("How often this enemy is chosen, against the others. Note: Some rooms can only contain certain enemies."));
     }
     ImGui::TreePop();
     if (changed) settings_save_later();
@@ -327,19 +363,19 @@ static bool setting_row(const Setting* s)
         }
         if (s->val == &g_enemy_opts.cast_all && v == 2) {   /* "Custom": its list below (its tooltip stays the row's) */
             bool hover = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled);
-            if (hover && s->help) ImGui::SetTooltip("%s", tr(s->help));
+            if (hover && s->help) tip("%s", tr(s->help));
             ImGui::EndDisabled();
             return cast_custom_imgui(0) | changed;
         }
         if (s->val == &g_enemy_opts.cast_enemy && v == CAST_ENEMY_CUSTOM) {   /* ... and "Enemy Models"' */
             bool hover = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled);
-            if (hover && s->help) ImGui::SetTooltip("%s", tr(s->help));
+            if (hover && s->help) tip("%s", tr(s->help));
             ImGui::EndDisabled();
             return cast_custom_imgui(2) | changed;
         }
         if (s->val == &g_enemy_opts.variety && v == 2) {   /* "Custom": the rates below */
             bool hover = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled);
-            if (hover && s->help) ImGui::SetTooltip("%s", tr(s->help));
+            if (hover && s->help) tip("%s", tr(s->help));
             ImGui::EndDisabled();
             return enemy_rates_imgui() | changed;
         }
@@ -442,7 +478,7 @@ static void controls_section(void)
             int conflict = bind_conflict(r, dev);
             if (conflict) ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.4f, 1.0f), "%s", bind_row_label(r, label, sizeof label));
             else ImGui::TextUnformatted(bind_row_label(r, label, sizeof label));
-            if (conflict && ImGui::IsItemHovered()) ImGui::SetTooltip(tr("Also bound to: %s"), bind_rows[conflict - 1].name);
+            if (conflict && ImGui::IsItemHovered()) tip(tr("Also bound to: %s"), bind_rows[conflict - 1].name);
             for (int k = 0; k < BIND_SLOTS; k++) {
                 ImGui::TableSetColumnIndex(1 + k);
                 char b[96];
@@ -609,7 +645,7 @@ static void teleport_pick(CheatState* c)
                 for (int p = 0; p < m; p++) {
                     snprintf(e, sizeof e, "%s##%d", tp_entry_name(cur, p, b, sizeof b), p);
                     if (ImGui::Selectable(e, p == c->tp_pos)) c->tp_pos = p;
-                    if (ImGui::IsItemHovered() && tp_entry_sources(cur, p, b, sizeof b)[0]) ImGui::SetTooltip(tr("Doors here from:\n%s"), b);
+                    if (ImGui::IsItemHovered() && tp_entry_sources(cur, p, b, sizeof b)[0]) tip(tr("Doors here from:\n%s"), b);
                 }
                 ImGui::EndCombo();
             }
@@ -624,7 +660,7 @@ static void teleport_pick(CheatState* c)
         c->tp_stg = SDL_clamp(c->tp_stg, 0, 9); c->tp_rom = SDL_clamp(c->tp_rom, 0, 99); c->tp_pos = SDL_clamp(c->tp_pos, 0, TP_POS - 1);
     }
     ImGui::Checkbox(tr("Show Room Numbers"), &raw);
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip(tr("Stage, room and entry position as numbers (as RECVX_TELEPORT), also rooms not in the list."));
+    if (ImGui::IsItemHovered()) tip(tr("Stage, room and entry position as numbers (as RECVX_TELEPORT), also rooms not in the list."));
     ImGui::SameLine();
 }
 
@@ -652,28 +688,28 @@ static void cheat_window(void)
         int m = c->noclip;
         if (ImGui::Combo(tr("Pass Through Walls"), &m, [](void* d, int i) -> const char* { return tr(((const char* const*)d)[i]); }, (void*)modes, IM_ARRAYSIZE(modes))) c->noclip = m;
         if (ImGui::IsItemHovered())
-            ImGui::SetTooltip(tr("Move through walls, objects and enemies; doors still work.\n"
+            tip(tr("Move through walls, objects and enemies; doors still work.\n"
                               "Flight: Page Up/R2 up, F/Page Down/L2 down;\n"
                               "turn this off to return to the floor below."));
     }
     b = c->unlock;
     if (ImGui::Checkbox(tr("Unlock With No Key"), &b)) c->unlock = b;
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip(tr("Open key locks without carrying the key;\n"
+        tip(tr("Open key locks without carrying the key;\n"
                           "no items are added and story locks stay.\n"
                           "Supported locks update in the current room."));
 
     if (ImGui::Button(tr("Save Now"))) __atomic_or_fetch(&c->request, CHEAT_SAVE, __ATOMIC_ACQ_REL);
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr("Open the typewriter's save screen here. No ink ribbon needed."));
+    if (ImGui::IsItemHovered()) tip("%s", tr("Open the typewriter's save screen here. No ink ribbon needed."));
     ImGui::SameLine();
     if (ImGui::Button(tr("Open Item Box"))) __atomic_or_fetch(&c->request, CHEAT_BOX, __ATOMIC_ACQ_REL);
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr("Open the item box here, the same box as at any item box."));
+    if (ImGui::IsItemHovered()) tip("%s", tr("Open the item box here, the same box as at any item box."));
     ImGui::SameLine();
     ImGui::BeginDisabled(g_coop.state != COOP_OFF);
     if (ImGui::Button(tr("Load Game"))) __atomic_or_fetch(&c->request, CHEAT_LOAD, __ATOMIC_ACQ_REL);
     ImGui::EndDisabled();
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-        ImGui::SetTooltip("%s", tr(g_coop.state != COOP_OFF ? "Not during a co-op session." : "Open the load screen here. Back returns to the game as it was."));
+        tip("%s", tr(g_coop.state != COOP_OFF ? "Not during a co-op session." : "Open the load screen here. Back returns to the game as it was."));
 
     ImGui::SeparatorText(tr("Add Item"));
     char label[48];
@@ -698,7 +734,7 @@ static void cheat_window(void)
         if (id >= CHEAT_ITEMS || !c->names[id][0]) SDL_snprintf(nm, sizeof nm, tr("item %u"), id);
         ImGui::PushID(i);
         if (ImGui::SmallButton("X")) { c->drop_slot = i; __atomic_or_fetch(&c->request, CHEAT_DROP, __ATOMIC_ACQ_REL); }
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr("Remove from the inventory"));
+        if (ImGui::IsItemHovered()) tip("%s", tr("Remove from the inventory"));
         ImGui::PopID();
         ImGui::SameLine();
         ImGui::Text("%s %-24s %u", (unsigned)i == c->inv[0] ? tr("equipped") : "        ", id < CHEAT_ITEMS && c->names[id][0] ? c->names[id] : nm, c->inv[i] & 0xFFFF);
@@ -713,7 +749,7 @@ static void cheat_window(void)
     }
     if (ImGui::Button(tr("Spawn Ahead"))) __atomic_or_fetch(&c->request, CHEAT_SPAWN, __ATOMIC_ACQ_REL);
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip(tr("Spawned enemies disappear when you leave; kills do not count.\n"
+        tip(tr("Spawned enemies disappear when you leave; kills do not count.\n"
                           "Bosses and scripted enemies may fail\n"
                           "outside their own rooms."));
 
@@ -775,30 +811,12 @@ static void coop_trade(void)
         int have = cs.trade_inv[c->trade_slot] & 0xFFFF;
         if (c->trade_count < 1 || c->trade_count > have) c->trade_count = have;
         if (have > 1) ImGui::SliderInt(tr("Quantity"), &c->trade_count, 1, have);
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip(tr("Choose how much ammo or other stackable items to give. Other items are traded whole."));
+        if (ImGui::IsItemHovered()) tip(tr("Choose how much ammo or other stackable items to give. Other items are traded whole."));
         if (ImGui::Button(tr("Offer"))) __atomic_store_n(&c->trade_req, COOP_TRADE_OFFER, __ATOMIC_RELEASE);
     }
     if (cs.trade_msg[0]) ImGui::TextDisabled("%s", cs.trade_msg);
 }
 
-/* ImGui::TextWrapped, but an Arabic text (in display order: lang.h lang_shape) wrapped from its right end, where it
-   starts (ImGui has no right-to-left layout) */
-static float rtl_width(const char* s, int n, void*) { return ImGui::CalcTextSize(s, s + n).x; }
-static void wrapped(const char* fmt, ...)
-{
-    char b[2048];
-    va_list ap;
-    va_start(ap, fmt);
-    vsnprintf(b, sizeof(b), fmt, ap);
-    va_end(ap);
-    if (!lang_rtl(b)) { ImGui::TextWrapped("%s", b); return; }
-    float w = ImGui::GetContentRegionAvail().x;
-    for (int len = (int)strlen(b); len > 0;) {
-        int cut = lang_rtl_cut(b, len, w, rtl_width, NULL);
-        ImGui::TextUnformatted(b + cut, b + len);
-        for (len = cut; len > 0 && b[len - 1] == ' '; len--) {}
-    }
-}
 
 
 static void coop_window(void)
@@ -813,7 +831,7 @@ static void coop_window(void)
     static const char* conns[] = { "Automatic", "Direct", "Server Relay" };
     if (ImGui::Combo(tr("Connection"), &c->conn, tr_item, (void*)conns, IM_ARRAYSIZE(conns))) changed = true;
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip(tr("Automatic tries direct first, then server;\n"
+        tip(tr("Automatic tries direct first, then server;\n"
                           "addresses connect directly, and room codes need a co-op server.\n"
                           "Without a server, Automatic works like Direct;\n"
                           "Server Relay always uses the server."));
@@ -826,22 +844,22 @@ static void coop_window(void)
         static const char* servers[] = { "EU", "US", "Custom", "None (Direct Only)" };   /* COOP_SRV_* (settings.c "Co-op Server") */
         if (ImGui::Combo(tr("Co-op Server"), &c->server_choice, tr_item, (void*)servers, IM_ARRAYSIZE(servers))) { coop_server_apply(c); changed = true; }
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-            ImGui::SetTooltip("%s", tr(settings_of(&c->server_choice)->help));   /* (the setting's) */
+            tip("%s", tr(settings_of(&c->server_choice)->help));   /* (the setting's) */
         if (c->server_choice == COOP_SRV_CUSTOM) {
             if (ImGui::InputText(tr("Custom Server"), c->server_custom, sizeof(c->server_custom), net_numeric_host(c->server_custom) ? addr_flags : 0)) { coop_server_apply(c); changed = true; }
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-                ImGui::SetTooltip(tr("Enter a co-op server address, with an optional port (default: 7141).\n"
+                tip(tr("Enter a co-op server address, with an optional port (default: 7141).\n"
                                   "Both players use the same server; leave blank to use no server."));
         }
         ImGui::InputText(tr("Room Password"), c->password, sizeof(c->password), ImGuiInputTextFlags_Password);
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-            ImGui::SetTooltip(tr("Optional, through the server: the host sets it, the joining player types the same. Not saved."));
+            tip(tr("Optional, through the server: the host sets it, the joining player types the same. Not saved."));
     }
     if (ImGui::InputInt(tr("Host Port"), &c->port)) { c->port = c->port < 1 ? 1 : c->port > 65535 ? 65535 : c->port; changed = true; }
     bool by_code = coop_join_by_code(c);   /* Via server, or Automatic with a server: a room code (as the lobby's CODE row) */
     if (ImGui::InputText(tr(by_code ? "Room code###join" : "Join address###join"), c->join, sizeof(c->join), addr_flags)) changed = true;
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("%s", tr(c->conn == COOP_CONN_SERVER ? "Enter the host's room code (XXXX-XXXX); case and dash do not matter.\n"
+        tip("%s", tr(c->conn == COOP_CONN_SERVER ? "Enter the host's room code (XXXX-XXXX); case and dash do not matter.\n"
                                                         "Use the co-op server entered above."
                           : by_code ? "Enter the host's room code to join through the server above.\n"
                                       "A copied join address still connects directly."
@@ -850,29 +868,29 @@ static void coop_window(void)
     if (c->hide_ip) {   /* also during a session */
         ImGui::EndDisabled();
         ImGui::Checkbox(tr("Show Addresses"), &show_addr);
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip(tr("Hide IP Addresses is on. Select this to reveal the address fields."));
+        if (ImGui::IsItemHovered()) tip(tr("Hide IP Addresses is on. Select this to reveal the address fields."));
         ImGui::BeginDisabled(!off);
     }
     if (ImGui::Combo(tr("Loot Sharing (Host)"), &c->loot, tr_item, (void*)loots, IM_ARRAYSIZE(loots))) changed = true;
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip(tr("Shared divides supplies; Individual gives each player a copy.\n"
+        tip(tr("Shared divides supplies; Individual gives each player a copy.\n"
                           "Keys and story progress go to both;\n"
                           "the host decides."));
     bool important = c->important != 0;
     if (ImGui::Checkbox(tr("Duplicate Weapons and Ribbons"), &important)) { c->important = important; changed = true; }
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip(tr("With Shared loot, give each player their own weapons and ink ribbons.\n"
+        tip(tr("With Shared loot, give each player their own weapons and ink ribbons.\n"
                           "The host decides."));
     bool upnp = c->upnp != 0;
     if (ImGui::Checkbox(tr("Automatic Port Forwarding"), &upnp)) { c->upnp = upnp; changed = true; }
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip(tr("Ask your router to allow internet connections while you host.\n"
+        tip(tr("Ask your router to allow internet connections while you host.\n"
                           "Port forwarding ends when you stop hosting."));
     ImGui::EndDisabled();
     bool remember = c->remember != 0;   /* also during a session */
     if (ImGui::Checkbox(tr("Remember Partner Items"), &remember)) { c->remember = remember; changed = true; }
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip(tr("Keep a partner's items for their next visit.\n"
+        tip(tr("Keep a partner's items for their next visit.\n"
                           "After a crash, their items are restored automatically."));
     {   /* the joining player's inventory (as the lobby's ITEMS row) */
         static const char* fixed[] = { "Current Inventory", "Saved with the host", "New inventory" };
@@ -898,40 +916,40 @@ static void coop_window(void)
         }
         ImGui::EndDisabled();
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-            ImGui::SetTooltip(tr("Choose current items, items saved by the host, or items from a save.\n"
+            tip(tr("Choose current items, items saved by the host, or items from a save.\n"
                               "Unavailable items fall back to a new inventory;\n"
                               "after a crash, your items are restored automatically."));
     }
     bool tfreeze = c->trade_freeze != 0;   /* also during a session */
     if (ImGui::Checkbox(tr("Pause Enemies During Trades"), &tfreeze)) { c->trade_freeze = tfreeze; changed = true; }
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip(tr("Pause enemies while both players are on the trade screen.\n"
+        tip(tr("Pause enemies while both players are on the trade screen.\n"
                           "The host decides."));
     bool skipsync = c->skip_sync != 0;   /* also during a session */
     if (ImGui::Checkbox(tr("Skip Cutscenes Together"), &skipsync)) { c->skip_sync = skipsync; changed = true; }
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip(tr("Skip shared cutscenes only after both players choose to skip.\n"
+        tip(tr("Skip shared cutscenes only after both players choose to skip.\n"
                           "The host decides."));
     bool noribbon = g_config.no_ink_ribbon != 0;   /* the GAMEPLAY setting; in co-op the host's counts */
     if (ImGui::Checkbox(tr("Free Typewriter Saves"), &noribbon)) { g_config.no_ink_ribbon = noribbon; changed = true; }
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip(tr("Save at typewriters without using ink ribbons.\n"
+        tip(tr("Save at typewriters without using ink ribbons.\n"
                           "The host decides in co-op."));
     const int* rules[] = { &c->gameover_both, &c->skip_detector, &c->quick_start, &g_config.extra_objects, &g_tps.headshots, &g_config.break_free, &c->shared_enemies };   /* more host rules: their table rows */
     for (const int* v : rules) changed |= setting_row(settings_of(v));
     if (ImGui::InputText(tr("Your Name"), c->name, sizeof(c->name), ImGuiInputTextFlags_CallbackCharFilter,
                          [](ImGuiInputTextCallbackData* d) -> int { return !(d->EventChar >= 32 && d->EventChar < 127 && (isalnum(d->EventChar) || strchr(" -_.!?'()+", d->EventChar))); }))
         changed = true;
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip(tr("The name your partner sees overhead and in the lobby."));
+    if (ImGui::IsItemHovered()) tip(tr("The name your partner sees overhead and in the lobby."));
     bool tagopt = c->nametag != 0;
     if (ImGui::Checkbox(tr("Partner Name Tag"), &tagopt)) { c->nametag = tagopt; changed = true; }
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip(tr("Show your partner's name overhead, or at the screen edge when nearby.\nTheir menu and cutscene status stays visible either way."));
+    if (ImGui::IsItemHovered()) tip(tr("Show your partner's name overhead, or at the screen edge when nearby.\nTheir menu and cutscene status stays visible either way."));
     bool follow = c->follow != 0;
     ImGui::BeginDisabled(cs.state != COOP_OFF && cs.host);   /* the joining player's choice: the host's own has no effect */
     if (ImGui::Checkbox(tr("Follow Host"), &follow)) { c->follow = follow; changed = true; }
     ImGui::EndDisabled();
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-        ImGui::SetTooltip(tr("Follow the host through doors.\n"
+        tip(tr("Follow the host through doors.\n"
                           "Off lets you explore separately;\n"
                           "joining, retries and character switches\n"
                           "can still reunite you,\n"
@@ -947,7 +965,7 @@ static void coop_window(void)
             pc_biorand_appear_drop();   /* (as the table's model rows: this game's BioRand picks go) */
             changed = true;
         }
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip(tr("Choose your appearance; your partner sees it too.\nModels can change movement and voice;\nAppearance settings control animations and cutscene models."));
+        if (ImGui::IsItemHovered()) tip(tr("Choose your appearance; your partner sees it too.\nModels can change movement and voice;\nAppearance settings control animations and cutscene models."));
     }
     if (off) {
         /* at the title the window closes, so the pad drives the game's menu again */
@@ -960,7 +978,7 @@ static void coop_window(void)
             ImGui::SameLine();
             if (ImGui::Button(tr("Remove Partner"))) __atomic_store_n(&c->request, COOP_REQ_KICK, __ATOMIC_RELEASE);
             if (ImGui::IsItemHovered())
-                ImGui::SetTooltip(tr("Remove your partner and reopen their place in the lobby.\n"
+                tip(tr("Remove your partner and reopen their place in the lobby.\n"
                                   "They can rejoin with the same address or room code."));
         }
     }
@@ -1531,7 +1549,7 @@ static void import_window(void)
                         else if (x->player) ImGui::TextColored(ImVec4(0.5f, 1.0f, 0.5f, 1.0f), tr("yes"));
                         else ImGui::TextDisabled("%s", tr(x->female < 0 ? "glTF only" : "no"));
                         ImGui::TableNextColumn(); ImGui::TextUnformatted(x->note[0] ? x->note : x->ok ? (x->player == 3 ? "RDX" : "glTF + PNG") : "");
-                        if (x->note[0] && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", x->note);
+                        if (x->note[0] && ImGui::IsItemHovered()) tip("%s", x->note);
                     }
                     ImGui::EndTable();
                 }
@@ -1547,13 +1565,26 @@ static void import_window(void)
    Italian); the letters of Japanese, Korean, Russian, Turkish and Arabic (its presentation forms: our Arabic texts are in
    display order, lang_shape) come from a font of the system, merged in once such a language is chosen (none found: they
    stay missing) */
-#define MAC_ARIAL "/System/Library/Fonts/Supplemental/Arial.ttf", "/System/Library/Fonts/CoreAddition/Arial.ttf"   /* (macOS, iOS) */
+#ifdef __APPLE__
+/* the file of a system font (macOS, iOS: its folder changes with the version) */
+static const char* apple_font(const char* name)
+{
+    static char path[1024];
+    CFStringRef n = CFStringCreateWithCString(NULL, name, kCFStringEncodingUTF8);
+    CTFontRef f = CTFontCreateWithName(n, 13, NULL);
+    CFURLRef u = (CFURLRef)CTFontCopyAttribute(f, kCTFontURLAttribute);
+    path[0] = 0;
+    if (u) { CFURLGetFileSystemRepresentation(u, true, (UInt8*)path, sizeof path); CFRelease(u); }
+    CFRelease(f); CFRelease(n);
+    return path;
+}
+#endif
 static void lang_fonts(void)
 {
     static const char* const ar[] = { "C:/Windows/Fonts/tahoma.ttf", "C:/Windows/Fonts/arial.ttf", "C:/Windows/Fonts/segoeui.ttf",
         "/usr/share/fonts/TTF/DejaVuSans.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/dejavu/DejaVuSans.ttf",
         "/usr/share/fonts/noto/NotoSansArabic-Regular.ttf", "/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf",
-        "/system/fonts/NotoNaskhArabic-Regular.ttf", MAC_ARIAL, NULL };
+        "/system/fonts/NotoNaskhArabic-Regular.ttf", NULL };
     static const char* const ja[] = { "C:/Windows/Fonts/meiryo.ttc", "C:/Windows/Fonts/msgothic.ttc", "C:/Windows/Fonts/YuGothM.ttc",
         "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc", "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
         "/usr/share/fonts/google-noto-cjk/NotoSansCJK-Regular.ttc", "/system/fonts/NotoSansCJK-Regular.ttc", NULL };
@@ -1562,7 +1593,7 @@ static void lang_fonts(void)
         "/usr/share/fonts/TTF/NanumGothic.ttf", "/usr/share/fonts/truetype/nanum/NanumGothic.ttf", "/usr/share/fonts/nanum/NanumGothic.ttf",
         "/usr/share/fonts/TTF/gulim.ttf", "/usr/share/fonts/truetype/baekmuk/gulim.ttf", "/system/fonts/NotoSansCJK-Regular.ttc", NULL };
     static const char* const ru[] = { "C:/Windows/Fonts/segoeui.ttf", "C:/Windows/Fonts/arial.ttf", "/usr/share/fonts/TTF/DejaVuSans.ttf",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/dejavu/DejaVuSans.ttf", "/system/fonts/Roboto-Regular.ttf", MAC_ARIAL, NULL };
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/dejavu/DejaVuSans.ttf", "/system/fonts/Roboto-Regular.ttf", NULL };
     static bool done[LANG_COUNT];
     int l = lang_installed(g_lang) ? g_lang : LANG_EN;
     if ((l != LANG_JA && l != LANG_KO && l != LANG_RU && l != LANG_TR && l != LANG_AR) || done[l]) return;   /* (Turkish: ğ ı İ ş, Latin Extended-A) */
@@ -1575,6 +1606,14 @@ static void lang_fonts(void)
         c.MergeMode = true;
         if (SDL_GetPathInfo(test, NULL) && io.Fonts->AddFontFromFileTTF(test, 13.0f, &c)) { host_log("overlay: the letters of %s from %s\n", lang_codes[l], test); return; }
     }
+#ifdef __APPLE__
+    {
+        const char* p = apple_font(l == LANG_JA ? "HiraKakuProN-W3" : l == LANG_KO ? "AppleSDGothicNeo-Regular" : "ArialMT");   /* (Arial has the Arabic presentation forms) */
+        ImFontConfig c;
+        c.MergeMode = true;
+        if (*p && io.Fonts->AddFontFromFileTTF(p, 13.0f, &c)) { host_log("overlay: the letters of %s from %s\n", lang_codes[l], p); return; }
+    }
+#endif
     for (const char* const* p = l == LANG_JA ? ja : l == LANG_KO ? ko : l == LANG_AR ? ar : ru; *p; p++) {
         ImFontConfig c;
         c.MergeMode = true;
@@ -1663,7 +1702,7 @@ static void devcat_tab(void)
     ImGui::Combo("Play as", &chr, as, IM_ARRAYSIZE(as));
     ImGui::SameLine();
     ImGui::Checkbox("Hide short shots", &hide_short);
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Scenes of one or two camera shots, nothing said, no one shown (doors, levers, a look at a room).");
+    if (ImGui::IsItemHovered()) tip("Scenes of one or two camera shots, nothing said, no one shown (doors, levers, a look at a room).");
     ImGui::BeginDisabled(sel < 0 || sel >= n);
     if (ImGui::Button("PLAY")) devcat_play(sel, chr);
     ImGui::EndDisabled();
@@ -1747,7 +1786,7 @@ static void devcine_window(const DevCine* l, int n, int open)
     }
     if (!ImGui::BeginTabItem("Log")) { ImGui::EndTabBar(); ImGui::End(); return; }
     if (ImGui::Checkbox("Show overlay", &show)) { g_devcine_show = show; settings_save_later(); }
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("The small log at the top left while this window is closed (it records either way).");
+    if (ImGui::IsItemHovered()) tip("The small log at the top left while this window is closed (it records either way).");
     ImGui::SameLine();
     ImGui::BeginDisabled(n == 0);
     if (ImGui::Button("Copy")) devcine_copy(nullptr);
