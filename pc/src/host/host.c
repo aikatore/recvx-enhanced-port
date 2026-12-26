@@ -350,8 +350,8 @@ static void iso_from(const char* s)
 static void home_dir(void)
 {
 #ifdef RECVX_MOBILE
-    if (!save_given) {   /* the app's folder (android.c, ios.m); save/ in it by its full path (SDL on Android takes a
-                            relative one from the app's internal folder) */
+    if (!save_given) {   /* the app's folder (android.c, ios.m); save/ in it by its full path (SDL takes a relative
+                            one from another folder of the app) */
         const char* home = mobile_home();
         if (home) SDL_snprintf(save_default, sizeof(save_default), "%s/save", home);
         SDL_strlcpy(g_config.save_dir, save_default, sizeof(g_config.save_dir));
@@ -497,20 +497,23 @@ static int disc_ok(void)
    the settings were lost): taken without asking */
 static int disc_in_folder(void)
 {
-    static const char* const dir[] = { ".", "disc" }, *const ext[] = { "*.iso", "*.chd" };
     int first = !g_config.iso_path[0], n;
-    for (int i = 0; i < 4; i++) {
-        char** l = SDL_GlobDirectory(dir[i & 1], ext[i >> 1], SDL_GLOB_CASEINSENSITIVE, &n);
+    char dir[1024], *home = SDL_GetCurrentDirectory();   /* (mobile_home; with its separator) */
+    for (int i = 0; home && i < 4; i++) {
+        char** l;
+        SDL_snprintf(dir, sizeof(dir), "%s%s", home, i & 1 ? "disc/" : "");
+        l = SDL_GlobDirectory(dir, i & 2 ? "*.chd" : "*.iso", SDL_GLOB_CASEINSENSITIVE, &n);
         for (int k = 0; l && k < n; k++) {
-            SDL_snprintf(g_config.iso_path, sizeof(g_config.iso_path), "%s%s", i & 1 ? "disc/" : "", l[k]);
-            if (disc_ok()) { SDL_free(l); host_log("disc: %s found in the app's folder\n", g_config.iso_path); config_save(); return 1; }
+            SDL_snprintf(g_config.iso_path, sizeof(g_config.iso_path), "%s%s", dir, l[k]);
+            if (disc_ok()) { SDL_free(l); SDL_free(home); host_log("disc: %s found in the app's folder\n", g_config.iso_path); config_save(); return 1; }
         }
         SDL_free(l);
     }
+    SDL_free(home);
     if (first) g_config.iso_path[0] = 0;
     return 0;
 }
-#define PICK_NOTE "\n\nThe app copies it into its own folder, disc in the Files app, and needs as much free space for it (up to 4.5 GB). You can delete the original afterwards."
+#define PICK_NOTE "\n\nThe app copies it into its own folder (CVX Enhanced > disc in the Files app), which can need as much free space as the file. You can delete the original afterwards."
 #else
 #define disc_in_folder() 0
 #define PICK_NOTE ""
@@ -631,6 +634,9 @@ int main(int argc, char** argv)
             pick_iso();
             if (!g_config.iso_path[0]) host_fatal("No disc image chosen. Start the app again to choose one.");
             if (disc_ok()) break;
+#ifdef RECVX_IOS
+            if (ios_file_copied) SDL_RemovePath(g_config.iso_path);   /* (the wrong file's copy) */
+#endif
             SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "CVX Enhanced Port",
                 "This file is not the game's disc image (NTSC-U, SLUS-20184) or cannot be read. Choose another one.", NULL);
         }
@@ -666,6 +672,9 @@ int main(int argc, char** argv)
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, gs_gl_es_wanted() ? 0 : 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, gs_gl_es_wanted() ? SDL_GL_CONTEXT_PROFILE_ES : SDL_GL_CONTEXT_PROFILE_CORE);
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+#ifdef RECVX_IOS   /* (the window's depth is never used; elsewhere present_swap says so to the driver) */
+    SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 0);
+#endif
     if (gs_gl_debug_wanted()) SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_DEBUG_FLAG);   /* (gs_gl.c gl_debug_setup) */
     int win_w = g_config.window_w, win_h = g_config.window_h;
 #if defined(__APPLE__) && !defined(RECVX_IOS)

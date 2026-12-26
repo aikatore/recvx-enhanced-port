@@ -118,11 +118,7 @@ const char* chd_iso_mapped(const char* chd)
 int chd_iso_path(const char* chd, char* out, size_t n)
 {
     char name[512];
-#ifdef RECVX_IOS   /* (relative: the app's folder has another path after an update) */
-    char* cwd = NULL;
-#else
     char* cwd = SDL_GetCurrentDirectory();   /* the data folder (host.c home_dir; Android: the app's folder), with its separator */
-#endif
     const char* s = strrchr(chd, '/'), *b = strrchr(chd, '\\');
     size_t m = 0, l;
     if (b > s) s = b;

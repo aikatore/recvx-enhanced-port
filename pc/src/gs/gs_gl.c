@@ -3495,11 +3495,13 @@ static uint64_t present_swap(int kind)   /* gpu_fence_set_kind's; 3 a held image
        it in the pair gs_gpu_ready waited for the executed frame before it, not for the image before that (120 Hz at
        a 60 FPS rate, 2x on the iGPU: a quarter of the in-between images refused) */
     if (kind != 3) gpu_fence_set_kind(kind);
+#ifndef RECVX_IOS   /* (there the window has none: host.c) */
     if (g_gles && es_invalidate) {   /* the window's depth and stencil (never used) are not stored: bandwidth on a tiled GPU */
         static const GLenum ds[2] = { 0x1801 /* GL_DEPTH */, 0x1802 /* GL_STENCIL */ };
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
         es_invalidate(GL_DRAW_FRAMEBUFFER, 2, ds);
     }
+#endif
     swap = SDL_GetTicksNS();
     SDL_GL_SwapWindow(g_window);
     swap = SDL_GetTicksNS() - swap;

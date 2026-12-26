@@ -3,7 +3,8 @@
  * window, touches, controllers, the sound and the life cycle; here is what it has not.
  *
  * - Files: the app's Documents folder (the Files app and a computer show it) is the current directory: save/, mods/, disc/,
- *   the logs. Its full path changes when the app is installed again, so what recvx.ini keeps of it is relative.
+ *   the logs. Full paths, as on Android: SDL's file functions take a relative one from another folder (its pref path). The
+ *   folder's path changes when the app is installed again: mobile_home puts the new one into recvx.ini.
  * - The disc image is copied into disc/ (a file of another app or of iCloud Drive can go away or need the net; on the same
  *   volume iOS clones it: no time, no space). A disc to import from is read where it is.
  */
@@ -24,7 +25,15 @@ const char* mobile_home(void)
 {
     static char d[1024];
     NSString* p = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
+    NSString* ini = [p stringByAppendingPathComponent:@"save/recvx.ini"], *s, *t;
     if (!p || ![p getFileSystemRepresentation:d maxLength:sizeof(d)] || chdir(d)) { NSLog(@"recvx: cannot use the folder %@", p); return NULL; }
+    if ((s = [NSString stringWithContentsOfFile:ini encoding:NSUTF8StringEncoding error:nil])) {
+        t = [s stringByReplacingOccurrencesOfString:@"/[^\n]*/Application/[0-9A-F-]{36}/Documents(?=/)" withString:[NSRegularExpression escapedTemplateForString:p]
+                                            options:NSRegularExpressionSearch range:NSMakeRange(0, s.length)];
+        if (![t isEqual:s]) [t writeToFile:ini atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    }
+    p = [p stringByAppendingPathComponent:@"mods"];
+    setenv("RECVX_MODS", p.fileSystemRepresentation, 0);   /* (before SDL reads the environment; the test aid's stays) */
     return d;
 }
 
@@ -117,14 +126,17 @@ static NSString* copy_in(NSURL* src, NSString* name)
     return nil;
 }
 
+int ios_file_copied;
 @interface RecvxPicker : NSObject <UIDocumentPickerDelegate>
 @property SDL_DialogFileCallback cb;
 @property void* ud;
 @property BOOL copy;
+@property NSString* own;   /* the file chosen lies in the app's folder */
 @end
 @implementation RecvxPicker
 - (void)answer:(NSString*)path   /* nil: none */
 {
+    ios_file_copied = path && self.copy && ![path isEqual:self.own];
     const char* l[2] = { path ? path.fileSystemRepresentation : NULL, NULL };
     self.cb(self.ud, l, 0);
 }
@@ -135,7 +147,12 @@ static NSString* copy_in(NSURL* src, NSString* name)
     /* a file of the app's own folder: as it is */
     NSString* home = [NSURL fileURLWithPath:NSFileManager.defaultManager.currentDirectoryPath].URLByResolvingSymlinksInPath.path;
     NSString* path = url.URLByResolvingSymlinksInPath.path;
-    if ([path hasPrefix:[home stringByAppendingString:@"/"]]) { own_window_away(top()); [self answer:[path substringFromIndex:home.length + 1]]; return; }
+    if ([path hasPrefix:[home stringByAppendingString:@"/"]]) { 
+        self.own = path;
+        own_window_away(top());
+        [self answer:self.own];
+        return;
+    }
     UIAlertController* a = [UIAlertController alertControllerWithTitle:@"CVX Enhanced Port" message:@"Reading the file..." preferredStyle:UIAlertControllerStyleAlert];
     UIViewController* on = top();
     BOOL copy = self.copy;
@@ -150,7 +167,7 @@ static NSString* copy_in(NSURL* src, NSString* name)
             NSError* e = nil;
             /* coordinated: a file that is only in iCloud Drive (or another provider) is downloaded first */
             [[NSFileCoordinator new] coordinateReadingItemAtURL:url options:NSFileCoordinatorReadingWithoutChanges error:&e byAccessor:^(NSURL* u) {
-                if (copy) { err = copy_in(u, url.lastPathComponent); got = [@"disc" stringByAppendingPathComponent:url.lastPathComponent]; }
+                if (copy) { err = copy_in(u, url.lastPathComponent); got = [NSString pathWithComponents:@[ home, @"disc", url.lastPathComponent ]]; }
                 else got = u.path;
             }];
             if (copy) [url stopAccessingSecurityScopedResource];

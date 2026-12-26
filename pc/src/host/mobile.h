@@ -24,7 +24,8 @@ void ios_gl_finish(void);                 /* the GPU done with everything sent (
 void ios_haptic(float k, int ms);         /* the phone's vibration, 0..1 (0: off); any thread */
 int  ios_haptic_available(void);
 /* the system's document picker (SDL has no file dialog on iOS), answering as SDL's dialogs do, on the main thread. copy: the
-   file goes into the app's folder disc/ and its path there is the answer; else it is read where it is, for this run */
+   file goes into the app's folder disc/ and the copy's path is the answer; else it is read where it is, for this run */
+extern int ios_file_copied;               /* the last answer is such a copy */
 void ios_open_file(SDL_DialogFileCallback cb, void* ud, int copy);
 #define SDL_ShowOpenFileDialog(cb, ud, win, filters, n, def, many) ((void)(filters), ios_open_file(cb, ud, 0))
 #endif
