@@ -52,13 +52,17 @@
 - **64-bit versions**: opening the map on the training facility's lower floor could crash the game.
 - **Weapon wheel and Quick Knife**: the game could crash when you opened the options, map or inventory right after a
   weapon change, or when an enemy appeared at that moment.
-- **Teleport cheat**: teleporting out of a cutscene could crash the game or leave the screen black.
+- **Teleport cheat**: teleporting out of a cutscene could crash the game or leave the screen black, also in BioRand games
+  out of Claire's first meeting with Steve.
 - **Crashes**: fixed rare crashes when saving, loading or reading a document, when an Armored Knight and a Monster
   Steve were in the same room, and when a Giant Black Widow was added to a room with Black Widows. If the game has to
   stop because of an error, it now shows a message instead of just closing.
 - **Battle Game**: pressing the action button in some rooms no longer shows a broken message that never ends.
 - **Co-op**: with Follow Host, the game could crash when the host changed rooms just as you opened the map or the
-  inventory. It could also crash when the host left the room while a Hunter was jumping.
+  inventory. It could also crash when the host left the room while a Hunter was jumping, and crash or stay black when
+  the host left during a cutscene you had asked to skip.
+- **Co-op**: enemies added with the F2 window no longer stand frozen or stay invisible for the partner after the host
+  has left the room and come back.
 
 ## 0.9.1 (2026-12-18)
 

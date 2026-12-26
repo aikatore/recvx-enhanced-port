@@ -1336,6 +1336,9 @@ static void own_took(int i)
     ev_room = -1;
     host_log("coop: own: enemy %d is ours now\n", i);
 }
+static unsigned char hin[PC_ENE_SLOTS];   /* (below) */
+int spawn_added(int slot);   /* spawn_glue.c */
+void spawn_replay(void);
 /* the partner's EV_ENEOWN 0, 1, 2, 6 */
 void own_apply(const Event* e)
 {
@@ -1372,6 +1375,12 @@ void own_apply(const Event* e)
         if (!we_run(i) || (is_host && !giving[i])) return;   /* (the host keeps one both took) */
         own_set(i, 0); own_set(c, 0); own_grab[i] = 0;
         giving[i] = 0; if (c < PC_ENE_SLOTS) giving[c] = 0;
+        if (!is_host && e->u.gr.stflg_b == 1 && hin[i]) {   /* (hin_answer: the host does not have it) */
+            ep->flg = 0; hin[i] = 0;
+            if (c < PC_ENE_SLOTS) ene[c].flg = 0;
+            host_log("coop: own: enemy %d: not in the partner's game, gone here too\n", i);
+            return;
+        }
         host_log("coop: own: enemy %d: the partner's game runs it\n", i);
     }
 }
@@ -1807,7 +1816,7 @@ static Event hin_q[PC_ENE_SLOTS];             /* (hin_qt: 1 + frames waited, 0 n
 static void hin_answer(int i, int last)
 {
     const Event* e = &hin_q[i];
-    int c = child_here(i, e->u.gr.child), ok, here, other, dead = e->u.gr.stflg_b == 1;
+    int c = child_here(i, e->u.gr.child), ok, here, other, none, dead = e->u.gr.stflg_b == 1;
     BH_PWORK* ep = &ene[i];
     Event r = { 0 };
     here = e->stg == sys->stg_no && e->rom == sys->rom_no;
@@ -1823,7 +1832,13 @@ static void hin_answer(int i, int last)
          (c >= PC_ENE_SLOTS || (c < (int)sys->ewk_n && (ene[c].flg & 0x1)));
     r.type = EV_ENEOWN; r.idx = i; r.u.gr.child = c; r.u.gr.state = ok ? 4 : 2;
     r.u.gr.mdl = r.u.gr.cmdl = -1; r.u.gr.mnw = r.u.gr.cmnw = MNW_KEEP;
+    /* an enemy of the F2 spawner from our last visit, which our fresh load of the room does not have (stflg_b 1: the guest's goes
+       too). Before, it stood there frozen for the guest, and one spawned later into its slot was not shown to the guest, which it
+       attacked. That one's note came while the slot was taken: again */
+    none = !ok && here && room_ready() && (i >= (int)sys->ewk_n || !(ep->flg & 0x1) || ((ep->id | ep->mdlver << 8) != e->u.gr.flg_b && spawn_added(i)));
+    r.u.gr.stflg_b = none;
     queue_event(&r);
+    if (none && i < (int)sys->ewk_n && (ep->flg & 0x1)) spawn_replay();
     if (!ok) {
         if (here && i < (int)sys->ewk_n && (ep->flg & 0x1)) { own_set(i, 1); own_ours(i, -1); }   /* (ours, as our game has it: the guest's
                                                     copy shows it from now, 2) */

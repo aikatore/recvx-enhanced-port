@@ -62,8 +62,8 @@ void coop_test_aids(CoopTest* t)
            its ed_flg bits and rm_flg, e.g. that a kill stayed dead, or a kill-count door opened */
         static const char* al = (const char*)-1;
         unsigned int f;
-        int k, n, bits = 0;
-        char line[600];
+        int k, n, m, bits = 0;
+        char line[1400];
         if (al == (const char*)-1) al = getenv("RECVX_COOP_ALIVE");
         if (al && sys && plp && t->in_game && sscanf(al, "%u%n", &f, &n) == 1 && t->clock >= f) {
             int ln = snprintf(line, sizeof(line), "coop: test: in %d/%d at host frame %u, ed_flg", sys->stg_no, sys->rom_no, t->clock);
@@ -72,6 +72,14 @@ void coop_test_aids(CoopTest* t)
             for (k = 0; k < (int)sys->ewk_n && k < PC_ENE_SLOTS && ln < (int)sizeof(line) - 16; k++)
                 if ((ene[k].flg & 0x83) == 0x1 && !(ene[k].stflg & 0x1000000) && ene[k].id >= 1 && ene[k].id <= 30)
                     ln += snprintf(line + ln, sizeof(line) - ln, " %d:%d", k, ene[k].id);
+            host_log("%s\n", line);
+            /* the story flags, word by word, to compare the two sides */
+            ln = snprintf(line, sizeof(line), "coop: test: flags at host frame %u:", t->clock);
+            for (k = 0; k < 5; k++) {
+                const unsigned int* w = k == 0 ? sys->ev_flg : k == 1 ? sys->ky_flg : k == 2 ? sys->ed_flg : k == 3 ? sys->it_flg : sys->mp_flg;
+                ln += snprintf(line + ln, sizeof(line) - ln, " %s", k == 0 ? "ev" : k == 1 ? "ky" : k == 2 ? "ed" : k == 3 ? "it" : "mp");
+                for (m = 0; m < (k == 4 ? 8 : k == 1 || k == 3 ? 16 : 32) && ln < (int)sizeof(line) - 12; m++) ln += snprintf(line + ln, sizeof(line) - ln, "%c%x", m ? ',' : ' ', w[m]);
+            }
             host_log("%s\n", line);
             al = al[n] == ',' ? al + n + 1 : NULL;
         }
