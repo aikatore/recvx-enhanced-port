@@ -472,7 +472,7 @@ static int SDLCALL game_thread(void* ud)
     prof_thread(PROF_LOGIC);
     { extern void profile_thread(char); profile_thread('g'); }   /* RECVX_PROFILE */
 #ifdef __ANDROID__
-    { extern void android_big_cores(void); android_big_cores(); }   /* off the little cores (android.c) */
+    { extern void android_big_cores_game(void); android_big_cores_game(); }   /* off the little cores (android.c) */
 #endif
     exit(recvx_game_main(1, game_argv));
 }
@@ -662,6 +662,9 @@ int main(int argc, char** argv)
     audio_init();
 
     stream_init();
+#ifdef __ANDROID__
+    { extern void android_big_cores(void); android_big_cores(); }   /* this thread, which renders, off the little cores (android.c) */
+#endif
 #if defined(__ANDROID__) || defined(__APPLE__)
     {   /* the game thread's stack as on Linux and Windows (8 MB; bionic's default is 1 MB, macOS's 512 KB): packets in the game's locals */
         SDL_PropertiesID tp = SDL_CreateProperties();

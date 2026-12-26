@@ -228,6 +228,11 @@ target_include_directories(recvx_platform PRIVATE ${xxhash_SOURCE_DIR} ${bcdec_S
 # the render thread's per-vertex loops (GS emulation, native strips, interpolation): -O3 (IEEE as at
 # -O2: no fast-math, -ffp-contract=off)
 set_property(SOURCE src/gs/gs_gl.c src/gs/stream.c src/gs/gs_mem.c src/gs/textures.c APPEND PROPERTY COMPILE_OPTIONS -O3)
+# Android (the NDK's clang): the game thread's hottest files too (transform and lighting, the native strips, the texture
+# identities): 3 % of its cycles on a Cortex-A78; -O3 for the whole game gave no more, ThinLTO and -mtune nothing
+if(ANDROID)
+    set_property(SOURCE src/ps2/vu.c glue/native_glue.c glue/texture_glue.c APPEND PROPERTY COMPILE_OPTIONS -O3)
+endif()
 # Android: ImGui's GL backend without its desktop loader (imgl3w opens libGL/libEGL.so.1): it calls libGLESv3
 if(ANDROID)
     target_compile_definitions(imgui PUBLIC IMGUI_IMPL_OPENGL_ES3)
@@ -279,6 +284,9 @@ if(ANDROID)   # the game is libmain.so, which SDL's Java activity loads and call
     # in a segment of its own, which memory.c makes writable (the game writes into it): the NDK links below API 30
     # with --no-rosegment (read-only data in the code's segment; only the system unwinder of Android 10 cared)
     target_link_options(recvx PRIVATE -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384 -Wl,--rosegment)
+    # the library's own functions and data are its own: calls and accesses go straight there, not through the PLT and
+    # GOT as a shared library's could be replaced ones (nothing replaces any; the names stay for the crash log's backtrace)
+    target_link_options(recvx PRIVATE -Wl,-Bsymbolic)
 else()
 add_executable(recvx ${LAYOUT_PAD_SRC} ${RECVX_RES} $<TARGET_OBJECTS:recvx_game> $<TARGET_OBJECTS:recvx_platform>
                $<$<TARGET_EXISTS:glibc_compat>:$<TARGET_OBJECTS:glibc_compat>>)
@@ -459,6 +467,9 @@ add_test(NAME aa_tables COMMAND test_aa_tables)
 add_executable(test_native_clip tests/test_native_clip.c)
 target_compile_options(test_native_clip PRIVATE -std=gnu11 ${RECVX_FP_FLAGS})
 add_test(NAME native_clip COMMAND test_native_clip)
+add_executable(test_bigcores tests/test_bigcores.c)
+target_compile_options(test_bigcores PRIVATE -std=gnu11)
+add_test(NAME bigcores COMMAND test_bigcores)
 # --- end batch D ---
 
 # "You appear as" list (pc/src/host/actors.c): event doubles hidden, indices kept

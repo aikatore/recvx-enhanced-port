@@ -135,6 +135,7 @@ static int vbo_first;
    start..start+count-1 (vbuf has a gap there), static vertex first */
 typedef struct { int start, count, first; } StaticRun;
 static StaticRun* sruns; static int nsruns, csruns;
+static int ring_direct(void);
 /* a two-pass batch's groups (gs_batch_rewrite): batch positions where the next one starts */
 static int* pgrp; static int npgrp, cpgrp;
 static GLenum batch_mode = GL_TRIANGLES;
@@ -1382,7 +1383,7 @@ static void draw_batch(int afail_pass, int v0, int v1)
     uni1i(pcur->afail_pass, afail_pass);
     gt_cnt[0] += 1 + 2 * (uint32_t)nsruns;
     if (census_on > 0 && !gs_replaying) cs.draws++;
-    if (!nsruns) { glBindVertexArray(vao); glDrawArrays(batch_mode, vbo_first + v0, v1 - v0); return; }
+    if (!nsruns || ring_direct()) { glBindVertexArray(vao); glDrawArrays(batch_mode, vbo_first + v0, v1 - v0); return; }
     for (int r = 0; r <= nsruns && at < v1; r++) {
         int end = r < nsruns && sruns[r].start < v1 ? sruns[r].start : v1, s0, s1;
         if (end > at) { glBindVertexArray(vao); glDrawArrays(batch_mode, vbo_first + at, end - at); }
@@ -2247,12 +2248,13 @@ void gs_flush(void)
                not claim the pages below it, where a CLUT upload would mark it stale. Native 3D
                (homogeneous positions) and static runs keep the scissor. */
             int b0 = x0, b1 = x1, c0 = y0, c1 = y1;
-            if (!nsruns) {
+            if (!nsruns || (!gs_replaying && ring_direct())) {
                 float mx0 = 1e9f, mx1 = -1e9f, my0 = 1e9f, my1 = -1e9f;
-                int k;
-                for (k = 0; k < vcount && vbuf[k].w == 1.0f; k++) {
-                    mx0 = gs_minf(mx0, vbuf[k].x); mx1 = gs_maxf(mx1, vbuf[k].x);
-                    my0 = gs_minf(my0, vbuf[k].y); my1 = gs_maxf(my1, vbuf[k].y);
+                int k, r = 0;
+                const GlVertex* v;
+                for (k = 0; k < vcount && (v = batch_vertex(k, &r))->w == 1.0f; k++) {
+                    mx0 = gs_minf(mx0, v->x); mx1 = gs_maxf(mx1, v->x);
+                    my0 = gs_minf(my0, v->y); my1 = gs_maxf(my1, v->y);
                 }
                 if (k == vcount) {
                     if (mx0 > b0) b0 = (int)floorf(mx0);
@@ -2403,7 +2405,7 @@ void gs_flush(void)
     if ((!((st->ctx.zbuf >> 32) & 1) || (two_pass(test) && ((test >> 12) & 3) == 2)) && draw_y1 > dz[dz_cur].zrow)
         dz[dz_cur].zrow = draw_y1;   /* (with ZMSK only an alpha-fail pass ZB_ONLY writes depth) */
     had_runs = nsruns != 0;
-    if (nsruns) {   /* a replay's batch of static and uploaded parts: the static vertices copied in, so it is one draw instead
+    if (nsruns && !ring_direct()) {   /* a replay's batch of static and uploaded parts: the static vertices copied in, so it is one draw instead
                        of a draw and two vertex array switches per part; a batch of static parts only stays drawn from svbo
                        (third person in the spider room, an in-between image: vertex array switches ~380 -> ~6, GL draws
                        while the camera moves ~647 -> ~598) */
@@ -2417,10 +2419,15 @@ void gs_flush(void)
     glBindBuffer(GL_ARRAY_BUFFER, vbo);   /* (the vertex array: draw_batch, per part; consecutive static batches keep svao) */
     {
         static int vbo_next;
-        if (es_ring) {   /* OpenGL ES, the mapped ring (es_ring_take): the whole batch, the static runs' gaps too (their
-                            vertices are drawn from svbo, the bytes are unused) */
-            vbo_first = es_ring_take(vcount);
-            memcpy(es_ring + vbo_first, vbuf, (size_t)vcount * sizeof(GlVertex));
+        if (es_ring) {   /* OpenGL ES, the mapped ring (es_ring_take): the whole batch, the native strips straight from
+                            ncache (ring_direct) */
+            GlVertex* o = es_ring + (vbo_first = es_ring_take(vcount));
+            if (!nsruns || !ring_direct()) memcpy(o, vbuf, (size_t)vcount * sizeof(GlVertex));
+            else for (int r = 0, at = 0; r <= nsruns; r++) {
+                int end = r < nsruns ? sruns[r].start : vcount;
+                if (end > at) memcpy(o + at, vbuf + at, (size_t)(end - at) * sizeof(GlVertex));
+                if (r < nsruns) { memcpy(o + end, &ncache[sruns[r].first], (size_t)sruns[r].count * sizeof(GlVertex)); at = end + sruns[r].count; }
+            }
         } else if (g_gles) {   /* OpenGL ES without GL_EXT_buffer_storage: the batch in a fresh store (glBufferData with the data: the driver renames the buffer
                            instead of waiting; mapping or glBufferSubData cost ~0.75 ms a batch on an Adreno 710). The gaps of
                            the static runs are uploaded too: their vertices are drawn from svbo, the bytes are unused */
@@ -2445,7 +2452,7 @@ void gs_flush(void)
     gp_mark(vbuf[0].w != 1.0f || had_runs ? (((st->prim >> 6) & 1) ? GP_3D_BLEND : GP_3D_OPAQUE) :
             from_rt ? GP_GS_RTREAD : tme ? GP_GS_TEX : GP_GS_FLAT);
     int one = 0;
-    if (two_pass(test) && afail == 1 && !had_runs && !ab_off(64)) {
+    if (two_pass(test) && afail == 1 && (!had_runs || (!gs_replaying && ring_direct())) && !ab_off(64)) {
         /* FB_ONLY: a failing pixel writes the colour a passing one does, only not its depth. Where the depth test cannot
            depend on the batch's own depth writes (none: ZMSK; or one depth for all its vertices under GEQUAL or ALWAYS:
            each pixel passes as against the depth before the batch), the colour is one pass without the alpha test
@@ -2453,7 +2460,7 @@ void gs_flush(void)
            game's font: a group a letter) */
         int zte = (test >> 16) & 1, ztst = (test >> 17) & 3;
         one = !dmask || !zte || ztst == 1 || ztst == 2;
-        for (int k = 0; one && dmask && k < vcount; k++) one = vbuf[k].w == 1.0f && vbuf[k].z == vbuf[0].z;
+        for (int k = 0, r = 0, r0 = 0; one && dmask && k < vcount; k++) one = batch_vertex(k, &r)->w == 1.0f && batch_vertex(k, &r)->z == batch_vertex(0, &r0)->z;
     }
     if (one) {
         uni1i(pcur->ate, 0);
@@ -2706,6 +2713,10 @@ static void gl_triangles(unsigned int prim, const GlVertex* g, int n, int sfirst
    draws a strip it does not blend from here instead of clipping and converting it again. */
 static GlVertex* ncache; static size_t nncache, cncache;
 static int ncache_on_gpu;   /* uploaded to svbo (gs_native_cache_upload) */
+/* OpenGL ES with the mapped ring: the native strips of the executed frame and a replay's unblended ones are static runs of
+   the batch that gs_flush copies from ncache into the ring: not through vbuf first, and no second buffer (a
+   glBufferData a frame, and its driver work) for the replays. RECVX_AB_OFF=131072: through vbuf, and svbo */
+static int ring_direct(void) { return es_ring && !ab_off(131072); }
 static uint32_t (*ncache_at)[2]; static size_t cncache_at;   /* per event: first vertex, count (UINT32_MAX: none) */
 void gs_native_cache_begin(size_t nev)
 {
@@ -2728,21 +2739,21 @@ void gs_draw_native(unsigned int prim, const NativeVertex* v, int n, long ev)
         nncache += (size_t)n;
     }
     native_to_gl(prim, v, n, o);
-    gl_triangles(prim, o, n, -1);
+    gl_triangles(prim, o, n, ev >= 0 && ring_direct() ? (int)(o - ncache) : -1);
 }
 
 /* replay: draw the executed frame's strip of event ev again; 0 if it was not kept */
 int gs_draw_native_cached(unsigned int prim, size_t ev)
 {
     if (ev >= cncache_at || ncache_at[ev][0] == UINT32_MAX) return 0;
-    if (ncache_at[ev][1]) gl_triangles(prim, ncache + ncache_at[ev][0], (int)ncache_at[ev][1], ncache_on_gpu ? (int)ncache_at[ev][0] : -1);
+    if (ncache_at[ev][1]) gl_triangles(prim, ncache + ncache_at[ev][0], (int)ncache_at[ev][1], ncache_on_gpu || ring_direct() ? (int)ncache_at[ev][0] : -1);
     return 1;
 }
 
 /* executed frame done, replays follow: its native strips to the GPU once */
 static void gs_native_cache_upload(void)
 {
-    if (!nncache || ncache_on_gpu) return;
+    if (!nncache || ncache_on_gpu || ring_direct()) return;
     glBindBuffer(GL_ARRAY_BUFFER, svbo);
     glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(nncache * sizeof(GlVertex)), ncache, GL_STREAM_DRAW);
     glBindBuffer(GL_ARRAY_BUFFER, vbo);

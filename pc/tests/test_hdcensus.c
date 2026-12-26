@@ -17,6 +17,7 @@ void gs_notify_pages(const uint64_t* pages, int changed) { (void)pages; (void)ch
 void gs_rt_to_mem(uint32_t bp, uint32_t bw, uint32_t psm, uint32_t x, uint32_t y, uint32_t w, uint32_t h) { (void)bp; (void)bw; (void)psm; (void)x; (void)y; (void)w; (void)h; }
 void ntex_before_access(uint32_t p0, uint32_t p1) { (void)p0; (void)p1; }
 int ntex_pending(uint32_t p0, uint32_t p1) { (void)p0; (void)p1; return 0; }
+uint32_t ntex_queue_ver(void) { return 0; }
 int gs_ab_off(int bit) { (void)bit; return 0; }
 void stream_note_upload(const uint64_t* pages) { (void)pages; }
 /* hdpack.c's (make_key alone is run) */
