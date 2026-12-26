@@ -2502,8 +2502,9 @@ frames in a row, no puppet shows the same host frame for 15 frames in a row, and
 (before the upper half was posed, nearly every pose was off).
 
 `pc/tools/coop_crash_cases_check.sh OUT [PORT]` (the same needs, about three minutes): the crashes the random players found
-(`pc/tools/playtest.py --coop`): the guest follows the host as its map or status screen opens; Hunters handed over in a jump; and an
-enemy of the F2 spawner that the host's fresh load of the room no longer has goes for the guest too.
+(`pc/tools/playtest.py --coop`): the guest follows the host as its map or status screen opens; Hunters handed over in a jump; an
+enemy of the F2 spawner that the host's fresh load of the room no longer has goes for the guest too; and a guest that asked to
+skip a cutscene the host then leaves arrives in the host's room (no request is answered during a door).
 
 `pc/tools/coop_roomchange_check.sh OUT [PORT]` (the same needs, about two minutes): both in 0/8 of a new game, the
 host goes to the heliport 6/10, whose entry block fires at once, and the joiner follows while `RECVX_TEST_READ_HOLD=150`

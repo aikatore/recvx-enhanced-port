@@ -42,7 +42,8 @@
   when an Armored Knight and a Monster Steve met, and in Battle Game rooms where pressing the action button showed a
   broken message.
 - **Co-op**: with Follow Host, the game could crash when the host changed rooms just as you opened the map or the
-  inventory, and when a Hunter was jumping as the host left the room.
+  inventory, when a Hunter was jumping as the host left the room, and (or stay black) when the host left during a
+  cutscene you had asked to skip.
 
 ## 0.9.1 (2026-12-18)
 
