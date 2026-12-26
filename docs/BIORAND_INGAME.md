@@ -1761,6 +1761,7 @@ items changed and a start inventory; key items and doors stay as the disc has th
   devcine's catalogue should read a pack's rooms once a pack plays); and scene #471 (RM_9150 ev 0:10, `pc_patch_key`
   in `bhInitRoomChangePlayer`) in that post-ending chain, outside the run: the same chain crashes the same way in a
   plain game with the main build (`sweep.py` unchanged, old binary), so it is not M5's (a separate, older issue).
+  Fixed 2026-12-20 for warps, 2026-12-26 for every door (`player.c` bhInitRoomChangePlayer; `crash_cases_check.sh` held).
   An earlier sweep of an intermediate generator (6 workers) had the same picture: ok 451 + 11, scene #3 only.
 - **Deviations from the plan**: one slot per it_flg across places (the plan's per-place names would decide one bit
   twice); the health items' start amounts 0..1 (one word per item) and a start stack of one for items without a
@@ -1859,7 +1860,7 @@ items, as staging runs KeyRandomizer then ItemRandomizer under `items/random`); 
   (`SetMtnNormal` <- `bhInitRoomChangePlayer`) after a chain of 59 scenes (one worker's order with 4 workers); the same
   chain crashes the same way with main's binary and its own M5 run, and with the item models off: older than M6, not
   caused by its data. Fixed 2026-12-23, and not BioRand's: the game over's continue began as the runner asked for the
-  scene, and the continue's own room used up the warp's motion reset (`cheat_warp_arrive`), so the scene's room posed
+  scene, and the continue's own room used up the warp's motion reset (`cheat_warp_arrive`, since replaced by `player.c` bhInitRoomChangePlayer), so the scene's room posed
   the player from a freed set. Only a warp (F2, F6, test scene) could do it, no door of the game; one asked for while
   the game over ran got stuck. Warps now wait for the game to be back (`pc/tools/retry_check.sh`). RM_7050 ev 0:15
   stalls the harness (a screen it does not close) with main's binary and M5 data too: left open.

@@ -417,16 +417,13 @@ void cheat_warp_sound(int after)
    title, a co-op session closing) must not make the next ordinary door take the warp's music rule; a
    quick knife drawn when the game ended gives nothing back in the next one (knife_glue.c); the third-person
    camera of the game that ended no longer counts as on (tps_glue.c) */
-static int warp_mnw;   /* a warp asked for, its room not loaded yet (cheat_warp_arrive) */
-void cheat_game_exit(void) { warp_sound = warp_mnw = 0; nsite = recording = 0; knife_game_exit(); wpn_game_exit(); tps_game_exit(); }
+void cheat_game_exit(void) { warp_sound = 0; nsite = recording = 0; knife_game_exit(); wpn_game_exit(); tps_game_exit(); }
 
 /* the game's own door transition (door type 255: no animation), for the teleport, the co-op
    follow and test aids. An enemy grab plays the player on the enemy's motion set (en01sub.c);
    the new room frees it, and the room change would animate from it (crash in bhSetMotion), so
-   take the player's own set back first, as the game does when a grab ends. Again when the room is loaded
-   (room.c bhFinishRoom, before bhInitRoomChangePlayer poses the player): the player's own step can take a
-   borrowed set once more on the frames before the door runs (a scene's room motion, mode 7: a test scene's
-   warp in 9/14 posed the player on the freed RM_9140 motions in 9/15, a crash).
+   take the player's own set back first, as the game does when a grab ends (once the room is loaded,
+   player.c bhInitRoomChangePlayer does so again, for every door).
    The room file is RM_<stage><room><case>: a door's script picks the case (RoomCaseNo) before it calls the
    door, a warp has none of its own. It loads `rcase` (the co-op host's), or our case as it is, as the room
    has it; else the room's first case. A case only another room has (the prison yard 0/3 has two, 0/10 one)
@@ -461,14 +458,9 @@ void cheat_room_warp(int stg, int rom, int pos, int rcase)
         if (room_case_exists(stg, rom, c)) { host_log("warp: room %d/%d has no case %d: case %d\n", stg, rom, rcase, c); rcase = c; }
     sys->rcase = (char)rcase;
     plp->mnwP = plp->mnwPb;
-    warp_sound = warp_mnw = 1;
+    warp_sound = 1;
     sys->cb_flg &= ~0x10000000;
     bhSetDoorDemo(0, stg, rom, pos, 255);
-}
-void cheat_warp_arrive(void)
-{
-    if (warp_mnw && sys->ddmd) { warp_mnw = 0; plp->mnwP = plp->mnwPb; }   /* (ddmd: by a door. A warp asked for just as a game
-        over's continue starts waits out the continue's own room, whose scene can take the borrowed set again: a crash in 5/1) */
 }
 
 static void teleport(int stg, int rom, int pos, int rcase)
@@ -506,12 +498,14 @@ static int teleport_refused(void)
    to any room, entry and case (or back to the last room), the player put before one of the room's doors with the action
    button pressed, enemies, health down to a game over and back, a retry point, weapons, saving, loading, the item box, the
    character played or shown, cutscene skips, the full-screen distortion. Logged as "monkey: ..." lines. walk 1: only what a
-   player walking through the rooms does (doors, fights, no menus, no teleports), so two of them in co-op meet; +2: dying too; +4: with enemies of the F2 spawner */
+   player walking through the rooms does (doors, fights, no menus, no teleports), so two of them in co-op meet; +2: dying too; +4: with enemies of the F2 spawner.
+   8: anything, but mostly doors and other triggers, the map or status screen's button within a few frames of the action button */
 static uint32_t mk_rng[2];   /* 0 the pad's, 1 the game's */
 static unsigned int mk_seed;
 static int mk_pace = -1;     /* 0: off */
 static int mk_walk;
 static int mk_press;         /* reports for which the action button is pressed now and then */
+static int mk_menu, mk_menu_at;   /* (8) the screen's button in those reports, and when */
 static int mk_begun;         /* a game was played: three of four seeds leave the title to RECVX_INPUT's NEW GAME before */
 static int mk_skip;          /* reports for which START is up, then pressed (a cutscene skip) */
 static int mk_rand(int s, int n)
@@ -553,12 +547,12 @@ int monkey_pad(int advance, uint32_t* buttons, float* stick)
     if (!mk_begun && (mk_seed & 3)) return 0;
     if (advance && --left < 0) {
         left = mk_rand(0, 4) ? mk_rand(0, 12) : mk_rand(0, 60);
-        held = act[mk_rand(0, mk_walk ? 13 : (int)(sizeof(act) / sizeof(act[0])))];   /* (13: up to the menus' buttons) */
+        held = act[mk_rand(0, mk_walk & 7 ? 13 : (int)(sizeof(act) / sizeof(act[0])))];   /* (13: up to the menus' buttons) */
         if (mk_rand(0, 3)) held |= mk_rand(0, 3) ? UP : 1u << (4 + mk_rand(0, 4));
         if (!mk_rand(0, 3)) held |= mk_rand(0, 2) ? LEFT : RIGHT;
         for (int i = 0; i < 4; i++) st[i] = mk_rand(0, 3) ? 0.0f : mk_rand(0, 3) ? (float)(mk_rand(0, 201) - 100) / 100.0f : (float)(mk_rand(0, 3) - 1);
     }
-    *buttons = mk_skip > 0 ? (mk_skip > 2 ? 0 : START) : mk_press > 0 ? (mk_press & 4 ? CROSS : 0) : held;
+    *buttons = mk_skip > 0 ? (mk_skip > 2 ? 0 : START) : mk_press > 0 ? (mk_press & 4 ? CROSS : 0) | (mk_press <= mk_menu_at && mk_press > mk_menu_at - 4 ? (mk_menu ? START : TRIANGLE) : 0) : held;
     if (advance && mk_skip > 0) mk_skip--;
     if (advance && mk_press > 0) mk_press--;
     memcpy(stick, st, sizeof(st));
@@ -579,7 +573,8 @@ static void monkey_frame(int clock)   /* a game frame of a game in play */
     if (--wait > 0) return;
     wait = 1 + mk_rand(1, mk_rand(1, 4) ? mk_pace : (mk_pace + 9) / 10);   /* (now and then several at once) */
     what = mk_rand(1, 100);
-    if (mk_walk) what = what < 72 ? 36 + mk_rand(1, 20) : what < 82 ? (mk_walk & 4 ? 62 : 76) : what < 96 || !(mk_walk & 2) ? 76 : 70;   /* doors; an enemy (4); health back; little health or none (2) */
+    if (mk_walk & 8) { if (mk_rand(1, 3)) what = 36 + mk_rand(1, 26); }
+    else if (mk_walk) what = what < 72 ? 36 + mk_rand(1, 20) : what < 82 ? (mk_walk & 4 ? 62 : 76) : what < 96 || !(mk_walk & 2) ? 76 : 70;   /* doors; an enemy (4); health back; little health or none (2) */
     if (what < 36 && tp_count()) {
         if (teleport_refused()) { wait = 1 + mk_rand(1, 10); return; }
         i = what < 10 && last_i >= 0 ? last_i : mk_rand(1, tp_count());
@@ -601,6 +596,7 @@ static void monkey_frame(int clock)   /* a game frame of a game in play */
         plp->py = a->py; plp->flr_no = a->flr_no;
         cheat_put_player(a->px + a->w / 2 + (ay == 0x4000 ? 3.0f : ay == 0xC000 ? -3.0f : 0.0f), a->pz + a->d / 2 + (ay == 0 ? 3.0f : ay == 0x8000 ? -3.0f : 0.0f), ay);
         mk_press = 24;
+        if (mk_walk & 8) { mk_menu = mk_rand(1, 2); mk_menu_at = 1 + mk_rand(1, 23); }
         printf("monkey: %d before trigger %d (type %d flg %x) of %d/%d\n", clock, i, a->type, a->flg, sys->stg_no, sys->rom_no);
     } else if (what < 70) {
         g_cheat.spawn_idx = mk_rand(1, spawn_count());
