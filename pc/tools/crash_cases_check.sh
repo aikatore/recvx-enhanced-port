@@ -9,6 +9,8 @@
 #            (spawn_glue.c ready)
 #   axe      an Armored Knight in play as a Monster Steve is added: the knight looked for his axe before his first step
 #            (en54.c, en55.c CollCheck)
+#   widow    a Giant Black Widow added in 6/9: she took the 45 babies of the room's three Black Widows, 30 fit (en23.c Init;
+#            crashed 32-bit builds)
 #   pc/tools/crash_cases_check.sh OUT [CASES]
 # Environment: RECVX_ISO (disc image), RECVX_BIN (binary, default build64/pc/recvx: most need a 64-bit build to crash).
 out=$1
@@ -27,12 +29,13 @@ run() { # NAME INPUT EXIT [VAR=value ...]
       timeout -s KILL 200 "$bin" "$iso" --skip-intro --legacy-menu --size 320x240 --save-dir save > log.txt 2>&1)
   if [ $? = 0 ]; then echo "ok:   $n"; else echo "FAIL: $n: $(grep -am1 'fatal' "$d/log.txt")"; fail=1; fi
 }
-for c in ${2:-map weapon spawn axe}; do
+for c in ${2:-map weapon spawn axe widow}; do
   case $c in
   map) run map "$ng,900:triangle,905:-" 1100 RECVX_FLAGS=8:118 RECVX_TELEPORT=30:3:21:0 ;;
   weapon) for b in select triangle start; do for k in 9 10 11 14; do run "weapon-$b-$k" "$ng,$((632 + k)):$b,$((637 + k)):-" 900 RECVX_TELEPORT=30:3:7:0 RECVX_EQUIP="300:9:15"; done; done ;;
   spawn) for k in 1 2; do run "spawn-$k" "$ng" 1300 RECVX_TELEPORT=30:3:7:0 RECVX_EQUIP="300:9:15" RECVX_SPAWN="$((300 + k)):1"; done ;;
   axe) run axe "$ng" 1300 RECVX_TELEPORT=30:3:7:0 RECVX_SPAWN="150:55,151:54,300:17" ;;
+  widow) run widow "$ng" 1300 RECVX_TELEPORT=30:6:9:0 RECVX_SPAWN=150:23 ;;
   esac
 done
 exit $fail
