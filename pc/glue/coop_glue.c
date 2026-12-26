@@ -5009,6 +5009,37 @@ static void world_trace(void)
     }
 }
 
+/* test aid RECVX_COOP_SYNC=n: every n host frames both sides log what must agree, for pc/tools/coop_sync_compare.py: the shared
+   flag words (without each player's own bits and the gates of the room's loops, whose masks follow as ~word), who is where,
+   and the room's enemies */
+int coop_enemy_waiting(int i);   /* coop_own.c */
+static void sync_trace(void)
+{
+    static int every = -1;
+    static unsigned int at;
+    const unsigned int* f = flag_block();
+    int i, n = 0, ind = individual(), own = own_copies();
+    char l[3000];
+    if (every < 0) every = getenv("RECVX_COOP_SYNC") ? atoi(getenv("RECVX_COOP_SYNC")) : 0;
+    if (every <= 0 || !have_peer || !have_rx || test_clock() / every == at) return;
+    at = test_clock() / every;
+#define PUT(...) do { if (n < (int)sizeof(l) - 80) n += snprintf(l + n, sizeof(l) - n, __VA_ARGS__); } while (0)
+    PUT("coop: sync %u in %d/%d.%d busy %d/%d me %.0f,%.0f,%d him %d/%d %.0f,%.0f,%d flags", at * every, sys->stg_no, sys->rom_no, my_case(), tx.busy, rx.busy,
+        plp->px, plp->pz, plp->hp, rx.stg, rx.rom, rx.px, rx.pz, rx.hp);
+    for (i = 0; i < NFLAG; i++) {
+        unsigned int skip = latch_bits(i) | own_bits(i) | (item_word(i) ? ind ? ~0u : own ? imp_spots(i) : 0 : 0);
+        if (f[i] & ~skip) PUT(" %d:%x", i, f[i] & ~skip);
+        if (skip) PUT(" ~%d:%x", i, skip);
+    }
+    PUT(" enemies");
+    for (i = 0; i < (int)sys->ewk_n && i < PC_ENE_SLOTS; i++)
+        if ((ene[i].flg & 0x81) == 0x1 && ene[i].id >= 1 && ene[i].id <= 30)
+            PUT(" %d:%d.%d@%.0f,%.0f,%d,%d%s%s%s", i, ene[i].id, ene[i].mdlver, ene[i].px, ene[i].pz, ene[i].hp, ene[i].mode0,
+                ene[i].flg & 0x2 ? ",D" : "", (ene[i].stflg & 0x1000000) || coop_enemy_waiting(i) ? ",H" : "", owned[i] ? ",G" : "");
+#undef PUT
+    host_log("%s\n", l);
+}
+
 static int drop_now(int events)
 {
     static const char* envs[2] = { (const char*)-1, (const char*)-1 };
@@ -5392,6 +5423,7 @@ void coop_frame(void)
     if (sys && plp && in_session_game()) screen_guard();
     if (sys && rom) lighter_light(p2_show && !p2_busy && p2_wpn == 1 && ply2.mlwP && ply2.mlwP->obj_num >= 10);
     if (trace && sys && rom && tx_in_game) world_trace();
+    if (sys && rom && plp && tx_in_game) sync_trace();
     publish();
     publish_status();
     tx_in_game = 0;

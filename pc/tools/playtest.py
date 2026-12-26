@@ -15,7 +15,8 @@ now and then, and with NETEM ("delay 60ms 20ms loss 5%") the loopback is that ba
   CRASH  the game ended by itself or a sanitizer stopped it      HANG   nothing in the log for 60 s (--hang)
 OUT/result.txt: a line per game; OUT/sSEED/: log.txt, run.sh (the game again; first save0/ copied over save/), save/. A sanitizer's build: -fsanitize=address,undefined;
 undefined behaviour is only listed (OUT/ub.txt), errors of AddressSanitizer stop the game. OUT holds texts of the disc: never commit it.
-Environment: RECVX_ISO (disc image). No network (unshare -rn)."""
+Environment: RECVX_ISO (disc image). No network (unshare -rn); macOS has no namespaces: there --bin must be a wrapper that
+keeps the game off the network, the screen and the loudspeaker, and --set RECVX_GLES= --set RECVX_GLES_NOEXT= (no OpenGL ES)."""
 import argparse, collections, os, random, re, shlex, shutil, subprocess, sys, threading, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -112,7 +113,8 @@ def verdict(d, p, until, stop):
             return 'CRASH' if rc or b'AddressSanitizer' in txt or b'fatal signal' in txt else 'quit'
         if n != size: size, grown = n, time.time()
         if time.time() - grown > a.hang:
-            subprocess.run('for t in /proc/%d/task/*; do cat $t/comm $t/wchan $t/stat; echo; done >> %s/hang.txt' % (p.pid, shlex.quote(d)), shell=True)
+            if sys.platform == 'darwin': subprocess.run(['sample', str(p.pid), '3', '-file', d + '/hang.txt'], stdout=subprocess.DEVNULL)
+            else: subprocess.run('for t in /proc/%d/task/*; do cat $t/comm $t/wchan $t/stat; echo; done >> %s/hang.txt' % (p.pid, shlex.quote(d)), shell=True)
             st = 'HANG'
         elif time.time() >= until or stop.is_set(): st = 'ok'
         else:
@@ -200,7 +202,7 @@ def main():
 
 
 if __name__ == '__main__':
-    if not os.environ.get('PLAYTEST_NS'):   # one namespace without a network for all games
+    if sys.platform != 'darwin' and not os.environ.get('PLAYTEST_NS'):   # one namespace without a network for all games
         os.rmdir(out)
         os.environ['PLAYTEST_NS'] = '1'
         os.execvp('unshare', ['unshare', '-rn', 'sh', '-c', 'ip link set lo up; [ -z "$NETEM" ] || tc qdisc add dev lo root netem $NETEM; exec "$@"', 'sh', sys.executable] + sys.argv)

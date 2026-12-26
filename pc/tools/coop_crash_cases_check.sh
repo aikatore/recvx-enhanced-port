@@ -7,7 +7,8 @@
 #            ledge's record (coop_own.c own_types atr; kept as the guest's own before, NULL: a crash in en05 MV07)
 # About 3 minutes.
 #   pc/tools/coop_crash_cases_check.sh OUT [PORT]
-# Environment: RECVX_ISO (disc image), RECVX_BIN (host, default build/pc/recvx), RECVX_BIN2 (guest, default RECVX_BIN).
+# Environment: RECVX_ISO (disc image), RECVX_BIN (host, default build/pc/recvx), RECVX_BIN2 (guest, default RECVX_BIN), SERIAL=1: one session
+# after the other (a Mac somebody works on; about 14 minutes).
 out=$1; port=${2:-48481}
 root=$(cd "$(dirname "$0")/../.." && pwd)
 iso=${RECVX_ISO:-$root/ISO/SLUS-20184 ROM.iso}
@@ -29,6 +30,7 @@ for c in triangle:23 triangle:29 start:23 start:29; do
     in=1:-; for ((k = 700; k < 3700; k += p)); do in+=",$k:$b,$((k + 4)):-"; done
     RECVX_COOP_CODE=TEST-KEYS RECVX_INPUT="$ng" RECVX_TELEPORT=$tp run "$o/host" "$bin" 4000 --coop-host "$q" &
     (sleep 2; RECVX_INPUT="$in" run "$o/guest" "${RECVX_BIN2:-$bin}" 3800 --coop-join "127.0.0.1:$q#TEST-KEYS") &
+    [ -z "$SERIAL" ] || wait
 done
 o=$out/jump; q=$((port + i)); mkdir -p "$o"
 INI="enemy_random = 1\nenemy_seed = 88119" RECVX_COOP_CODE=TEST-KEYS RECVX_INPUT="$ng" RECVX_TELEPORT=30:0:6:0 RECVX_COOP_JUMP=1300 run "$o/host" "$bin" 1700 --coop-host "$q" &

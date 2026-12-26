@@ -2440,6 +2440,7 @@ Environment variables for headless and scripted runs. Frames are co-op frames un
 | `RECVX_COOP_PTRSCAN=1` | Linux: log every word we send in an event or an enemy state that points into our image ("pointer on the wire"; 64-bit: also cut to 4 bytes; "Windows and Linux", `coop_crossplay_check.sh`). |
 | `RECVX_COOP_ALIVE="hostframe,..."` | Log the room's living, shown enemies (slot:type), how many `ed_flg` bits are set, and `rm_flg` (a kill-count door's bit). |
 | `RECVX_COOP_ENEPOS="hostframe,..."` | Log the room's enemies (not linked parts): slot:type.look@x,z,hp,mode0, `D` dead, `H` hidden (also one of ours waiting for the runner's state, protocol 56; `coop_handin_check.sh`, `coop_owner_check.sh`), `G` the guest's game runs it. |
+| `RECVX_COOP_SYNC=n` | Every n host frames both sides log what must agree: the shared flag words, who is where, the room's enemies (`pc/tools/coop_sync_compare.py HOSTLOG GUESTLOG` lists what stays different). |
 | `RECVX_COOP_WARP="hostframe:x:z,..."` | Both players to x/z at that host frame. |
 | `RECVX_COOP_VOMIT="hostframe,..."` | Host: the walking zombie nearest the partner vomits. |
 | `RECVX_COOP_JUMP="hostframe"` | Host: its Hunters jump to a ledge and it leaves the room at once (they go to the partner's game in the jump). |
