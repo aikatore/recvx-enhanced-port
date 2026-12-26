@@ -14,7 +14,8 @@
   ],
   "start": {
     "program": ["recvx.exe", "recvx"],
-    "args": ["--log", "--game={input:game}"]
+    "args": ["--log", "--game={input:game}"],
+    "opens": "game"
   },
   "saves": ["{data}/save"],
   "config": [
@@ -119,6 +120,10 @@
   },
   "system": {
     "windows": { "version": "10", "graphics": { "opengl": "3.3" } },
-    "linux": { "glibc": "2.34", "graphics": { "opengl": "3.3" } }
+    "linux": { "glibc": "2.34", "graphics": { "opengl": "3.3" } },
+    "minimum": {
+      "os": "Windows 10 or later, or Linux with glibc 2.34 or newer",
+      "gpu": "A graphics card with OpenGL 3.3"
+    }
   }
 }
