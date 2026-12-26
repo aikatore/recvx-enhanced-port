@@ -154,10 +154,21 @@ static bool SDLCALL rumble(void* ud, Uint16 lo, Uint16 hi)
 #else
 #define PHONE_HAPTIC 0
 #endif
+/* the app goes to the background: SDL tells its watchers only, never the event queue; touch_pump then lets everything go
+   (the fingers' ends may never come) */
+static SDL_AtomicInt gone_back;
+static bool SDLCALL back_watch(void* ud, SDL_Event* e)
+{
+    (void)ud;
+    if (e->type == SDL_EVENT_WILL_ENTER_BACKGROUND) SDL_SetAtomicInt(&gone_back, 1);
+    return true;
+}
+
 void touch_init(void)
 {
     SDL_VirtualJoystickDesc d;
     if (!touch_available()) return;
+    SDL_AddEventWatch(back_watch, NULL);
     SDL_INIT_INTERFACE(&d);
     d.type = SDL_JOYSTICK_TYPE_GAMEPAD;
     d.naxes = SDL_GAMEPAD_AXIS_COUNT;
@@ -986,9 +997,6 @@ int touch_event(const void* ev)
     float x, y;
     if (avail <= 0) return 0;
     switch (e->type) {
-    case SDL_EVENT_WILL_ENTER_BACKGROUND:   /* (the fingers' ends may never come) */
-        release_all();
-        break;
     case SDL_EVENT_GAMEPAD_ADDED:
         if (e->gdevice.which == vid) break;
         toggles_off("a gamepad was connected");
@@ -1260,6 +1268,7 @@ void touch_pump(void)
         SDL_GetWindowSizeInPixels(g_window, &w, &h);
         safe_set(safe_test[0], safe_test[1], w - safe_test[2], h - safe_test[3]);
     }
+    if (SDL_SetAtomicInt(&gone_back, 0)) release_all();
     shape_change();
     mode_change();
     if (edit_req && gs_frame_count() >= edit_at) edit_open();

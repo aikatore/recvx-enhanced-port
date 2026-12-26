@@ -95,7 +95,7 @@ static Did did(void)   /* since the last call */
     g_menu_mouse.scroll = 0; g_menu_mouse.swipe = 0; g_menu_mouse.drag = 0; g_menu_mouse.right = 0;
     return d;
 }
-static void to_back(void) { SDL_Event e; SDL_zero(e); e.type = SDL_EVENT_WILL_ENTER_BACKGROUND; touch_event(&e); }
+static void to_back(void) { SDL_Event e; SDL_zero(e); e.type = SDL_EVENT_WILL_ENTER_BACKGROUND; SDL_PushEvent(&e); SDL_FlushEvent(e.type); touch_pump(); }   /* (as on a device: only the watchers see it) */
 static void mode(int m) { touch_set_mode(m, 0x4000, 0, 0x2000, 0, 1); mode_change(); }
 
 static void box(const TouchCtl* c, float* x0, float* y0, float* x1, float* y1)
