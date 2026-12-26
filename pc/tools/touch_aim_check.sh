@@ -8,6 +8,7 @@
 #   grab     a zombie's grab ends it for good
 #   hit      a plain hit does not: the weapon goes up again
 #   room     a room change ends it
+#   scene    a scene that starts with the aim on (the music box room's) ends it for good
 #   lighter  nothing that aims in the hand: the button is only held
 #   hold     the setting on Hold
 # About a minute; the ctest touch_aim_check (label disc).
@@ -52,6 +53,7 @@ run hit 1100 "" "$A" RECVX_SPAWN=450:9@12 &
 run room 1000 "" "$A" RECVX_TELEPORT=30:1:9:0,420:3:7:0 &
 wait
 run lighter 800 "" "$A" RECVX_EQUIP=300:55:1 &
+run scene 1700 "" "$(tap 900 $R1)" RECVX_FLAGS=1:164,1:61 "RECVX_INPUT=$ng,1000:left,1010:-,1100:left,1103:-" &   # (the entry scene runs until about 820)
 run hold 800 "touch_aim = 0\n" "620:down:2:$R1,700:up:2" &
 wait
 fail=0
@@ -72,7 +74,8 @@ check "weapon: changed with the aim on, up again" "seq_in weapon 'aim on' '$up' 
 check "grab: ends it, the weapon stays down after it" "seq_in grab 'aim on' '$up' 'aim off (grabbed or dead)' && none_after grab 'aim off' 'mode 1/64'"
 check "hit: the weapon goes up again" "seq_in hit 'aim on' '$up' 'test: exit at frame' && ! grep -aq 'aim off' $out/hit/log.txt"
 check "room: ends it" "seq_in room 'aim on' '$up' 'aim off' && none_after room 'aim off' 'mode 1/64'"
+check "scene: ends it, she is free after it" "seq_in scene 'aim on' '$up' 'aim off (no control)' 'game pad .* mode 0/2' && none_after scene 'aim off' '$up'"
 check "lighter: no aim" "! grep -aq 'aim on' $out/lighter/log.txt && ! grep -aq 'mode 1/' $out/lighter/log.txt"
 check "hold: up while held" "seq_in hold 'control 6 down' '$up' 'control 6 up' '$down' && ! grep -aq 'aim on' $out/hold/log.txt"
-check "no crash" "[ -z \"\$(find $out -name recvx-crash.log)\" ] && [ \$(grep -al 'test: exit at frame' $out/*/log.txt | wc -l) = 10 ]"
+check "no crash" "[ -z \"\$(find $out -name recvx-crash.log)\" ] && [ \$(grep -al 'test: exit at frame' $out/*/log.txt | wc -l) = 11 ]"
 exit $fail
