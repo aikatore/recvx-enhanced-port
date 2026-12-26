@@ -30,6 +30,7 @@ void render_loop(void);
 #ifdef __ANDROID__
 #include <SDL3/SDL_main.h>   /* main is SDL_main, which SDL's Java activity calls (docs/ANDROID.md) */
 #include <setjmp.h>
+#include <unistd.h>
 static jmp_buf quit_jmp;   /* main, before render_loop: where quit() returns from SDL_main */
 extern void* __dso_handle __attribute__((visibility("hidden")));   /* (libmain.so's, crtbegin_so) */
 void __cxa_finalize(void* dso);
