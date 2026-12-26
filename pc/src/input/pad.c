@@ -94,6 +94,7 @@ static int pad_can_rumble(void)
 static void rumble_off(void) { if (gamepad) SDL_RumbleGamepad(gamepad, 0, 0, 0); }
 
 int tps_mouse_buttons(void);
+int monkey_pad(int advance, uint32_t* buttons, float* stick);   /* cheat_glue.c: test aid RECVX_MONKEY */
 
 /* the DS2 bits of the run button under the game's key type (quick turn) */
 static uint32_t run_bits(void)
@@ -205,6 +206,14 @@ static void build_report(unsigned char* r)
 
     bind_latch_end();
     b |= scripted_buttons();
+    {
+        uint32_t mb; float ms[4];
+        if (monkey_pad(1, &mb, ms)) {
+            b |= mb;
+            slx = (Sint16)(ms[0] * 32767); sly = (Sint16)(-ms[1] * 32767);
+            lx = axis8(slx); ly = axis8(sly);
+        }
+    }
     b |= touch_pad_bits();   /* a tap where the on-screen pad is hidden: confirm, skip (touch.c) */
 #ifdef __ANDROID__
     { extern uint32_t android_pad_bits(void); b |= android_pad_bits(); }   /* the back button, the corner tap: Select (android.c) */

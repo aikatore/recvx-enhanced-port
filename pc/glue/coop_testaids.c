@@ -6,6 +6,7 @@
 #include "../../decomp/include/ps2/veronica/prog/types.h"
 #include "../../decomp/include/ps2/veronica/prog/main.h"
 #include "../src/host/coop.h"
+void cheat_room_warp(int stg, int rom, int pos, int rcase);   /* cheat_glue.c */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -175,6 +176,29 @@ void coop_test_aids(CoopTest* t)
             }
             host_log("coop: test: %d zombies crawl now (host frame %u)\n", n, t->frame);
             cr = strchr(cr, ',') ? strchr(cr, ',') + 1 : NULL;
+        }
+    }
+    {   /* test aid: RECVX_COOP_JUMP="hostframe": the host's Hunters jump to a ledge (en05 MV07: a collision record of the room,
+           read again in 40 frames) and the host leaves the room 8 frames later: the partner's game takes them in the jump */
+        static const char* ju = (const char*)-1;
+        static unsigned int go;
+        unsigned int cf;
+        int i, n = 0;
+        if (go && t->frame >= go) { go = 0; cheat_room_warp(0, 1, 0, -1); }
+        if (ju == (const char*)-1) ju = getenv("RECVX_COOP_JUMP");
+        if (ju && t->host && sys && t->in_game && sscanf(ju, "%u", &cf) == 1 && t->frame >= cf) {
+            for (i = 0; i < (int)sys->ewk_n && i < PC_ENE_SLOTS; i++) {
+                BH_PWORK* ep = &ene[i];
+                if ((ep->flg & 0x81) != 0x1 || ep->id != 5 || !ep->exp0 || ep->mode0 != 1 || ep->hp < 0 || t->owned[i] || rom->etc_n <= 0) continue;
+                *(int*)&ep->mode0 = 0x01070001;   /* mode0 1, mode1 0, mode2 7, mode3 1 */
+                ep->ct0 = 40;
+                PC_SLOT(ATR_WORK*, ep->exp0, 0x74) = rom->etcp;
+                *(float*)(ep->exp0 + 0x68) = ep->px; *(float*)(ep->exp0 + 0x6C) = ep->py; *(float*)(ep->exp0 + 0x70) = ep->pz;
+                n++;
+            }
+            host_log("coop: test: %d Hunters jump and we leave (host frame %u)\n", n, t->frame);
+            go = t->frame + 8;   /* (the partner has seen them in it) */
+            ju = NULL;
         }
     }
     {   /* test aid: RECVX_COOP_BUSYLOG=n: every n frames our player's busy flag (flg 4: no inventory, no examining), its
