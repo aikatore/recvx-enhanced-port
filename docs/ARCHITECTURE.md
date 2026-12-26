@@ -1244,12 +1244,17 @@ village, collision. The render thread (GS emulation, replays: `r_exec`, `r_inter
   real ones to see it; a stick past half or a trigger, not a pad's first values in its first 1.5 s) makes
   that one the gamepad read; a touch makes the pad the one read again. Auto also hides the pad meanwhile,
   On keeps it drawn. Each finger owns the control it landed on until lifted (hit order:
-  the F list, CLOSE, the buttons, the stick's ring or, in play with Floating, 45% of the width on the
+  the F list, BACK, the buttons, the stick's ring or, in play with Floating, 45% of the width on the
   stick's side below the top row, then the look area: the other half with the third-person camera). The
   game's own menus (`menu_glue.c pc_game_menu`: the status screen with the item box and files, the map,
-  a message's choices) are their own mode: the stick, ✕, ○, CLOSE and F where taps work there (the menu
-  mouse: taps are clicks, also with Gamepad Only on a touch screen, `menu_mouse_on`), else the whole pad
-  and CLOSE; ✕, ○ and CLOSE also while Auto hides the pad. The screens the game reads with the d-pad and
+  a message's choices) are their own mode (BACK also while Auto hides the pad).
+  **Over a screen that takes taps** (`tap_menu`: `TM_MENU`, `TM_GMENU` with the menu mouse on) no control lies:
+  `touch_layout_for` puts the stick, ✕, ○, F and BACK in the free strips beside the 640 wide menu where each is at least
+  `STRIP_MIN` (56) units wide, else only BACK into the line above it (y < `TOUCH_MENU_TOP`; Arabic: at the left). A
+  finger there is a control's or the menu's until it is lifted (`gest_*`): lifted within `SLOP` a click, up or down
+  `MenuMouse.scroll` (lists read `MouseTake.rows`), sideways a held button where the screen has knobs (`hdrag`), else
+  `swipe`; in `grab` (a scroll bar, a map, CHECK's 3D view) it is the held button from the start. A menu that comes up
+  or goes lets go of the held controls (`mode_change`). `test_touch_menus` drives all of it on ten screen shapes. The screens the game reads with the d-pad and
   nothing else (`touch_glue.c dpad_screen`: a terminal's keyboard `sp_evt.c` with `com_flg` 0x10, the
   effects `bhEff133` dial, `134` crane, `137` monitor camera, `138` tanks, the Battle Game's select in
   RM_5500 while `sp_flg` 0x4000000, the game over's Retry? question) are `TM_DPAD`: the stick, fixed, is a
@@ -1268,7 +1273,7 @@ village, collision. The render thread (GS emulation, replays: `r_exec`, `r_inter
   tap only confirmed: no way out). The game's own menus come before the cutscene mode (a question in an
   event's cinema). `pc/tools/touch_doc_check.sh` checks the reader and 1/09's close-up in the simulation
   (`touch:` lines `mode N` with every mode change, `document page N`); the screens checked are listed in
-  [ANDROID.md](ANDROID.md#screens-that-take-input). CLOSE is a right click (the item grid closes,
+  [ANDROID.md](ANDROID.md#screens-that-take-input). BACK (`TC_CLOSE`) is a right click (the item grid closes,
   other states step back; without the menu mouse the key type's cancel bits). The layout: the default
   (`touch_layout`) keeps the stick and the face buttons above y 362 of the 2D screen and the face buttons
   in from the edge, clear of the HUD's corner (`overlay.cpp hud_draw`); the editor (`touch_edit_*`,
@@ -1278,9 +1283,11 @@ village, collision. The render thread (GS emulation, replays: `r_exec`, `r_inter
   so a game frame sees it. The look area's drag goes into the mouse look (`tps_take_mouse`), but does not
   switch the third-person camera to the keyboard/mouse style (`tps_glue.c pad_cam`). SDL turns the
   first finger into mouse events (`SDL_TOUCH_MOUSEID`) before the finger event: `touch_event`, first in
-  `host_pump_events`, swallows such a twin when the finger lands on the pad and in every play state
-  (no third-person fire, no click through), and `menu_mouse.c` takes the pointer from the last twin
-  that was not the pad's (a tap moves the pointer with its press: nothing hovered there before). The
+  `host_pump_events`, swallows such a twin in every play state and over every tap menu (the finger's own events
+  do it all: no third-person fire, no click through); `menu_mouse.c` takes the pointer from `touch_mouse`.
+  Drawing (`touch_glue.c body`, `face`): the layers of a control never overlap (`pc_ui_ring`, `pc_ui_rring`: real
+  rings), so "Opacity" is the share of the picture a button covers (stacked discs made 20% cover 26%); beside a menu
+  at least 50%. The
   game thread tells the input side its state each frame (`touch_glue.c game_mode`: a screen with mouse
   support, play, third-person play, a cutscene, neither) and draws the pad with the game's 2D layer
   (`njDrawPolygon`, the game's font, the new menu's shapes) from `main.c njUserMain`, after every task
@@ -1467,7 +1474,7 @@ options: [ENEMIES.md](ENEMIES.md#enemy-options); bindings: [Binding ini format](
 | Show Randomized Item Models | `biorand_item_models` ([BIORAND_INGAME.md](BIORAND_INGAME.md#item-models-2026-11-21)) |
 | Input Devices, Gamepad | `input_source` (0 Auto, 1 Keyboard and Mouse, 2 Gamepad Only), `input_pad` (0 Any, 1-4) |
 | Vibration Strength, Mouse In Menus, Fixed Camera Controls | `rumble_strength`, `menu_mouse`, `fixed_cam_controls` (0 Classic, 1 Modern, 2 Combined) |
-| Touch Controls, Size, Opacity, Stick, Look Sensitivity, Vibration on Press (Android) | `touch_controls` (0 Off, 1 Auto, 2 On), `touch_size`, `touch_opacity` (percent), `touch_stick` (0 Floating, 1 Fixed), `touch_look` (percent), `touch_vibration`; Edit Touch Layout: `touch_pos_<control> = <x> <y> <size%> <shown>` (touch.c) |
+| Touch Controls, Size, Opacity, Style, Stick, Look Sensitivity, Vibration on Press (Android) | `touch_controls` (0 Off, 1 Auto, 2 On), `touch_size`, `touch_opacity` (percent), `touch_style` (0 Filled, 1 Outline; a file without it: `touch_opacity` 60, the old default, becomes the new default look, any other value stays, Filled), `touch_stick` (0 Floating, 1 Fixed), `touch_look` (percent), `touch_vibration`; Edit Touch Layout: `touch_pos_<control> = <x> <y> <size%> <shown>` (touch.c) |
 | Move While Aiming (Fixed Cameras) | `fixed_aim_walk` ([THIRDPERSON.md](THIRDPERSON.md#moving-while-aiming)) |
 | Weapon Shortcuts; (no row) their slots | `weapon_shortcuts`; `weapon_slots_claire`, `_chris`, `_steve`, `_wesker` (eight item ids, 0 none; assigned in the inventory) |
 | Music And Voice, Sound Effects | `music_volume`, `sfx_volume` |
@@ -2065,7 +2072,7 @@ and game frames for game-state aids, as noted. Co-op test aids (`RECVX_COOP_*`,
 | `RECVX_IMPORT_ASK=0\|1` | the title's question about older imports ([Import versions](#import-versions)): 0 never, 1 also in a scripted run (`RECVX_INPUT` skips it otherwise) |
 | `RECVX_CHD_ASK=0\|1` | the title's question about converting a CHD disc image to an ISO ([Disc images](#disc-images)): 0 never, 1 also in a scripted run (`RECVX_INPUT` skips it otherwise) |
 | `RECVX_UNFOCUS="f:1,f:0"` | hide the window at frame f (focus loss), `0` shows it again |
-| `RECVX_TOUCH_SIM=1`, `RECVX_TOUCH_SCRIPT="f:down:id:x:y,f:move:id:x:y,f:up:id,..."` | the Android touch controls on the desktop (and their settings rows); the script sends finger events at presented frames (x, y 0..1 of the window), with SDL's mouse twin for the first finger; `touch:` log lines say what the pad did (controls, stick, twins, taps, vibration) |
+| `RECVX_TOUCH_SIM=1`, `RECVX_TOUCH_SCRIPT="f:down:id:x:y,f:move:id:x:y,f:up:id,..."` | the Android touch controls on the desktop (and their settings rows); the script sends finger events at presented frames (x, y 0..1 of the window), with SDL's mouse twin for the first finger; `RECVX_TOUCH_SAFE="l,t,r,b"` the window's unsafe edges in pixels, as iOS gives them; `touch:` log lines say what the pad did (controls, stick, twins, taps, vibration) |
 
 ### Game state
 

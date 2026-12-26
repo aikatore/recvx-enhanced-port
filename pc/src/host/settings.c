@@ -406,6 +406,7 @@ static const char* const button_icon_names[] = { "Automatic", "Xbox", "PlayStati
 static const char* const sources[] = { "Auto", "Keyboard and Mouse", "Gamepad Only" };
 static const char* const touch_modes[] = { "Off", "Auto", "On" };
 static const char* const touch_sticks[] = { "Floating", "Fixed" };
+static const char* const touch_styles[] = { "Filled", "Outline" };
 static const char* const extras[ENEMY_EXTRA_MAX + 1] = { "Off", "Up to 1", "Up to 2", "Up to 3", "Up to 4", "Up to 5", "Up to 6", "Up to 7", "Up to 8" };
 static const char* const varieties[] = { "Mild", "Wild", "Custom" };
 static const char* const types_names[ENEMY_TYPES_MAX + 1] = { "No Limit", "1", "2", "3", "4", "5", "6", "7", "8" };
@@ -556,8 +557,10 @@ const Setting g_settings[] = {
       .help = "The on-screen pad. Auto hides it while a controller is used and shows it again when you touch the screen." },
     { SP_CONTROLS, "Touch Controls Size", V(g_touch.size), 50, 130, 10, .fmt = "%d%%", .shown = touch_available,
       .help = "The size of the on-screen pad." },
-    { SP_CONTROLS, "Touch Controls Opacity", V(g_touch.opacity), 20, 100, 10, .fmt = "%d%%", .shown = touch_available,
+    { SP_CONTROLS, "Touch Controls Opacity", V(g_touch.opacity), 5, 100, 5, .fmt = "%d%%", .shown = touch_available,
       .help = "How visible the on-screen pad is." },
+    { SP_CONTROLS, "Touch Controls Style", V(g_touch.style), 0, 1, 1, touch_styles, .shown = touch_available,
+      .help = "Filled draws the on-screen buttons with a grey body. Outline draws only their border and symbol." },
     { SP_CONTROLS, "Touch Stick", V(g_touch.stick), 0, 1, 1, touch_sticks, .shown = touch_available,
       .help = "Floating puts the stick where your thumb lands on the left side. Fixed keeps it in its corner." },
     { SP_CONTROLS, "Touch Look Sensitivity", V(g_touch.look), 10, 300, 10, .fmt = "%d%%", .shown = touch_available,

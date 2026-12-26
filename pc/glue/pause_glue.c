@@ -19,6 +19,7 @@
 #include "../src/host/settings.h"
 #include "../src/host/menu_layout.h"
 #include "../src/host/bindings.h"
+#include "../src/host/touch.h"
 #include "../src/host/menu_mouse.h"
 #include "../src/host/lang.h"
 #include "../src/host/tps.h"
@@ -408,7 +409,7 @@ static void this_game(float y)
     }
     if (!n) { text_m(PANEL_X0 + 16, y, "No modifiers: the original game.", 0.46f, C_HELP); y += 15; }
     y += 10;
-    {   /* the keyboard's shortcuts to the same places */
+    if (!touch_pointer()) {   /* the keyboard's shortcuts to the same places */
         static const struct { int row; const char* what; } keys[] = { { B_TPS_TOGGLE, "Camera" }, { B_SPOILER, "Spoiler Log" }, { B_CHEATS, "Cheats" },
                                                                         { B_SETTINGS, "Settings Window" }, { B_COOP, "Co-op" } };
         enum { KN = sizeof(keys) / sizeof(keys[0]) };

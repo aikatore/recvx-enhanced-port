@@ -250,8 +250,8 @@ int give_list_input(const MouseTake* m, unsigned int press, unsigned int rept, u
         else if (k == LK_HOME) to(0, 1, 0);
         else if (k == LK_END) to(gl.n - 1, -1, 0);
     }
-    if (m->wheel) {   /* the page scrolls, three rows a notch; the cursor stays on it */
-        gl.top -= m->wheel * 3;
+    if (m->wheel || m->rows) {   /* the page scrolls, three rows a notch; the cursor stays on it */
+        gl.top -= m->wheel * 3 + m->rows;
         gl.top = gl.top < 0 ? 0 : gl.top > max_top() ? max_top() : gl.top;
         if (gl.cur < gl.n && gl.cur < gl.top) to(gl.top, 1, 0);
         else if (gl.cur < gl.n && gl.cur >= gl.top + gl.rows) to(gl.top + gl.rows - 1, -1, 0);

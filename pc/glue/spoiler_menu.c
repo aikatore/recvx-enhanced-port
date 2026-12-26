@@ -25,6 +25,7 @@
 #include "../../decomp/include/ps2/veronica/prog/item.h"
 #include "../../decomp/include/ps2/veronica/prog/ps2_NaDraw.h"
 #include "../src/host/biorand.h"
+#include "../src/host/touch.h"
 #include "../src/host/brn.h"
 #include "../src/host/spoiler.h"
 #include "../src/host/cheat.h"
@@ -413,6 +414,13 @@ static float close_x(void) { return RX - pc_ui_text_w("CLOSE", 0.5f) - 12; }
 static void set_view(int v) { if (v != sm.view) { sm.view = v; sm.top = 0; rebuild(sm.view == 0); CallSystemSe(0, 2); } }
 static void toggle_keys(void) { sm.keys = !sm.keys; sm.top = 0; rebuild(sm.view == 0); CallSystemSe(0, 2); }
 
+float pc_hor_scale(void);
+#define GY0 94.0f                       /* the graph's area: top and bottom (its sides: the whole view, widescreen too) */
+#define GY1 338.0f
+static float ax0, ax1;                  /* the graph's area's sides (map_input sets them: the whole view) */
+#define gx0() ax0
+#define gx1() ax1
+static void area(void) { ax0 = 326.0f - 320.0f * pc_hor_scale(); ax1 = 314.0f + 320.0f * pc_hor_scale(); }
 static void input(void)
 {
     unsigned int press = Pad[CurrentPortId].press, rept = Pad[CurrentPortId].Rept;
@@ -421,6 +429,9 @@ static void input(void)
     int k = __atomic_exchange_n(&keys_req, 0, __ATOMIC_ACQ_REL), map = sm.view == V_MAP && sm.state == SPOILER_OK;
     g_menu_mouse.active = 1;   /* the cursor shows (pc_in_play is off in a pause) */
     g_lobby_io.list_on = 1;    /* Page Up / Down, Home, End (lobby_io.c) */
+    m->row_h = RH;
+    if (map) area();
+    m->grab[0] = map ? gx0() : 0; m->grab[1] = GY0; m->grab[2] = map ? gx1() : 0; m->grab[3] = GY1;   /* (the map: a finger moves it) */
     menu_mouse_take(m);
     if (k || m->right || (press & (cancel | BTN_START))) { close_screen(); return; }
     while (g_lobby_io.tail != __atomic_load_n(&g_lobby_io.head, __ATOMIC_ACQUIRE)) {
@@ -436,12 +447,13 @@ static void input(void)
         for (t = 0; t < nviews() && !in(m->x, m->y, tab_x(t) - 6, TAB_Y - 4, tab_x(t) + tab_w() - 10, TAB_Y + 18); t++) {}
         if (t < nviews()) { set_view(t); return; }
         if (in(m->x, m->y, close_x() - 6, HELP_Y - 4, RX + 10, HELP_Y + 18)) { close_screen(); return; }
+        if (touch_pointer() && in(m->x, m->y, LX, HELP_Y - 4, close_x() - 10, HELP_Y + 18)) press |= BTN_SELECT;   /* (a finger has no Select here: the help line, "Select: this room") */
         if (!map && in(m->x, m->y, keys_x() - 4, TAB_Y - 4, RX + 6, TAB_Y + 18)) toggle_keys();
         else if (!map && sm.n > VIS && in(m->x, m->y, RX + 6, LIST_Y, RX + 20, LIST_Y + VIS * RH))   /* the scroll bar: there */
             scroll_to((int)((m->y - LIST_Y) / (VIS * RH) * sm.n) - VIS / 2);
     }
     if (map) { map_input(press, rept, ok, m); return; }
-    if (m->wheel) scroll_to(sm.top - 3 * m->wheel);
+    if (m->wheel || m->rows) scroll_to(sm.top - 3 * m->wheel - m->rows);
     if (rept & BTN_UP) scroll_to(sm.top - 1);
     else if (rept & BTN_DOWN) scroll_to(sm.top + 1);
     else if (rept & (BTN_LEFT | BTN_L2)) scroll_to(sm.top - VIS);
@@ -600,8 +612,6 @@ static void draw_row(int i, float y)
 }
 
 /* ---------------------------------------------------------------- the door map: a graph */
-#define GY0 94.0f                       /* the graph's area: top and bottom (its sides: the whole view, widescreen too) */
-#define GY1 338.0f
 #define PANEL_Y 342.0f                  /* the chosen room's panel */
 #define ZMAX 3.0f
 typedef struct {
@@ -616,7 +626,6 @@ extern volatile unsigned char pad_rstick[2];   /* pad.c */
 void pc_ui_bar(float x0, float y0, float x1, float y1, float w, unsigned int col, float z);       /* ui_rows.c */
 int pc_ui_text_wrap(float x, float y, float w, const char* s, float sc, unsigned int argb, int max_lines);
 int pc_ui_text_lines(float w, const char* s, float sc, int max_lines);
-float pc_hor_scale(void);
 static const unsigned int seg_cols[SP_SEGS + 1] = { 0xFF5C9CFF, 0xFFF0A040, 0xFFC078F0, 0xFF40C8C0, 0xFFF07090, 0xFFB8B840, 0xFF8890F8, 0xFFC08858, 0xFF909090 };
 
 static int grp_of(int i) { return mp->l.grp[i]; }
@@ -627,10 +636,6 @@ static int node_for(unsigned short code)   /* the room's first node (a segment's
     for (int i = 0; code && i < mp->l.n; i++) if (code_of(i) == code) return i;
     return -1;
 }
-static float ax0, ax1;                  /* the graph's area's sides (map_input sets them: the whole view) */
-#define gx0() ax0
-#define gx1() ax1
-static void area(void) { ax0 = 326.0f - 320.0f * pc_hor_scale(); ax1 = 314.0f + 320.0f * pc_hor_scale(); }
 static float scr_x(float x) { return (gx0() + gx1()) / 2 + (x - mp->cx) * mp->z; }
 static float scr_y(float y) { return (GY0 + GY1) / 2 + (y - mp->cy) * mp->z; }
 static float zclamp(float z) { return z < 0.03f ? 0.03f : z > ZMAX ? ZMAX : z; }

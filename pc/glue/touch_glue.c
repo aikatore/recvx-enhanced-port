@@ -20,12 +20,17 @@
 float pc_hor_scale(void);
 int pc_in_game(void);
 int pc_game_menu(void);   /* menu_glue.c */
+int pc_title_root(void);   /* lobby_glue.c */
+extern int pc_options_buttons;   /* options_glue.c */
 void pc_ui_text(float x, float y, const char* s, float sc, unsigned int argb);
 float pc_ui_text_w(const char* s, float sc);
 void pc_ui_poly(const float* p, int n, unsigned int col, float z);
 void pc_ui_disc(float cx, float cy, float r, unsigned int col, float z);
 void pc_ui_rrect(float x0, float y0, float x1, float y1, float r, unsigned int col, float z);
 void pc_ui_bar(float x0, float y0, float x1, float y1, float w, unsigned int col, float z);
+void pc_ui_band(const float* o, const float* in, int n, unsigned int col, float z);
+void pc_ui_ring(float cx, float cy, float r, float w, unsigned int col, float z);
+void pc_ui_rring(float x0, float y0, float x1, float y1, float r, float w, unsigned int col, float z);
 
 #define Z (0.6f + zb)   /* in front of the game's 2D and the menus' (their icons: 0.45); the editor's buttons over the controls */
 #define ZD 0.002f
@@ -140,31 +145,67 @@ static const char* action(int code, char* buf, int n)
 
 static void text_c(float cx, float y, const char* s, float sc, unsigned argb) { pc_ui_text(cx - pc_ui_text_w(s, sc) / 2, y, s, sc, argb); }
 
-static void face(int i, float x, float y, float r, int down)
+/* A control's look ("Style"): Filled, a grey body with a light rim and the symbol; Outline, the rim and the symbol alone, each
+   with a thin dark edge so they show on bright pictures too. No layer lies on another of the same control, so the picture is
+   covered exactly as much as "Opacity" says (two stacked discs made 20% look like 27%, a stick's knob like 42%). Held: a
+   light fill, more solid than the setting. */
+#define RIM 1.5f
+#define EDGE 0.9f                       /* the dark edge */
+#define DARK col(0.6f, 0x000000)
+static unsigned lit(void) { float a = alpha * 0.5f + 0.25f; return (unsigned)(a * 255) << 24 | 0xE0E0E0; }
+static void body(const TouchCtl* c, int down, float k)   /* k: how strong, of the setting */
+{
+    float x0 = c->x - c->w / 2, y0 = c->y - c->h / 2, x1 = c->x + c->w / 2, y1 = c->y + c->h / 2, r = c->h / 2;
+    unsigned rim = col(k, 0xD8D8D8), fill = down ? lit() : col(k, 0x606060);
+    if (c->h) {
+        if (g_touch.style) pc_ui_rring(x0 - EDGE, y0 - EDGE, x1 + EDGE, y1 + EDGE, r + EDGE, EDGE, DARK, Z);
+        pc_ui_rring(x0, y0, x1, y1, r, RIM, rim, Z);
+        if (down || !g_touch.style) pc_ui_rrect(x0 + RIM, y0 + RIM, x1 - RIM, y1 - RIM, r - RIM, fill, Z);
+    } else {
+        if (g_touch.style) pc_ui_ring(c->x, c->y, c->w + EDGE, EDGE, DARK, Z);
+        pc_ui_ring(c->x, c->y, c->w, RIM, rim, Z);
+        if (down || !g_touch.style) pc_ui_disc(c->x, c->y, c->w - RIM, fill, Z);
+    }
+}
+
+/* a triangle's outline, its centre x, y; tx, ty the way its tip points; g: that much wider on both sides */
+static void tri(float x, float y, float r, float tx, float ty, float w, float g, unsigned c)
+{
+    float o[6], in[6], ro = r + 2 * g, ri = r - 2 * (w + g);   /* (an equilateral one: its sides are r / 2 from the centre) */
+    for (int k = 0; k < 3; k++) {
+        static const float cs[3] = { 1, -0.5f, -0.5f }, sn[3] = { 0, 0.8660254f, -0.8660254f };
+        float dx = tx * cs[k] - ty * sn[k], dy = tx * sn[k] + ty * cs[k];
+        o[2 * k] = x + dx * ro; o[2 * k + 1] = y + dy * ro;
+        in[2 * k] = x + dx * ri; in[2 * k + 1] = y + dy * ri;
+    }
+    if (ri > 0) pc_ui_band(o, in, 3, c, Z + ZD); else pc_ui_poly(o, 3, c, Z + ZD);
+}
+
+static void face(int i, const TouchCtl* t, int down)
 {
     static const unsigned sym[4] = { 0x8DB2F0, 0xF07A78, 0xE89CD0, 0x5CD0A8 };   /* cross, circle, square, triangle (the menus' icons) */
-    unsigned c = col(1, sym[i - TC_CROSS]), hole = col(1, down ? 0x5A5A5A : 0x202020);
-    float k = r * 0.45f;
-    pc_ui_disc(x, y, r, col(0.9f, 0xC8C8C8), Z);
-    pc_ui_disc(x, y, r - 1.5f, col(down ? 0.8f : 0.55f, down ? 0x5A5A5A : 0x202020), Z + ZD);
-    switch (i) {
-    case TC_CROSS: pc_ui_bar(x - k, y - k, x + k, y + k, r * 0.2f, c, Z + 2 * ZD); pc_ui_bar(x - k, y + k, x + k, y - k, r * 0.2f, c, Z + 2 * ZD); break;
-    case TC_CIRCLE: pc_ui_disc(x, y, r * 0.55f, c, Z + 2 * ZD); pc_ui_disc(x, y, r * 0.36f, hole, Z + 3 * ZD); break;
-    case TC_SQUARE: pc_ui_rrect(x - k, y - k, x + k, y + k, 0, c, Z + 2 * ZD); pc_ui_rrect(x - k * 0.6f, y - k * 0.6f, x + k * 0.6f, y + k * 0.6f, 0, hole, Z + 3 * ZD); break;
-    default: {
-        float o[6] = { x, y - r * 0.6f, x + r * 0.58f, y + r * 0.4f, x - r * 0.58f, y + r * 0.4f }, in[6];
-        for (int j = 0; j < 6; j++) in[j] = (j & 1 ? y + r * 0.067f : x) + (o[j] - (j & 1 ? y + r * 0.067f : x)) * 0.45f;
-        pc_ui_poly(o, 3, c, Z + 2 * ZD);
-        pc_ui_poly(in, 3, hole, Z + 3 * ZD);
-    }
+    float x = t->x, y = t->y, r = t->w, w = r * 0.18f;
+    body(t, down, 1);
+    for (int pass = !g_touch.style; pass < 2; pass++) {   /* the dark edge, the symbol */
+        unsigned c = pass ? col(1, sym[i - TC_CROSS]) : DARK;
+        float g = pass ? 0 : EDGE * 0.8f, k = r * 0.42f + g * 0.7f, q = (w / 2 + g) * 0.7071f;
+        switch (i) {
+        case TC_CROSS:   /* (the second stroke in two halves: the middle is not covered twice) */
+            pc_ui_bar(x - k, y - k, x + k, y + k, w + 2 * g, c, Z + ZD);
+            pc_ui_bar(x - k, y + k, x - q, y + q, w + 2 * g, c, Z + ZD);
+            pc_ui_bar(x + q, y - q, x + k, y - k, w + 2 * g, c, Z + ZD);
+            break;
+        case TC_CIRCLE: pc_ui_ring(x, y, r * 0.55f + g, w + 2 * g, c, Z + ZD); break;
+        case TC_SQUARE: k = r * 0.45f + g; pc_ui_rring(x - k, y - k, x + k, y + k, 0, w + 2 * g, c, Z + ZD); break;
+        default: tri(x, y + r * 0.08f, r * 0.68f, 0, -1, w, g, c);
+        }
     }
 }
 
 static void pill(const TouchCtl* c, const char* name, const char* act, int act_above, int down, float s, int left)
 {
-    float x0 = c->x - c->w / 2, y0 = c->y - c->h / 2, x1 = c->x + c->w / 2, y1 = c->y + c->h / 2;
-    pc_ui_rrect(x0, y0, x1, y1, c->h / 2, col(0.9f, 0xC8C8C8), Z);
-    pc_ui_rrect(x0 + 1.5f, y0 + 1.5f, x1 - 1.5f, y1 - 1.5f, c->h / 2 - 1.5f, col(down ? 0.8f : 0.55f, down ? 0x5A5A5A : 0x202020), Z + ZD);
+    float x0 = c->x - c->w / 2, y0 = c->y - c->h / 2, y1 = c->y + c->h / 2;
+    body(c, down, 1);
     if (left) pc_ui_text(x0 + 12 * s, c->y - 8 * s, name, 0.5f * s, col(1, 0xFFFFFF));
     else {   /* (a long word made smaller to fit) */
         float sc = 0.55f * s, tw = pc_ui_text_w(name, sc);
@@ -185,39 +226,33 @@ static void draw_ctl(int i, const TouchCtl* c, int down, float dx, float dy, int
     float ts = s * touch_scale(i) / 100.0f;   /* the label's scale: the player's size of this control */
     switch (i) {
     case TC_STICK: {
-        float bx = c->x, by = c->y, rad = c->w, idle = !down && !g_touch.stick && mode != TM_MENU && mode != TM_GMENU;
+        TouchCtl b = *c, n;
+        float idle = !down && !g_touch.stick && mode != TM_MENU && mode != TM_GMENU ? 0.6f : 1, k = g_touch.style ? idle : idle * 0.5f;
         if (mode == TM_DPAD) {   /* the d-pad: four arrows, the held ones lit */
             static const float ax[4] = { 0, 1, 0, -1 }, ay[4] = { -1, 0, 1, 0 };
             unsigned held = touch_dpad();
-            pc_ui_disc(bx, by, rad, col(0.7f, 0xC8C8C8), Z);
-            pc_ui_disc(bx, by, rad - 1.5f, col(0.35f, 0x202020), Z + ZD);
-            for (int k = 0; k < 4; k++) {   /* a triangle pointing out, its tip at 0.85 of the radius */
-                float tx = bx + ax[k] * rad * 0.85f, ty = by + ay[k] * rad * 0.85f, mx = bx + ax[k] * rad * 0.45f, my = by + ay[k] * rad * 0.45f;
-                float p[6] = { tx, ty, mx - ay[k] * rad * 0.3f, my + ax[k] * rad * 0.3f, mx + ay[k] * rad * 0.3f, my - ax[k] * rad * 0.3f };
-                pc_ui_poly(p, 3, col(held >> k & 1 ? 1.0f : 0.6f, held >> k & 1 ? 0xFFFFFF : 0xC8C8C8), Z + 2 * ZD);
-            }
+            body(&b, 0, g_touch.style ? 1 : 0.5f);
+            for (int j = 0; j < 4; j++)
+                tri(b.x + ax[j] * b.w * 0.62f, b.y + ay[j] * b.w * 0.62f, b.w * 0.25f, ax[j], ay[j], held >> j & 1 ? b.w : RIM * 1.5f, 0,
+                    held >> j & 1 ? 0xFFFFFFFF : col(1, 0xD8D8D8));
             break;
         }
-        touch_stick_base(&bx, &by);
-        if (!down) bx = c->x, by = c->y;
-        pc_ui_disc(bx, by, rad, col(idle ? 0.35f : 0.7f, 0xC8C8C8), Z);
-        pc_ui_disc(bx, by, rad - 1.5f, col(idle ? 0.2f : 0.35f, 0x202020), Z + ZD);
-        pc_ui_disc(bx + dx * rad * 0.8f, by + dy * rad * 0.8f, rad * 0.45f, col(0.9f, 0xC8C8C8), Z + 2 * ZD);
-        pc_ui_disc(bx + dx * rad * 0.8f, by + dy * rad * 0.8f, rad * 0.45f - 1.5f, col(down ? 0.85f : 0.6f, down ? 0x6A6A6A : 0x383838), Z + 3 * ZD);
+        if (down) touch_stick_base(&b.x, &b.y);
+        body(&b, 0, k);
+        n = (TouchCtl){ b.x + dx * b.w * 0.8f, b.y + dy * b.w * 0.8f, b.w * 0.45f, 0 };
+        body(&n, down, g_touch.style ? idle : (1 - k) / (1 - k * alpha));   /* (with the field under it: as the setting) */
         break;
     }
     case TC_CROSS: case TC_CIRCLE: case TC_SQUARE: case TC_TRIANGLE:
-        face(i, c->x, c->y, c->w, down);
+        face(i, c, down);
         break;
     case TC_R3:
-        pc_ui_disc(c->x, c->y, c->w, col(0.9f, 0xC8C8C8), Z);
-        pc_ui_disc(c->x, c->y, c->w - 1.5f, col(down ? 0.8f : 0.55f, down ? 0x5A5A5A : 0x202020), Z + ZD);
+        body(c, down, 1);
         text_c(c->x, c->y - 8 * ts, "R3", 0.5f * ts, col(1, 0xFFFFFF));
         if (acts) text_c(c->x, c->y - c->w - 15 * s, action(code[i], buf, sizeof(buf)), 0.4f * s, col(1, 0xFFFFFF));
         break;
     case TC_FKEY:
-        pc_ui_disc(c->x, c->y, c->w, col(0.9f, 0xC8C8C8), Z);
-        pc_ui_disc(c->x, c->y, c->w - 1.5f, col(down || touch_fmenu() ? 0.8f : 0.55f, down || touch_fmenu() ? 0x5A5A5A : 0x202020), Z + ZD);
+        body(c, down || touch_fmenu(), 1);
         text_c(c->x, c->y - 8 * ts, "F", 0.55f * ts, col(1, 0xFFFFFF));
         break;
     case TC_F1: case TC_F2: case TC_F3: {
@@ -231,7 +266,7 @@ static void draw_ctl(int i, const TouchCtl* c, int down, float dx, float dy, int
         pill(c, tr("Edit Touch Layout"), NULL, 0, down, s, 1);
         break;
     case TC_CLOSE:
-        pill(c, tr("CLOSE"), NULL, 0, down, ts, 0);
+        pill(c, tr("BACK"), NULL, 0, down, ts, 0);
         break;
     default:
         pill(c, names[i], acts ? action(code[i], buf, sizeof(buf)) : NULL, i == TC_L2 || i == TC_R2, down, ts, 0);
@@ -250,20 +285,21 @@ static void draw_editor(const TouchCtl* c, float l, float r, float s)
     for (int i = 0; i < TC_EDIT_N; i++) {
         alpha = touch_hidden(i) ? 0.3f : 0.95f;
         if (i == sel) {   /* the outline */
-            if (c[i].h) {
-                pc_ui_rrect(c[i].x - c[i].w / 2 - 4, c[i].y - c[i].h / 2 - 4, c[i].x + c[i].w / 2 + 4, c[i].y + c[i].h / 2 + 4, c[i].h / 2 + 4, 0xFFFFD040, Z - 2 * ZD);
-                pc_ui_rrect(c[i].x - c[i].w / 2, c[i].y - c[i].h / 2, c[i].x + c[i].w / 2, c[i].y + c[i].h / 2, c[i].h / 2, 0xFF000000, Z - ZD);
-            } else {
-                pc_ui_disc(c[i].x, c[i].y, c[i].w + 4, 0xFFFFD040, Z - 2 * ZD);
-                pc_ui_disc(c[i].x, c[i].y, c[i].w, 0xFF000000, Z - ZD);   /* (a ring: a faint hidden one does not turn yellow) */
-            }
+            if (c[i].h) pc_ui_rring(c[i].x - c[i].w / 2 - 5, c[i].y - c[i].h / 2 - 5, c[i].x + c[i].w / 2 + 5, c[i].y + c[i].h / 2 + 5, c[i].h / 2 + 5, 3.5f, 0xFFFFD040, Z);
+            else pc_ui_ring(c[i].x, c[i].y, c[i].w + 5, 3.5f, 0xFFFFD040, Z);
         }
         draw_ctl(i, &c[i], 0, 0, 0, TM_MENU, s, 0);
     }
     alpha = 1;
     zb = 0.02f;
     touch_edit_ui(b);
-    for (int i = 0; i < TE_N; i++) pill(&b[i], i < TE_HIDE ? bn[i] : tr(i == TE_HIDE && touch_hidden(sel) ? "SHOW" : bn[i]), NULL, 0, i < TE_RESET && sel < 0, 1, 0);
+    for (int i = 0; i < TE_N; i++) {   /* (- + HIDE dim until a control is chosen) */
+        alpha = 1;
+        pc_ui_rrect(b[i].x - b[i].w / 2, b[i].y - b[i].h / 2, b[i].x + b[i].w / 2, b[i].y + b[i].h / 2, b[i].h / 2, 0xE0181818, Z - ZD);
+        if (i < TE_RESET && sel < 0) alpha = 0.3f;
+        pill(&b[i], i < TE_HIDE ? bn[i] : tr(i == TE_HIDE && touch_hidden(sel) ? "SHOW" : bn[i]), NULL, 0, 0, 1, 0);
+    }
+    alpha = 1;
     ty = b[0].y > 160 ? b[0].y - 62 : b[0].y + 26;   /* the words above the buttons (below them near the top) */
     text_c((l + r) / 2, ty, tr("EDIT TOUCH LAYOUT"), 0.6f, 0xFFFFD040);
     if (sel >= 0) tr_snprintf(buf, sizeof(buf), tr("Size %d%%. Drag to move, pinch to resize."), touch_scale(sel));
@@ -272,25 +308,44 @@ static void draw_editor(const TouchCtl* c, float l, float r, float s)
     zb = 0;
 }
 
+/* SETTINGS, "Opacity" and "Style": a button as they make it, over dark and over bright (ui_rows.c) */
+void pc_touch_sample(float x, float y)
+{
+    alpha = g_touch.opacity / 100.0f;
+    pc_ui_rrect(x - 20, y - 10, x, y + 10, 0, 0xFF101010, Z - 0.05f);
+    pc_ui_rrect(x, y - 10, x + 20, y + 10, 0, 0xFFC8C0B0, Z - 0.05f);
+    face(TC_CROSS, &(TouchCtl){ x - 10, y, 8, 0 }, 0);
+    face(TC_CIRCLE, &(TouchCtl){ x + 10, y, 8, 0 }, 0);
+}
+
 void pc_frame_2d(void)
 {
     TouchCtl c[TC_N];
-    int mode, ok = pc_keytype_mask(11), skip = pc_keytype_mask(16), cancel = pc_keytype_mask(12);
+    int mode, back, ok = pc_keytype_mask(11), skip = pc_keytype_mask(16), cancel = pc_keytype_mask(12);
     float l, r, s = g_touch.size / 100.0f, dx, dy;
     if (!touch_available()) return;
     if (!pad_check_hooked++ && bhScenarioJmpT[0x5d] == bhPadCheck) pad_check_orig = bhScenarioJmpT[0x5d], bhScenarioJmpT[0x5d] = pad_check;
-    touch_set_mode(game_mode(), ok < 0 ? 0x4000 | 0x8 /* Cross, Start */ : (unsigned)ok, skip < 0 ? 0 : (unsigned)skip, cancel < 0 ? 0x2000 /* Circle */ : (unsigned)cancel,
-                   pc_in_game() && g_tps.pad_play);
+    mode = game_mode();
+    if (pc_options_buttons) mode = TM_DPAD, back = 1;   /* KEY CONFIG, SCREEN SETUP, MONITOR ADJUSTMENT: no clicks there, the d-pad */
+    else back = !(mode == TM_MENU && pc_title_root()) && !(mode == TM_GMENU && !(sys->ts_flg & 0x80));   /* (not a message's
+        question: CANCEL does nothing there) */
+    if (mode == TM_DPAD && !pc_options_buttons) back = 0;
+    pc_options_buttons = 0;
+    touch_set_mode(mode, ok < 0 ? 0x4000 | 0x8 /* Cross, Start */ : (unsigned)ok, skip < 0 ? 0 : (unsigned)skip, cancel < 0 ? 0x2000 /* Circle */ : (unsigned)cancel,
+                   pc_in_game() && g_tps.pad_play, back);
     if (!touch_visible(&mode)) return;
-    alpha = g_touch.opacity / 100.0f;
     tex_list = Ps2_current_texlist; tex_no = Ps2_current_texno; tex_mem = Ps2_current_texmemlist; tex_now = Ps2_now_tex; tex_g = Ps2_current_gindex;
     l = 320.0f - 320.0f * pc_hor_scale();
     r = 320.0f + 320.0f * pc_hor_scale();
-    touch_layout(c, l, r);
+    if (touch_editing()) touch_layout(c, l, r); else touch_layout_for(c, l, r, mode);
     if (touch_editing()) draw_editor(c, l, r, s);
     else
         for (int i = 0; i < TC_LOOK; i++) {
             int down = touch_state(i, &dx, &dy);
+            /* beside a menu they cover nothing, and the F list is words to read: never too faint to find */
+            float least = i >= TC_F1 && i <= TC_FEDIT ? 0.7f : touch_tap_menu(mode) ? 0.5f : 0;
+            alpha = g_touch.opacity / 100.0f;
+            if (alpha < least) alpha = least;
             if (touch_live(i)) draw_ctl(i, &c[i], down, dx, dy, mode, s, 1);
         }
     tex_restore();

@@ -533,6 +533,7 @@ static MouseTake mt;                    /* the pointer (game 2D px) and what it 
 static void title_version(void);
 
 /* Adv_BioCvTitle, every frame before its mode's work */
+int pc_title_root(void) { return AdvWork.Mode == 9 && !ex.on; }   /* the title's first menu: nothing to go back to (touch_glue.c) */
 void pc_title_mouse_active(int on)
 {
     if (ex.pending >= 0 && AdvWork.Mode == 8) { ex.on = ex.pending; ex.pending = -1; }   /* EXTRA in or out, as the menu fades in */
@@ -548,10 +549,20 @@ void menu_mouse_take(MouseTake* t)
     t->wheel = __atomic_exchange_n(&g_menu_mouse.wheel, 0, __ATOMIC_RELAXED);
     t->pinch = __atomic_exchange_n(&g_menu_mouse.pinch, 0, __ATOMIC_RELAXED);
     __atomic_exchange_n(&g_menu_mouse.left_up, 0, __ATOMIC_RELAXED);
+    __atomic_exchange_n(&g_menu_mouse.swipe, 0, __ATOMIC_RELAXED);
+    t->drag = __atomic_exchange_n(&g_menu_mouse.drag, 0, __ATOMIC_RELAXED) && t->left;
+    {   /* a finger's scroll in rows, and what this screen wants of a finger */
+        float h = t->row_h > 0 ? t->row_h : 22;
+        t->dy += __atomic_exchange_n(&g_menu_mouse.scroll, 0, __ATOMIC_RELAXED) / 16.0f;
+        t->rows = (int)(t->dy / h);
+        t->dy -= t->rows * h;
+        g_menu_mouse.hdrag = t->hdrag;
+        for (int i = 0; i < 4; i++) g_menu_mouse.grab[i] = t->grab[i];
+    }
     t->moved = (x != t->px || y != t->py) && t->seen;
     t->px = x; t->py = y; t->seen = 1;
     t->x = x / 16.0f; t->y = y / 16.0f;
-    if (!menu_mouse_on()) t->left = t->right = t->wheel = t->moved = t->pinch = 0;
+    if (!menu_mouse_on()) t->left = t->right = t->wheel = t->moved = t->pinch = t->rows = t->drag = 0;
 }
 
 /* the menu fades out, then in again with (1) or without (0) the EXTRA submenu */
@@ -2007,25 +2018,8 @@ static void pick_jump(int d)
     pick_scroll(0);
 }
 
-/* a finger on BIORAND's lists (mp_list), as on its tabs (ui_case.c): it scrolls the list up and down, and a tap chooses when it
-   is lifted; 1: the finger has this frame */
-static int mp_finger, mp_top0;   /* 0 none, 1 down on a row, 2 scrolling; the list's top when it came down */
-static float mp_y0;
-static int pick_finger(int hit)
-{
-    if (!mp_list || !touch_available()) return 0;
-    if (mt.left && hit != PICK_NONE) { mp_finger = 1; mp_top0 = lb.top; mp_y0 = mt.y; }
-    if (!mp_finger) return 0;
-    if (mp_finger == 1 && fabsf(mt.y - mp_y0) > 9) mp_finger = 2;
-    if (mp_finger == 2) pick_scroll(mp_top0 + (int)((mp_y0 - mt.y) / PICK_H) - lb.top);
-    else if (hit != PICK_NONE) lb.pick = hit;
-    if (g_menu_mouse.held & 1) return 1;
-    hit = mp_finger == 1 && hit != PICK_NONE;
-    mp_finger = 0;
-    if (hit) pick_take();
-    return 1;
-}
-
+/* what the button bar names beyond Confirm and Cancel, for a tap on its words: L1/R1's page (or game), Triangle's imports */
+static float pick_bar[3];   /* the words' left ends and the right one, as drawn (0: not there) */
 static void pick_input(unsigned int press, unsigned int rept, unsigned int ok, unsigned int cancel)
 {
     int n = pick_n(), page = pick_rows() - 1, hit;
@@ -2037,14 +2031,18 @@ static void pick_input(unsigned int press, unsigned int rept, unsigned int ok, u
         else if (k == LK_HOME) pick_to(-pick_g(), 0);
         else if (k == LK_END) pick_to(n - 1, 0);
     }
-    if (mt.wheel) pick_scroll(-3 * mt.wheel);   /* > 0: away from the player, up the list */
+    if (mt.wheel || mt.rows) pick_scroll(-3 * mt.wheel - mt.rows);   /* > 0: away from the player, up the list */
     if (mt.left && n + pick_g() > pick_rows() && mt.x >= PICK_BAR_X - 4 && mt.x <= PICK_BAR_X + 9 && mt.y >= pick_y0() - 2 && mt.y < pick_y0() + pick_rows() * PICK_H) {
         /* a click on the scroll bar: that part of the list (a long list: 300 and more with imports) */
         pick_scroll((int)((mt.y - pick_y0()) / (pick_rows() * PICK_H) * (pick_max_top() + pick_g() + 1)) - pick_g() - lb.top);
         return;
     }
+    if (pick_nl() && mt.left && mt.y >= 455) {
+        float x = lang_rtl_text() ? 640 - mt.x : mt.x;
+        if (x >= pick_bar[0] && x < pick_bar[1]) { if (mp_list) pick_jump(1); else pick_to(lb.pick + page, 0); return; }
+        if (x >= pick_bar[1] && x < pick_bar[2]) press |= 0x10;
+    }
     hit = pick_at(mt.x, mt.y);
-    if (pick_finger(hit)) return;
     if (hit != PICK_NONE && (mt.moved || mt.left || mt.wheel) && hit != lb.pick) { lb.pick = hit; CallSystemSe(0, 2); }
     if (mt.left && hit != PICK_NONE) { pick_take(); return; }
     if (mt.right) { back(); return; }
@@ -2395,7 +2393,6 @@ void pc_lobby_pick(PickList* p)
 {
     static const Setting any;
     mp_list = p;
-    mp_finger = 0;
     pc_lobby_models(&any, 0);
 }
 
@@ -2487,8 +2484,9 @@ static void mp_page(int bands)
     rect(20, 452, 620, 453, 0x80FFFFFF, Z_FRONT);
     x = ui_hint(20, 458, ui_glyph(UG_OK, g, sizeof(g)), mp_list ? mp_list->ok : "Use This Look", 0);
     x = ui_hint(x, 458, ui_glyph(UG_BACK, g, sizeof(g)), "Back", 0);
-    x = ui_hint(x, 458, ui_glyph(UG_CAT, g, sizeof(g)), mp_list ? "Game" : "Page", 0);
-    if (!mp_list && actor_import_sources()) ui_hint(x, 458, ui_glyph(UG_TRI, g, sizeof(g)), pick_hides() ? "Hide Imported Models" : "Show Imported Models", 0);
+    pick_bar[0] = x;
+    pick_bar[1] = pick_bar[2] = x = ui_hint(x, 458, ui_glyph(UG_CAT, g, sizeof(g)), mp_list ? "Game" : "Page", 0);
+    if (!mp_list && actor_import_sources()) pick_bar[2] = ui_hint(x, 458, ui_glyph(UG_TRI, g, sizeof(g)), pick_hides() ? "Hide Imported Models" : "Show Imported Models", 0);
     AdvEasySetTextureList(0);
 }
 

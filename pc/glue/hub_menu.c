@@ -660,7 +660,10 @@ int hub_menu_input(int port, int esc)
     if (rows[hm.sel[hm.page]].id == R_INFO) move(1);
     hit = row_at(x, m->y);
     if (hit >= 0 && rows[hit].id != R_INFO && (m->moved || m->left) && hit != hm.sel[hm.page]) { hm.sel[hm.page] = hit; CallSystemSe(0, 2); }
-    if (m->wheel && n_rows > vis()) { hm.top -= m->wheel; }
+    if ((m->wheel || m->rows) && n_rows > vis()) {
+        menu_drag_list(m->wheel + m->rows, &hm.top, &hm.sel[hm.page], n_rows, vis());
+        if (rows[hm.sel[hm.page]].id == R_INFO) move(1);
+    }
     s = hm.sel[hm.page];
     if (m->left && hit >= 0 && rows[hit].id != R_INFO) {
         if (rows[hit].steps && x >= row_x1() - 150) { change(&rows[hit], x < row_x1() - 75 ? -1 : 1); return 0; }   /* (its arrows) */

@@ -390,6 +390,7 @@ unsigned int trade_pad(unsigned int pad)
     trade_test_pad = 0;
     prev = mask = pad;
     g_menu_mouse.active = 1;
+    g_menu_mouse.hdrag = 0; g_menu_mouse.grab[2] = 0;
     left = __atomic_exchange_n(&g_menu_mouse.left, 0, __ATOMIC_RELAXED);
     right = __atomic_exchange_n(&g_menu_mouse.right, 0, __ATOMIC_RELAXED);
     __atomic_exchange_n(&g_menu_mouse.left_up, 0, __ATOMIC_RELAXED);

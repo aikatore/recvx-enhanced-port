@@ -1696,6 +1696,15 @@ static void overlay_frame(void)
         perf_body();
         ImGui::End();
     }
+    if (touch_available()) {   /* a finger on an F window's free space (a label, a gap) scrolls it, as a list; the title bar moves it. On
+                                  a widget it is the widget's, as the mouse */
+        static ImGuiID drag;
+        const ImGuiContext& g = *ImGui::GetCurrentContext();
+        ImGui::GetIO().ConfigWindowsMoveFromTitleBarOnly = true;
+        if (ImGui::IsMouseClicked(0)) drag = touch_pointer() && g.HoveredWindow && !g.HoveredId ? g.HoveredWindow->ID : 0;
+        else if (!ImGui::IsMouseDown(0)) drag = 0;
+        if (ImGuiWindow* w = drag ? ImGui::FindWindowByID(drag) : NULL) if (g.IO.MouseDelta.y != 0) ImGui::SetScrollY(w, w->Scroll.y - g.IO.MouseDelta.y);
+    }
     ImGui::Render();
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
     drawn = true;

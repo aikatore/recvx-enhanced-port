@@ -64,13 +64,13 @@ PlayStation controller does (with the game's KEY CONFIG type A and the default b
 
 | | Where | Does |
 |---|---|---|
-| Stick | left (the ring), or anywhere on the left half in play | moves; also the menus' cursor |
+| Stick | left (the ring), or anywhere on the left half in play | moves; beside a menu also its cursor |
 | ✕ ○ □ △ | right | ✕ action / fire / confirm, ○ run / cancel, △ map (fixed cameras) |
 | L1 L2 / R1 R2 | left and right edges, above the stick and the buttons | R1 aims, L1 changes the target, L2 aims without auto-aim, R2 the quick knife |
 | R3 | left of ✕ | hold: the weapon shortcuts (then the stick picks) |
 | SELECT / START | top corners | the PAUSE menu / the inventory |
 | F | beside START | a list of the F1, F2 and F3 windows (settings, cheats, co-op) and Edit Touch Layout; F again closes the window. F1's last part, Licences, shows the licence texts of the software the app is built with |
-| CLOSE | bottom right, in the game's menus | leaves the inventory, the item box, the files or the map (a step back where one is open) |
+| BACK | in every menu that has a step back: beside the menu, or in the free line above it | one step back; closes the inventory, the item box, the files or the map |
 
 - Small words under the shoulder buttons, R3, SELECT and START say what they do now: in Over Shoulder
   and First Person the [third-person controller layout](USER_GUIDE.md#third-person-with-a-gamepad) takes
@@ -79,11 +79,18 @@ PlayStation controller does (with the game's KEY CONFIG type A and the default b
   Sensitivity sets how fast.
 - Each finger keeps the control it landed on until it is lifted, so the stick, a shoulder button and a
   face button can be held at once (aim with R1, fire with ✕).
-- In the menus a tap on a row, a button of the menu or an item is a click; a tap on the pad is the pad's
-  (with every Input Devices choice: the screen is not the mouse). In play a tap that misses the pad does
-  nothing.
-- In the game's own menus (inventory, item box, files, map, a question's answers) the pad shrinks to the
-  stick, ✕, ○ and CLOSE: tap the items; CLOSE leaves. The stick stays for what taps cannot do there.
+- **In a menu** no control lies over anything you can tap, and a finger does one thing from the moment it lands until
+  it is lifted:
+  - a tap (lifted where it landed) presses what is there;
+  - a drag up or down scrolls the list, wherever it starts; it never presses a row or changes a value on its way;
+  - a drag sideways moves a slider's knob, or turns the page (the files);
+  - a finger on a control stays with that control, wherever it slides.
+
+  On a wide screen the stick, ✕, ○, F and BACK stand in the free strips beside the menu. On a squarer one (an unfolded
+  phone, a tablet close to 4:3) there is no such room: only BACK shows, in the free line above the menu. The words of a
+  button bar at the bottom (Select, Back, Default ...) can be tapped too. With Mouse In Menus off nothing takes taps,
+  so the whole pad shows.
+- **In play** a tap that misses the pad does nothing. A menu that comes up lets go of what your fingers held.
 - On the screens the game drives with the d-pad (a document you read: ◀ ▶ turn the pages, ○ closes it,
   ✕ too after ▶ on the last page; a terminal's keyboard: the passwords, the ID; the temperature dial, the
   crane, the monitor camera, the tanks; the Battle Game's player and view select; the game over's Retry?
@@ -97,16 +104,19 @@ PlayStation controller does (with the game's KEY CONFIG type A and the default b
   VIBRATION, on by default) also runs the phone's vibrator.
 - Playing with a controller makes it the one the game reads and hides the pad (Touch Controls Auto; On
   keeps it drawn); touching the screen makes the pad the one read again and brings it back. In the game's
-  menus ✕, ○ and CLOSE stay while the pad is hidden.
+  menus BACK stays while the pad is hidden (✕ and ○ too where there is room).
 - The pad's buttons and stick sit above the HUD of the new HUD styles (a bottom corner) at every size.
 
-**SETTINGS > CONTROLS > TOUCH** (only on Android): Touch Controls (Off, Auto, On; Off: taps are clicks
-everywhere, as without the pad), Size (50-130%), Opacity (20-100%), Stick (Floating: where the thumb
-lands on the left half in play; Fixed: its ring), Look Sensitivity, Vibration on Press, Edit Touch Layout.
+**SETTINGS > CONTROLS > TOUCH** (Android, iPhone and iPad): Touch Controls (Off, Auto, On; Off: taps are
+clicks everywhere, as without the pad), Size (50-130%), Opacity (5-100%: how much of the picture a
+button covers), Style (Outline, the default: only each button's border and symbol; Filled: with a grey
+body), Stick (Floating: where the thumb lands on the left half in play; Fixed: its ring), Look
+Sensitivity, Vibration on Press, Edit Touch Layout.
 
 **Edit Touch Layout** (also in the F list; in play it opens over the PAUSE menu, so the game waits):
 drag a control to move it, pinch it or tap - and + to resize the chosen one (50-200% of Size), HIDE /
-SHOW, RESET (the default layout), DONE. The layout is kept in `recvx.ini` (`touch_pos_<control> = <x>
+SHOW, RESET (the default layout), DONE. A layout saved before stays as it is; in a menu a control you
+placed over it is moved beside it for that time. The layout is kept in `recvx.ini` (`touch_pos_<control> = <x>
 <y> <size> <shown>`, x and y as parts of the screen's width and height, so another resolution or aspect
 keeps it). The floating stick works on the side its ring is on; the look area is the other half.
 
@@ -121,11 +131,11 @@ play, 4 cutscene, 5 the game's menus, 6 d-pad).
 | Screen | Touch shows | Result |
 |---|---|---|
 | Play (also hits, grabs) | the whole pad | ok |
-| Inventory, CHECK (the 3D view), COMBINE, item box, MAP, FILE's binders and list | the game's menus: stick, ✕ ○, CLOSE; taps pick | ok (screens_check's run: mode 5 throughout) |
+| Inventory, CHECK (the 3D view), COMBINE, item box, MAP, FILE's binders and list | the game's menus: BACK, with room beside the menu also the stick, ✕ ○; taps pick, a drag turns pages and floors | ok (screens_check's run: mode 5 throughout) |
 | A document read page by page (a file picked up, opened on FILE, an item read with CHECK) | d-pad, ✕ ○ □ △ | **fixed**: was the menus' set, where only a drag on the stick turned a page; now ◀ ▶ turn, ○ closes (touch_doc_check) |
 | "You've filed ..." after a pickup, any message | menus' set / hidden: a tap goes on | ok |
 | A question's choices (the typewriter's ink ribbon, a switch panel's) | the game's menus | ok; now also during an event's cinema (there a tap could only confirm the highlighted choice) |
-| The typewriter's save screen, LOAD GAME | menu: taps are clicks, the pad's buttons work | ok (a save written) |
+| The typewriter's save screen, LOAD GAME | menu: taps are clicks, a drag scrolls | ok (a save written) |
 | Close-ups whose script waits for ○ (1/05's switch panel, 1/09's office, 3/13, 9/18) or a direction (0/15, 1/00 case 1, 2/04 after the music box, 8/00 case 1, 9/11) | d-pad, ✕ ○ □ △, while the script waits | **fixed**: was a cutscene or hidden, a tap only confirmed: no way out (1/09 reproduced and checked; the others by the same rule) |
 | Scripts that wait for any button (2/05, 3/09 case 1, 7/22, 6/08's confirm) | hidden / cutscene: a tap | ok |
 | Terminals' keyboards, the temperature dial, the crane, the monitor camera, the tanks, the Battle Game's select, the game over's Retry? | d-pad | ok (since 0.9.0) |
@@ -218,8 +228,8 @@ Copying the folder by hand into `Android/data/de.cvxenhanced.recvx/files/mods/bi
 - The touch pad needs the game's 2D at the screen's sides: with Aspect Ratio 4:3 it lies over the
   picture. Its buttons are the controller's: rebinding the controller (CONTROLS > Customize Controller)
   changes what they do.
-- A second finger on a menu while the first holds the pad's stick is no click (Android turns only the
-  first finger into the pointer).
+- At Size 130% L1 touches the top of the stick's ring.
+- An F window (F1, F2, F3) scrolls when you drag its free space or its bar; on a slider or a check box the finger is the slider's.
 - The update check names a newer version at the title (asked of the project's server); with Check For
   Updates on Ask to Install the title also says where to get it once per start (OPEN RELEASE PAGE:
   github.com/aikatore/recvx-enhanced-port/releases in the browser, LATER, SKIP THIS VERSION). The app

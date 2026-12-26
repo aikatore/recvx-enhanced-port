@@ -194,7 +194,7 @@ int cast_list_input(const MouseTake* m, unsigned int press, unsigned int rept, u
         else if (k == LK_HOME) to(C_LIST, 0);
         else if (k == LK_END) to(C_LIST + rows_n() - 1, 0);
     }
-    if (m->wheel) scroll(-3 * m->wheel);   /* > 0: away from the player, up the list */
+    if (m->wheel || m->rows) scroll(-3 * m->wheel - m->rows);   /* > 0: away from the player, up the list */
     if (m->left && rows_n() > cl.rows && m->x >= cl.x1 - BAR - 4 && m->x <= cl.x1 + 4 && m->y >= list_y() - 2 && m->y < list_y() + cl.rows * cl.h) {
         scroll((int)((m->y - list_y()) / (cl.rows * cl.h) * (max_top() + 1)) - cl.top);   /* a click on the scroll bar: that part */
         return 0;

@@ -128,7 +128,8 @@ static const struct { const char* key; int* val; int lo, hi; } keys[] = {
     { "menu_mouse", (int*)&g_menu_mouse.on, 0, 1 },
     { "touch_controls", &g_touch.mode, 0, 2 },   /* the on-screen pad (touch.h; Android): 0 off, 1 auto, 2 on */
     { "touch_size", &g_touch.size, 50, 130 },
-    { "touch_opacity", &g_touch.opacity, 20, 100 },
+    { "touch_opacity", &g_touch.opacity, 5, 100 },
+    { "touch_style", &g_touch.style, 0, 1 },     /* 0 filled, 1 outline */
     { "touch_stick", &g_touch.stick, 0, 1 },     /* 0 floating, 1 fixed */
     { "touch_look", &g_touch.look, 10, 300 },
     { "touch_vibration", &g_touch.vibrate, 0, 1 },
@@ -296,7 +297,7 @@ void config_load(void)
     char p[1100], line[1100], k[64], val[128];
     int v;
     long long ll[2];   /* (chd_iso_*) */
-    int combined_seen = 0, server_seen = 0, choice = -1, had_off = 0, migrate, enemy = g_enemy_opts.cast_enemy, ini_keys = 0;
+    int combined_seen = 0, server_seen = 0, choice = -1, had_off = 0, migrate, enemy = g_enemy_opts.cast_enemy, ini_keys = 0, touch_seen = 0, touch_op = g_touch.opacity;
     unsigned rec_seen = 0;
     FILE* f;
     appear_in_use = look_in_use;
@@ -353,9 +354,11 @@ void config_load(void)
         else if (sscanf(line, " %63[a-z_0-9] = %127[^\r\n]", k, val) == 2 && bind_ini_line(k, trim(val))) continue;
         else if (sscanf(line, " %63[a-z_0-9] = %127[^\r\n]", k, val) == 2 && touch_ini_line(k, val)) continue;   /* the touch layout (touch.h) */
         else if (sscanf(line, " %63[a-z_0-9] = %127[^\r\n]", k, val) == 2 && wpn_ini_line(k, val)) continue;   /* weapon shortcuts (weapons.h) */
-        else if (sscanf(line, " %63[a-z_0-9] = %d", k, &v) == 2)
+        else if (sscanf(line, " %63[a-z_0-9] = %d", k, &v) == 2) {
+            touch_seen |= !strcmp(k, "touch_opacity") | !strcmp(k, "touch_style") << 1;
             for (size_t i = 0; i < SDL_arraysize(keys); i++)
                 if (!strcmp(k, keys[i].key) && v >= keys[i].lo && v <= keys[i].hi) *keys[i].val = v;
+        }
     if (ferror(f)) unreadable(p, errno);   /* (part read) */
     else g_rec_mask = rec_mask_of(1, rec_seen);   /* the game's own file: 0; a launcher's partial one: the keys it left out */
     if (!import_shown_version)   /* a file from before the checkboxes (it wrote only = 0, absent was shown): its imported games stay
@@ -385,6 +388,9 @@ void config_load(void)
     /* a file from before Combined (no fixed_cam_version line): Modern, the default then and always
        written, becomes Combined; Classic, never the default since Modern, stays */
     if (!combined_seen && g_modern_on == 1) g_modern_on = MODERN_COMBINED;
+    /* a file from before the touch controls' "Style" (touch_opacity, no touch_style): the old default 60, always written, becomes
+       the new look; another value was chosen: it stays, Filled as it was */
+    if (touch_seen == 1) { if (g_touch.opacity == 60) g_touch.opacity = touch_op; else g_touch.style = 0; }
     /* "Co-op Server": the choice, or from a file before it its coop_server (coop.h coop_server_migrate: the old default EU becomes US) */
     if (choice >= 0) { g_coop.server_choice = choice; coop_server_apply(&g_coop); }
     else coop_server_migrate(&g_coop, server_seen);

@@ -21,6 +21,7 @@
 #include "../src/host/settings.h"
 #include "../src/host/menu_layout.h"
 #include "../src/host/bindings.h"
+#include "../src/host/touch.h"
 #include "../src/host/menu_mouse.h"
 #include "../src/host/lang.h"
 #include "../src/host/lobby.h"
@@ -458,6 +459,18 @@ static void scroll_to_sel(void)
     if (TOP < 0) TOP = 0;
 }
 
+/* a finger scrolls the rows: the view moves, the cursor stays in it (not on a heading, and under one only with it in view: scroll_to_sel) */
+static void drag_rows(int d)
+{
+    int lo, hi;
+    TOP -= d;
+    if (TOP > nrows - VIS) TOP = nrows - VIS;
+    if (TOP < 0) TOP = 0;
+    lo = TOP; hi = TOP + VIS < nrows ? TOP + VIS - 1 : nrows - 1;
+    while (SEL < hi && (SEL < lo || heading(&rows[SEL]) || (SEL == lo && lo > 0 && heading(&rows[lo - 1])))) SEL++;
+    while (SEL > lo && (SEL > hi || heading(&rows[SEL]))) SEL--;
+}
+
 static void move_sel(int dir, int sound)
 {
     if (!nrows) return;   /* (every category ends in a Reset or heading row today) */
@@ -800,11 +813,10 @@ static void disc(float cx, float cy, float r, unsigned int col, float z)
     for (int i = 0; i < 28; i++) { p[2 * i] = cx + r * cosf(i * 6.2831853f / 28); p[2 * i + 1] = cy + r * sinf(i * 6.2831853f / 28); }
     poly(p, 28, col, z);
 }
-static void rrect(float x0, float y0, float x1, float y1, float rt, float rb, unsigned int col, float z)   /* top corners rt, bottom rb */
+static void rr_points(float* p, float x0, float y0, float x1, float y1, float rt, float rb)   /* 20 points; top corners rt, bottom rb */
 {
     static const float c[5] = { 0, 0.38268343f, 0.70710678f, 0.92387953f, 1 };
     const float cx[4] = { x1 - rt, x1 - rb, x0 + rb, x0 + rt }, cy[4] = { y0 + rt, y1 - rb, y1 - rb, y0 + rt }, r[4] = { rt, rb, rb, rt };
-    float p[40];
     for (int q = 0, n = 0; q < 4; q++)   /* clockwise from the top right corner's top */
         for (int i = 0; i < 5; i++, n++) {
             float s = c[i], k = c[4 - i];   /* sin, cos of i * 22.5 degrees */
@@ -812,6 +824,11 @@ static void rrect(float x0, float y0, float x1, float y1, float rt, float rb, un
             p[2 * n] = cx[q] + r[q] * dx[q];
             p[2 * n + 1] = cy[q] + r[q] * dy[q];
         }
+}
+static void rrect(float x0, float y0, float x1, float y1, float rt, float rb, unsigned int col, float z)
+{
+    float p[40];
+    rr_points(p, x0, y0, x1, y1, rt, rb);
     poly(p, 20, col, z);
 }
 static void bar(float x0, float y0, float x1, float y1, float w, unsigned int col, float z)   /* a line w thick */
@@ -831,6 +848,38 @@ static void tri(float cx, float cy, float r, int dir, unsigned int col, float z)
 /* the shapes for other screens (touch_glue.c: the on-screen pad) */
 void pc_ui_poly(const float* p, int n, unsigned int col, float z) { poly(p, n, col, z); }
 void pc_ui_disc(float cx, float cy, float r, unsigned int col, float z) { disc(cx, cy, r, col, z); }
+/* the band between two closed outlines of n points (a real border: nothing under or over the middle, so see-through ones add up right) */
+void pc_ui_band(const float* o, const float* in, int n, unsigned int col, float z)
+{
+    NJS_POLYGON_VTX v[20];
+    for (int i = 0; i < n;) {   /* (njDrawPolygon: <= 21 points) */
+        int k = 0;
+        for (; k < 10 && i + k <= n; k++) {
+            int j = (i + k) % n;
+            v[2 * k] = (NJS_POLYGON_VTX){ o[2 * j], o[2 * j + 1], z, col };
+            v[2 * k + 1] = (NJS_POLYGON_VTX){ in[2 * j], in[2 * j + 1], z, col };
+        }
+        njDrawPolygon(v, 2 * k, 1);
+        i += k - 1;
+    }
+}
+void pc_ui_ring(float cx, float cy, float r, float w, unsigned int col, float z)   /* outer radius r, w wide */
+{
+    float o[96], in[96];
+    for (int i = 0; i < 48; i++) {
+        float c = cosf(i * 6.2831853f / 48), s = sinf(i * 6.2831853f / 48);
+        o[2 * i] = cx + r * c; o[2 * i + 1] = cy + r * s;
+        in[2 * i] = cx + (r - w) * c; in[2 * i + 1] = cy + (r - w) * s;
+    }
+    pc_ui_band(o, in, 48, col, z);
+}
+void pc_ui_rring(float x0, float y0, float x1, float y1, float r, float w, unsigned int col, float z)
+{
+    float o[40], in[40], ri = r > w ? r - w : 0;
+    rr_points(o, x0, y0, x1, y1, r, r);
+    rr_points(in, x0 + w, y0 + w, x1 - w, y1 - w, ri, ri);
+    pc_ui_band(o, in, 20, col, z);
+}
 void pc_ui_rrect(float x0, float y0, float x1, float y1, float r, unsigned int col, float z) { rrect(x0, y0, x1, y1, r, r, col, z); }
 void pc_ui_bar(float x0, float y0, float x1, float y1, float w, unsigned int col, float z) { bar(x0, y0, x1, y1, w, col, z); }
 void pc_ui_text_flat(float x, float y, const char* s, float sc, unsigned int argb);   /* lobby_glue.c: no shadow */
@@ -1049,6 +1098,9 @@ static void buttons(void)
 
 /* the device used last: a press says which (pad.c), the mouse or a menu key means the keyboard; Button Icons
    "Keyboard and Mouse": always the keyboard */
+/* a finger plays: the words of the button bars are what it taps, no keys' or buttons' pictures before them */
+static const char* finger_glyph(const char* g) { return touch_pointer() ? "" : g; }
+
 void ui_device(unsigned int press, int kb_used)
 {
     if (press) st.pad = pad_last_pad();
@@ -1087,10 +1139,11 @@ const char* ui_glyph(int which, char* buf, int n)
 
 /* one hint at x (left to right): the button's icons, its word; fill: how far a hold has got (0..1), a bar under the
    icons; returns the next x */
-float ui_hint_w(const char* glyph, const char* word) { return glyph_run(glyph, 0, 0, 0) + 5 + pc_ui_text_w(tr_ctx(word, "button hint"), 0.5f); }
+float ui_hint_w(const char* glyph, const char* word) { return glyph_run(finger_glyph(glyph), 0, 0, 0) + 5 + pc_ui_text_w(tr_ctx(word, "button hint"), 0.5f); }
 float ui_hint(float x, float y, const char* glyph, const char* word, float fill)
 {
     rtl = lang_rtl_text();   /* (from right to left in Arabic, whichever screen draws it) */
+    glyph = finger_glyph(glyph);
     word = tr_ctx(word, "button hint");   /* ("Select", "Back": the table's are the button and the walking binding) */
     float gw = glyph_run(glyph, x, y, 0), ww = pc_ui_text_w(word, 0.5f);
     if (fill > 0) {
@@ -1293,6 +1346,7 @@ static void draw_row(int i, int sel)
 
 /* the value preview, right of the help: a choice's values, a number's range and default, the test pattern */
 static void draw_virt_preview(const Row* r);
+void pc_touch_sample(float x, float y);   /* touch_glue.c */
 static void draw_preview(const Row* r)
 {
     const Setting* s = row_set(r);
@@ -1314,6 +1368,7 @@ static void draw_preview(const Row* r)
         return;
     }
     has_d = menu_default(r->set, &d);
+    if (s->val == &g_touch.opacity || s->val == &g_touch.style) pc_touch_sample(rtl ? 640 - ROWS_X1 + 24 : ROWS_X1 - 24, Y_HELP + 6);
     if (s->flags & SET_CALIB) {   /* the test pattern: drawn into the picture, so calibrated with it */
         float x = X_PREVIEW;
         text_m(X_PREVIEW, Y_HELP, "TEST PATTERN", 0.48f, C_GOLD);
@@ -1566,7 +1621,7 @@ static void frame(const char* root, const char* const* path, int n, int (*listed
             text_fit(CAT_X0 + 9, y, tr(menu_cats[c].name), SC_CAT, CAT_X1 - CAT_X0 - 12, 0xFFFFFFFF);
         } else text_fit(CAT_X0 + 9, y, tr(menu_cats[c].name), SC_CAT, CAT_X1 - CAT_X0 - 12, C_ROW);
     }
-    if (at > 1) glyph_run(ui_glyph(UG_CAT, t, sizeof(t)), CAT_X0 + 9, Y_HELP - 30, 1);   /* what switches them */
+    if (at > 1 && !touch_pointer()) glyph_run(ui_glyph(UG_CAT, t, sizeof(t)), CAT_X0 + 9, Y_HELP - 30, 1);   /* what switches them */
 }
 static int cat_hit(float x, float y, int (*listed)(int))   /* x: left to right */
 {
@@ -1688,6 +1743,7 @@ static int input(int port)
     int slash = key_edge(SC_SLASH), find = key_edge(SC_F), ctrl = bind_keys() && (bind_keys()[SC_LCTRL] || bind_keys()[SC_RCTRL]);
     int hit, c;
     float x;
+    mt.row_h = ROW_H;
     menu_mouse_take(&mt);
     x = mx(mt.x, 0);
     ui_device(press, mt.moved || mt.left || mt.right || mt.wheel || esc || del || pgup || pgdn);
@@ -1753,6 +1809,7 @@ static int input(int port)
     hit = row_at(x, mt.y);
     if (hit >= 0 && (mt.moved || mt.left) && hit != SEL) { SEL = hit; CallSystemSe(0, 2); }
     if (rows[SEL].kind == R_BIND && hit == SEL && (mt.moved || mt.left)) st.slot = x >= 416 + 98;
+    if (mt.rows) drag_rows(mt.rows);
     if (mt.wheel) move_sel(mt.wheel > 0 ? -1 : 1, 1);
     if (mt.left) {
         int b = bar_hit(x, mt.y);

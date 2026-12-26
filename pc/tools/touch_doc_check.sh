@@ -2,7 +2,7 @@
 # Touch controls on the screens that read buttons a tap does not give (docs/ANDROID.md "Screens that take input"), in
 # the desktop's touch simulation (RECVX_TOUCH_SIM), headless:
 #   doc:     2/04's Message Card picked up: the reader is the d-pad mode (TM_DPAD 6), the d-pad's right arrow turns to
-#            page 1, its left arrow back to page 0, right again, CIRCLE leaves ("You've filed ..."), CROSS closes: play
+#            page 1, its left arrow back to page 0, right again, CIRCLE leaves ("You've filed ..."), a tap closes: play
 #   closeup: 1/09's close-up (its event 13, "While PadCheck cancel"): the d-pad mode while the script waits, CIRCLE
 #            goes back to play
 # Before the fix the reader was the menus' compact set (a tap on the stick a click, no page turned) and the close-up a
@@ -48,7 +48,7 @@ seq_in() { # LOG PATTERN... : the patterns appear in this order
 d=$out/doc/log.txt; c=$out/closeup/log.txt
 check "doc: the reader takes the d-pad, page 0" "seq_in $d 'touch: frame .* mode 6' 'touch: document page 0'"
 check "doc: right, left, right turn the pages" "seq_in $d 'd-pad 2' 'document page 1' 'd-pad 8' 'document page 0' 'd-pad 2' 'document page 1'"
-check "doc: CIRCLE leaves the reader, CROSS closes" "seq_in $d 'document page 1' 'control 2 down' 'mode 5' 'control 1 down' 'mode 2'"
+check "doc: CIRCLE leaves the reader, a tap closes" "seq_in $d 'document page 1' 'control 2 down' 'mode 5' 'a tap on the menu' 'mode 2'"
 check "closeup: the waiting script takes the d-pad" "seq_in $c 'test: event 13' 'touch: frame .* mode 6'"
 check "closeup: CIRCLE goes back to play" "seq_in $c 'mode 6' 'control 2 down' 'mode 2'"
 check "no crash" "[ ! -e $out/doc/recvx-crash.log ] && [ ! -e $out/closeup/recvx-crash.log ] && grep -aq 'test: exit at frame' $d && grep -aq 'test: exit at frame' $c"

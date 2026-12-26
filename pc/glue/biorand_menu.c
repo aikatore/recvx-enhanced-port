@@ -936,7 +936,7 @@ static int input(void)
         g_lobby_io.tail = g_lobby_io.head;
         hit = row_at(m->x, m->y);
         if (hit >= 0 && (m->moved || m->left) && hit != bm.row) { bm.row = hit; bm.say_t = 0; CallSystemSe(0, 2); }
-        if (m->wheel) { move_sel(-m->wheel); return 0; }   /* as the d-pad, like ENHANCED SETTINGS: a notch a row */
+        if (m->wheel || m->rows) { move_sel(-m->wheel - m->rows); return 0; }   /* as the d-pad, like ENHANCED SETTINGS: a notch a row */
         if (m->left && hit >= 0) return click(hit, m->x);
         if (m->right || (press & cancel)) {   /* (back, whichever row; from the sub-page to EXTRA OPTIONS) */
             if (bm.sub) { sub_open(0); return 0; }

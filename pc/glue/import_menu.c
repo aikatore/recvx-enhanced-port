@@ -704,7 +704,7 @@ static int nm_input(int port)
     if (press || rept || m->left || m->right || m->moved || m->wheel) StopAdvScreenSaver(0);
     hit = nm_row_at(mx, m->y);
     if (hit >= 0 && (m->moved || m->left) && hit != im.row) { im.row = hit; im.say_t = 0; CallSystemSe(0, 2); }
-    if (m->wheel) { nm_move(m->wheel > 0 ? -1 : 1); return 0; }
+    if (m->wheel || m->rows) { nm_move(m->wheel + m->rows > 0 ? -1 : 1); return 0; }
     if (m->left && (c = ui_frame_import_cat(mx, m->y)) >= 0) {
         if (c - MC_IMPORT_CHARS != im.cat || im.page == P_OPTS) { nm_cat(c - MC_IMPORT_CHARS); CallSystemSe(0, 2); }
         return 0;

@@ -28,12 +28,12 @@ int pc_save_screen(void);
 int pc_wpn_screen(void);
 uint64_t gs_frame_count(void);
 
-enum { UP = 0x1, DOWN = 0x2, CONFIRM = 0xB00 /* like Cross, as tps_pad */, CANCEL = 0x1000, STATUS = 0x4000 };
+enum { UP = 0x1, DOWN = 0x2, CONFIRM = 0xB00 /* like Cross, as tps_pad */, CANCEL = 0x1000, STATUS = 0x4000, LEFT = 0x4, RIGHT = 0x8 };
 enum { NONE, STATUS_SCREEN, MAP_SCREEN, QUESTION };
 enum { TOPBAR = 100 };   /* hit ids: 1 the "standard" slot above the grid (pip[1]), 2..11 grid cells (listcsr_2), TOPBAR + n top bar button n */
 
 static float mx, my, dmx, dmy;   /* cursor (game 2D px) and its motion this frame while the left button is held */
-static int left, right, left_up, wheel, drag;
+static int left, right, left_up, wheel, drag, swipe;
 static int last_hit, pending, settle, trace, clicked;   /* clicked: frames since a click, counting down */
 static unsigned next_pad;        /* bits for the next frame */
 static int held;                 /* the left button is down (main thread's g_menu_mouse.held, this frame) */
@@ -119,8 +119,9 @@ static unsigned wheel_press(void)
     return DOWN;
 }
 
-static unsigned fallback(void)
+static unsigned fallback(void)   /* (a finger moved sideways: the list's other page, as the d-pad) */
 {
+    if (swipe) return swipe > 0 ? LEFT : RIGHT;
     return (left ? CONFIRM : 0) | (right ? CANCEL : 0) | wheel_press();
 }
 
@@ -472,6 +473,15 @@ unsigned int menu_pad(unsigned int pad)
     right = __atomic_exchange_n(&g_menu_mouse.right, 0, __ATOMIC_RELAXED);
     left_up = __atomic_exchange_n(&g_menu_mouse.left_up, 0, __ATOMIC_RELAXED);
     wheel += __atomic_exchange_n(&g_menu_mouse.wheel, 0, __ATOMIC_RELAXED);
+    swipe = __atomic_exchange_n(&g_menu_mouse.swipe, 0, __ATOMIC_RELAXED);
+    {   /* a finger (touch.c): up and down it scrolls as the wheel; an item in CHECK's 3D view, and Redesigned's items, it holds */
+        static int px;
+        S_WORK* st = &swork;
+        int whole = scr == STATUS_SCREEN && ((st->subscreenmode == 2 && st->mode == 8 && st->testmode == 2) || menu_redesigned());
+        px += __atomic_exchange_n(&g_menu_mouse.scroll, 0, __ATOMIC_RELAXED);
+        if (px / (38 * 16)) { wheel += px / (38 * 16); px %= 38 * 16; }   /* (38: a row of the item box's list) */
+        if (scr != NONE) { g_menu_mouse.hdrag = 0; g_menu_mouse.grab[0] = g_menu_mouse.grab[1] = 0; g_menu_mouse.grab[2] = whole ? 640 : 0; g_menu_mouse.grab[3] = 480; }
+    }
     held = g_menu_mouse.held;
     x = g_menu_mouse.x; y = g_menu_mouse.y;
     g_menu_mouse.active = scr != NONE;
