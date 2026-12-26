@@ -40,7 +40,7 @@ int coop_check_pose(const Pose* p)
 
 const char* coop_os_name(int plat)
 {
-    static const char* const n[] = { "", "Windows", "Linux", "Android", "Other" };
+    static const char* const n[] = { "", "Windows", "Linux", "Android", "macOS" };
     return (plat & 15) <= COOP_OS_OTHER ? n[plat & 15] : "";
 }
 const char* coop_arch_name(int plat)

@@ -22,7 +22,7 @@ run() {
     (cd "$d" && env HOME="$d" SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy RECVX_AUDIO_DUMP=/dev/null RECVX_DISPLAY_HZ=2000 RECVX_UPDATE_CHECK=0 \
         RECVX_MODS="$d/mods" RECVX_EXIT_FRAME=300 "$@" timeout -s KILL 600 "$bin" "$iso" --skip-intro --size 640x480 --save-dir "$d/save" --log > "$d/out.txt" 2>&1) 2>/dev/null   # (the shell's own line about the crash)
 }
-sums() { (cd "$1" && sha256sum recvx.ini recvx.key && stat -c '%a %Y %n' recvx.ini recvx.key); }
+sums() { (cd "$1" && sha256sum recvx.ini recvx.key && { stat -c '%a %Y %n' recvx.ini recvx.key 2>/dev/null || stat -f '%Lp %m %N' recvx.ini recvx.key; }); }   # (GNU, macOS)
 
 # keys
 run new
@@ -37,7 +37,7 @@ run old
 s=$tmp/old/save
 check "$(cmp -s "$tmp/old.rest" "$s/recvx.ini" && echo 1 || echo 0)" "older install: the two lines gone from recvx.ini, the others byte for byte (the name, a custom hub's public key too)"
 check "$([ "$(sort "$s/recvx.key" 2>/dev/null)" = "$(printf 'coop_player_key = %s\nhub_identity = %s\n' "$k1" "$k2")" ] && echo 1 || echo 0)" "older install: recvx.key has both values"
-check "$([ "$(stat -c %a "$s/recvx.key" 2>/dev/null)" = 600 ] && echo 1 || echo 0)" "older install: recvx.key is the owner's alone (600)"
+check "$([ "$(stat -c %a "$s/recvx.key" 2>/dev/null || stat -f %Lp "$s/recvx.key")" = 600 ] && echo 1 || echo 0)" "older install: recvx.key is the owner's alone (600)"
 sums "$s" > "$tmp/old.sums"
 sleep 1
 run old
@@ -47,7 +47,7 @@ check "$(sums "$s" | cmp -s - "$tmp/old.sums" && echo 1 || echo 0)" "older insta
 run crash RECVX_TEST_CRASH=null:120
 d=$tmp/crash
 check "$([ -s "$d/recvx-crash.log" ] && echo 1 || echo 0)" "crash: recvx-crash.log written"
-check "$(grep -q '^recvx(+0x[0-9a-f]*) \[0x[0-9a-f]*\]$' "$d/recvx-crash.log" && echo 1 || echo 0)" "crash: backtrace lines name recvx"
+check "$(grep -q '^recvx([a-zA-Z0-9_]*+0x[0-9a-f]*) \[0x[0-9a-f]*\]$' "$d/recvx-crash.log" && echo 1 || echo 0)" "crash: backtrace lines name recvx"
 check "$(grep -Fq '~/save' "$d/recvx-crash.log" && echo 1 || echo 0)" "crash: the home folder is ~ in the last messages"
 check "$(grep -Fq "$tmp" "$d/recvx-crash.log" && echo 0 || echo 1)" "crash: no folder of the run in recvx-crash.log"
 check "$(sed -n '/^backtrace:/,$p' "$d/recvx.log" | grep -q / && echo 0 || echo 1)" "crash: no path in recvx.log's backtrace"
