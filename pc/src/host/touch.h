@@ -51,6 +51,17 @@ void touch_set_mode(int mode, unsigned confirm, unsigned skip, unsigned cancel, 
                                                    TM_*, the key type's DS2 bits; START opens the PAUSE menu (the modern
                                                    third-person rows play), else Select does; back: the menu has
                                                    something to go back to (BACK shows) */
+/* The upright layout: a window clearly taller than wide (an unfolded phone or a tablet held upright; the shape decides, not the
+   device) with Touch Controls not Off. The picture, 4:3 at the full width, stands at the top inside the safe area; below it, to
+   the safe area's end, lies the deck, one rectangle that holds every control. The game's 2D space goes on below y 480, so
+   layout and hits work as everywhere. The deck is drawn by overlay.cpp deck_draw (the game's own picture ends above it).
+   A new part of the deck: its place in touch.c deck_layout, its look in deck_draw. */
+#define UPRIGHT_MIN_DECK 240.0f                 /* a window with less room than this (2D units) below the picture is not upright */
+int  touch_upright(int ww, int wh, float* x, float* y, float* k);   /* a window of ww x wh pixels: the picture's top left corner and
+                                                              pixels per 2D unit; 0 not upright. Main thread */
+int  touch_deck(TouchCtl* d);                   /* main thread: the deck's rectangle (2D space); 0 none, 1 empty (a gamepad plays), 2 with
+                                                              the controls (touch_layout) */
+int  touch_upright_now(void);                   /* any thread, as of the last touch_pump */
 int  touch_visible(int* mode);                  /* the pad is drawn (its mode); with an overlay window open only its F key */
 float touch_top_mid(void);                     /* 0..1 of the width: the middle of the frame rate at the top, clear of the controls */
 #define TOUCH_TOP_W 182.0f                      /* ... the room it needs with the ping (13 point font, iPhone Duo folded), 2D units */
@@ -77,17 +88,19 @@ int  touch_fmenu(void);                         /* the F key's list is open */
 
 /* the layout editor (SETTINGS > CONTROLS > TOUCH "Edit Touch Layout", the F list): drag a control to move it, pinch or
    - / + to resize it, HIDE / SHOW; saved in recvx.ini as touch_pos_<control> = <x> <y> <size%> <shown> (x, y:
-   0..1 of the screen's width and height, so a resolution or aspect change keeps it) */
+   0..1 of the screen's width and height, so a resolution or aspect change keeps it); the upright layout has its own places,
+   touch_deck_<control> (x, y: 0..1 of the deck) */
 void touch_edit_begin(void);                    /* any thread */
 int  touch_editing(void);                       /* the editor is up: the controls show as edited, no touch reaches the game */
 int  touch_edit_sel(void);                      /* the selected control (TC_*), -1 none */
 void touch_edit_done(void);                     /* main thread: its DONE (also Esc, Back, a controller's B / Back / Start, a right click: overlay.cpp) */
 int  overlay_windows_open(void);                /* overlay.cpp: an F window is open (over the editor and the game: Back closes it first) */
+void overlay_windows_close(void);
 int  overlay_covers(float x, float y);         /* overlay.cpp: one of them is at this point (SDL window coordinates) */
 int  touch_hidden(int ctl);                     /* the player hid it */
 int  touch_scale(int ctl);                      /* its size, percent of the Size setting */
 void touch_edit_ui(TouchCtl* b);                /* the editor's buttons (TE_N pills) */
-int  touch_ini_line(const char* key, const char* value);   /* config.c: 1 = a touch_pos_ line */
+int  touch_ini_line(const char* key, const char* value);   /* config.c: 1 = a touch_pos_ or touch_deck_ line */
 void touch_ini_write(void* FILE_ptr);           /* config.c */
 
 #ifdef __cplusplus

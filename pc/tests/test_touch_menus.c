@@ -4,9 +4,13 @@
    - no control that shows lies over a screen that takes taps, over another control or off the screen, and BACK is there;
    - a touch does one thing: every point of the menu is a click when lifted there, a scroll when moved up or down (no
      click, no control), a knob or a swipe when moved sideways; a finger on a control never reaches the menu, wherever it
-     slides; a second finger adds nothing; a menu that comes up under a held control gets nothing of that finger. */
+     slides; a second finger adds nothing; a menu that comes up under a held control gets nothing of that finger.
+   Upright (touch.h: the picture above, the deck below; the Duo, an iPad, a tablet, phones): every control lies on the deck inside the safe
+   area and over no other, every one works in every mode, the picture takes taps and the look drag, the deck between the
+   controls nothing; the shape changing under held fingers lets go of all of them; both layouts of the editor are kept. */
 #include <SDL3/SDL.h>
 static int win_w = 640, win_h = 480;
+int touch_upright(int ww, int wh, float* x, float* y, float* k);
 static bool t_size(SDL_Window* w, int* x, int* y) { (void)w; *x = win_w; *y = win_h; return true; }
 #define SDL_GetWindowSize t_size
 #define SDL_GetWindowSizeInPixels t_size
@@ -20,11 +24,15 @@ static int clicks, ups, hdrag;
 float gs_hor_scale(void) { float a = (float)win_w / win_h / (4 / 3.0f); return a > 1 ? a : 1; }
 void gs_window_to_screen(float px, float py, float* x, float* y)
 {
+    float ux, uy, uk;
+    if (touch_upright(win_w, win_h, &ux, &uy, &uk)) { *x = (px - ux) / uk; *y = (py - uy) / uk; return; }
     float a = (float)win_w / win_h, k = a >= 4 / 3.0f ? win_h / 480.0f : win_w / 640.0f;   /* (narrower than 4:3: bars above and below) */
     *x = 320 + (px - win_w / 2.0f) / k; *y = 240 + (py - win_h / 2.0f) / k;
 }
 static void to_win(float x, float y, float* px, float* py)
 {
+    float ux, uy, uk;
+    if (touch_upright(win_w, win_h, &ux, &uy, &uk)) { *px = (ux + x * uk) / win_w; *py = (uy + y * uk) / win_h; return; }
     float a = (float)win_w / win_h, k = a >= 4 / 3.0f ? win_h / 480.0f : win_w / 640.0f;
     *px = ((x - 320) * k + win_w / 2.0f) / win_w; *py = ((y - 240) * k + win_h / 2.0f) / win_h;
 }
@@ -41,6 +49,7 @@ int lang_rtl_text(void) { return rtl; }
 void menu_mouse_event(const void* e) { if (((const SDL_Event*)e)->button.down) clicks++; else ups++; }
 int overlay_covers(float x, float y) { (void)x; (void)y; return 0; }
 int overlay_windows_open(void) { return 0; }
+void overlay_windows_close(void) {}
 void settings_save_later(void) {}
 
 static int fails;
@@ -89,6 +98,114 @@ static void box(const TouchCtl* c, float* x0, float* y0, float* x1, float* y1)
     *x0 = c->x - hw; *x1 = c->x + hw; *y0 = c->y - hh; *y1 = c->y + hh;
 }
 
+static void shape(int w, int h, const float* safe)
+{
+    win_w = w; win_h = h;
+    safe_set(safe[0], safe[1], w - safe[2], h - safe[3]);
+    shape_change();
+}
+
+static void deck_checks(int whole)   /* whole: the default layout */
+{
+    TouchCtl c[TC_N];
+    static const int modes[] = { TM_PLAY, TM_LOOK, TM_CUT, TM_HIDDEN, TM_DPAD, TM_MENU, TM_GMENU };
+    float x0, y0, x1, y1, a0, b0, a1, b1, px, py, t, b;
+    to_win(0, 480, &px, &t); to_win(640, deck.y + deck.h / 2, &py, &b);
+    CHECK(px * win_w >= safe_px[0] - 1 && py * win_w <= win_w - safe_px[2] + 1 && b * win_h <= win_h - safe_px[3] + 1, "the deck is not inside the safe area");
+    to_win(0, 0, &px, &py);
+    CHECK(py * win_h >= safe_px[1] - 1, "the picture is not inside the safe area");
+    for (size_t k = 0; k < SDL_arraysize(modes); k++) {
+        int m = modes[k];
+        mode(m); did();
+        touch_layout_for(c, edge_l(), edge_r(), m);
+        for (int i = 0; i < TC_EDIT_N; i++) {
+            if (i == TC_CLOSE && !touch_live(i)) { CHECK(m != TM_DPAD && m != TM_MENU && m != TM_GMENU, "upright, mode %d: no BACK", m); continue; }
+            CHECK(touch_live(i), "upright, mode %d: control %d is off", m, i);
+            box(&c[i], &x0, &y0, &x1, &y1);
+            CHECK(x0 >= -0.1f && x1 <= 640.1f && y0 >= 480 && y1 <= deck.y + deck.h / 2 + 0.1f, "upright: control %d (%.0f..%.0f, %.0f..%.0f) is not on the deck (480..%.0f)", i, x0, x1, y0, y1, deck.y + deck.h / 2);
+            if (!whole) continue;
+            for (int j = 0; j < i; j++) if (touch_live(j)) {
+                box(&c[j], &a0, &b0, &a1, &b1);
+                CHECK(!(x1 > a0 && x0 < a1 && y1 > b0 && y0 < b1) || (!c[i].h && !c[j].h && hypotf(c[i].x - c[j].x, c[i].y - c[j].y) >= c[i].w + c[j].w), "upright: controls %d and %d overlap", j, i);
+            }
+            DOWN(1, c[i].x, c[i].y);
+            CHECK(held[i] == 1 && any_held() == 1, "upright, mode %d: control %d does not work", m, i);
+            UP(1, c[i].x, c[i].y);
+            CHECK(!any_held(), "upright, mode %d: control %d stays held", m, i);
+            if (i == TC_FKEY) fmenu = 0;
+        }
+        if (!whole) continue;
+        if (m == TM_CUT || m == TM_HIDDEN) {   /* a tap on the picture confirms; one between the controls does nothing */
+            SDL_SetAtomicU32(&bits_until, 0); DOWN(1, 320, 200); UP(1, 320, 200);
+            CHECK(SDL_GetAtomicU32(&bits_until), "upright, mode %d: a tap on the picture does nothing", m);
+            SDL_SetAtomicU32(&bits_until, 0); DOWN(1, 320, c[TC_L1].y); UP(1, 320, c[TC_L1].y);
+            CHECK(!SDL_GetAtomicU32(&bits_until), "upright, mode %d: a tap between the controls confirms", m);
+        }
+        for (int j = 0; j < 3; j++) {   /* the picture, the deck's right half and left half between the controls */
+            float x = j == 1 ? 360 : j == 2 ? 240 : 320, y = j ? c[TC_STICK].y : 240;
+            if (inside(&c[TC_SQUARE], x, y, 8) || inside(&c[TC_STICK], x, y, 8)) continue;
+            did(); look_x = 0;
+            DOWN(1, x, y); slide(1, x, y, x + 40, y);
+            CHECK((look_x != 0) == (m == TM_LOOK && j < 2), "upright, mode %d, part %d: the look area", m, j);
+            CHECK(j == 0 || !gest.st, "upright, mode %d: a finger on the deck is the menu's", m);
+            UP(1, x + 40, y);
+        }
+        did();
+    }
+}
+
+static void turn_checks(void)   /* the Duo turned, folded, unfolded with fingers down */
+{
+    static const struct { int w, h; float safe[4]; } s[] = { { 2853, 2007, { 0, 0, 0, 102 } }, { 2007, 2853, { 0, 0, 0, 102 } }, { 2034, 1398, { 252, 0, 0, 102 } }, { 1398, 2034, { 0, 252, 0, 102 } } };
+    TouchCtl c[TC_N];
+    memset(pos_of, 0, sizeof(pos_of)); g_touch.size = 100;
+    for (int a = 0; a < 4; a++) for (int b = 0; b < 4; b++) if (a != b) {
+        what = "turned";
+        shape(s[a].w, s[a].h, s[a].safe);
+        CHECK(up == (a & 1), "shape %d: upright %d", a, up);
+        mode(TM_PLAY); did();
+        touch_layout_for(c, edge_l(), edge_r(), TM_PLAY);
+        DOWN(1, c[TC_STICK].x, c[TC_STICK].y); slide(1, c[TC_STICK].x, c[TC_STICK].y, c[TC_STICK].x + 60, c[TC_STICK].y);
+        DOWN(2, c[TC_R1].x, c[TC_R1].y);
+        CHECK(any_held() == 2 && stick_dx > 0.5f, "%d: stick and R1 are not held", a);
+        shape(s[b].w, s[b].h, s[b].safe);
+        CHECK(!any_held() && stick_dx == 0, "%d to %d: still held", a, b);
+        slide(1, 100, 200, 300, 300);
+        CHECK(!any_held() && stick_dx == 0, "%d to %d: the old finger does something", a, b);
+        UP(1, 300, 300); UP(2, 300, 300);
+        touch_layout_for(c, edge_l(), edge_r(), TM_PLAY);
+        DOWN(1, c[TC_CROSS].x, c[TC_CROSS].y);
+        CHECK(held[TC_CROSS] == 1, "%d to %d: the buttons do not work", a, b);
+        UP(1, c[TC_CROSS].x, c[TC_CROSS].y);
+        mode(TM_MENU); did();   /* a finger on a menu's row */
+        DOWN(1, 300, 300); shape(s[a].w, s[a].h, s[a].safe); UP(1, 300, 300);
+        CHECK(!did().click, "%d to %d: a finger from before the turn clicked", b, a);
+        DOWN(1, 300, 300); UP(1, 300, 300);
+        CHECK(did().click == 1, "%d to %d: a tap does not click", b, a);
+    }
+    {   /* the editor: each shape its own places, both in recvx.ini */
+        FILE* f = tmpfile();
+        char l[128], k[64], v[64];
+        float dx, dy, sx;
+        shape(s[0].w, s[0].h, s[0].safe); place(TC_CROSS, 300, 100); sx = pos[TC_CROSS].x;
+        shape(s[1].w, s[1].h, s[1].safe); CHECK(!pos[TC_CROSS].set, "a place of the sideways layout is on the deck");
+        place(TC_CROSS, 300, 700); resize(TC_CROSS, 150);
+        touch_layout(c, 0, 640); dx = c[TC_CROSS].x; dy = c[TC_CROSS].y;
+        CHECK(fabsf(dx - 300) < 0.5f && fabsf(dy - 700) < 0.5f, "the deck's CROSS is at %.0f %.0f", dx, dy);
+        place(TC_L2, 100, 200); touch_layout(c, 0, 640);
+        CHECK(c[TC_L2].y - c[TC_L2].h / 2 >= 479.9f, "a control dragged onto the picture");
+        touch_ini_write(f); rewind(f); memset(pos_of, 0, sizeof(pos_of));
+        while (fgets(l, sizeof(l), f)) if (sscanf(l, "%63s = %63[^\n]", k, v) == 2) touch_ini_line(k, v);
+        fclose(f);
+        touch_layout(c, 0, 640);
+        CHECK(fabsf(c[TC_CROSS].x - dx) < 0.5f && fabsf(c[TC_CROSS].y - dy) < 0.5f && pos[TC_CROSS].scale == 150 && fabsf(pos_of[0][TC_CROSS].x - sx) < 0.001f && pos_of[0][TC_CROSS].scale == 100, "the layouts read back differ");
+        memset(pos_of, 0, sizeof(pos_of));
+    }
+    /* no upright layout: Touch Controls off, a nearly square window, a wide one */
+    g_touch.mode = 0; shape(2007, 2853, s[1].safe); CHECK(!up, "upright with the controls off"); g_touch.mode = 1;
+    shape(1000, 1010, (float[4]){ 0 }); CHECK(!up, "a square window is upright");
+}
+
 static void top_check(const TouchCtl* c)   /* the frame rate and ping (overlay.cpp) lie over no control */
 {
     float x0, y0, x1, y1, x = edge_l() + touch_top_mid() * (edge_r() - edge_l());
@@ -108,9 +225,9 @@ static void layout_checks(int m)
     for (int i = 0; i < TC_LOOK; i++) {
         if (!touch_live(i)) continue;
         box(&c[i], &x0, &y0, &x1, &y1);
-        CHECK(!(x1 > 0 && x0 < 640 && y1 > TOUCH_MENU_TOP + 0.01f), "control %d (%.0f..%.0f, %.0f..%.0f) lies over the menu", i, x0, x1, y0, y1);
-        CHECK(x0 >= l - 9 && x1 <= r + 9 && y0 >= -1 && y1 <= 481, "control %d (%.0f..%.0f, %.0f..%.0f) is off the screen %.0f..%.0f", i, x0, x1, y0, y1, l, r);
-        for (int k = 0; k < i; k++) if (touch_live(k)) {
+        CHECK(up || !(x1 > 0 && x0 < 640 && y1 > TOUCH_MENU_TOP + 0.01f), "control %d (%.0f..%.0f, %.0f..%.0f) lies over the menu", i, x0, x1, y0, y1);
+        CHECK(up || (x0 >= l - 9 && x1 <= r + 9 && y0 >= -1 && y1 <= 481), "control %d (%.0f..%.0f, %.0f..%.0f) is off the screen %.0f..%.0f", i, x0, x1, y0, y1, l, r);
+        if (!up) for (int k = 0; k < i; k++) if (touch_live(k)) {
             box(&c[k], &a0, &b0, &a1, &b1);
             CHECK(!(x1 > a0 + 0.1f && x0 < a1 - 0.1f && y1 > b0 + 0.1f && y0 < b1 - 0.1f), "controls %d and %d overlap", k, i);
         }
@@ -146,6 +263,7 @@ static void touch_checks(int m)
     CHECK(!d.click && !d.scroll && !d.ctl, "two fingers pressed something");
     /* every control: held and slid across the whole menu and back, it is that control's alone */
     for (int i = 0; i < TC_LOOK; i++) if (touch_live(i) && i != TC_FKEY) {
+        if (up && (pos[TC_CLOSE].set || pos[TC_CROSS].set || pos[TC_STICK].set) && hit_as(c[i].x, c[i].y, 1) != i) continue;   /* (a control the player placed lies there) */
         DOWN(1, c[i].x, c[i].y); d = did();
         CHECK(d.ctl == 1 && held[i] == 1 && !d.click, "control %d is not held by a finger on it", i);
         CHECK(d.right == (i == TC_CLOSE), "control %d: BACK %d", i, d.right);
@@ -173,24 +291,32 @@ int main(void)
         { "Duo unfolded", 2853, 2007, { 0, 0, 0, 102 } }, { "Duo unfolded, upright", 2007, 2853, { 0, 0, 0, 102 } },
         { "Duo folded, camera left", 2034, 1398, { 252, 0, 0, 102 } }, { "Duo folded, camera right", 2034, 1398, { 0, 0, 252, 102 } }, { "iPhone 13", 2532, 1170, { 141, 0, 141, 63 } },
         { "20:9 phone", 2400, 1080, { 0 } }, { "16:9 small phone", 1136, 640, { 0 } }, { "square foldable", 2176, 1812, { 0 } }, { "taller than wide", 1080, 1300, { 0 } },
-        { "iPad", 2732, 2048, { 0, 0, 0, 40 } }, { "16:10 tablet", 2560, 1600, { 0 } }, { "4:3", 640, 480, { 0 } } };
+        { "iPad", 2732, 2048, { 0, 0, 0, 40 } }, { "16:10 tablet", 2560, 1600, { 0 } }, { "4:3", 640, 480, { 0 } },
+        { "Duo folded, upright", 1398, 2034, { 0, 252, 0, 102 } }, { "iPad, upright", 2048, 2732, { 0, 0, 0, 40 } }, { "16:10 tablet, upright", 1600, 2560, { 0 } },
+        { "20:9 phone, upright", 1080, 2400, { 0 } }, { "iPhone 13, upright", 1170, 2532, { 0, 141, 0, 102 } } };
     static const char* const saved[][2] = { { NULL }, { "touch_pos_stick", "0.35 0.55 100 1" }, { "touch_pos_close", "0.50 0.50 200 1" }, { "touch_pos_cross", "0.60 0.95 200 1" } };
     static const int sizes[] = { 50, 80, 100, 130 };
     char t[128];
     avail = 1;
     for (size_t i = 0; i < SDL_arraysize(dev); i++) for (int s = 0; s < 4; s++) for (size_t p = 0; p < SDL_arraysize(saved); p++) for (int m = 0; m < 2; m++) {
         int md = m ? TM_GMENU : TM_MENU;
-        win_w = dev[i].w; win_h = dev[i].h;
         g_touch.size = sizes[s];
-        memset(pos, 0, sizeof(pos));
-        if (saved[p][0]) touch_ini_line(saved[p][0], saved[p][1]);
-        safe_set(dev[i].safe[0], dev[i].safe[1], win_w - dev[i].safe[2], win_h - dev[i].safe[3]);
+        memset(pos_of, 0, sizeof(pos_of));
+        if (saved[p][0]) {
+            char deck_key[64];
+            touch_ini_line(saved[p][0], saved[p][1]);
+            snprintf(deck_key, sizeof(deck_key), "touch_deck_%s", saved[p][0] + 10);
+            touch_ini_line(deck_key, saved[p][1]);
+        }
+        shape(dev[i].w, dev[i].h, dev[i].safe);
         snprintf(t, sizeof(t), "%s, size %d, layout %d, %s", dev[i].name, sizes[s], (int)p, m ? "the game's menu" : "our menu");
         what = t;
         rtl = p == 1;   /* (BACK at the other end) */
         mode(md);
+        if (up) { deck_checks(!p); mode(md); did(); }
         layout_checks(md);
         touch_checks(md);
+        if (up && p) continue;   /* (the player's own overlaps) */
         /* a menu comes up under a walking thumb, and goes again */
         mode(TM_PLAY); did();
         {
@@ -215,7 +341,7 @@ int main(void)
         }
     }
     /* the app goes to the background under a walking thumb: the stick is let go, also if the finger's end never comes */
-    what = "background"; memset(pos, 0, sizeof(pos)); g_touch.size = 100; win_w = 2853; win_h = 2007; safe_set(0, 0, win_w, win_h);
+    what = "background"; memset(pos_of, 0, sizeof(pos_of)); g_touch.size = 100; shape(2853, 2007, (float[4]){ 0 });
     mode(TM_PLAY); did();
     {
         TouchCtl c[TC_N];
@@ -230,7 +356,8 @@ int main(void)
         CHECK(!any_held(), "held after it");
     }
     /* a gamepad plays (Auto), or the controls are off: nothing of ours over our menus (the game's keep BACK), and a tap still clicks */
-    what = "no pad"; memset(pos, 0, sizeof(pos)); g_touch.size = 100; rtl = 0; win_w = 2853; win_h = 2007; safe_set(0, 0, win_w, win_h);
+    turn_checks();
+    what = "no pad"; memset(pos_of, 0, sizeof(pos_of)); g_touch.size = 100; rtl = 0; shape(2853, 2007, (float[4]){ 0 });
     for (int off = 0; off < 2; off++) for (int m = 0; m < 2; m++) {
         int n = 0;
         real_plays = !off; g_touch.mode = !off;

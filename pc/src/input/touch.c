@@ -80,7 +80,10 @@ static float twin_x, twin_y;
 
 /* the player's layout (the editor, recvx.ini): set = moved, resized or hidden; x, y parts of the screen (0..1) */
 typedef struct { float x, y; int scale, hide, set; } TouchPos;
-static TouchPos pos[TC_EDIT_N];
+static TouchPos pos_of[2][TC_EDIT_N];  /* sideways, upright (parts of the deck) */
+static volatile int up;                /* the upright layout (touch.h), as of the last shape_change */
+static TouchCtl deck;                  /* its lower part, 2D space */
+#define pos pos_of[up]
 static const char* const pos_name[TC_EDIT_N] = { "stick", "cross", "circle", "square", "triangle", "l1", "r1", "l2", "r2", "r3",
                                                  "start", "select", "f", "close" };
 static volatile int editing, edit_req;   /* edit_req: touch_edit_begin (any thread), opened by touch_pump */
@@ -168,19 +171,72 @@ static float edge_r(void) { return 320.0f + 320.0f * gs_hor_scale(); }
 
 /* the screen's rounded corners, camera and home bar, 2D units from each edge (left, top, right, bottom): the controls stay
    clear of them. iOS only (touch_pump; a test's RECVX_TOUCH_SAFE), else 0: Android's app has the whole screen and the player's editor */
-static float safe_in[4];
+static float safe_in[4], safe_px[4];   /* (safe_px: the same edges in window pixels) */
 static void keep_in(TouchCtl* c, float l, float r, float top, float bot)   /* a control the player placed (on another screen) */
 {
     float hw = c->h ? c->w / 2 : c->w, hh = c->h ? c->h / 2 : c->w;
-    if (safe_in[0] + safe_in[1] + safe_in[2] + safe_in[3] <= 0) return;
+    if (!up && safe_in[0] + safe_in[1] + safe_in[2] + safe_in[3] <= 0) return;
     if (c->x > r - hw) c->x = r - hw;
     if (c->x < l + hw) c->x = l + hw;
     if (c->y > bot - hh) c->y = bot - hh;
     if (c->y < top + hh) c->y = top + hh;
 }
 
+int touch_upright(int ww, int wh, float* x, float* y, float* k)
+{
+    if (!touch_available() || !g_touch.mode || wh <= ww) return 0;
+    *x = safe_px[0]; *y = safe_px[1];
+    *k = (ww - safe_px[0] - safe_px[2]) / 640.0f;
+    return *k > 0 && (wh - safe_px[1] - safe_px[3]) / *k >= 480 + UPRIGHT_MIN_DECK;
+}
+int touch_upright_now(void) { return up; }
+int touch_deck(TouchCtl* d)
+{
+    *d = deck;
+    return !up ? 0 : editing || shown() ? 2 : 1;
+}
+
+/* the area the player's places are parts of: the screen, or the deck */
+static TouchCtl area(float l, float r) { return up ? deck : (TouchCtl){ (l + r) / 2, 240, r - l, 480 }; }
+
+static void own_places(TouchCtl* c, float l, float r, float top, float bot)
+{
+    TouchCtl a = area(edge_l(), edge_r());
+    for (int i = 0; i < TC_EDIT_N; i++)
+        if (pos[i].set) {
+            float k = pos[i].scale / 100.0f;
+            c[i].x = a.x + (pos[i].x - 0.5f) * a.w; c[i].y = a.y + (pos[i].y - 0.5f) * a.h;
+            c[i].w *= k; c[i].h *= k;
+            keep_in(&c[i], l, r, top, bot);
+        }
+}
+
+/* The controls on the deck, one line each: x from its left or right edge or its middle, y up from its bottom, of a DECK_H high
+   layout that is made as large as the deck allows ("Size" 100%; more than fits is not given). What a taller deck leaves is free
+   at its top, away from the thumbs. */
+#define DECK_H 366.0f
+static void deck_layout(TouchCtl* c, int own)
+{
+    float l = deck.x - deck.w / 2, r = deck.x + deck.w / 2, m = deck.x, bot = deck.y + deck.h / 2, top = deck.y - deck.h / 2;
+    float fit = deck.h / DECK_H < 1.25f ? deck.h / DECK_H : 1.25f, s = fit * g_touch.size / 100.0f;
+    if (s > fit) s = fit;
+#define AT(i, X, Y, W, H) c[i] = (TouchCtl){ X, bot - (Y) * s, (W) * s, (H) * s }
+    AT(TC_L2, l + 66 * s, 338, 96, 38);        AT(TC_SELECT, m - 56 * s, 338, 88, 34);
+    AT(TC_R2, r - 66 * s, 338, 96, 38);        AT(TC_START, m + 56 * s, 338, 88, 34);
+    AT(TC_L1, l + 66 * s, 282, 96, 38);        AT(TC_R1, r - 66 * s, 282, 96, 38);
+    AT(TC_STICK, l + 130 * s, 126, 84, 0);     AT(TC_CLOSE, m, 232, 104, 38);
+    AT(TC_TRIANGLE, r - 126 * s, 188, 34, 0);  AT(TC_CROSS, r - 126 * s, 64, 34, 0);
+    AT(TC_SQUARE, r - 188 * s, 126, 34, 0);    AT(TC_CIRCLE, r - 64 * s, 126, 34, 0);
+    AT(TC_FKEY, m - 38 * s, 46, 25, 0);        AT(TC_R3, m + 38 * s, 46, 25, 0);
+    if (own) own_places(c, l, r, top, bot);
+    for (int i = 0; i < 4; i++) AT(TC_F1 + i, m, 226 - 46 * i, 250, 38);
+#undef AT
+    c[TC_LOOK] = deck;   /* (hit_as: the picture too, and the deck's half without the stick) */
+}
+
 static void layout(TouchCtl* c, float l, float r, int own)   /* own: the player's places */
 {
+    if (up) { deck_layout(c, own); return; }
     float s = g_touch.size / 100.0f, o = 52 * s, b = 24 * s, fx, fy, sy, y2, l0 = l, r0 = r, top = safe_in[1], bot = 480 - safe_in[3];
     l += safe_in[0]; r -= safe_in[2];
     /* clear of the HUD (overlay.cpp hud_draw: the weapon circle or the bar of either style in a bottom corner, up to about
@@ -203,13 +259,7 @@ static void layout(TouchCtl* c, float l, float r, int own)   /* own: the player'
     PILL(TC_SELECT, l + 124 * s, top + 30 * s, 76 * s, 30 * s);
     CIRC(TC_FKEY, r - 140 * s, top + 30 * s, 20 * s);   /* (beside Start: the F windows open at the left) */
     PILL(TC_CLOSE, r - 62 * s, bot - 36 * s, 96 * s, 34 * s);   /* (the game's menus only, where no HUD shows) */
-    for (int i = 0; i < TC_EDIT_N; i++)
-        if (own && pos[i].set) {
-            float k = pos[i].scale / 100.0f;
-            c[i].x = l0 + pos[i].x * (r0 - l0); c[i].y = pos[i].y * 480;
-            c[i].w *= k; c[i].h *= k;
-            keep_in(&c[i], l, r, top, bot);
-        }
+    if (own) own_places(c, l, r, top, bot);
     {   /* the F list below the F key (above it in the lower half), inside the screen */
         float x = c[TC_FKEY].x, d = c[TC_FKEY].y > 240 ? -1.0f : 1.0f;
         if (x > r - 112 * s) x = r - 112 * s;
@@ -245,7 +295,7 @@ void touch_layout_for(TouchCtl* c, float l, float r, int m)
     static const int set[] = { TC_STICK, TC_CROSS, TC_CIRCLE, TC_FKEY, TC_CLOSE };
     float w, al = l + safe_in[0], ar = r - safe_in[2];
     layout(c, l, r, 1);
-    if (!tap_menu(m) && m != TM_DPAD) return;
+    if (up || (!tap_menu(m) && m != TM_DPAD)) return;   /* (upright: the deck lies over nothing) */
     if (!(w = strip(l, r)) || m == TM_DPAD) {
         float bw = 84, h = 28, y = safe_in[1] + 5 + h / 2;
         if (y > TOUCH_MENU_TOP - h / 2) y = TOUCH_MENU_TOP - h / 2;
@@ -274,19 +324,21 @@ void touch_layout_for(TouchCtl* c, float l, float r, int m)
 
 /* which controls take a touch now. full: the whole pad (shown, or a finger is landing, which shows it); else only the
    game's menus' CROSS, CIRCLE and BACK (Auto while a gamepad plays). An overlay window open: only the F key. A screen that
-   takes taps: BACK, and with room beside it the stick, CROSS, CIRCLE and the F key (touch_layout_for). */
+   takes taps: BACK, and with room beside it the stick, CROSS, CIRCLE and the F key (touch_layout_for). Upright: all of it, always, as
+   a controller in the hand (in a menu, a cutscene or a door too), BACK where there is a step back. */
 
 static int live_as(int i, int m, int full)
 {
     int g = m == TM_GMENU, tap = tap_menu(m), list = fmenu && i >= TC_F1 && i <= TC_FEDIT, room;
     if (editing || !touch_available() || !g_touch.mode) return 0;
     room = tap && strip(edge_l(), edge_r()) > 0;
-    if (i == TC_CLOSE && pad_game_input_enabled() && (tap || m == TM_DPAD))   /* (hidden by the player: only where CIRCLE goes back) */
+    if (i == TC_CLOSE && !up && pad_game_input_enabled() && (tap || m == TM_DPAD))   /* (hidden by the player: only where CIRCLE goes back) */
         return has_back && (full || g) && !(pos[i].set && pos[i].hide && room);
     if (i < TC_EDIT_N && pos[i].set && pos[i].hide) return 0;
     if (fmenu && !list && i != TC_FKEY && i != TC_STICK && shown()) return 0;   /* (the F list lies there) */
-    if (!full) return g && room && pad_game_input_enabled() && (i == TC_CROSS || i == TC_CIRCLE);
+    if (!full) return g && !up && room && pad_game_input_enabled() && (i == TC_CROSS || i == TC_CIRCLE);
     if (!pad_game_input_enabled()) return i == TC_FKEY || list;
+    if (up) return i == TC_CLOSE ? has_back && (tap || m == TM_DPAD) : i == TC_LOOK ? m == TM_LOOK : i < TC_EDIT_N || list;
     if (m == TM_DPAD) return i == TC_STICK || (i >= TC_CROSS && i <= TC_TRIANGLE) || i == TC_FKEY || list;
     if (m != TM_MENU && m != TM_PLAY && m != TM_LOOK && !g) return 0;
     if (i >= TC_F1 && i <= TC_FEDIT) return fmenu;
@@ -309,15 +361,16 @@ static int hit_as(float x, float y, int full)
     touch_layout_for(c, edge_l(), edge_r(), m);
     for (int i = TC_N - 1; i >= 0; i--)   /* (the F list, the F key and the buttons before the stick and the look area) */
         if (live_as(i, m, full) && i != TC_STICK && i != TC_LOOK && inside(&c[i], x, y, 6 * g_touch.size / 100.0f) &&
-            !(tap && !(i >= TC_F1 && i <= TC_FEDIT) && x > 0 && x < 640 && y > TOUCH_MENU_TOP)) return i;   /* (never over a row, however near) */
+            !(up ? y < 480 : tap && !(i >= TC_F1 && i <= TC_FEDIT) && x > 0 && x < 640 && y > TOUCH_MENU_TOP)) return i;   /* (never over a row, however near) */
     if (live_as(TC_STICK, m, full)) {
         float dx = x - c[TC_STICK].x, dy = y - c[TC_STICK].y, r = c[TC_STICK].w * 1.4f;
-        if (dx * dx + dy * dy <= r * r) return tap && x > 0 && x < 640 ? -1 : TC_STICK;
+        if (dx * dx + dy * dy <= r * r && !(up && y < 480)) return tap && !up && x > 0 && x < 640 ? -1 : TC_STICK;
         /* floating, in play: anywhere on the stick's side (45% of the width), below the top row */
         left = c[TC_STICK].x < (edge_l() + edge_r()) / 2;
-        if (!g_touch.stick && !tap && m != TM_MENU && m != TM_GMENU && m != TM_DPAD && y > 60 * g_touch.size / 100.0f &&
+        if (!g_touch.stick && !tap && m != TM_MENU && m != TM_GMENU && m != TM_DPAD && y > (up ? c[TC_L1].y + c[TC_L1].h : 60 * g_touch.size / 100.0f) &&
             (left ? x < edge_l() + (edge_r() - edge_l()) * 0.45f : x > edge_r() - (edge_r() - edge_l()) * 0.45f)) return TC_STICK;
     }
+    if (up && live_as(TC_LOOK, m, full)) return y < 480 || (x < deck.x) != (c[TC_STICK].x < deck.x) ? TC_LOOK : -1;
     if (live_as(TC_LOOK, m, full) && inside(&c[TC_LOOK], x, y, 0)) return TC_LOOK;
     return -1;
 }
@@ -472,6 +525,7 @@ static void finger_down(SDL_FingerID id, float x, float y, float wx, float wy)
     if (!f) return;
     f->id = id; f->x = x; f->y = y;
     c = f->ctl = hit_as(x, y, 1);
+    if (c < 0 && up && y >= 480) { f->ctl = -4; return; }   /* (the deck between its controls: nothing) */
     if (c < 0 && tap_menu(m) && pad_game_input_enabled()) { gest_down(id, x, y, wx, wy); return; }
     if (c < 0 && g_touch.mode && m != TM_MENU && m != TM_PLAY && m != TM_LOOK && m != TM_GMENU && m != TM_DPAD && pad_game_input_enabled()) {   /* no pad: a tap confirms or skips */
         f->ctl = -2;
@@ -490,7 +544,7 @@ static void finger_down(SDL_FingerID id, float x, float y, float wx, float wy)
         stick_by = stick_floating ? y : l[TC_STICK].y;
         stick_to(x, y);
     } else if (c != TC_LOOK && g_touch.vibrate) vibrate(0.5f, 18);
-    if (c == TC_FKEY) fmenu = !fmenu;
+    if (c == TC_FKEY) { if (overlay_windows_open()) { overlay_windows_close(); fmenu = 0; } else fmenu = !fmenu; }   /* (its list may lie under the window) */
     if (c >= TC_F1 && c <= TC_F3) { push_hotkey(B_SETTINGS + c - TC_F1); fmenu = 0; }
     if (c == TC_FEDIT) {   /* the editor; in play over the PAUSE menu, so the game waits (its press read before the editor
                               takes the input) */
@@ -555,16 +609,34 @@ static void finger_up(SDL_FingerID id, int cancelled)
 
 /* another kind of screen came up (a menu over the game, the game after it): what the fingers hold is let go, and each does
    nothing more until it is lifted, so a thumb that walked does not go on in the menu */
-static void mode_change(void)
+static void let_go(void)
 {
-    static int was;
-    int m = cur_mode(), now = m == TM_DPAD ? 2 : tap_menu(m);
-    if (now == was) return;
-    was = now;
     for (int i = 0; i < 10; i++)
         if (fingers[i].id && fingers[i].ctl >= 0) { if (held[fingers[i].ctl]) held[fingers[i].ctl]--; fingers[i].ctl = -4; }
     if (!held[TC_STICK]) stick_dx = stick_dy = 0;
     if (gest.st) { if (gest.st == G_HOLD) button(0); gest.st = G_SPENT; }
+}
+static void mode_change(void)
+{
+    static int was;
+    int m = cur_mode(), now = m == TM_DPAD ? 2 : tap_menu(m);
+    if (now != was) let_go();
+    was = now;
+}
+
+/* the window's shape: turned, folded, unfolded, resized. What the fingers held is let go, as when a menu comes up */
+static void shape_change(void)
+{
+    static int ow, oh;
+    float x, y, k = 1, h;
+    int w = 0, wh = 0, u;
+    SDL_GetWindowSizeInPixels(g_window, &w, &wh);
+    u = touch_upright(w, wh, &x, &y, &k);
+    if (u) { h = (wh - safe_px[1] - safe_px[3]) / k - 480; deck = (TouchCtl){ 320, 480 + h / 2, 640, h }; }
+    if (w == ow && wh == oh && u == up) return;
+    if (ow) { let_go(); memset(&ed, 0, sizeof(ed)); sel = -1; }
+    if (u != up) host_log("touch: %s layout, window %dx%d\n", u ? "upright" : "sideways", w, wh);
+    ow = w; oh = wh; up = u;
 }
 
 static void release_all(void)   /* (the editor opens, the app goes to the background: nothing stays held) */
@@ -584,19 +656,18 @@ static float clampf(float v, float lo, float hi) { return v < lo ? lo : v > hi ?
 
 static void own(int i)   /* the control's place becomes the player's (from where it is now) */
 {
-    TouchCtl c[TC_N];
-    float l = edge_l(), r = edge_r();
+    TouchCtl c[TC_N], a = area(edge_l(), edge_r());
     if (pos[i].set) return;
-    touch_layout(c, l, r);
-    pos[i] = (TouchPos){ (c[i].x - l) / (r - l), c[i].y / 480, 100, 0, 1 };
+    touch_layout(c, edge_l(), edge_r());
+    pos[i] = (TouchPos){ (c[i].x - a.x) / a.w + 0.5f, (c[i].y - a.y) / a.h + 0.5f, 100, 0, 1 };
 }
 
 static void place(int i, float x, float y)
 {
-    float l = edge_l(), r = edge_r();
+    TouchCtl a = area(edge_l(), edge_r());
     own(i);
-    pos[i].x = clampf((x - l) / (r - l), 0, 1);
-    pos[i].y = clampf(y / 480, 0, 1);
+    pos[i].x = clampf((x - a.x) / a.w + 0.5f, 0, 1);
+    pos[i].y = clampf((y - a.y) / a.h + 0.5f, 0, 1);
 }
 
 static void resize(int i, int scale)
@@ -713,17 +784,20 @@ int touch_ini_line(const char* key, const char* value)
 {
     float x, y;
     int s, shown_;
-    if (strncmp(key, "touch_pos_", 10)) return 0;
+    int d = !strncmp(key, "touch_deck_", 11);
+    if (!d && strncmp(key, "touch_pos_", 10)) return 0;
     for (int i = 0; i < TC_EDIT_N; i++)
-        if (!strcmp(key + 10, pos_name[i]) && sscanf(value, "%f %f %d %d", &x, &y, &s, &shown_) == 4 && isfinite(x) && isfinite(y))   /* (not "nan"/"inf") */
-            pos[i] = (TouchPos){ clampf(x, 0, 1), clampf(y, 0, 1), s < 50 ? 50 : s > 200 ? 200 : s, !shown_, 1 };
+        if (!strcmp(key + 10 + d, pos_name[i]) && sscanf(value, "%f %f %d %d", &x, &y, &s, &shown_) == 4 && isfinite(x) && isfinite(y))   /* (not "nan"/"inf") */
+            pos_of[d][i] = (TouchPos){ clampf(x, 0, 1), clampf(y, 0, 1), s < 50 ? 50 : s > 200 ? 200 : s, !shown_, 1 };
     return 1;
 }
 
 void touch_ini_write(void* fp)
 {
-    for (int i = 0; i < TC_EDIT_N; i++)
-        if (pos[i].set) fprintf((FILE*)fp, "touch_pos_%s = %.4f %.4f %d %d\n", pos_name[i], pos[i].x, pos[i].y, pos[i].scale, !pos[i].hide);
+    for (int d = 0; d < 2; d++) for (int i = 0; i < TC_EDIT_N; i++) {
+        const TouchPos* p = &pos_of[d][i];
+        if (p->set) fprintf((FILE*)fp, "touch_%s_%s = %.4f %.4f %d %d\n", d ? "deck" : "pos", pos_name[i], p->x, p->y, p->scale, !p->hide);
+    }
 }
 
 /* ---------------------------------------------------------------- events */
@@ -830,7 +904,7 @@ int touch_event(const void* ev)
            when the finger lands on a control, or anywhere in play (the touch shows the pad, so it counts as shown) */
         if (d) {
             to_screen(px * k, py * k, &x, &y);
-            twin_pad = pad_game_input_enabled() && (tap_menu(m) || (g_touch.mode && (m == TM_PLAY || m == TM_LOOK || hit_as(x, y, 1) >= 0)));
+            twin_pad = pad_game_input_enabled() && (tap_menu(m) || (up && y >= 480) || (g_touch.mode && (m == TM_PLAY || m == TM_LOOK || hit_as(x, y, 1) >= 0)));
             if (!pad_game_input_enabled() && shown() && hit_as(x, y, 1) >= 0 && !overlay_covers(px, py)) twin_pad = 1;   /* (the F key beside an overlay window) */
         }
         if (sim && (d || u)) host_log("touch: frame %llu mouse twin %s at %.0f %.0f: %s\n", (unsigned long long)gs_frame_count(), d ? "down" : "up", px, py, twin_pad ? "swallowed" : "a click");
@@ -975,6 +1049,9 @@ static void push_finger(Uint32 type, int id, float x, float y)
 static void safe_set(float wx0, float wy0, float wx1, float wy1)   /* the safe part of the window, pixels */
 {
     float x0, y0, x1, y1;
+    int w = 0, h = 0;
+    SDL_GetWindowSizeInPixels(g_window, &w, &h);
+    safe_px[0] = wx0; safe_px[1] = wy0; safe_px[2] = w - wx1; safe_px[3] = h - wy1;   /* (first: upright they place the picture) */
     gs_window_to_screen(wx0, wy0, &x0, &y0);
     gs_window_to_screen(wx1, wy1, &x1, &y1);
     safe_in[0] = fmaxf(0, x0 - edge_l()); safe_in[1] = fmaxf(0, y0);
@@ -1013,6 +1090,7 @@ void touch_pump(void)
         SDL_GetWindowSizeInPixels(g_window, &w, &h);
         safe_set(safe_test[0], safe_test[1], w - safe_test[2], h - safe_test[3]);
     }
+    shape_change();
     mode_change();
     if (edit_req && gs_frame_count() >= edit_at) edit_open();
     apply();   /* (quick taps let go) */
@@ -1028,7 +1106,8 @@ void touch_pump(void)
         e = strchr(e + 1, ':');
         id = e ? (int)strtol(e + 1, &e, 10) & 15 : 0;
         if (kind != 'u' && e && *e == ':') { fx[id] = strtof(e + 1, &e); if (*e == ':') fy[id] = strtof(e + 1, &e); }
-        push_finger(kind == 'd' ? SDL_EVENT_FINGER_DOWN : kind == 'm' ? SDL_EVENT_FINGER_MOTION : SDL_EVENT_FINGER_UP, id, fx[id], fy[id]);
+        if (kind == 's') SDL_SetWindowSize(g_window, (int)fx[id], (int)fy[id]);   /* ("f:size:0:w:h": the device turned or unfolded) */
+        else push_finger(kind == 'd' ? SDL_EVENT_FINGER_DOWN : kind == 'm' ? SDL_EVENT_FINGER_MOTION : SDL_EVENT_FINGER_UP, id, fx[id], fy[id]);
         p = e ? e + strcspn(e, ",") : "";
         if (*p == ',') p++;
     }
