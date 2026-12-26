@@ -42,6 +42,9 @@ static int net_startup(void) { return 1; }
 #endif
 
 static sock_t sock = BAD_SOCK;
+#ifndef _WIN32
+static int bound;                       /* its port, kept for a new socket (net_recv) */
+#endif
 static uint64_t rx_us;                  /* net_rx_us */
 static int rx_exact;                    /* net_rx_exact */
 #ifndef _WIN32
@@ -136,6 +139,7 @@ int net_open(int port)
 #endif
         rx_first = 1;
     }
+    bound = net_local_port();
 #endif
     return 1;
 }
@@ -429,6 +433,12 @@ int net_recv(NetAddr* from, void* buf, int cap)
         /* an ICMP error for an earlier send (ECONNREFUSED: a peer not yet listening): skip it */
         while ((n = (int)recvmsg(sock, &mh, 0)) < 0 && ++tries < 64 && (errno == ECONNREFUSED || errno == EHOSTUNREACH || errno == ENETUNREACH))
             mh.msg_namelen = sizeof(a), mh.msg_controllen = sizeof(ctl.b);
+        if (n < 0 && (errno == EPIPE || errno == ENOTCONN || errno == EBADF)) {   /* iOS took the socket while the app slept in the
+                                                                                      background: a new one on the same port */
+            int port = bound;
+            if (net_open(port) != 1) net_open(0);
+            return -1;
+        }
         if (n < 0) return -1;   /* EWOULDBLOCK */
         rx_us = net_us();
         rx_exact = 0;

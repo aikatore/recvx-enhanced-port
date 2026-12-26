@@ -62,6 +62,7 @@ void mobile_init(void)
     SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");   /* back: a key event (Select), not the activity's end */
 #endif
 }
+int mobile_in_background(void) { return SDL_GetAtomicInt(&in_background); }
 void mobile_start(void) { SDL_AddEventWatch(watch, NULL); }
 
 void mobile_pause_gate(void)

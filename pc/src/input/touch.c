@@ -639,8 +639,9 @@ static void shape_change(void)
     ow = w; oh = wh; up = u;
 }
 
-static void release_all(void)   /* (the editor opens: nothing stays held) */
+static void release_all(void)   /* (the editor opens, the app goes to the background: nothing stays held) */
 {
+    if (gest.st == G_HOLD) button(0);
     memset(fingers, 0, sizeof(fingers));
     memset(held, 0, sizeof(held));
     memset(hold_until, 0, sizeof(hold_until));
@@ -821,6 +822,9 @@ int touch_event(const void* ev)
     float x, y;
     if (avail <= 0) return 0;
     switch (e->type) {
+    case SDL_EVENT_WILL_ENTER_BACKGROUND:   /* (the fingers' ends may never come) */
+        release_all();
+        break;
     case SDL_EVENT_GAMEPAD_ADDED:
         if (e->gdevice.which == vid) break;
         for (int i = 0; i < 8; i++)
@@ -969,6 +973,23 @@ int touch_visible(int* mode)
 }
 
 int touch_live(int ctl) { return live(ctl, cur_mode()); }
+
+/* where the frame rate stands at the top (the middle of its window, 0..1 of the screen's width): the screen's middle, or
+   beside it where a control reaches there (a large pad in a window with a camera at its side) */
+float touch_top_mid(void)
+{
+    TouchCtl c[TC_N];
+    float l = edge_l(), r = edge_r(), a = l, b = r, x = 320;
+    touch_layout_for(c, l, r, cur_mode());
+    for (int i = 0; i < TC_LOOK; i++) {
+        float w = c[i].h ? c[i].w / 2 : c[i].w, h = c[i].h ? c[i].h / 2 : c[i].w;
+        if (!touch_live(i) || c[i].y - h > TOUCH_TOP_H) continue;
+        if (c[i].x < 320) a = fmaxf(a, c[i].x + w); else b = fminf(b, c[i].x - w);
+    }
+    if (x > b - TOUCH_TOP_W / 2) x = b - TOUCH_TOP_W / 2;
+    if (x < a + TOUCH_TOP_W / 2) x = a + TOUCH_TOP_W / 2;
+    return (x - l) / (r - l);
+}
 
 int touch_state(int ctl, float* dx, float* dy)
 {

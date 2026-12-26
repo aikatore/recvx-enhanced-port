@@ -88,6 +88,7 @@ static Did did(void)   /* since the last call */
     g_menu_mouse.scroll = 0; g_menu_mouse.swipe = 0; g_menu_mouse.drag = 0; g_menu_mouse.right = 0;
     return d;
 }
+static void to_back(void) { SDL_Event e; SDL_zero(e); e.type = SDL_EVENT_WILL_ENTER_BACKGROUND; touch_event(&e); }
 static void mode(int m) { touch_set_mode(m, 0x4000, 0, 0x2000, 0, 1); mode_change(); }
 
 static void box(const TouchCtl* c, float* x0, float* y0, float* x1, float* y1)
@@ -204,12 +205,22 @@ static void turn_checks(void)   /* the Duo turned, folded, unfolded with fingers
     shape(1000, 1010, (float[4]){ 0 }); CHECK(!up, "a square window is upright");
 }
 
+static void top_check(const TouchCtl* c)   /* the frame rate and ping (overlay.cpp) lie over no control */
+{
+    float x0, y0, x1, y1, x = edge_l() + touch_top_mid() * (edge_r() - edge_l());
+    for (int i = 0; i < TC_LOOK; i++) {
+        if (!touch_live(i)) continue;
+        box(&c[i], &x0, &y0, &x1, &y1);
+        CHECK(!(x1 > x - TOUCH_TOP_W / 2 + 0.1f && x0 < x + TOUCH_TOP_W / 2 - 0.1f && y0 < TOUCH_TOP_H), "control %d (%.0f..%.0f, %.0f..%.0f) lies under the frame rate at %.0f", i, x0, x1, y0, y1, x);
+    }
+}
 static void layout_checks(int m)
 {
     TouchCtl c[TC_N];
     float l = edge_l(), r = edge_r(), x0, y0, x1, y1, a0, b0, a1, b1;
     touch_layout_for(c, l, r, m);
     CHECK(touch_live(TC_CLOSE), "no BACK");
+    top_check(c);
     for (int i = 0; i < TC_LOOK; i++) {
         if (!touch_live(i)) continue;
         box(&c[i], &x0, &y0, &x1, &y1);
@@ -310,6 +321,7 @@ int main(void)
         {
             TouchCtl c[TC_N];
             touch_layout_for(c, edge_l(), edge_r(), TM_PLAY);
+            if (!p) top_check(c);
             if (!p) for (int j = 0; j <= TC_FKEY; j++) for (int k = 0; k < j; k++) {   /* (the default layout) */
                 if (g_touch.size > 100 && !k && j == TC_L1) continue;   /* (130%: L1 touches the top of the stick's ring by 8 units; there is no room) */
                 float x0, y0, x1, y1, a0, b0, a1, b1;
@@ -326,6 +338,21 @@ int main(void)
             Did d = did();
             CHECK(!d.click && !d.ctl && !d.scroll && !d.swipe && d.stick == 0, "a thumb that walked went on in the menu");
         }
+    }
+    /* the app goes to the background under a walking thumb: the stick is let go, also if the finger's end never comes */
+    what = "background"; memset(pos_of, 0, sizeof(pos_of)); g_touch.size = 100; shape(2853, 2007, (float[4]){ 0 });
+    mode(TM_PLAY); did();
+    {
+        TouchCtl c[TC_N];
+        touch_layout_for(c, edge_l(), edge_r(), TM_PLAY);
+        DOWN(1, c[TC_STICK].x, c[TC_STICK].y); slide(1, c[TC_STICK].x, c[TC_STICK].y, c[TC_STICK].x, c[TC_STICK].y - 60);
+        CHECK(held[TC_STICK] == 1 && stick_dy < -0.5f, "the stick does not walk");
+        to_back();
+        CHECK(!any_held() && stick_dx == 0 && stick_dy == 0, "the stick stays held");
+        DOWN(2, c[TC_CROSS].x, c[TC_CROSS].y);
+        CHECK(held[TC_CROSS] == 1, "no touch after it");
+        UP(2, c[TC_CROSS].x, c[TC_CROSS].y); UP(1, 0, 0);
+        CHECK(!any_held(), "held after it");
     }
     /* a gamepad plays (Auto), or the controls are off: nothing of ours over our menus (the game's keep BACK), and a tap still clicks */
     turn_checks();

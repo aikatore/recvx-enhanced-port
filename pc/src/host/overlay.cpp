@@ -1807,8 +1807,10 @@ static void overlay_frame(void)
         wrapped("%s", hint);
         ImGui::End();
     }
+    int tm;
+    bool mid = touch_visible(&tm) && !touch_upright_now();   /* the touch controls have the top corners (START, SELECT, a menu's BACK), upright none */
     if (g_config.show_fps || ping) {
-        ImGui::SetNextWindowPos(ImVec2(ImGui::GetIO().DisplaySize.x - 10, top + 10), ImGuiCond_Always, ImVec2(1, 0));
+        ImGui::SetNextWindowPos(ImVec2(mid ? ImGui::GetIO().DisplaySize.x * touch_top_mid() : ImGui::GetIO().DisplaySize.x - 10, top + (mid ? 2.0f : 10.0f)), ImGuiCond_Always, ImVec2(mid ? 0.5f : 1, 0));
         ImGui::SetNextWindowBgAlpha(0.4f);
         ImGui::Begin(tr("##fps"), nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoInputs |
                                        ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoFocusOnAppearing);

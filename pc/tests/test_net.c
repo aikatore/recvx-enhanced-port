@@ -13,6 +13,7 @@
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
+#include <unistd.h>
 #endif
 #define CHECK(x) do { if (!(x)) { printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #x); return 1; } } while (0)
 
@@ -60,6 +61,19 @@ int main(void)
             for (k = 0; k < 2 && !got; k++) got = net_recv(&me, b, sizeof(b)) == 4 && !memcmp(b, "pong", 4);
             CHECK(got);
         }
+#ifndef _WIN32
+        {   /* the system took the socket away (iOS, the app in the background): the next read opens one on the same port */
+            int was = net_local_port(), fd;
+            for (fd = 3; fd < 256; fd++) {
+                al = sizeof(a);
+                if (!getsockname(fd, (struct sockaddr*)&a, &al) && ntohs(a.sin_port) == was) close(fd);
+            }
+            CHECK(!net_local_port() && net_recv(&me, b, sizeof(b)) == -1 && net_local_port() == was);
+            CHECK(net_send(&me, "back", 4));
+            SDL_Delay(20);
+            CHECK(net_recv(&me, b, sizeof(b)) == 4 && !memcmp(b, "back", 4));
+        }
+#endif
     }
     net_close();
     for (k = 0; k < 3; k++) {   /* start, let the worker finish, stop: its job must be gone */
