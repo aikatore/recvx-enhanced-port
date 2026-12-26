@@ -869,7 +869,7 @@ static void finish(Entry* e)
     }
     t0 = SDL_GetTicksNS() - t0;
     read_ns += e->rns; check_ns += e->cns; upload_ns += t0;
-    spent += t0;
+    spent += t0 ? t0 : 1;   /* (0 says nothing was finished; an Apple chip's clock ticks every 42 ns) */
     if (e->gl && e->n >= (256u << 10)) ns_per_byte += 0.25 * ((double)t0 / (double)e->n - ns_per_byte);
     nloading--;
     nhold -= e->hold;
