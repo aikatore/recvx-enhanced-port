@@ -66,7 +66,7 @@ PlayStation controller does (with the game's KEY CONFIG type A and the default b
 |---|---|---|
 | Stick | left (the ring), or anywhere on the left half in play | moves; beside a menu also its cursor |
 | ✕ ○ □ △ | right | ✕ action / fire / confirm, ○ run / cancel, △ map (fixed cameras) |
-| L1 L2 / R1 R2 | left and right edges, above the stick and the buttons | R1 aims (a tap: on, another: off, see [Aiming](#aiming)), L1 changes the target, L2 aims without auto-aim (the same way), R2 the quick knife |
+| L1 L2 / R1 R2 | left and right edges, above the stick and the buttons | R1 aims (a tap: on, another: off, see [Aiming](#aiming)), L1 changes the target, L2 aims without auto-aim (the same way), R2 the quick knife (the same way) |
 | R3 | left of ✕ | the weapon shortcuts: a tap opens them, another closes them, see [Weapon wheel](#weapon-wheel) |
 | SELECT / START | top corners | the PAUSE menu / the inventory |
 | F | beside START | a list of the F1, F2 and F3 windows (settings, cheats, co-op) and Edit Touch Layout; F again closes the window. F1's last part, Licences, shows the licence texts of the software the app is built with |
@@ -90,8 +90,13 @@ PlayStation controller does (with the game's KEY CONFIG type A and the default b
     or movie, a grab, at death, without a weapon that aims (the lighter), in an F window, when the app goes to the background, when a
     controller is connected or used, and when the screen is turned or folded. It never starts again by itself. While a message
     shows, a tap does not switch it on.
+  - **Quick Knife** (R2; Over Shoulder: L1) works the same way: a tap draws the knife and keeps it up, the stick aims it (down at a
+    crawling zombie or a dog, up, turning), ✕ stabs as often as you like, another tap puts it away and your weapon is back. While
+    aiming with a gun, the tap goes straight to the knife and the next one back to the aimed gun; R1 with the knife out goes to the
+    aimed gun too. Wherever aiming ends by itself, your weapon comes back. A weapon you pick with the knife out (weapon wheel, a tap
+    on the bag upright) comes instead of the one before.
   - It goes on through reloading, a new target, a plain hit and a change of weapon (weapon shortcuts, a tap on the bag upright).
-  - SETTINGS > CONTROLS > TOUCH > Aim: Hold brings back the button that only aims while you hold it.
+  - SETTINGS > CONTROLS > TOUCH > Aim: Hold brings back buttons that only aim (or draw the knife) while you hold them.
 - <a id="weapon-wheel"></a>**Weapon wheel**: tap R3 (it lights up yellow) and the wheel with your
   [weapon shortcuts](USER_GUIDE.md#weapon-shortcuts) stays open in the middle of the picture. Tap a weapon, or push the
   stick towards it: your character takes it and the wheel closes. The box in the middle turns to shortcuts 5-8 and back.

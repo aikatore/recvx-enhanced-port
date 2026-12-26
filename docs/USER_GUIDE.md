@@ -146,7 +146,7 @@ The title menu has **LOAD GAME**, **NEW GAME**, **OPTION**, **EXTRA**, **MULTIPL
 Everything can be rebound ([Rebinding](#rebinding)). The tables show the defaults with the game's
 KEY CONFIG type A; other types move the game's actions between the PS2 buttons. On Android,
 iPhone and iPad an on-screen pad plays without a controller ([ANDROID.md](ANDROID.md#touch-controls)); how visible it
-is: SETTINGS > CONTROLS > TOUCH, Opacity and Style (Outline or Filled). There the aim button is a toggle: tap it to aim, tap it again or
+is: SETTINGS > CONTROLS > TOUCH, Opacity and Style (Outline or Filled). There the aim button (and Quick Knife) is a toggle: tap it to aim, tap it again or
 press run to stop (Aim: Hold brings back holding it).
 
 ### Fixed cameras (the original view)
@@ -237,7 +237,8 @@ aim (that is how Aim + Triangle works).
 ### Quick knife
 
 Hold the quick-knife key (Space, the right trigger) to draw the knife without the inventory; let go
-to get your weapon back.
+to get your weapon back. With the touch controls a tap keeps it out and another puts it away
+([ANDROID.md](ANDROID.md#aiming)).
 
 ### Weapon shortcuts
 

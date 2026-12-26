@@ -79,6 +79,8 @@ static Finger fingers[10];
 static int held[TC_N];
 static Uint64 hold_until[TC_N];       /* a quick tap stays down this long (ms), so a game frame sees it */
 static volatile unsigned aim_ctls;    /* the controls that aim now, a bit each (touch_aim_set, game thread) */
+static volatile unsigned aim_knives;  /* ... those that draw the quick knife */
+static int aim_was;                   /* the aim button that was on as the knife's was tapped, 0 none (atomic) */
 static volatile int aim_pause;        /* the weapon comes down for a moment (touch_aim_pause, game thread) */
 static int aim_ctl;                   /* the one a tap left on (TC_*), 0 none (atomic) */
 static volatile unsigned wheel_ctls, wheel_page;   /* the controls that open the weapon wheel, and turn its page (touch_wheel_set, game thread) */
@@ -471,9 +473,18 @@ static void stick_to(float x, float y)
 int touch_aim_on(void) { return __atomic_load_n(&aim_ctl, __ATOMIC_RELAXED); }
 void touch_aim_off(const char* why)
 {
+    __atomic_store_n(&aim_was, 0, __ATOMIC_RELAXED);
     if (__atomic_exchange_n(&aim_ctl, 0, __ATOMIC_RELAXED) && sim) host_log("touch: frame %llu aim off (%s)\n", (unsigned long long)gs_frame_count(), why);
 }
-void touch_aim_set(unsigned ctls) { aim_ctls = ctls; }
+int touch_knife_on(void) { return aim_knives >> touch_aim_on() & 1; }
+void touch_knife_off(const char* why)
+{
+    int was = __atomic_exchange_n(&aim_was, 0, __ATOMIC_RELAXED);
+    if (!touch_knife_on()) return;
+    __atomic_store_n(&aim_ctl, was, __ATOMIC_RELAXED);
+    if (sim) host_log("touch: frame %llu knife off, aim %d (%s)\n", (unsigned long long)gs_frame_count(), was, why);
+}
+void touch_aim_set(unsigned ctls, unsigned knives) { aim_ctls = ctls; aim_knives = knives; }
 void touch_aim_pause(int on) { aim_pause = on; }
 
 int touch_wheel_open(void) { return __atomic_load_n(&wheel_ctl, __ATOMIC_RELAXED); }
@@ -678,9 +689,13 @@ static void finger_down(SDL_FingerID id, float x, float y, float wx, float wy)
     }
     if (c < 0) return;
     if (g_touch.aim && (aim_ctls >> c & 1)) {   /* aim, a toggle: the finger has nothing more to do */
-        int on = touch_aim_on() != c;
+        int cur = touch_aim_on(), on = cur != c;
         f->ctl = -4;
-        __atomic_store_n(&aim_ctl, on ? c : 0, __ATOMIC_RELAXED);
+        if (!on && touch_knife_on()) touch_knife_off("its button");   /* (back to the gun, aimed if it was) */
+        else {
+            __atomic_store_n(&aim_was, (aim_knives >> c & 1) && !touch_knife_on() ? cur : 0, __ATOMIC_RELAXED);
+            __atomic_store_n(&aim_ctl, on ? c : 0, __ATOMIC_RELAXED);
+        }
         hold_until[c] = on ? SDL_GetTicks() + 70 : 0;
         if (sim) host_log("touch: frame %llu aim %s (control %d)\n", (unsigned long long)gs_frame_count(), on ? "on" : "off", c);
         if (g_touch.vibrate) vibrate(0.5f, 18);

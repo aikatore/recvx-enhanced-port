@@ -741,13 +741,17 @@ static int aim_row(int row, int dev)
 
 /* the gamepad input aims now, in third person or not (the touch controls' "Aim" toggle, touch_glue.c). Not pad_row_reads: an
    input held as the rows change hands reads as up there, but it is still the aim button */
+static int pad_plays(int r, int code)
+{
+    return code && (bind_get(r, BIND_PAD, 0) == code || bind_get(r, BIND_PAD, 1) == code) &&
+           (bind_rows[r].group == BG_TPS ? g_tps.pad_play : !(g_tps.pad_play && tps_uses(BIND_PAD, code)));
+}
 int bind_pad_aims(int code)
 {
-    for (int r = 0; code && r < B_COUNT; r++)
-        if (aim_row(r, BIND_PAD) && (bind_get(r, BIND_PAD, 0) == code || bind_get(r, BIND_PAD, 1) == code) &&
-            (bind_rows[r].group == BG_TPS ? g_tps.pad_play : !(g_tps.pad_play && tps_uses(BIND_PAD, code)))) return 1;
+    for (int r = 0; r < B_COUNT; r++) if (aim_row(r, BIND_PAD) && pad_plays(r, code)) return 1;
     return 0;
 }
+int bind_pad_knife(int code) { return pad_plays(B_QUICKKNIFE, code) || pad_plays(B_TPS_KNIFE, code); }
 
 int bind_combo(int row, int dev, int slot)
 {

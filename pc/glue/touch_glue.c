@@ -164,8 +164,12 @@ const char* pc_touch_action(int ctl, char* buf, int n)
    for good, so nobody comes out of a door, a scene, a menu or a grab with the weapon up by surprise (a held button does that in the
    original): no play, an enemy's grab or a death (mode0 4, 5, 3), nothing in the hand that aims (flg 0x20000: not the lighter).
    It stays through a plain hit (mode0 2: the weapon comes up again after it, as with a held button), a reload, a change of target and a change
-   of weapon (mn_md0 3: its file loads) */
+   of weapon (mn_md0 3: its file loads). The quick knife's button is one of them: knife_glue.c draws the knife as for a held one and gives
+   the weapon before back once it is let go. From an aimed gun it goes straight to the knife, and with the next tap back to the aimed gun */
 int pc_trade_screen(void);   /* trade_glue.c */
+int pc_quick_knife_on(void); /* host.c */
+int knife_in_bag(void);      /* knife_glue.c */
+int knife_drawn(void);
 /* a message or prompt shows and the player waits: a tap switches neither on (the character could not follow yet) */
 static int halted(void) { return (sys->st_flg & 0x200) || !(sys->sp_flg & 0x40); }
 static unsigned wheel_pages;   /* the controls that turn the weapon wheel's page now */
@@ -174,11 +178,16 @@ static void aim_state(int mode)
     int load = plp && plp->mode0 == 1 && (*(int*)&sys->mn_mode0 == 3 || sys->mn_md0 == 3);
     int play = plp == &ply && pc_in_game() && !pc_hub_on() && !pc_trade_screen() && plp->hp > 0;
     int keep = play && (load || ((mode == TM_PLAY || mode == TM_LOOK) && (plp->mode0 == 1 || plp->mode0 == 2) && (plp->flg & 0x20000)));
-    unsigned c = 0;
+    /* the quick knife: also from empty hands or the lighter, as long as there is one in the bag */
+    int kn = play && (load || ((mode == TM_PLAY || mode == TM_LOOK) && (plp->mode0 == 1 || plp->mode0 == 2))) && pc_quick_knife_on() && knife_in_bag();
+    unsigned c = 0, k = 0;
+    for (int i = TC_CROSS; kn && g_cheat.noclip != 2 && i <= TC_SELECT; i++) if (bind_pad_knife(act_code[i])) k |= 1u << i;
+    if (k >> touch_aim_on() & 1) keep = 1;
     for (int i = TC_CROSS; keep && g_cheat.noclip != 2 && i <= TC_SELECT; i++) if (bind_pad_aims(act_code[i])) c |= 1u << i;
+    c |= k;
     if (!keep) touch_aim_off(!play ? "not in play" : plp->mode0 != 1 && plp->mode0 != 2 ? "grabbed or dead" : !(plp->flg & 0x20000) ? "no weapon" : "no control");
     else if (!load && !(c >> touch_aim_on() & 1)) touch_aim_off("it aims no more");
-    touch_aim_set(!touch_aim_on() && halted() ? 0 : c & ~wheel_pages);   /* (the weapon wheel is up: that button turns its page) */
+    touch_aim_set(!touch_aim_on() && halted() ? 0 : c & ~wheel_pages, k);   /* (the weapon wheel is up: that button turns its page) */
 }
 
 /* the weapon wheel left open by a tap (touch.h): its button is a held one to weapon_glue.c. It closes for good where the aim ends, and
@@ -213,13 +222,13 @@ unsigned int touch_aim_pad(unsigned int pad)
     if (!sys || !plp || !touch_available()) return pad;
     was = pad;
     if (touch_aim_on() && plp->mode0 == 1 && plp->mode1 == 1) {
-        if (press & 0xE000) { want = press & 0xE000; left = 60; touch_aim_off("a menu's button"); }
+        if (press & 0xE000) { want = press & 0xE000; left = 90; touch_aim_off("a menu's button"); }
         else if ((press & 0x400) && !(g_tps.on && plp->mode2 == 71)) touch_aim_off("run");   /* (Over Shoulder's scope: run zooms) */
     }
     if (want) {
         pad &= ~want;
         if (plp->mode0 != 1 || --left < 0) want = 0;
-        else if (!(sys->st_flg & 0x4)) { pad |= want; want = 0; }
+        else if (!(sys->st_flg & 0x4) && !knife_drawn() && !*(int*)&sys->mn_mode0 && !*(int*)&sys->mn_md0) { pad |= want; want = 0; }
     }
     return pad;
 }

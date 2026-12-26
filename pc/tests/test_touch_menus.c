@@ -266,7 +266,8 @@ static int aims(int c)   /* the control as the virtual gamepad has it */
 {
     apply();
     SDL_UpdateJoysticks();
-    return c == TC_L2 ? SDL_GetJoystickAxis(vjoy, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > 0 : SDL_GetJoystickButton(vjoy, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER);
+    return c == TC_L2 ? SDL_GetJoystickAxis(vjoy, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > 0 : c == TC_R2 ? SDL_GetJoystickAxis(vjoy, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 0 :
+           SDL_GetJoystickButton(vjoy, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER);
 }
 static void aim_checks(void)
 {
@@ -284,7 +285,7 @@ static void aim_checks(void)
 #define TAP(i) do { DOWN(5, c[i].x, c[i].y); UP(5, c[i].x, c[i].y); hold_until[i] = 0; } while (0)
         for (int k = 0; k < 2; k++) {
             int i = k ? TC_L2 : TC_R1, o = k ? TC_R1 : TC_L2;
-            touch_aim_set(1u << TC_R1 | 1u << TC_L2);
+            touch_aim_set(1u << TC_R1 | 1u << TC_L2, 0);
             CHECK(!aims(i), "%d: on before the tap", i);
             DOWN(5, c[i].x, c[i].y); CHECK(aims(i), "%d: not on as the finger lands", i);
             UP(5, c[i].x, c[i].y); hold_until[i] = 0;
@@ -313,13 +314,31 @@ static void aim_checks(void)
             memset(real, 0, sizeof(real));
             /* it does not aim now (no weapon, a door), or "Hold": held as any button */
             for (int h = 0; h < 2; h++) {
-                g_touch.aim = h; touch_aim_set(h ? 0 : 1u << i);
+                g_touch.aim = h; touch_aim_set(h ? 0 : 1u << i, 0);
                 DOWN(5, c[i].x, c[i].y); CHECK(aims(i) && touch_state(i, &dx, &dy) == 1, "%d: not held (%d)", i, h);
                 UP(5, c[i].x, c[i].y); hold_until[i] = 0; CHECK(!aims(i) && !touch_aim_on(), "%d: left on (%d)", i, h);
             }
         }
+        /* the quick knife's button (R2) with it: the knife out, from the aim to the knife and back to the aim, and where the game puts it away */
+        g_touch.aim = 1; touch_aim_set(1u << TC_R1 | 1u << TC_L2 | 1u << TC_R2, 1u << TC_R2);
+        TAP(TC_R2); CHECK(aims(TC_R2) && touch_knife_on() && touch_state(TC_R2, &dx, &dy) == 2, "a tap does not keep the knife out");
+        TAP(TC_R2); CHECK(!aims(TC_R2) && !touch_aim_on(), "the second tap does not put it away");
+        TAP(TC_R1); TAP(TC_R2); CHECK(aims(TC_R2) && !aims(TC_R1), "R1, then R2: not the knife");
+        TAP(TC_R2); CHECK(aims(TC_R1) && !aims(TC_R2) && !touch_knife_on(), "R2 again: not back to the aim");
+        TAP(TC_R2); touch_knife_off("test"); CHECK(aims(TC_R1) && !touch_knife_on(), "the game puts it away: not back to the aim");
+        touch_knife_off("test"); CHECK(aims(TC_R1), "no knife out: the aim ended");
+        TAP(TC_R2); touch_aim_off("test"); CHECK(!touch_aim_on(), "the game ends it: still on");
+        TAP(TC_R2); touch_knife_off("test"); CHECK(!touch_aim_on(), "an aim ended before came back");
+        TAP(TC_R2); TAP(TC_R1); CHECK(aims(TC_R1) && !aims(TC_R2), "the knife, then R1: not the gun");
+        TAP(TC_R1); CHECK(!touch_aim_on(), "R1 again: still on");
+        for (int i = TC_R2, k = 0; k < 2; k++) {   /* (k: with the aim on before: that ends with it) */
+            if (k) TAP(TC_R1);
+            ENDS("a menu", (mode(TM_MENU), mode(TM_PLAY)));
+            if (k) TAP(TC_R1);
+            ENDS("the background", to_back());
+        }
     }
-    touch_aim_set(0);
+    touch_aim_set(0, 0);
 }
 
 /* the weapon wheel by touch (R3): held, tapped open, its parts, a tap beside it, the stick as its d-pad */

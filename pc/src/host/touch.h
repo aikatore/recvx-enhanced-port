@@ -81,8 +81,11 @@ int  touch_tap_menu(int mode);                  /* a screen of that mode takes t
 int  touch_pointer(void);                       /* the last input was a finger's (a phone: also before any): no keys to name */
 int  touch_live(int ctl);                       /* the control is shown and takes touches now */
 int  touch_state(int ctl, float* dx, float* dy);   /* held (2: left on by a tap: the aim button, the weapon wheel's); the stick: its knob's offset (-1..1) */
-/* "Aim" Toggle: which control aims, and when the aim cannot go on, is the game thread's to say (touch_glue.c aim_state) */
-void touch_aim_set(unsigned ctls);              /* game thread, each frame: the controls that aim now (1 << TC_*), 0: a press is only held */
+/* "Aim" Toggle (the quick knife's button too: knife_glue.c sees it held): which control aims, and when the aim cannot go on, is the game thread's to say (touch_glue.c aim_state) */
+void touch_aim_set(unsigned ctls, unsigned knives);   /* game thread, each frame: the controls that aim now (1 << TC_*), 0: a press is only held;
+                                                   knives: those of them that aim with the quick knife */
+int  touch_knife_on(void);                      /* any thread: a tap left the quick knife's button on */
+void touch_knife_off(const char* why);          /* any thread: lets go of it; an aim it took over from goes on */
 int  touch_aim_on(void);                        /* any thread: the aim button a tap left on (TC_*), 0 none */
 void touch_aim_off(const char* why);            /* any thread: lets go of it */
 void touch_aim_pause(int on);                   /* game thread, each frame: up for a moment, but still on (the weapon is changed) */

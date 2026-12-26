@@ -19,9 +19,11 @@ int pc_quick_knife_on(void);   /* the option (host.c) */
 #define KNIFE 8                         /* item 8 "Combat Knife", weapon 2 (WpnTab flag 0x40000000: the knife's hit check) */
 #define ID(v) ((v) >> 16 & 0x7FF)       /* item id without the ammo kind and unlimited bits */
 
-static int state;                       /* 0 idle, 1 held, 2 released: the weapon before comes back when the knife is down */
+static int state;                       /* 0 idle, 1 held, 2 released: the weapon before comes back when the knife is down,
+                                           3 died with it (lost) */
 static int own;                         /* we equipped it (else it was equipped already: nothing to give back) */
 static int knife_slot, prev_slot, prev_id;
+static int prev_wno, chr;               /* the weapon number before (-1 unknown), whose bag it is */
 
 static unsigned int* inv(void) { return &sys->itm[sys->ply_id * 16]; }
 
@@ -40,6 +42,15 @@ int pc_weapon_at_rest(void) { return sys && plp && at_rest(); }   /* also the we
 /* the knife is drawn by its key or about to be given back: the weapon shortcuts wait (weapon_glue.c) */
 int knife_busy(void) { return state || (pc_quick_knife_on() && g_cheat.noclip != 2 && pad_quick_knife()); }
 int knife_drawn(void) { return state != 0; }   /* (the wheel, once up, minds only this) */
+int knife_leaving(void) { return state == 2; }
+int knife_in_bag(void)                          /* its slot, 0 none */
+{
+    int i, n = (sys->gm_flg & 0x8000000) ? 11 : 9;   /* [1] the separate slot (lighter), [2..] the grid */
+    for (i = 1; i <= n; i++) if (ID(inv()[i]) == KNIFE) return i;
+    return 0;
+}
+/* the weapon in slot was chosen with the knife out by a tap (weapon_glue.c request): that one comes when the knife goes */
+void knife_next(int slot) { prev_slot = slot; prev_id = ID(inv()[slot]); own = 1; prev_wno = -1; }
 
 static void equip(int slot)
 {
@@ -47,14 +58,34 @@ static void equip(int slot)
     WeaponSet(slot, slot);   /* as the inventory: weapon number, equipped slot, weapon file load */
 }
 
+static int before(const unsigned int* iv)   /* the slot of the weapon before, 0 it is gone */
+{
+    int i, n = (sys->gm_flg & 0x8000000) ? 11 : 9;
+    if (ID(iv[prev_slot]) == prev_id) return prev_slot;
+    for (i = 1; i <= n; i++) if (ID(iv[i]) == prev_id) return i;   /* moved */
+    return 0;
+}
+
+/* dead, or a scene changed the character, with the knife still in the hand: it cannot be put away any more, so the bag and the
+   weapon number say at once what was there before (a co-op guest comes back with the items it died with; the character who
+   left takes up that weapon when he or she is back) */
+static int lost_to;
+static int lost(void)   /* 1: done */
+{
+    unsigned int* iv = &sys->itm[chr * 16];
+    int to = prev_id ? before(iv) : 0;
+    if (!own || prev_wno < 0 || iv[0] != (unsigned int)knife_slot || ID(iv[knife_slot]) != KNIFE || (prev_id && !to)) return 0;
+    iv[0] = lost_to = to;
+    sys->ply_wno[chr] = prev_wno;
+    if (chr == sys->ply_id) plp->wpnr_no = prev_wno;
+    host_log("knife: out as the player died or changed: slot %d is the weapon of character %d again\n", to, chr);
+    return 1;
+}
+
 static void give_back(void)
 {
     unsigned int* iv = inv();
-    int i, n = (sys->gm_flg & 0x8000000) ? 11 : 9, to = 0;
-    if (!prev_id) to = knife_slot;   /* nothing before: the knife's slot again unequips it (WeaponSet) */
-    else if (ID(iv[prev_slot]) == prev_id) to = prev_slot;
-    else
-        for (i = 1; i <= n && !to; i++) if (ID(iv[i]) == prev_id) to = i;   /* moved */
+    int to = prev_id ? before(iv) : knife_slot;   /* nothing before: the knife's slot again unequips it (WeaponSet) */
     host_log("knife: back to %s (slot %d, item %d, count %d)\n", !prev_id ? "no weapon" : to ? "the weapon before" : "nothing (it is gone), the knife stays",
              to, to && prev_id ? ID(iv[to]) : 0, to && prev_id ? iv[to] & 0xFFFF : 0);
     if (to) equip(to);
@@ -89,21 +120,28 @@ void knife_game_exit(void) { state = 0; }
 unsigned int knife_pad(unsigned int pad)
 {
     unsigned int* iv;
-    int held, i, n;
+    int held;
     if (!sys || !plp || pc_hub_on()) return pad;   /* (the co-op hub: no quick knife, hub.h) */
     iv = inv();
-    if (state && (plp->mode0 == 3 || plp->hp <= 0 ||iv[0] != (unsigned int)knife_slot || ID(iv[knife_slot]) != KNIFE)) {
-        host_log("knife: weapon changed elsewhere, nothing to give back\n");   /* inventory, script, game over */
+    if (state && sys->ply_id != chr) { if (state != 3) lost(); state = 0; }
+    if (state && state != 3 && (plp->mode0 == 3 || plp->hp <= 0)) state = lost() ? 3 : 0;
+    if (state == 3) {
+        if (plp->hp <= 0 || !at_rest()) return pad;
+        if (iv[0] != (unsigned int)lost_to || ID(iv[knife_slot]) != KNIFE) state = 0;
+        else { iv[0] = knife_slot; give_back(); }   /* alive after all (Infinite Health), or a guest is back: what the bag says into the hand */
+    }
+    if (state && (iv[0] != (unsigned int)knife_slot || ID(iv[knife_slot]) != KNIFE)) {
+        host_log("knife: weapon changed elsewhere, nothing to give back\n");   /* inventory, script */
         state = 0;
     }
     held = pc_quick_knife_on() && g_cheat.noclip != 2 && !g_wpn_overlay && pad_quick_knife();   /* not while the weapon wheel is up */
     if (held) trace();
     if (held && state == 2) state = 1;
     if (held && !state && at_rest()) {
-        n = (sys->gm_flg & 0x8000000) ? 11 : 9;   /* [1] the separate slot (lighter), [2..] the grid */
-        for (i = 1, knife_slot = 0; i <= n && !knife_slot; i++) if (ID(iv[i]) == KNIFE) knife_slot = i;
-        if (knife_slot) {
+        if ((knife_slot = knife_in_bag())) {
             state = 1;
+            chr = sys->ply_id;
+            prev_wno = plp->wpnr_no;
             own = iv[0] != (unsigned int)knife_slot;
             prev_slot = iv[0];
             prev_id = prev_slot ? ID(iv[prev_slot]) : 0;

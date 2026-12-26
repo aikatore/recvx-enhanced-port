@@ -1135,7 +1135,9 @@ village, collision. The render thread (GS emulation, replays: `r_exec`, `r_inter
   menu, event or door; the idle animation after ten seconds of standing counts, as the game's own
   aim breaks it), and on release restores the previous weapon (or the same item in another slot)
   once the knife is lowered. Nothing is restored if the weapon was changed meanwhile, or if the
-  game ended (`bhExitGame` -> `knife_game_exit`).
+  game ended (`bhExitGame` -> `knife_game_exit`). A player who dies, or gives way to another character, with the knife
+  out has the former weapon as the one in hand in the bag at once (`lost`), which a co-op partner who comes back and the
+  next character's saves read. `knife_next`: a weapon chosen with the knife out comes as the knife goes.
 - **Weapon shortcuts** (`pc/glue/weapon_glue.c`; slots and their ini lines `input/weapons.c`, ctest
   `bindings`): eight slots per character (`sys->ply_id`) holding an item id (`w >> 16 & 0xFF`, the ammo
   kind left out), so they follow a weapon wherever the bag puts it; stored in `recvx.ini`
@@ -1303,7 +1305,10 @@ village, collision. The render thread (GS emulation, replays: `r_exec`, `r_inter
   nothing in the hand that aims (`flg` 0x20000). `touch.c` ends it with `let_go`, `release_all`, an F window, a movie and a real gamepad.
   `touch_aim_pad` (the last step of `bhSetPad`, from `wpn_pad`): a press of run ends it (not in Over Shoulder's scope), one of
   the inventory, map or options too, kept back until the weapon is down (`st_flg` 0x4; the game ignores them before).
-  `touch_aim_pause` lifts it while a weapon shortcut waits, the wheel's button is held or the weapon's file loads. Checks:
+  `touch_aim_pause` lifts it while a weapon shortcut waits, the wheel's button is held or the weapon's file loads.
+  The quick knife's button is one of these controls too (`aim_knives`, `bind_pad_knife`; only with a knife in the bag): `knife_glue.c`
+  sees it held. `aim_was` is the aim it took over from: `touch_knife_off` (its second tap, a weapon chosen meanwhile) goes back to it,
+  `touch_aim_off` ends both. The aim waits (`touch_aim_pause`) until the former weapon is back, a menu's button until the knife is away. Checks:
   `test_touch_menus` (`aim_checks`), `pc/tools/touch_aim_check.sh`.
   **The weapon wheel by touch**: a short tap (`WHEEL_TAP`) on the control bound to `weapons` leaves it held (`wheel_ctl`), so
   `weapon_glue.c` sees its button held as from a controller. While `g_wpn_overlay` is up by a control of ours (`wheel_stick`) the

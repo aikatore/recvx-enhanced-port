@@ -49,6 +49,8 @@ int pc_in_play(const BH_PWORK* p, int scope);   /* reload_glue.c */
 int pc_weapon_at_rest(void);                    /* knife_glue.c */
 int knife_busy(void);
 int knife_drawn(void);
+int knife_leaving(void);
+void knife_next(int slot);
 int pc_trade_screen(void);                      /* trade_glue.c */
 int pc_item_icons(int user, int on);
 void pc_item_icon(unsigned int w, float x, float y, float sc, unsigned int argb, float z);
@@ -154,6 +156,12 @@ static int request(int slot, int id, const char* how)   /* slot: the shortcut, -
         host_log("weapons: shortcut %d (%s): %s\n", slot + 1, how, !id ? "empty" : !at ? "not in the bag" : "already in the hand");
         return id && at;
     }
+    if (touch_knife_on() && knife_drawn()) {   /* (the knife goes for it: one load, no wait) */
+        host_log("weapons: item %d when the knife is put away\n", id);
+        knife_next(at);
+        touch_knife_off("another weapon");
+        return 1;
+    }
     pending = id;
     pending_t = touch_aim_on() ? 45 : 15;   /* game frames: a press just before the weapon is down counts (longer with the touch
                                                controls' aim left on: the weapon goes down for it, wpn_pad) */
@@ -233,7 +241,7 @@ static unsigned int bag_tap(unsigned int pad)
         if (weapon(id) && pc_weapon_shortcuts_on()) request(-1, id, "tap");
         else if (id) {
             if (c > 1 && w[c - 2] == w[c - 1]) c--;   /* (a two-slot item: its left half) */
-            open_cell = c + 1; open_t = touch_aim_on() ? 62 : 2;   /* (once the weapon is down: touch_aim_pad) */
+            open_cell = c + 1; open_t = touch_aim_on() ? 92 : 2;   /* (once the weapon is down: touch_aim_pad) */
             host_log("bag: a tap on %s (item %d) opens the inventory\n", name(id), id);
             pad |= 0x4000;
         }
@@ -465,8 +473,9 @@ unsigned int wpn_pad(unsigned int pad)
 {
     if (pc_hub_on()) return hub_pad(pad);
     pad = wpn_keys(pad);
+    if (pending || g_wpn_overlay || (plp && pc_weapon_shortcuts_on() && pc_in_play(plp, 0) && pad_wpn_hold())) touch_knife_off("another weapon");
     /* an aim left on by a tap (touch.h): the weapon comes down while another is chosen and loads, and goes up again with it */
-    touch_aim_pause(pending || g_wpn_overlay || (sys && (*(int*)&sys->mn_mode0 == 3 || sys->mn_md0 == 3)) ||
+    touch_aim_pause(pending || g_wpn_overlay || (!touch_knife_on() && (knife_leaving() || (sys && (*(int*)&sys->mn_mode0 == 3 || sys->mn_md0 == 3)))) ||
                     (plp && pc_weapon_shortcuts_on() && pc_in_play(plp, 0) && pad_wpn_hold()));
     return touch_aim_pad(pad);
 }
@@ -567,6 +576,7 @@ static void draw_inventory(void)
     float* cen;
     char t[64], k[32];
     int c, s, n = cells();
+    TouchCtl tw[5];
     if (st->subscreenmode != 2 || (st->mode != 1 && st->mode != 2 && st->mode != 4) || !st->pip) return;
     cen = cen_pos[parts_09b->cen_no];
     coop_trade_layout(&st->pip[2], n, w);
@@ -579,7 +589,7 @@ static void draw_inventory(void)
         pc_ui_text(x + cw - 13, y + 2, t, 0.5f, 0xFF90D0FF);
     }
     note_line(440);
-    if (st->mode == 1 && note_t <= 0) {
+    if (st->mode == 1 && note_t <= 0 && !(touch_wheel(tw) > 0 && !touch_upright_now())) {   /* (sideways the touch pad has no R3 here: the wheel's + leads there) */
         snprintf(t, sizeof(t), tr("%s: Weapon Shortcuts"), key_name(B_WPN_HOLD, k, sizeof(k)));
         pc_ui_text(624 - pc_ui_text_w(t, 0.42f), 456, t, 0.42f, 0xFFA0A0A0);
     }

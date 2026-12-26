@@ -18,6 +18,11 @@
 #   wassign  a tap on an empty place, a weapon and a slot in the screen that opens, BACK clears nothing
 #   wgrab    a grab closes it
 #   message  while a message shows a tap on R1 or R3 leaves nothing on; after it R1 aims
+#   knife    Quick Knife (R2) alike: drawn and up, the stick aims it down, CROSS slashes, slashes again, the gun is back after the second tap;
+#            with the aim on: straight to the knife, back to the aimed gun
+#   kbag     START with the knife out: the gun is back before the inventory opens
+#   kwheel   a weapon from the wheel with the knife out: that one comes, not the gun before
+#   kroom    a room change, kdeath: death, with the knife out: the gun is the weapon in the bag again
 # About a minute; the ctest touch_aim_check (label disc).
 #   pc/tools/touch_aim_check.sh [OUT]
 # Environment: RECVX_ISO (disc image; exit 77 without one), RECVX_BIN (binary, default build/pc/recvx). OUT must not
@@ -38,13 +43,14 @@ ng="90:down,93:-,100:cross,103:-,110:cross,113:-,160:cross,163:-,200:cross,203:-
 # the default layout at 640x480 (window fractions)
 R1=0.8875:0.383 L2=0.1125:0.2917 R2=0.8875:0.2917 X=0.8188:0.704 O=0.90:0.596 T=0.8188:0.4875 Q=0.7375:0.596 START=0.903:0.0625
 R3=0.6875:0.9125 WU=0.4875:0.3958 WR=0.628:0.5 WC=0.4875:0.5 FREE=0.55:0.75   # the wheel: up, right, the page, beside it
+export RECVX_INF_HEALTH=1
 run() { # NAME EXIT INI TOUCH [env...]
   local d=$out/$1 x=$2 ini=$3 t=$4; shift 4
   mkdir -p "$d/save" "$d/mods"
   printf "show_fps = 0\ndifficulty_select = 0\n$ini" > "$d/save/recvx.ini"
   cd "$d" || return   # (recvx-crash.log goes to the working folder)
   env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy RECVX_SKIP_MOVIES=1 RECVX_UPDATE_CHECK=0 RECVX_MODS="$d/mods" RECVX_DISPLAY_HZ=2000 \
-    RECVX_TOUCH_SIM=1 RECVX_TOUCH_SCRIPT="$t" RECVX_INPUT="$ng" RECVX_PAD_TRACE=1 RECVX_TELEPORT=30:1:9:0 RECVX_EQUIP=300:5:60 RECVX_INF_HEALTH=1 \
+    RECVX_TOUCH_SIM=1 RECVX_TOUCH_SCRIPT="$t" RECVX_INPUT="$ng" RECVX_PAD_TRACE=1 RECVX_TELEPORT=30:1:9:0 RECVX_EQUIP=300:5:60 \
     RECVX_EXIT_FRAME=$x "$@" timeout -s KILL 300 "$bin" "$iso" --skip-intro --size 640x480 --save-dir "$d/save" > "$d/log.txt" 2>&1
 }
 tap() { echo "$1:down:2:$2,$(($1 + 4)):up:2"; }
@@ -72,6 +78,13 @@ run wassign 1100 "" "$(tap 620 $R3),$(tap 680 $WU),$(tap 820 0.272:0.25),$(tap 8
 wait
 run wgrab 1100 "$slots" "$(tap 700 $R3)" RECVX_SPAWN=450:1.2@8 "$bag" &
 run message 1200 "" "$(tap 800 $R1),$(tap 840 $R3),$(tap 900 $X),$(tap 960 $X),$(tap 1100 $R1)" RECVX_TEST_EXAMINE=450:4 &
+k="RECVX_KNIFE_TRACE=1"
+run knife 1480 "" "$(tap 620 $R2),700:down:1:0.175:0.62,702:move:1:0.175:0.80,$(tap 740 $X),$(tap 840 $X),940:up:1,$(tap 980 $R2),$(tap 1080 $R1),$(tap 1140 $R2),$(tap 1240 $R2),$(tap 1340 $X)" "$bag" $k &
+run kbag 1000 "" "$(tap 620 $R2),$(tap 720 $START)" "$bag" $k &
+wait
+run kwheel 1100 "$slots" "$(tap 620 $R2),$(tap 720 $R3),$(tap 800 $WR)" "$bag" $k &
+run kroom 1000 "" "$(tap 620 $R2)" "$bag" $k RECVX_TELEPORT=30:1:9:0,420:3:7:0 &
+(unset RECVX_INF_HEALTH; run kdeath 1000 "" "$(tap 620 $R2)" "$bag" $k RECVX_HP=460:-5) &
 wait
 fail=0
 check() { if eval "$2"; then echo "ok:   $1"; else echo "FAIL: $1"; fail=1; fi; }
@@ -103,5 +116,12 @@ check "wpage: the middle and R1 turn the page" "seq_in wpage 'wheel left open' '
 check "wassign: an empty place leads to the shortcuts, BACK keeps them" "seq_in wassign 'an empty place' 'shortcut screen open' 'Combat Knife: shortcut 1' 'shortcut screen closed' && grep -q 'weapon_slots_claire = 8 0 0 0' $out/wassign/save/recvx.ini && ! grep -aq 'shortcut 1 cleared' $out/wassign/log.txt"
 check "wgrab: ends it, it stays away" "seq_in wgrab 'wheel left open' 'wheel closed (not in play' && none_after wgrab 'wheel closed' 'wheel up'"
 check "message: a tap in it leaves nothing on" "seq_in message 'control 6 down' 'control 9 down' 'control 1 down' 'aim on' '$up' && [ \$(grep -ac 'aim on' $out/message/log.txt) = 1 ] && ! grep -aq 'wheel left open' $out/message/log.txt"
-check "no crash" "[ -z \"\$(find $out -name recvx-crash.log)\" ] && [ \$(grep -al 'test: exit at frame' $out/*/log.txt | wc -l) = 17 ]"
+kd='game pad 00052 mode 1/67'
+check "knife: a tap draws it, the stick aims down, CROSS slashes twice, the gun is back after the second" "seq_in knife 'aim on (control 8)' 'knife: drawn' '$up' '$kd' 'game pad 00b52 mode 1/69' 'game pad 00052' 'game pad 00b52 mode 1/69' 'knife: back to the weapon before (slot 2'"
+check "knife: from the aim to it and back to the aimed gun, which fires" "seq_in knife 'aim on (control 6)' '$up' 'knife: drawn' '$up' 'knife off, aim 6' 'knife: back' '$up' '$shot'"
+check "kbag: the gun is back, then the inventory" "seq_in kbag 'knife: drawn' 'knife: back to the weapon before (slot 2' 'mode 5'"
+check "kwheel: the weapon chosen comes" "seq_in kwheel 'knife: drawn' 'wheel closed (picked)' 'Shotgun' && ! grep -aq 'weapons: Combat Knife' $out/kwheel/log.txt"
+check "kroom: the gun is back, the knife stays away" "seq_in kroom 'knife: drawn' 'aim off' 'knife: back to the weapon before (slot 2' && none_after kroom 'aim off' 'mode 1/64'"
+check "kdeath: the gun is the weapon again" "seq_in kdeath 'knife: drawn' 'knife: out as the player died or changed: slot 2'"
+check "no crash" "[ -z \"\$(find $out -name recvx-crash.log)\" ] && [ \$(grep -al 'test: exit at frame' $out/*/log.txt | wc -l) = 22 ]"
 exit $fail
