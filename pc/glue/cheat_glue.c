@@ -490,10 +490,12 @@ static void teleport(int stg, int rom, int pos, int rcase)
    runs, or the continue's game is not there yet): the door never ran, stuck for good. Nor before the player's first step in
    a new game (mode0 0: bhSetPlayer is still to come): the next room's bhInitRoomChangePlayer sets mode0 1, and the player
    stays without flg 0x1 until the next new game (its lighter gave no light in any room: bhControlLight turns off a light
-   whose holder is not there) */
+   whose holder is not there). Nor in the title's attract demo (ss_flg 0x400000): the player's button that ends it, on the
+   frame between the room's end of load and its entry script, leaves the enemies without their first step (sp_flg 0x20),
+   which the demos' three rooms get by with but not every room (0/7's script on a zombie without its link: a crash) */
 static int teleport_refused(void)
 {
-    return !plp->mode0 || (sys->gm_flg & 0x9) || !(sys->ts_flg & 0x4000) || (sys->cb_flg & 0x1) || (sys->stg_no == 5 && sys->rom_no == 50);
+    return !plp->mode0 || (sys->gm_flg & 0x9) || !(sys->ts_flg & 0x4000) || (sys->cb_flg & 0x1) || (sys->ss_flg & 0x400000) || (sys->stg_no == 5 && sys->rom_no == 50);
 }
 
 /* Testing aid for headless runs, keyed to game frames since start (frames in which the game
