@@ -13,7 +13,8 @@ extern "C" {
 typedef struct TouchConfig {
     int mode;      /* "Touch Controls": 0 Off, 1 Auto (hidden while a gamepad plays, back on a touch), 2 On */
     int size;      /* percent, 50..130 */
-    int opacity;   /* percent, 20..100 */
+    int opacity;   /* percent, 5..100 */
+    int style;     /* 0 Filled, 1 Outline: the rim and the symbol alone */
     int stick;     /* 0 Floating (centred where the thumb lands), 1 Fixed */
     int look;      /* third-person look area, percent */
     int vibrate;   /* a short vibration on a button press */
@@ -46,12 +47,18 @@ unsigned touch_pad_id(int* wanted);             /* the virtual gamepad's SDL id 
                                                    and no real gamepad played since the last touch: bind_pick_pad, pad.c), else it is
                                                    never picked */
 unsigned touch_pad_bits(void);                  /* game thread (pad.c): the DS2 bits of a tap without the pad, or of CLOSE */
-void touch_set_mode(int mode, unsigned confirm, unsigned skip, unsigned cancel, int pause_start);   /* game thread, each frame:
+void touch_set_mode(int mode, unsigned confirm, unsigned skip, unsigned cancel, int pause_start, int back);   /* game thread, each frame:
                                                    TM_*, the key type's DS2 bits; START opens the PAUSE menu (the modern
-                                                   third-person rows play), else Select does */
+                                                   third-person rows play), else Select does; back: the menu has
+                                                   something to go back to (BACK shows) */
 int  touch_visible(int* mode);                  /* the pad is drawn (its mode); with an overlay window open only its F key */
 void touch_layout(TouchCtl* c, float left, float right);   /* the controls at the size setting and the player's layout, between
                                                               the screen's edges */
+#define TOUCH_MENU_TOP 36.0f                    /* no menu of ours or the game's has anything to tap above this y at its right end */
+void touch_layout_for(TouchCtl* c, float left, float right, int mode);   /* ... as the screen of that TM_* mode shows them: none
+                                                              over one that takes taps */
+int  touch_tap_menu(int mode);                  /* a screen of that mode takes taps: the controls stand beside it */
+int  touch_pointer(void);                       /* the last input was a finger's (a phone: also before any): no keys to name */
 int  touch_live(int ctl);                       /* the control is shown and takes touches now */
 int  touch_state(int ctl, float* dx, float* dy);   /* held; the stick: its knob's offset (-1..1) */
 unsigned touch_dpad(void);                      /* TM_DPAD: the d-pad's directions held (1 up, 2 right, 4 down, 8 left) */

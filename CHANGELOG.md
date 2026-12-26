@@ -20,6 +20,8 @@
   iPad" in the user guide.
 - **Co-op**: your identity keys moved from `recvx.ini` to `save/recvx.key` (never share that file); the default name
   is now "Player", not your login name.
+- **Touch controls** now show only their border and symbol, so you see more of the picture. SETTINGS > CONTROLS > TOUCH
+  has the new Style (Outline or Filled) and an Opacity down to 5%.
 - **Performance**: less work for the graphics card and the processor, most noticeable on weak devices. On Android the
   picture also stutters less.
 - **Banding Reduction** is no longer turned on by itself on new installs; you can turn it on in SETTINGS > GRAPHICS.
@@ -36,6 +38,8 @@
 - **Graphics**: no more single black images when Dynamic Resolution changes the resolution.
 - **Model lists**: choosing a character model with several games imported could crash the game.
 - **Model lists**: with Smooth Menus, markers and lines no longer slide apart from their names while scrolling.
+- **Touch controls**: in menus they no longer lie over the rows or press what is behind them. Drag a list to scroll it, tap
+  to choose, BACK goes back.
 - **Android**: documents can be read page by page and closed with the touch controls (the d-pad's arrows turn the
   pages, ○ closes); close-up views that wait for ○ or a direction (such as the Palace office's) can be left again, and
   a question's answers can be chosen during an event.

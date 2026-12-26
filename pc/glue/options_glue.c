@@ -431,9 +431,12 @@ void pc_options_mouse0(int port)
     } else if (mt.right) Pad[port].press |= cancel_button();
 }
 
-/* levels 1-3 (KEY CONFIG, SCREEN SETUP, MONITOR ADJUSTMENT): a right click goes back */
+/* levels 1-3 (KEY CONFIG, SCREEN SETUP, MONITOR ADJUSTMENT): a right click goes back. They take no clicks else: the on-screen
+   pad gives them the d-pad (touch_glue.c; taken there each frame) */
+int pc_options_buttons;
 void pc_options_mouse_back(int port, int level)
 {
+    pc_options_buttons = 1;
     menu_mouse_take(&mt);
     if (mt.right) Pad[port].press |= level == 2 || level == 3 ? 0x10 : P_START;
 }
@@ -882,6 +885,7 @@ static int input(int port)
     hit = row_at(mt.x, mt.y);
     if (hit >= 0 && (mt.moved || mt.left) && hit != st.sel) { st.sel = hit; CallSystemSe(0, 2); }
     if (rows[st.sel].kind == K_BIND && hit == st.sel && (mt.moved || mt.left)) st.slot = x >= 360 + 120;
+    for (int k = mt.rows; k && !st.list; k += k > 0 ? -1 : 1) move_sel(k > 0 ? -1 : 1);
     if (mt.wheel) move_sel(mt.wheel > 0 ? -1 : 1);   /* as the d-pad, like the game's menus */
     if (mt.left && hit >= 0) {
         const Row* r = &rows[hit];

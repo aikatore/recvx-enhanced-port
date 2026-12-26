@@ -5,10 +5,13 @@
  * or, with the third-person camera, the look area (the half without the stick). The buttons and the stick are a virtual
  * SDL gamepad, so the game sees a controller: the gamepad bindings, both control schemes and the menus' button icons apply
  * as they are (the dead zones too: Movement Dead Zone, the game's own for the classic scheme).
- * SDL turns the first finger into mouse events (which = SDL_TOUCH_MOUSEID) before the finger event: such a twin of a
- * finger on the pad, and in play every one, is swallowed here, so the pad never clicks a menu or fires; a tap elsewhere in
- * a menu stays a click (also with Input Devices "Gamepad Only": touch is the screen, not the mouse); in a menu a finger
- * on the stick drives it only once it moves, a tap there is a click too (a row under the stick). In a cutscene, a
+ * SDL turns the first finger into mouse events (which = SDL_TOUCH_MOUSEID) before the finger event: in play and in the menus
+ * all of them are swallowed here (an F window gets them), so one touch never does two things. On a screen that takes taps a
+ * finger is either a control's or the menu's, from where it lands until it is lifted ("a finger on a menu"): lifted where it
+ * landed it is a click there, moved up or down it scrolls the list and presses nothing, moved sideways it holds a slider's knob
+ * where the screen has some. No control lies over such a screen (touch_layout_for): the stick, CROSS, CIRCLE and the F key are
+ * shown in the free strips beside it where those are wide enough, else BACK alone, in the empty line above it. (With Mouse In
+ * Menus off nothing takes taps: the whole pad.) In a cutscene, a
  * movie or another screen without the pad a tap presses the key type's confirm (and, in a cutscene or movie, skip)
  * buttons. On a screen the game reads with the d-pad (TM_DPAD, touch_glue.c dpad_screen) the stick is a d-pad: its
  * 8-way direction from the ring's centre goes out as the gamepad's d-pad buttons (no axes), a quick tap held as a
@@ -20,7 +23,8 @@
  * hide, reset and close. Positions are kept as parts of the screen's width and height (touch_pos_ lines in recvx.ini).
  * Test aid (desktop): RECVX_TOUCH_SIM=1 makes it available (the mouse's left button is a finger in the editor);
  * RECVX_TOUCH_SCRIPT="<frame>:down:<id>:<x>:<y>,<frame>:move:<id>:<x>:<y>,<frame>:up:<id>,..." sends finger events
- * (x, y: 0..1 of the window) at those presented frames, with SDL's mouse twin for the first finger; the log says what
+ * (x, y: 0..1 of the window) at those presented frames, with SDL's mouse twin for the first finger; RECVX_TOUCH_SAFE="l,t,r,b"
+ * the window's unsafe edges in pixels, as iOS gives them; the log says what
  * the pad did ("touch:" lines).
  */
 #include "../ps2_platform.h"
@@ -28,6 +32,7 @@
 #include "../host/bindings.h"
 #include "../host/menu_mouse.h"
 #include "../host/settings.h"
+#include "../host/lang.h"
 #include <SDL3/SDL.h>
 #include "../host/mobile.h"
 #include <math.h>
@@ -35,7 +40,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-TouchConfig g_touch = { .mode = 1, .size = 100, .opacity = 60, .stick = 0, .look = 100, .vibrate = 1 };
+TouchConfig g_touch = { .mode = 1, .size = 100, .opacity = 50, .style = 1, .stick = 0, .look = 100, .vibrate = 1 };
 
 extern SDL_Window* g_window;
 void gs_window_to_screen(float px, float py, float* x, float* y);
@@ -54,21 +59,23 @@ static SDL_Haptic* haptic;            /* the phone's vibrator */
 static volatile int real_plays;       /* a real gamepad played since the last touch: it is the one read (Auto: the pad hides) */
 static volatile int gmode;            /* TM_*, from the game thread */
 static volatile unsigned confirm_bits, skip_bits, cancel_bits;   /* the key type's buttons, from the game thread */
+static volatile int has_back;         /* the menu has something to go back to (from the game thread) */
 static volatile int pause_start;      /* START opens the PAUSE menu, else Select (from the game thread) */
 static uint64_t edit_at;              /* the editor opens at this presented frame (after the PAUSE menu's press) */
 static unsigned tap_bits;             /* a tap's: confirm, in a cutscene or movie also skip; CLOSE's: cancel */
 static SDL_AtomicU32 bits_until;      /* a tap's DS2 bits are held until then (SDL_GetTicks, low 32 bits) */
+static volatile int finger_plays = -1;   /* touch_pointer: the last input was a finger's (-1: none yet) */
 static int look_x, look_y;            /* the look area's drag, 1/64 mouse pixel (atomic) */
 
-typedef struct { SDL_FingerID id; int ctl; float x, y, x0, y0, wx, wy; } Finger;   /* ctl: TC_*, -1 none (a click), -2 a tap,
-    -3 on the stick in a menu, not yet moved (x0, y0: where it landed; wx, wy: there in window coordinates) */
+typedef struct { SDL_FingerID id; int ctl; float x, y; } Finger;   /* ctl: TC_*, -1 none (a menu's: gest), -2 a tap, -4 spent (it
+    held a control as another kind of screen came up) */
 static Finger fingers[10];
 static int held[TC_N];
 static Uint64 hold_until[TC_N];       /* a quick tap stays down this long (ms), so a game frame sees it */
 static float stick_bx, stick_by, stick_dx, stick_dy;   /* the stick's base (2D) and its knob (-1..1) */
 static unsigned dpad_dir;             /* TM_DPAD: the stick's 8-way direction (touch_dpad bits), kept past a quick tap's lift */
 static int stick_floating, fmenu;
-static int twin_pad, twin_seen, twin_held;   /* the mouse twin: of a finger on the pad; the last touch's pointer */
+static int twin_pad, twin_seen, twin_held;   /* the mouse twin: swallowed; the pointer a finger on a menu left there, held */
 static float twin_x, twin_y;
 
 /* the player's layout (the editor, recvx.ini): set = moved, resized or hidden; x, y parts of the screen (0..1) */
@@ -160,7 +167,7 @@ static float edge_l(void) { return 320.0f - 320.0f * gs_hor_scale(); }
 static float edge_r(void) { return 320.0f + 320.0f * gs_hor_scale(); }
 
 /* the screen's rounded corners, camera and home bar, 2D units from each edge (left, top, right, bottom): the controls stay
-   clear of them. iOS only (touch_pump), else 0: Android's app has the whole screen and the player's editor */
+   clear of them. iOS only (touch_pump; a test's RECVX_TOUCH_SAFE), else 0: Android's app has the whole screen and the player's editor */
 static float safe_in[4];
 static void keep_in(TouchCtl* c, float l, float r, float top, float bot)   /* a control the player placed (on another screen) */
 {
@@ -172,7 +179,7 @@ static void keep_in(TouchCtl* c, float l, float r, float top, float bot)   /* a 
     if (c->y < top + hh) c->y = top + hh;
 }
 
-void touch_layout(TouchCtl* c, float l, float r)
+static void layout(TouchCtl* c, float l, float r, int own)   /* own: the player's places */
 {
     float s = g_touch.size / 100.0f, o = 52 * s, b = 24 * s, fx, fy, sy, y2, l0 = l, r0 = r, top = safe_in[1], bot = 480 - safe_in[3];
     l += safe_in[0]; r -= safe_in[2];
@@ -183,6 +190,7 @@ void touch_layout(TouchCtl* c, float l, float r)
     fy = bot - 112 * s < 362 - 76 * s ? bot - 112 * s : 362 - 76 * s;
     fx = r - s * (116 + (s > 1 ? 150 * (s - 1) : 0));
     y2 = bot - 340 * s > 96 * s ? bot - 340 * s : 96 * s;
+    if (s < 1 && y2 > fy - 141 * s) y2 = fy - 141 * s;   /* (a small pad: L1 and R1 above the stick and TRIANGLE, not on them) */
     if (y2 < top + 66 * s) y2 = top + 66 * s;   /* (under Select) */
 #define CIRC(i, X, Y, R) c[i] = (TouchCtl){ X, Y, R, 0 }
 #define PILL(i, X, Y, W, H) c[i] = (TouchCtl){ X, Y, W, H }
@@ -196,7 +204,7 @@ void touch_layout(TouchCtl* c, float l, float r)
     CIRC(TC_FKEY, r - 140 * s, top + 30 * s, 20 * s);   /* (beside Start: the F windows open at the left) */
     PILL(TC_CLOSE, r - 62 * s, bot - 36 * s, 96 * s, 34 * s);   /* (the game's menus only, where no HUD shows) */
     for (int i = 0; i < TC_EDIT_N; i++)
-        if (pos[i].set) {
+        if (own && pos[i].set) {
             float k = pos[i].scale / 100.0f;
             c[i].x = l0 + pos[i].x * (r0 - l0); c[i].y = pos[i].y * 480;
             c[i].w *= k; c[i].h *= k;
@@ -214,23 +222,76 @@ void touch_layout(TouchCtl* c, float l, float r)
 #undef PILL
 }
 
-/* which controls take a touch now. full: the whole pad (shown, or a finger is landing, which shows it); else only the
-   game's menus' CROSS, CIRCLE and CLOSE (Auto while a gamepad plays). An overlay window open: only the F key. The game's
-   menus with touch as the mouse (taps pick, CLOSE leaves): the stick, CROSS, CIRCLE, CLOSE and the F key. */
+void touch_layout(TouchCtl* c, float left, float right) { layout(c, left, right, 1); }
+
 static int cur_mode(void) { return pc_movie_on() ? TM_CUT : gmode; }   /* (a movie stops the game's frames) */
+/* a screen that takes taps: a finger off the pad is its (not while it waits for a button to bind: the pad's are wanted) */
+static int tap_menu(int m) { return (m == TM_MENU || m == TM_GMENU) && menu_mouse_on() && bind_capture_left_ms() <= 0; }
+
+int touch_tap_menu(int m) { return tap_menu(m); }
+
+#define STRIP_MIN 56.0f                 /* a strip beside the menu narrower than this holds no controls */
+static float strip(float l, float r)    /* how wide the free strips beside the 640 wide menu are (0: too narrow, or the screen draws there) */
+{
+    float a = -4 - (l + safe_in[0]), b = r - safe_in[2] - 644, w = a < b ? a : b;
+    return w < STRIP_MIN || g_menu_mouse.grab[2] > 640 ? 0 : w;
+}
+
+/* the controls as the screen of mode m shows them: where it takes taps none lies over it. A control the player placed clear of it
+   stays there; the others go to the middle of their side's strip, smaller if they must be. BACK without a strip: the empty line
+   above every menu (y < TOUCH_MENU_TOP) */
+void touch_layout_for(TouchCtl* c, float l, float r, int m)
+{
+    static const int set[] = { TC_STICK, TC_CROSS, TC_CIRCLE, TC_FKEY, TC_CLOSE };
+    float w, al = l + safe_in[0], ar = r - safe_in[2];
+    layout(c, l, r, 1);
+    if (!tap_menu(m) && m != TM_DPAD) return;
+    if (!(w = strip(l, r)) || m == TM_DPAD) {
+        float bw = 84, h = 28, y = safe_in[1] + 5 + h / 2;
+        if (y > TOUCH_MENU_TOP - h / 2) y = TOUCH_MENU_TOP - h / 2;
+        c[TC_CLOSE] = w ? (TouchCtl){ (ar + 644) / 2, safe_in[1] + 28, w - 4 < 96 ? w - 4 : 96, 34 } : (TouchCtl){ lang_rtl_text() ? (al > 6 ? al : 6) + bw / 2 : (ar < 634 ? ar : 634) - bw / 2, y, bw, h };   /* (Arabic: the titles are at the right) */
+        return;
+    }
+    for (int own = 1; own >= 0; own--) {   /* (the player's places; where they do not go together here, the default ones) */
+        int clash = 0, left = c[TC_STICK].x < (l + r) / 2;   /* the stick's side */
+        for (int k = 0; k < 5; k++) {
+            TouchCtl* t = &c[set[k]];
+            int side = (set[k] == TC_STICK) == left;   /* 1 the left strip */
+            float hw = t->h ? t->w / 2 : t->w, max = w / 2 - (t->h ? 2 : 0);
+            if (t->x + hw <= -4 || t->x - hw >= 644) continue;
+            if (hw > max) { t->w *= max / hw; }
+            t->x = side ? (al - 4) / 2 : (ar + 644) / 2;
+        }
+        for (int k = 0; k < 5; k++) for (int j = 0; j < k; j++) {
+            const TouchCtl *a = &c[set[j]], *b = &c[set[k]];
+            float ax = a->h ? a->w / 2 : a->w, ay = a->h ? a->h / 2 : a->w, bx = b->h ? b->w / 2 : b->w, by = b->h ? b->h / 2 : b->w;
+            if (fabsf(a->x - b->x) < ax + bx && fabsf(a->y - b->y) < ay + by) clash = 1;
+        }
+        if (!clash || !own) break;
+        layout(c, l, r, 0);
+    }
+}
+
+/* which controls take a touch now. full: the whole pad (shown, or a finger is landing, which shows it); else only the
+   game's menus' CROSS, CIRCLE and BACK (Auto while a gamepad plays). An overlay window open: only the F key. A screen that
+   takes taps: BACK, and with room beside it the stick, CROSS, CIRCLE and the F key (touch_layout_for). */
 
 static int live_as(int i, int m, int full)
 {
-    int g = m == TM_GMENU;
+    int g = m == TM_GMENU, tap = tap_menu(m), list = fmenu && i >= TC_F1 && i <= TC_FEDIT, room;
     if (editing || !touch_available() || !g_touch.mode) return 0;
+    room = tap && strip(edge_l(), edge_r()) > 0;
+    if (i == TC_CLOSE && pad_game_input_enabled() && (tap || m == TM_DPAD))   /* (hidden by the player: only where CIRCLE goes back) */
+        return has_back && (full || g) && !(pos[i].set && pos[i].hide && room);
     if (i < TC_EDIT_N && pos[i].set && pos[i].hide) return 0;
-    if (!full) return g && pad_game_input_enabled() && (i == TC_CROSS || i == TC_CIRCLE || i == TC_CLOSE);
-    if (!pad_game_input_enabled()) return i == TC_FKEY || (fmenu && i >= TC_F1 && i <= TC_FEDIT);
-    if (m == TM_DPAD) return i == TC_STICK || (i >= TC_CROSS && i <= TC_TRIANGLE) || i == TC_FKEY || (fmenu && i >= TC_F1 && i <= TC_FEDIT);
+    if (fmenu && !list && i != TC_FKEY && i != TC_STICK && shown()) return 0;   /* (the F list lies there) */
+    if (!full) return g && room && pad_game_input_enabled() && (i == TC_CROSS || i == TC_CIRCLE);
+    if (!pad_game_input_enabled()) return i == TC_FKEY || list;
+    if (m == TM_DPAD) return i == TC_STICK || (i >= TC_CROSS && i <= TC_TRIANGLE) || i == TC_FKEY || list;
     if (m != TM_MENU && m != TM_PLAY && m != TM_LOOK && !g) return 0;
     if (i >= TC_F1 && i <= TC_FEDIT) return fmenu;
+    if (tap) return room && (i == TC_STICK || i == TC_CROSS || i == TC_CIRCLE || i == TC_FKEY);
     if (i == TC_CLOSE) return g;
-    if (g && menu_mouse_on()) return i == TC_STICK || i == TC_CROSS || i == TC_CIRCLE || i == TC_FKEY;
     return i != TC_LOOK || m == TM_LOOK;
 }
 static int live(int i, int m) { return live_as(i, m, shown()); }
@@ -244,16 +305,17 @@ static int inside(const TouchCtl* c, float x, float y, float pad)
 static int hit_as(float x, float y, int full)
 {
     TouchCtl c[TC_N];
-    int m = cur_mode(), left;
-    touch_layout(c, edge_l(), edge_r());
+    int m = cur_mode(), left, tap = tap_menu(m);
+    touch_layout_for(c, edge_l(), edge_r(), m);
     for (int i = TC_N - 1; i >= 0; i--)   /* (the F list, the F key and the buttons before the stick and the look area) */
-        if (live_as(i, m, full) && i != TC_STICK && i != TC_LOOK && inside(&c[i], x, y, 6 * g_touch.size / 100.0f)) return i;
+        if (live_as(i, m, full) && i != TC_STICK && i != TC_LOOK && inside(&c[i], x, y, 6 * g_touch.size / 100.0f) &&
+            !(tap && !(i >= TC_F1 && i <= TC_FEDIT) && x > 0 && x < 640 && y > TOUCH_MENU_TOP)) return i;   /* (never over a row, however near) */
     if (live_as(TC_STICK, m, full)) {
         float dx = x - c[TC_STICK].x, dy = y - c[TC_STICK].y, r = c[TC_STICK].w * 1.4f;
-        if (dx * dx + dy * dy <= r * r) return TC_STICK;
+        if (dx * dx + dy * dy <= r * r) return tap && x > 0 && x < 640 ? -1 : TC_STICK;
         /* floating, in play: anywhere on the stick's side (45% of the width), below the top row */
         left = c[TC_STICK].x < (edge_l() + edge_r()) / 2;
-        if (!g_touch.stick && m != TM_MENU && m != TM_GMENU && m != TM_DPAD && y > 60 * g_touch.size / 100.0f &&
+        if (!g_touch.stick && !tap && m != TM_MENU && m != TM_GMENU && m != TM_DPAD && y > 60 * g_touch.size / 100.0f &&
             (left ? x < edge_l() + (edge_r() - edge_l()) * 0.45f : x > edge_r() - (edge_r() - edge_l()) * 0.45f)) return TC_STICK;
     }
     if (live_as(TC_LOOK, m, full) && inside(&c[TC_LOOK], x, y, 0)) return TC_LOOK;
@@ -264,11 +326,20 @@ static void stick_to(float x, float y)
 {
     TouchCtl c[TC_N];
     float travel, dx, dy, len;
-    touch_layout(c, edge_l(), edge_r());
+    touch_layout_for(c, edge_l(), edge_r(), cur_mode());
     travel = c[TC_STICK].w * 0.8f;
     dx = (x - stick_bx) / travel; dy = (y - stick_by) / travel;
     dpad_dir = touch_dpad_dir(dx, dy);   /* (before the knob is clamped to the travel: the sectors stay 45 degrees out there) */
     len = sqrtf(dx * dx + dy * dy);
+    if (tap_menu(cur_mode())) {   /* a menu: one axis at a time, the first one kept until the other is twice as far: a thumb that
+                                     scrolls a little askew changes no value */
+        static int across;
+        if (len < 0.3f) across = -1;
+        else if (across < 0) across = fabsf(dx) > 1.5f * fabsf(dy);
+        else if (across ? fabsf(dy) > 2 * fabsf(dx) : fabsf(dx) > 2 * fabsf(dy)) across = !across;
+        if (across > 0) dy = 0; else dx = 0;
+        len = fabsf(dx + dy);
+    }
     if (len > 1) dx /= len, dy /= len;
     stick_dx = dx; stick_dy = dy;
 }
@@ -333,7 +404,67 @@ static void press_bits(unsigned bits)   /* the DS2 bits for a moment (touch_pad_
     SDL_SetAtomicU32(&bits_until, (Uint32)SDL_GetTicks() + 100);
 }
 
-static void finger_down(SDL_FingerID id, float x, float y)
+/* ---- a finger on a menu: a click when it is lifted where it landed, else it scrolls, or holds a knob */
+enum { G_NONE, G_DOWN, G_SCROLL, G_HOLD, G_SPENT };
+#define SLOP 9.0f                       /* 2D units a finger may wander and still tap */
+static struct { SDL_FingerID id; int st; float x0, y0, y, wx, wy; } gest;   /* where it landed: 2D, window */
+
+static void button(int down)   /* the menus' mouse button, at the finger's pointer */
+{
+    SDL_Event e;
+    SDL_zero(e);
+    e.type = down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
+    e.button.which = SDL_TOUCH_MOUSEID; e.button.button = SDL_BUTTON_LEFT; e.button.down = down;
+    e.button.windowID = SDL_GetWindowID(g_window); e.button.x = twin_x; e.button.y = twin_y;
+    menu_mouse_event(&e);
+    twin_held = down;
+}
+static void gest_down(SDL_FingerID id, float x, float y, float wx, float wy)
+{
+    volatile float* g = g_menu_mouse.grab;
+    if (gest.st) {   /* a second finger: no click, no scroll (a pinch: finger_move) */
+        if (gest.st != G_HOLD) gest.st = G_SPENT;
+        return;
+    }
+    gest.id = id; gest.st = G_DOWN; gest.x0 = x; gest.y0 = gest.y = y; gest.wx = wx; gest.wy = wy;
+    if (x >= g[0] && x < g[2] && y >= g[1] && y < g[3]) {   /* (a scroll bar, a map, an item to turn) */
+        twin_x = wx; twin_y = wy; twin_seen = 1;
+        button(1);
+        gest.st = G_HOLD;
+    }
+}
+static void gest_move(float x, float y, float wx, float wy)
+{
+    float dx = x - gest.x0, dy = y - gest.y0;
+    if (gest.st == G_DOWN && (fabsf(dx) > SLOP || fabsf(dy) > SLOP)) {
+        twin_seen = 1; twin_held = 0;
+        if (fabsf(dy) >= fabsf(dx)) { gest.st = G_SCROLL; gest.y = y; twin_x = twin_y = -30000; }   /* (the pointer away: no row lights up under it) */
+        else if (g_menu_mouse.hdrag) {   /* the press where it landed, so the knob there is meant */
+            twin_x = gest.wx; twin_y = gest.wy;
+            __atomic_store_n(&g_menu_mouse.drag, 1, __ATOMIC_RELAXED);
+            button(1);
+            gest.st = G_HOLD;
+        } else {
+            __atomic_store_n(&g_menu_mouse.swipe, dx > 0 ? 1 : -1, __ATOMIC_RELAXED);
+            gest.st = G_SPENT;
+        }
+        if (sim) host_log("touch: frame %llu a finger on the menu %s\n", (unsigned long long)gs_frame_count(), gest.st == G_SCROLL ? "scrolls" : gest.st == G_HOLD ? "drags" : "swipes");
+    }
+    if (gest.st == G_SCROLL) { __atomic_add_fetch(&g_menu_mouse.scroll, (int)((y - gest.y) * 16), __ATOMIC_RELAXED); gest.y += (int)((y - gest.y) * 16) / 16.0f; }
+    if (gest.st == G_HOLD) { twin_x = wx; twin_y = wy; }
+}
+static void gest_up(int cancelled)
+{
+    if (gest.st == G_DOWN && !cancelled) {
+        twin_x = gest.wx; twin_y = gest.wy; twin_seen = 1;
+        if (sim) host_log("touch: frame %llu a tap on the menu at %.0f %.0f\n", (unsigned long long)gs_frame_count(), gest.x0, gest.y0);
+        button(1);
+        button(0);
+    } else if (gest.st == G_HOLD) button(0);
+    gest.st = G_NONE; gest.id = 0;
+}
+
+static void finger_down(SDL_FingerID id, float x, float y, float wx, float wy)
 {
     Finger* f = NULL;
     int c, m = cur_mode();
@@ -341,23 +472,19 @@ static void finger_down(SDL_FingerID id, float x, float y)
     if (!f) return;
     f->id = id; f->x = x; f->y = y;
     c = f->ctl = hit_as(x, y, 1);
-    if (c < 0 && m != TM_MENU && m != TM_PLAY && m != TM_LOOK && m != TM_GMENU && m != TM_DPAD && pad_game_input_enabled()) {   /* no pad: a tap confirms or skips */
+    if (c < 0 && tap_menu(m) && pad_game_input_enabled()) { gest_down(id, x, y, wx, wy); return; }
+    if (c < 0 && g_touch.mode && m != TM_MENU && m != TM_PLAY && m != TM_LOOK && m != TM_GMENU && m != TM_DPAD && pad_game_input_enabled()) {   /* no pad: a tap confirms or skips */
         f->ctl = -2;
         press_bits(confirm_bits | (m == TM_CUT ? skip_bits : 0));
         if (sim) host_log("touch: frame %llu tap, buttons %04x\n", (unsigned long long)gs_frame_count(), tap_bits);
         return;
     }
     if (c < 0) return;
-    if (c == TC_STICK && (m == TM_MENU || (m == TM_GMENU && menu_mouse_on()))) {   /* a menu's rows may lie under the stick (PAUSE's
-        RETURN TO TITLE on a wide screen): there a tap is a click (finger_up) and only a finger that moves drives the stick */
-        f->ctl = -3; f->x0 = x; f->y0 = y;
-        return;
-    }
     held[c]++;
     hold_until[c] = SDL_GetTicks() + 70;
     if (c == TC_STICK) {
         TouchCtl l[TC_N];
-        touch_layout(l, edge_l(), edge_r());
+        touch_layout_for(l, edge_l(), edge_r(), m);
         stick_floating = !g_touch.stick && m != TM_MENU && m != TM_GMENU && m != TM_DPAD;
         stick_bx = stick_floating ? x : l[TC_STICK].x;
         stick_by = stick_floating ? y : l[TC_STICK].y;
@@ -373,7 +500,7 @@ static void finger_down(SDL_FingerID id, float x, float y)
         if ((m == TM_PLAY || m == TM_LOOK) && pause_start) hold_until[TC_START] = SDL_GetTicks() + 120;
         else if (m == TM_PLAY || m == TM_LOOK) press_bits(0x1);   /* (Select, as the back button) */
     }
-    if (c == TC_CLOSE) {   /* the game's menus: a right click (the item grid closes, another step goes back); without the mouse cancel */
+    if (c == TC_CLOSE) {   /* a menu: a right click (one step back, the item grid closes); without the mouse cancel */
         if (menu_mouse_on()) __atomic_add_fetch(&g_menu_mouse.right, 1, __ATOMIC_RELAXED);
         else press_bits(cancel_bits);
         if (sim) host_log("touch: frame %llu close\n", (unsigned long long)gs_frame_count());
@@ -400,18 +527,11 @@ __attribute__((cold)) static void pinch(const Finger* f, float x, float y)
     }
 }
 
-static void finger_move(SDL_FingerID id, float x, float y)
+static void finger_move(SDL_FingerID id, float x, float y, float wx, float wy)
 {
     Finger* f = finger_of(id);
     if (!f) return;
-    if (f->ctl == -3 && (x - f->x0) * (x - f->x0) + (y - f->y0) * (y - f->y0) > 4 * 4) {   /* moved: the stick's (as finger_down) */
-        TouchCtl l[TC_N];
-        touch_layout(l, edge_l(), edge_r());
-        f->ctl = TC_STICK;
-        held[TC_STICK]++;
-        stick_floating = 0;
-        stick_bx = l[TC_STICK].x; stick_by = l[TC_STICK].y;
-    }
+    if (f->ctl == -1 && gest.st && gest.id == id) gest_move(x, y, wx, wy);
     if (f->ctl == TC_STICK) { stick_to(x, y); apply(); }
     if (f->ctl == TC_LOOK) {   /* as mouse pixels: half the 4:3 width is 800 at 100% (96 degrees at the mouse's 100%) */
         float k = 2.5f * g_touch.look / 100.0f;
@@ -422,23 +542,29 @@ static void finger_move(SDL_FingerID id, float x, float y)
     f->x = x; f->y = y;
 }
 
-static void finger_up(SDL_FingerID id)
+static void finger_up(SDL_FingerID id, int cancelled)
 {
     Finger* f = finger_of(id);
     if (!f) return;
-    if (f->ctl == -3) {   /* a tap on the stick in a menu: a click there, as a tap elsewhere (its mouse twin was the pad's) */
-        SDL_Event e;
-        SDL_zero(e);
-        e.button.which = SDL_TOUCH_MOUSEID; e.button.button = SDL_BUTTON_LEFT;
-        e.button.windowID = SDL_GetWindowID(g_window); e.button.x = f->wx; e.button.y = f->wy;
-        for (int d = 1; d >= 0; d--) { e.type = d ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP; menu_mouse_event(&e); }
-        twin_x = f->wx; twin_y = f->wy; twin_seen = 1; twin_held = 0;   /* (menu_mouse_update keeps the pointer there) */
-        if (sim) host_log("touch: frame %llu stick tap in a menu: a click at %.0f %.0f\n", (unsigned long long)gs_frame_count(), f->wx, f->wy);
-    }
+    if (f->ctl == -1 && gest.st && gest.id == id) gest_up(cancelled);
     if (f->ctl >= 0 && held[f->ctl]) held[f->ctl]--;
     if (f->ctl == TC_STICK && !held[TC_STICK]) stick_dx = stick_dy = 0;
     f->id = 0;
     apply();
+}
+
+/* another kind of screen came up (a menu over the game, the game after it): what the fingers hold is let go, and each does
+   nothing more until it is lifted, so a thumb that walked does not go on in the menu */
+static void mode_change(void)
+{
+    static int was;
+    int m = cur_mode(), now = m == TM_DPAD ? 2 : tap_menu(m);
+    if (now == was) return;
+    was = now;
+    for (int i = 0; i < 10; i++)
+        if (fingers[i].id && fingers[i].ctl >= 0) { if (held[fingers[i].ctl]) held[fingers[i].ctl]--; fingers[i].ctl = -4; }
+    if (!held[TC_STICK]) stick_dx = stick_dy = 0;
+    if (gest.st) { if (gest.st == G_HOLD) button(0); gest.st = G_SPENT; }
 }
 
 static void release_all(void)   /* (the editor opens: nothing stays held) */
@@ -446,6 +572,8 @@ static void release_all(void)   /* (the editor opens: nothing stays held) */
     memset(fingers, 0, sizeof(fingers));
     memset(held, 0, sizeof(held));
     memset(hold_until, 0, sizeof(hold_until));
+    memset(&gest, 0, sizeof(gest));
+    twin_held = 0;
     stick_dx = stick_dy = 0;
     apply();
 }
@@ -498,7 +626,7 @@ int touch_scale(int ctl) { return ctl >= 0 && ctl < TC_EDIT_N && pos[ctl].set ? 
 /* the buttons in a row across the middle, at the first height where no control is under them */
 void touch_edit_ui(TouchCtl* b)
 {
-    static const float rows[] = { 240, 150, 330, 420, 60 };
+    static const float rows[] = { 240, 150, 330, 420, 71 };
     TouchCtl c[TC_N];
     float l = edge_l(), r = edge_r(), w = (r - l) - 16 < 520 ? ((r - l) - 16 - 4 * 6) / 5 : 96, x0 = (l + r) / 2 - (5 * w + 4 * 6) / 2, y = rows[0];
     touch_layout(c, l, r);
@@ -607,6 +735,7 @@ static void set_real(int on, const char* why)
 {
     if (real_plays == on) return;
     real_plays = on;
+    if (on) finger_plays = 0;
     pad_devices_changed();
     host_log("touch: %s\n", why);
 }
@@ -636,6 +765,9 @@ int touch_event(const void* ev)
         if (!left) set_real(0, "no gamepad left, the on-screen pad plays");
         break;
     }
+    case SDL_EVENT_KEY_DOWN:
+        if (e->key.scancode != SDL_SCANCODE_AC_BACK) finger_plays = 0;
+        break;
     case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
     case SDL_EVENT_GAMEPAD_AXIS_MOTION:
         if (e->gbutton.which == vid || real_plays || !g_touch.mode) break;
@@ -653,6 +785,7 @@ int touch_event(const void* ev)
     case SDL_EVENT_FINGER_CANCELED:
         if (e->tfinger.touchID == SDL_MOUSE_TOUCHID || e->tfinger.touchID == SDL_PEN_TOUCHID) break;
         if (e->type == SDL_EVENT_FINGER_DOWN && g_touch.mode) set_real(0, "the on-screen pad plays");
+        finger_plays = 1;
         SDL_GetWindowSizeInPixels(g_window, &ww, &wh);
         to_screen(e->tfinger.x * ww, e->tfinger.y * wh, &x, &y);
         if (editing) {
@@ -661,19 +794,14 @@ int touch_event(const void* ev)
             else edit_up(e->tfinger.fingerID + 1);
             return 1;
         }
-        if (e->type == SDL_EVENT_FINGER_DOWN) {   /* (+ 1: 0 is a free slot) */
-            Finger* f;
+        {
             int lw, lh;
+            float px, py;
             SDL_GetWindowSize(g_window, &lw, &lh);
-            if (!shown() || overlay_covers(e->tfinger.x * lw, e->tfinger.y * lh)) break;
-            finger_down(e->tfinger.fingerID + 1, x, y);
-            if ((f = finger_of(e->tfinger.fingerID + 1))) f->wx = e->tfinger.x * lw, f->wy = e->tfinger.y * lh;
-        }
-        else if (e->type == SDL_EVENT_FINGER_MOTION) finger_move(e->tfinger.fingerID + 1, x, y);
-        else {
-            Finger* f = finger_of(e->tfinger.fingerID + 1);
-            if (f && f->ctl == -3 && e->type == SDL_EVENT_FINGER_CANCELED) f->ctl = -1;   /* (no click) */
-            finger_up(e->tfinger.fingerID + 1);
+            px = e->tfinger.x * lw; py = e->tfinger.y * lh;
+            if (e->type == SDL_EVENT_FINGER_DOWN) { if (!overlay_covers(px, py)) finger_down(e->tfinger.fingerID + 1, x, y, px, py); }   /* (+ 1: 0 is a free slot) */
+            else if (e->type == SDL_EVENT_FINGER_MOTION) finger_move(e->tfinger.fingerID + 1, x, y, px, py);
+            else finger_up(e->tfinger.fingerID + 1, e->type == SDL_EVENT_FINGER_CANCELED);
         }
         break;
     case SDL_EVENT_MOUSE_MOTION:
@@ -693,36 +821,43 @@ int touch_event(const void* ev)
             else if (!d && !u) edit_move(1000, x, y);
             return 1;
         }
-        if (which != SDL_TOUCH_MOUSEID) { twin_seen = 0; break; }
-        /* a twin (it comes before its finger's event): the pad's when the finger lands on a control, or anywhere in play
-           (the touch shows the pad, so it counts as shown) */
+        if (which != SDL_TOUCH_MOUSEID) { twin_seen = 0; finger_plays = 0; break; }
+        /* a twin (it comes before its finger's event): swallowed on a screen that takes taps (the finger's own events do it all),
+           when the finger lands on a control, or anywhere in play (the touch shows the pad, so it counts as shown) */
         if (d) {
             to_screen(px * k, py * k, &x, &y);
-            twin_pad = g_touch.mode && pad_game_input_enabled() && (m == TM_PLAY || m == TM_LOOK || hit_as(x, y, 1) >= 0);
+            twin_pad = pad_game_input_enabled() && (tap_menu(m) || (g_touch.mode && (m == TM_PLAY || m == TM_LOOK || hit_as(x, y, 1) >= 0)));
             if (!pad_game_input_enabled() && shown() && hit_as(x, y, 1) >= 0 && !overlay_covers(px, py)) twin_pad = 1;   /* (the F key beside an overlay window) */
         }
-        if (sim && (d || u)) host_log("touch: frame %llu mouse twin %s at %.0f %.0f: %s\n", (unsigned long long)gs_frame_count(), d ? "down" : "up", px, py, twin_pad ? "the pad's" : "a click");
+        if (sim && (d || u)) host_log("touch: frame %llu mouse twin %s at %.0f %.0f: %s\n", (unsigned long long)gs_frame_count(), d ? "down" : "up", px, py, twin_pad ? "swallowed" : "a click");
         if (twin_pad) { if (u) twin_pad = 0; return 1; }
-        twin_x = px; twin_y = py; twin_seen = 1;
-        if (d || u) twin_held = d;
         break;
     }
     }
     return 0;
 }
 
+int touch_pointer(void)
+{
+#ifdef RECVX_MOBILE
+    return finger_plays != 0;
+#else
+    return finger_plays > 0;
+#endif
+}
+
 int touch_mouse(float* x, float* y, int* held_out)
 {
     if (avail <= 0) return 0;
-    if (twin_pad) return -1;
-    if (!twin_seen) return 0;
+    if (!twin_seen) return twin_pad ? -1 : 0;
     *x = twin_x; *y = twin_y; *held_out = twin_held;
     return 1;
 }
 
 /* ---------------------------------------------------------------- the game's side */
-void touch_set_mode(int mode, unsigned confirm, unsigned skip, unsigned cancel, int pause)
+void touch_set_mode(int mode, unsigned confirm, unsigned skip, unsigned cancel, int pause, int back)
 {
+    has_back = back;
     if (sim && mode != gmode) host_log("touch: frame %llu mode %d\n", (unsigned long long)gs_frame_count(), mode);   /* (TM_*: the checks) */
     gmode = mode; confirm_bits = confirm; skip_bits = skip; cancel_bits = cancel; pause_start = pause;
 }
@@ -816,36 +951,49 @@ static void push_finger(Uint32 type, int id, float x, float y)
     SDL_PushEvent(&e);
 }
 
+static void safe_set(float wx0, float wy0, float wx1, float wy1)   /* the safe part of the window, pixels */
+{
+    float x0, y0, x1, y1;
+    gs_window_to_screen(wx0, wy0, &x0, &y0);
+    gs_window_to_screen(wx1, wy1, &x1, &y1);
+    safe_in[0] = fmaxf(0, x0 - edge_l()); safe_in[1] = fmaxf(0, y0);
+    safe_in[2] = fmaxf(0, edge_r() - x1); safe_in[3] = fmaxf(0, 480 - y1);
+}
 #ifdef RECVX_IOS
 static void safe_area(void)   /* each turn: a rotation, another screen or window size changes it */
 {
     SDL_Rect a;
     int w, h;
-    float k = SDL_GetWindowPixelDensity(g_window), x0, y0, x1, y1;
+    float k = SDL_GetWindowPixelDensity(g_window);
     if (!SDL_GetWindowSafeArea(g_window, &a) || !SDL_GetWindowSize(g_window, &w, &h) || a.w <= 0 || a.h <= 0) return;
-    gs_window_to_screen(a.x * k, a.y * k, &x0, &y0);
-    gs_window_to_screen((a.x + a.w) * k, (a.y + a.h) * k, &x1, &y1);
-    safe_in[0] = fmaxf(0, x0 - edge_l()); safe_in[1] = fmaxf(0, y0);
-    safe_in[2] = fmaxf(0, edge_r() - x1); safe_in[3] = fmaxf(0, 480 - y1);
+    safe_set(a.x * k, a.y * k, (a.x + a.w) * k, (a.y + a.h) * k);
 }
 #endif
 
 void touch_pump(void)
 {
     static const char* p;
-    static int checked;
-    static float fx[16], fy[16];
+    static int checked, safe_read;
+    const char* e;
+    static float fx[16], fy[16], safe_test[4];   /* (RECVX_TOUCH_SAFE) */
     uint64_t now;
     if (!touch_available()) return;
 #ifdef RECVX_IOS
     safe_area();
 #endif
+    if (!safe_read++ && (e = SDL_getenv("RECVX_TOUCH_SAFE"))) sscanf(e, "%f,%f,%f,%f", &safe_test[0], &safe_test[1], &safe_test[2], &safe_test[3]);
+    if (safe_read > 0 && safe_test[0] + safe_test[1] + safe_test[2] + safe_test[3] > 0) {
+        int w, h;
+        SDL_GetWindowSizeInPixels(g_window, &w, &h);
+        safe_set(safe_test[0], safe_test[1], w - safe_test[2], h - safe_test[3]);
+    }
+    mode_change();
     if (edit_req && gs_frame_count() >= edit_at) edit_open();
     apply();   /* (quick taps let go) */
     if (!checked++) p = SDL_getenv("RECVX_TOUCH_SCRIPT");
     now = gs_frame_count();
     while (p && *p) {
-        char* e;
+        char* e;   /* (the script's, not the one above) */
         unsigned long at = strtoul(p, &e, 10);
         char kind;
         int id;

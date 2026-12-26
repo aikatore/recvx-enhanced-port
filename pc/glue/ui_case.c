@@ -4,7 +4,7 @@
  * Input: Up/Down always leave the row; Left/Right change what is marked (a number repeats while held, first in single
  * steps, then faster); Confirm switches, runs, or marks a range's other end; L1/R1 (Q/W) another tab; Triangle held
  * (Delete) the default; Select on a gamepad (Tab) the owner's mode (L2 has no button by default: the left trigger aims); Start on a gamepad (G) the big button; Cancel, Esc, a right click back.
- * The mouse drags the knob nearest to it; a finger the same with bigger rows, and it moves the list up and down.
+ * The mouse drags the knob nearest to it; a finger too, sideways, with bigger rows; up and down it moves the list (touch.c).
  * Right to left (Arabic) the places are mirrored, but a track keeps its small end on the left: Left is always less. */
 #include "../../decomp/include/ps2/veronica/prog/types.h"
 #include "../../decomp/include/ps2/veronica/prog/main.h"
@@ -167,6 +167,16 @@ static void view(CaseUi* c)   /* the cursor's row in view, its heading too when 
     if (c->top > c->n - v) c->top = c->n - v;
     if (c->top < 0) c->top = 0;
 }
+/* the list from row top on, the cursor kept in view (and its heading: view) */
+static void scroll(CaseUi* c, int top)
+{
+    int v = vis(), hi;
+    if (top > c->n - v) top = c->n - v;
+    c->top = top = top < 0 ? 0 : top;
+    hi = top + v < c->n ? top + v - 1 : c->n - 1;
+    while (c->sel < hi && (c->sel < top || !stop(&c->row[c->sel]) || (c->sel == top && top > 0 && !stop(&c->row[top - 1])))) c->sel++;
+    while (c->sel > top && (c->sel > hi || !stop(&c->row[c->sel]))) c->sel--;
+}
 void case_done(CaseUi* c)
 {
     int id = c->mem[c->page].id, off = c->mem[c->page].off, k = -1;
@@ -262,6 +272,9 @@ int case_input(CaseUi* c, int port, CaseEvent* e)
     const CaseRow* r;
     memset(e, 0, sizeof(*e));
     rtl = lang_rtl_text();
+    m->row_h = row_h();
+    m->hdrag = !c->ask;
+    m->grab[0] = mx(BAR_X - 6, 20); m->grab[1] = Y0; m->grab[2] = c->ask || c->n <= vis() ? m->grab[0] : m->grab[0] + 20; m->grab[3] = Y1;   /* (the scroll bar) */
     menu_mouse_take(m);
     x = mx(m->x, 0);
     y = m->y;
@@ -288,44 +301,30 @@ int case_input(CaseUi* c, int port, CaseEvent* e)
     if (!(on & P_TRI)) c->hold = 0;
     if ((c->hold && !c->held_done && SDL_GetTicks() - c->hold >= 500) || del) { c->held_done = 1; return e->what = CE_DEFAULT; }
 
-    /* the mouse and the finger: what is held goes on */
-    if (c->drag && c->drag != 2 && c->drag != 3 && !held && !m->left) {
-        int tap = c->drag == 4;
-        c->drag = 0;
-        if (tap && row_at(c, mx(c->dx, 0), c->dy) == c->sel && press_row(c, r, mx(c->dx, 0), c->dx, e)) { c->drag = 0; return e->what; }
-        return CE_NONE;
-    }
-    if (c->drag == 4 && fabsf(y - c->dy) > 9) { c->drag = 2; c->dtop = c->top; }
-    else if (c->drag == 4 && fabsf(m->x - c->dx) > 7) {
-        if (!press_row(c, r, mx(c->dx, 0), c->dx, e) || c->drag != 1) { c->drag = 5; e->what = CE_NONE; }   /* (across a row: nothing) */
-        else return e->what;
-    }
+    /* what is held goes on: a knob, the scroll bar */
+    if (c->drag == 1 && !held && !m->left) { c->drag = 0; return CE_NONE; }
     if (c->drag == 1) {
         float f = (m->x - track_x()) / (TR1 - TR0);
         e->what = CE_SET; e->end = c->end; e->frac = f < 0 ? 0 : f > 1 ? 1 : f;
         return e->what;
     }
-    if (c->drag == 2 || c->drag == 3) {
-        int v = vis();
-        float d = c->drag == 2 ? (c->dy - y) / row_h() : (y - c->dy) * c->n / (Y1 - Y0);
-        c->top = c->dtop + (int)floorf(d + 0.5f);
-        if (c->top > c->n - v) c->top = c->n - v;
-        if (c->top < 0) c->top = 0;
-        while (c->sel < c->top || !stop(&c->row[c->sel])) if (++c->sel >= c->n - 1) break;
-        while (c->sel >= c->top + v || !stop(&c->row[c->sel])) if (--c->sel <= 0) break;
+    if (c->drag == 3) {
+        scroll(c, c->dtop + (int)floorf((y - c->dy) * c->n / (Y1 - Y0) + 0.5f));
         if (!held && !m->left) c->drag = 0;   /* (after it moved: a short click on the bar counts) */
         return CE_NONE;
     }
-    if (c->drag) return CE_NONE;
+    if (c->drag == 2) { if (!held && !m->left) c->drag = 0; return CE_NONE; }   /* (a finger moved sideways off any knob: nothing) */
+    if (m->rows) { scroll(c, c->top - m->rows); return CE_NONE; }   /* (a finger) */
 
     hit = row_at(c, x, y);
+    if (m->drag && (hit < 0 || (c->row[hit].kind != CK_RANGE && c->row[hit].kind != CK_SLIDER))) { c->drag = 2; return CE_NONE; }
     if (hit >= 0 && (m->moved || m->left) && hit != c->sel) { c->sel = hit; if (!m->left) CallSystemSe(0, 2); }
     if (hit >= 0 && m->moved && case_at(c)->kind == CK_CHECKS) for (int k = 0; k < CASE_COLS; k++) if (x >= COL0 + k * COL_W && x < COL0 + (k + 1) * COL_W) c->col = k;
     r = case_at(c);
     if (m->wheel && move(c, m->wheel > 0 ? -1 : 1, 1)) CallSystemSe(0, 2);
     if (m->left) {
         float tx[CASE_TABS + 1];
-        c->dx = m->x; c->dy = y; c->dtop = c->top;
+        c->dy = y; c->dtop = c->top;
         pc_ui_raw(1);
         tab_places(c, tx);
         pc_ui_raw(0);
@@ -346,8 +345,9 @@ int case_input(CaseUi* c, int port, CaseEvent* e)
             return CE_NONE;
         }
         if (hit >= 0) {
-            if (touch) { c->drag = 4; return CE_NONE; }   /* (on release, unless it becomes a drag) */
-            return press_row(c, r, x, m->x, e) ? e->what : CE_NONE;
+            if (!press_row(c, r, x, m->x, e)) return CE_NONE;
+            if (m->drag && !c->drag) { c->drag = 2; e->what = CE_NONE; }   /* (from beside the track: nothing) */
+            return e->what;
         }
         if (!(press & ok)) return CE_NONE;
     }

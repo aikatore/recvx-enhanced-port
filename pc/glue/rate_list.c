@@ -107,6 +107,7 @@ int rate_list_input(const MouseTake* m, unsigned int press, unsigned int rept, u
         else if (k == LK_HOME) to(0, 0);
         else if (k == LK_END) to(rl.n - 1, 0);
     }
+    if (m->rows && rl.cur < rl.n) menu_drag_list(m->rows, &rl.top, &rl.cur, rl.n, rl.rows);
     if (m->wheel) { to(rl.cur - m->wheel, 0); return 0; }   /* (a notch a row, as the BIORAND screen's) */
     hit = at(m->x, m->y);
     if (hit >= 0 && (m->moved || m->left) && hit != rl.cur) { rl.cur = hit; CallSystemSe(0, 2); }

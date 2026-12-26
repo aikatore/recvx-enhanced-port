@@ -424,6 +424,11 @@ add_test(NAME bindings COMMAND test_bindings)
 add_executable(test_touch_dpad tests/test_touch_dpad.c)
 target_link_libraries(test_touch_dpad PRIVATE m)
 add_test(NAME touch_dpad COMMAND test_touch_dpad)
+# the touch controls over the menus: none lies over a row, a touch does one thing (src/input/touch.c itself, on ten screen shapes)
+add_executable(test_touch_menus tests/test_touch_menus.c)
+target_link_libraries(test_touch_menus PRIVATE SDL3::SDL3 m)
+target_include_directories(test_touch_menus PRIVATE include/sdk)
+add_test(NAME touch_menus COMMAND test_touch_menus)
 
 # modern controls' direction math (pc/src/input/modern.c): camera + stick -> angle, the cut hold
 add_executable(test_modern tests/test_modern.c src/input/modern.c src/host/pc_math.c)

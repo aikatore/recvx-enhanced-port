@@ -278,6 +278,7 @@ void pc_save_mouse(int saving, unsigned int state, int cg, short* cur_x, short* 
     unsigned int bits = 0;
     smouse_seen = 1;
     g_menu_mouse.active = 1;   /* the OS cursor shows */
+    smt.row_h = 40;
     if (state == 0) {   /* (re)started: what the mouse did before is not for this screen */
         memset(&smt, 0, sizeof(smt));
         menu_mouse_take(&smt);
@@ -285,7 +286,7 @@ void pc_save_mouse(int saving, unsigned int state, int cg, short* cur_x, short* 
         return;
     }
     menu_mouse_take(&smt);
-    swheel += smt.wheel;
+    swheel += smt.wheel + smt.rows;
     if (state == 20) {   /* the list: rows 40 px apart from the cursor's y 103 (mcDispWindowCurSol), arrows at x 320 above and below */
         if (IN(16, 616, 100, 100 + 40 * win->slDispRecordNumber)) hit = (int)(smt.y - 100) / 40;
         else if (smt.left && IN(296, 360, 64, 100)) swheel++;

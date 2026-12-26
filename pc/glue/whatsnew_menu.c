@@ -251,6 +251,7 @@ static int input(void)
     int esc = key_edge(SC_ESC), pgup = key_edge(SC_PGUP), pgdn = key_edge(SC_PGDN), home = key_edge(SC_HOME), end = key_edge(SC_END), b;
     MouseTake* m = &wn.mt;
     float x;
+    m->grab[0] = BAR_X - 8; m->grab[1] = VY0 - 4; m->grab[2] = BAR_X + 10; m->grab[3] = VY1 + 4;   /* (the scroll bar) */
     menu_mouse_take(m);
     x = lang_rtl_text() ? 640 - m->x : m->x;
     ui_device(press, m->moved || m->left || m->right || m->wheel || esc || pgup || pgdn || home || end);
@@ -271,7 +272,7 @@ static int input(void)
         set_top(t);
         return 0;
     }
-    if (m->wheel) set_top(wn.top - 3 * m->wheel);
+    if (m->wheel || m->rows) set_top(wn.top - 3 * m->wheel - m->rows);
     if (rept & P_UP) set_top(wn.top - 1);
     else if (rept & P_DOWN) set_top(wn.top + 1);
     else if ((rept & P_LEFT) || pgup) { page(-1); CallSystemSe(0, 2); }
