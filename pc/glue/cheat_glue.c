@@ -609,7 +609,7 @@ static void monkey_frame(int clock)   /* a game frame of a game in play */
         __atomic_or_fetch(&g_cheat.request, req[i], __ATOMIC_ACQ_REL);
     } else if (what < 94) {
         unsigned int* inv = &sys->itm[sys->ply_id * 16];
-        if (pc_weapon_at_rest()) {   /* (as the weapon wheel) */
+        if (pc_weapon_at_rest() && sys->obwp->mlwP) {   /* (as the weapon wheel; on the way out of the character select there is no weapon yet) */
             i = arms[mk_rand(1, (int)(sizeof(arms) / sizeof(arms[0])))];
             printf("monkey: %d equip %d\n", clock, i);
             inv[2] = (unsigned int)i << 16 | 50; inv[0] = 0; plp->wpnr_no = 0; swork.pip = inv;
