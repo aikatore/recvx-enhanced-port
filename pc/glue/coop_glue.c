@@ -1487,6 +1487,8 @@ static void follow(void)
     if (!follow_pending || view) return;   /* a regroup waits until the host is back */
     if (partner_here()) { follow_pending = 0; return; }
     if (!tx_in_game || (sys->gm_flg & 0x9) || (sys->cb_flg & 0x1)) return;   /* as the door trigger */
+    if (sys->st_flg & 0x1C040008) return;   /* the map, status screen or another is up or opening (its button to its first frame, system.c
+        bhCheckSubTask: the game still runs): a door then ran with the screen and freed the room and models under it */
     /* not out of our game over: a regroup at the end of the host's scene after its Retry ("Game over: Both") pulled us
        while gameover.c still ran (its face models half released) and crashed; its game state takes us there */
     if (go_running()) return;

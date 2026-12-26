@@ -2157,7 +2157,8 @@ Windows and Linux builds of the same `COOP_VERSION` play together (a Steam Deck 
 | `BH_PWORK` (`EV_ESTATE`, an enemy) | `mskp`, `skp[]`, `mbp[]`, `txp[]`, `mdl[]`, `mlwP`, `lkwkp`, `exp0..3`, `mtx`, `obj_a/b`, `mnwP/Pb`, `mtn_tp`, `cpcl`, `kdnp`, `dan_ap` | zeros (`ene_mask`); `mlwP` as `mdl`, `mnwP` as `mnw` |
 | `BH_PWORK` (`EV_ESTATE`, the grab's stand-in, `grab_out`) | as above | zeros (62; before: raw, read only through the allow-list) |
 | `exp0` zombie (en01/en01b) | 0x00..0x20 parts and children, 0x70 line-of-sight wall, 0x74 stairs | zeros, kept (0x70 since 62) |
-| `exp0` Cerberus, Hunter/Sweeper, Bandersnatch, anatomist | walls, stairs, the other Hunter, helper, joint row | zeros, kept |
+| `exp0` Cerberus, Hunter/Sweeper, Bandersnatch, anatomist | walls, the other Hunter, helper, joint row | zeros, kept |
+| the same: the record a step reads (Cerberus 0x40 stairs, Hunter 0x74 ledge, Bandersnatch 0x54 climb) | `atr` | table+index; NULL in such a step (a build before sent zeros) is refused, the enemy let go from its puppet |
 | `exp0` Black Widow / Giant Black Widow | legs, babies (kept); surfaces (`atr`) | zeros / table+index |
 | `exp0` moth, bat, Spotter, albinoid, baby spider, ceiling trap | wings, effects, walls (kept or `atr`) | zeros / table+index |
 | `exp0` Tyrant (`FW_WORK`) | 0x48 `prgP` (row), 0x68 `b_prgP`, 0x94..0xB8 `ply_act`, **0xC0 `ewP`**, 0x1D4 `e0aP`, 0x1DC/0x1E0 claws, 0x1E8 `cam_clrP` | row index; zeros, kept (0xC0 since 62: before, the sender's address) |
@@ -2441,6 +2442,7 @@ Environment variables for headless and scripted runs. Frames are co-op frames un
 | `RECVX_COOP_ENEPOS="hostframe,..."` | Log the room's enemies (not linked parts): slot:type.look@x,z,hp,mode0, `D` dead, `H` hidden (also one of ours waiting for the runner's state, protocol 56; `coop_handin_check.sh`, `coop_owner_check.sh`), `G` the guest's game runs it. |
 | `RECVX_COOP_WARP="hostframe:x:z,..."` | Both players to x/z at that host frame. |
 | `RECVX_COOP_VOMIT="hostframe,..."` | Host: the walking zombie nearest the partner vomits. |
+| `RECVX_COOP_JUMP="hostframe"` | Host: its Hunters jump to a ledge and it leaves the room at once (they go to the partner's game in the jump). |
 | `RECVX_COOP_CRAWL="hostframe,..."` | Host: its walking zombies become crawlers (as a knock-down with little health left), which crawl towards their target and grab its legs. |
 | `RECVX_COOP_ORPHAN=frame` | Put our player in a grab with no holder, 3 m off (failsafe test). |
 | `RECVX_COOP_NO_EMBRACE=1` | Both sides: Alexia 1's step that starts her embrace (`en12` BR00, which kills its victim at its frame 60 whatever its health) is undone (her modes as before it, the victim's busy flag off), so a fight of two players with `RECVX_INF_HEALTH` runs on without game overs (about one every 320 frames otherwise). |
@@ -2497,6 +2499,9 @@ both sides; each of the joiner's zombie poses is compared with the host's of the
 unless the joiner's hits land, under 3% of the poses have a drawn joint more than a unit off, no zombie is off for 25
 frames in a row, no puppet shows the same host frame for 15 frames in a row, and neither side logs STALL or ORPHAN
 (before the upper half was posed, nearly every pose was off).
+
+`pc/tools/coop_crash_cases_check.sh OUT [PORT]` (the same needs, about three minutes): the crashes the random players found
+(`pc/tools/playtest.py --coop`): the guest follows the host as its map or status screen opens; Hunters handed over in a jump.
 
 `pc/tools/coop_roomchange_check.sh OUT [PORT]` (the same needs, about two minutes): both in 0/8 of a new game, the
 host goes to the heliport 6/10, whose entry block fires at once, and the joiner follows while `RECVX_TEST_READ_HOLD=150`
