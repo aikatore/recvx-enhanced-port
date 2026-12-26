@@ -120,6 +120,23 @@ placed over it is moved beside it for that time. The layout is kept in `recvx.in
 <y> <size> <shown>`, x and y as parts of the screen's width and height, so another resolution or aspect
 keeps it). The floating stick works on the side its ring is on; the look area is the other half.
 
+#### Held upright
+
+In a window clearly taller than wide (an unfolded iPhone Duo held upright, an iPad held upright; Android's app stays locked to
+sideways for now) the picture stands at the top, 4:3 at the full width, and the controls have the part below it to themselves:
+
+- Nothing lies over the picture, so all controls are there all the time, as on a controller in the hand: in menus, in the
+  inventory, in cutscenes, doors and movies too. BACK shows where there is a step back.
+- The stick starts where the thumb lands on the left of the lower part (Stick on Fixed: only its ring). It also moves a menu's cursor.
+- The picture takes the same touches as sideways: tap and drag in menus, a tap goes on in a cutscene or skips a movie. In Over Shoulder
+  and First Person, drag on the picture or beside the buttons to look.
+- 100% (Size) is as large as the space allows, smaller values shrink the controls. Style and Opacity do not apply: no picture lies
+  below the controls.
+- Edit Touch Layout changes the layout of the way you hold the device now; both are kept (`touch_deck_<control>` in `recvx.ini`: parts
+  of the lower half).
+- Turn, fold or unfold at any time. What your fingers held is let go then.
+- Playing with a controller empties the lower part (Touch Controls Auto). With Touch Controls Off the picture is in the middle, as before.
+
 #### Screens that take input
 
 Every screen where the game waits for the player, with what the touch controls show there (checked on the

@@ -1297,6 +1297,15 @@ village, collision. The render thread (GS emulation, replays: `r_exec`, `r_inter
   SDL's haptic device "VIBRATOR_SERVICE" (the phone), a short pulse per button press and the game's
   rumble through the virtual gamepad's rumble callback. With the pad unavailable (the desktop default)
   none of it runs: no virtual gamepad, `pc_frame_2d` returns at once.
+  **Upright** (`touch_upright`: taller than wide, at least `UPRIGHT_MIN_DECK` 2D units left below a 4:3 picture of the safe
+  area's width, Touch Controls not Off; the window's shape decides, not the device): `gs_gl.c display_rect` puts the picture at
+  the safe area's top, and the 2D space goes on below y 480 to the safe area's end, so layout and hits stay in 2D units. That
+  rectangle is the deck (`touch_deck`): `touch.c deck_layout` is its list of places (one line per control), `overlay.cpp
+  deck_draw` draws it with ImGui at the window's own resolution, also where the game draws no 2D layer (movies, doors). A new
+  part of the deck is a place in the first and its look in the second. Every control is live in every mode (`live_as`), a finger on the
+  deck is never the menu's (`hit_as`, `finger_down`). `shape_change` (each `touch_pump`) switches and lets go of what the
+  fingers held. The editor's places are apart (`pos_of[2]`, `touch_deck_<control>`: parts of the deck). The F windows open below
+  the picture's top and end above the F key (`win_place`). Auto resolution counts the picture's lines only (`auto_scale`).
 - **Idle dimming**: the game's screen saver (`bhSysCallScreenSaver`, 50% black after 10800
   frames without pad input) only reads the PS2 pad. `pc_input_active` (`tps_glue.c`) also counts
   third-person mouse motion and PC-only input, so it no longer dims during mouse/keyboard play.
@@ -2072,7 +2081,7 @@ and game frames for game-state aids, as noted. Co-op test aids (`RECVX_COOP_*`,
 | `RECVX_IMPORT_ASK=0\|1` | the title's question about older imports ([Import versions](#import-versions)): 0 never, 1 also in a scripted run (`RECVX_INPUT` skips it otherwise) |
 | `RECVX_CHD_ASK=0\|1` | the title's question about converting a CHD disc image to an ISO ([Disc images](#disc-images)): 0 never, 1 also in a scripted run (`RECVX_INPUT` skips it otherwise) |
 | `RECVX_UNFOCUS="f:1,f:0"` | hide the window at frame f (focus loss), `0` shows it again |
-| `RECVX_TOUCH_SIM=1`, `RECVX_TOUCH_SCRIPT="f:down:id:x:y,f:move:id:x:y,f:up:id,..."` | the Android touch controls on the desktop (and their settings rows); the script sends finger events at presented frames (x, y 0..1 of the window), with SDL's mouse twin for the first finger; `RECVX_TOUCH_SAFE="l,t,r,b"` the window's unsafe edges in pixels, as iOS gives them; `touch:` log lines say what the pad did (controls, stick, twins, taps, vibration) |
+| `RECVX_TOUCH_SIM=1`, `RECVX_TOUCH_SCRIPT="f:down:id:x:y,f:move:id:x:y,f:up:id,..."` | the Android touch controls on the desktop (and their settings rows); the script sends finger events at presented frames (x, y 0..1 of the window), with SDL's mouse twin for the first finger; `f:size:0:w:h` in it sets the window's size (turn, fold); `RECVX_TOUCH_SAFE="l,t,r,b"` the window's unsafe edges in pixels, as iOS gives them; `touch:` log lines say what the pad did (controls, stick, twins, taps, vibration) |
 
 ### Game state
 
