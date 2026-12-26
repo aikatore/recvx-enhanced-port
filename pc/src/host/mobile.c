@@ -54,7 +54,7 @@ static bool SDLCALL watch(void* ud, SDL_Event* e)
 
 void mobile_init(void)
 {
-    SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
+    SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight Portrait PortraitUpsideDown");   /* (touch.h: upright; the system's rotation lock holds) */
 #ifdef RECVX_IOS
     SDL_SetHint(SDL_HINT_AUDIO_CATEGORY, "AVAudioSessionCategorySoloAmbient");   /* as games there: other apps' music stops, the silent switch silences */
     SDL_SetHint(SDL_HINT_IOS_HIDE_HOME_INDICATOR, "2");   /* dimmed; leaving the app from a screen edge takes a second swipe */

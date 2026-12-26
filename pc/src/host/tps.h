@@ -80,11 +80,20 @@ typedef struct TpsHud {
     int side;                 /* the side drawn on (left 1): changes while it is out */
     unsigned frame;           /* game frames so far (the Danger pulse's clock) */
     int crosshair;            /* the third-person camera's crosshair: 0 none, 1 the first-person dot, 2 the cross (aiming) */
+    /* the deck of the upright layout (touch.h) shows the bag and the health meter instead (hud_glue.c deck_frame, overlay.cpp
+       deck_panel; hp, cond, frame above are its too): */
+    int deck;                 /* 0 nothing (no game, dead, the hub, no upright layout), 1 a menu, a scene, a door has the game, 2 in play */
+    int meter;                /* the health meter shows (not with the HUD Off) */
+    int bag_n, bag_eq;        /* the bag's cells (8, 10 with the side pack); the equipped one in bag[], -1 none */
+    struct { unsigned char id, two, pct, round; short x, y; int n; } bag[11];   /* [0] the lighter's slot, [1..] the cells as the
+        inventory shows them; two: 1 the left half of a two-slot item, 2 the right one; x, y: its icon; n, pct, round: as rounds */
 } TpsHud;
+enum { HUD_ECG_Y = 1024, HUD_WORD_Y = HUD_ECG_Y + 32 };   /* in the icon picture: from here the status screen's heartbeat lines and words */
 extern TpsHud g_hud;
-/* the item icons as one RGBA picture (both textures, one above the other) once the game thread has read them, else
-   NULL; the overlay makes its texture from it once (render thread) */
-const unsigned int* hud_icons(int* w, int* h);
+/* the item icons as one RGBA picture (both textures, one above the other, below them the status screen's heartbeat lines and its
+   words for the condition) once the game thread has read them, else NULL; the overlay makes its texture from it (render thread),
+   again when *gen changes (another language's words) */
+const unsigned int* hud_icons(int* w, int* h, int* gen);
 void hud_frame(void);                         /* game thread, frame hand-off */
 
 /* "Move While Aiming": legs walking under the weapon motion (tps_glue.c tps_legs): the walk motion of the base set,

@@ -7,7 +7,9 @@
      slides; a second finger adds nothing; a menu that comes up under a held control gets nothing of that finger.
    Upright (touch.h: the picture above, the deck below; the Duo, an iPad, a tablet, phones): every control lies on the deck inside the safe
    area and over no other, every one works in every mode, the picture takes taps and the look drag, the deck between the
-   controls nothing; the shape changing under held fingers lets go of all of them; both layouts of the editor are kept. */
+   controls nothing; the shape changing under held fingers lets go of all of them; both layouts of the editor are kept.
+   The deck's bag (touch_bag, 8 and 10 slots): its cells and the health meter lie on the deck over no control and not over one
+   another, a two-slot item's halves side by side; a tap gives its cell once, when lifted there, and only in play. */
 #include <SDL3/SDL.h>
 static int win_w = 640, win_h = 480;
 int touch_upright(int ww, int wh, float* x, float* y, float* k);
@@ -98,6 +100,17 @@ static void box(const TouchCtl* c, float* x0, float* y0, float* x1, float* y1)
     *x0 = c->x - hw; *x1 = c->x + hw; *y0 = c->y - hh; *y1 = c->y + hh;
 }
 
+static int crosses(const TouchCtl* a, const TouchCtl* b)   /* a circle's real edge, not its box's corner */
+{
+    float x0, y0, x1, y1, a0, b0, a1, b1, dx, dy;
+    box(a, &x0, &y0, &x1, &y1); box(b, &a0, &b0, &a1, &b1);
+    if (!a->h && !b->h) return hypotf(a->x - b->x, a->y - b->y) < a->w + b->w;
+    if (!a->h) return crosses(b, a);
+    if (b->h) return x1 > a0 + 0.1f && x0 < a1 - 0.1f && y1 > b0 + 0.1f && y0 < b1 - 0.1f;
+    dx = fmaxf(0, fabsf(a->x - b->x) - a->w / 2); dy = fmaxf(0, fabsf(a->y - b->y) - a->h / 2);
+    return hypotf(dx, dy) < b->w - 0.1f;
+}
+
 static void shape(int w, int h, const float* safe)
 {
     win_w = w; win_h = h;
@@ -109,7 +122,7 @@ static void deck_checks(int whole)   /* whole: the default layout */
 {
     TouchCtl c[TC_N];
     static const int modes[] = { TM_PLAY, TM_LOOK, TM_CUT, TM_HIDDEN, TM_DPAD, TM_MENU, TM_GMENU };
-    float x0, y0, x1, y1, a0, b0, a1, b1, px, py, t, b;
+    float x0, y0, x1, y1, px, py, t, b;
     to_win(0, 480, &px, &t); to_win(640, deck.y + deck.h / 2, &py, &b);
     CHECK(px * win_w >= safe_px[0] - 1 && py * win_w <= win_w - safe_px[2] + 1 && b * win_h <= win_h - safe_px[3] + 1, "the deck is not inside the safe area");
     to_win(0, 0, &px, &py);
@@ -124,10 +137,7 @@ static void deck_checks(int whole)   /* whole: the default layout */
             box(&c[i], &x0, &y0, &x1, &y1);
             CHECK(x0 >= -0.1f && x1 <= 640.1f && y0 >= 480 && y1 <= deck.y + deck.h / 2 + 0.1f, "upright: control %d (%.0f..%.0f, %.0f..%.0f) is not on the deck (480..%.0f)", i, x0, x1, y0, y1, deck.y + deck.h / 2);
             if (!whole) continue;
-            for (int j = 0; j < i; j++) if (touch_live(j)) {
-                box(&c[j], &a0, &b0, &a1, &b1);
-                CHECK(!(x1 > a0 && x0 < a1 && y1 > b0 && y0 < b1) || (!c[i].h && !c[j].h && hypotf(c[i].x - c[j].x, c[i].y - c[j].y) >= c[i].w + c[j].w), "upright: controls %d and %d overlap", j, i);
-            }
+            for (int j = 0; j < i; j++) CHECK(!touch_live(j) || !crosses(&c[i], &c[j]), "upright: controls %d and %d overlap", j, i);
             DOWN(1, c[i].x, c[i].y);
             CHECK(held[i] == 1 && any_held() == 1, "upright, mode %d: control %d does not work", m, i);
             UP(1, c[i].x, c[i].y);
@@ -154,6 +164,46 @@ static void deck_checks(int whole)   /* whole: the default layout */
     }
 }
 
+static void bag_checks(int whole)
+{
+    static const int modes[] = { TM_PLAY, TM_LOOK, TM_CUT, TM_HIDDEN, TM_DPAD, TM_MENU, TM_GMENU };
+    TouchCtl c[TC_N], k[12];
+    float x0, y0, x1, y1;
+    for (int n = 8; n <= 10; n += 2) {
+        touch_set_bag(n);
+        mode(TM_PLAY); did(); touch_take_bag();
+        touch_layout_for(c, edge_l(), edge_r(), TM_PLAY);
+        touch_bag(n, &k[n + 1], k);   /* (the last: the meter) */
+        for (int i = 0; i <= n + 1; i++) {
+            box(&k[i], &x0, &y0, &x1, &y1);
+            CHECK(x0 >= -0.1f && x1 <= 640.1f && y0 >= 480 && y1 <= deck.y + deck.h / 2, "bag %d, cell %d (%.0f..%.0f, %.0f..%.0f) is not on the deck", n, i, x0, x1, y0, y1);
+            CHECK(x1 - x0 > 30 && y1 - y0 > 20, "bag %d, cell %d is %.0f x %.0f", n, i, x1 - x0, y1 - y0);
+            for (int j = 0; j < i; j++) CHECK(!crosses(&k[i], &k[j]), "bag %d: cells %d and %d overlap", n, j, i);
+            for (int j = 0; whole && j < TC_EDIT_N; j++) CHECK(!touch_live(j) || !crosses(&k[i], &c[j]), "bag %d: cell %d lies on control %d", n, i, j);
+        }
+        for (int i = 1; i < n; i += 2) CHECK(k[i].y == k[i + 1].y && fabsf(k[i + 1].x - k[i].x - k[i].w) < 8, "bag %d: slots %d and %d are not side by side", n, i, i + 1);
+        if (!whole) continue;   /* (a control the player placed may lie on a cell: it is the control's) */
+        for (size_t q = 0; q < SDL_arraysize(modes); q++) for (int i = 0; i <= n; i++) {
+            int play = modes[q] == TM_PLAY || modes[q] == TM_LOOK;
+            mode(modes[q]); did();
+            DOWN(1, k[i].x, k[i].y);
+            CHECK(touch_take_bag() == -1 && any_held() == play, "bag %d, mode %d: a finger that only landed on cell %d did something", n, modes[q], i);
+            UP(1, k[i].x + 1, k[i].y);
+            CHECK(touch_take_bag() == (play ? i : -1), "bag %d, mode %d: a tap on cell %d", n, modes[q], i);
+            CHECK(touch_take_bag() == -1, "bag %d: a tap counts twice", n);
+        }
+        mode(TM_PLAY);
+        DOWN(1, k[1].x, k[1].y); slide(1, k[1].x, k[1].y, k[3].x, k[3].y); UP(1, k[3].x, k[3].y);
+        CHECK(touch_take_bag() == -1, "bag %d: a brush over the cells is a tap", n);
+        DOWN(1, k[1].x, k[1].y); mode(TM_MENU); UP(1, k[1].x, k[1].y);
+        CHECK(touch_take_bag() == -1, "bag %d: a menu came up under the finger, a tap all the same", n);
+        did();
+    }
+    touch_set_bag(0); mode(TM_PLAY);
+    DOWN(1, k[1].x, k[1].y); UP(1, k[1].x, k[1].y);
+    CHECK(touch_take_bag() == -1, "no bag: a tap on it");
+}
+
 static void turn_checks(void)   /* the Duo turned, folded, unfolded with fingers down */
 {
     static const struct { int w, h; float safe[4]; } s[] = { { 2853, 2007, { 0, 0, 0, 102 } }, { 2007, 2853, { 0, 0, 0, 102 } }, { 2034, 1398, { 252, 0, 0, 102 } }, { 1398, 2034, { 0, 252, 0, 102 } } };
@@ -167,12 +217,14 @@ static void turn_checks(void)   /* the Duo turned, folded, unfolded with fingers
         touch_layout_for(c, edge_l(), edge_r(), TM_PLAY);
         DOWN(1, c[TC_STICK].x, c[TC_STICK].y); slide(1, c[TC_STICK].x, c[TC_STICK].y, c[TC_STICK].x + 60, c[TC_STICK].y);
         DOWN(2, c[TC_R1].x, c[TC_R1].y);
-        CHECK(any_held() == 2 && stick_dx > 0.5f, "%d: stick and R1 are not held", a);
+        if (up) { TouchCtl me, k[11]; touch_set_bag(8); touch_bag(8, &me, k); DOWN(3, k[2].x, k[2].y); }
+        CHECK(any_held() == 2 + up && stick_dx > 0.5f, "%d: stick and R1 are not held", a);
         shape(s[b].w, s[b].h, s[b].safe);
         CHECK(!any_held() && stick_dx == 0, "%d to %d: still held", a, b);
         slide(1, 100, 200, 300, 300);
         CHECK(!any_held() && stick_dx == 0, "%d to %d: the old finger does something", a, b);
-        UP(1, 300, 300); UP(2, 300, 300);
+        UP(1, 300, 300); UP(2, 300, 300); UP(3, 300, 300);
+        CHECK(touch_take_bag() == -1, "%d to %d: the turn tapped an item", a, b);
         touch_layout_for(c, edge_l(), edge_r(), TM_PLAY);
         DOWN(1, c[TC_CROSS].x, c[TC_CROSS].y);
         CHECK(held[TC_CROSS] == 1, "%d to %d: the buttons do not work", a, b);
@@ -292,7 +344,7 @@ int main(void)
         { "Duo folded, camera left", 2034, 1398, { 252, 0, 0, 102 } }, { "Duo folded, camera right", 2034, 1398, { 0, 0, 252, 102 } }, { "iPhone 13", 2532, 1170, { 141, 0, 141, 63 } },
         { "20:9 phone", 2400, 1080, { 0 } }, { "16:9 small phone", 1136, 640, { 0 } }, { "square foldable", 2176, 1812, { 0 } }, { "taller than wide", 1080, 1300, { 0 } },
         { "iPad", 2732, 2048, { 0, 0, 0, 40 } }, { "16:10 tablet", 2560, 1600, { 0 } }, { "4:3", 640, 480, { 0 } },
-        { "Duo folded, upright", 1398, 2034, { 0, 252, 0, 102 } }, { "iPad, upright", 2048, 2732, { 0, 0, 0, 40 } }, { "16:10 tablet, upright", 1600, 2560, { 0 } },
+        { "Duo folded, upright", 1398, 2034, { 0, 252, 0, 102 } }, { "iPad, upright", 2048, 2732, { 0, 0, 0, 40 } }, { "16:10 tablet, upright", 1600, 2560, { 0 } }, { "16:9 small phone, upright", 640, 1136, { 0 } },
         { "20:9 phone, upright", 1080, 2400, { 0 } }, { "iPhone 13, upright", 1170, 2532, { 0, 141, 0, 102 } } };
     static const char* const saved[][2] = { { NULL }, { "touch_pos_stick", "0.35 0.55 100 1" }, { "touch_pos_close", "0.50 0.50 200 1" }, { "touch_pos_cross", "0.60 0.95 200 1" } };
     static const int sizes[] = { 50, 80, 100, 130 };
@@ -313,7 +365,7 @@ int main(void)
         what = t;
         rtl = p == 1;   /* (BACK at the other end) */
         mode(md);
-        if (up) { deck_checks(!p); mode(md); did(); }
+        if (up) { deck_checks(!p); bag_checks(!p); mode(md); did(); }
         layout_checks(md);
         touch_checks(md);
         if (up && p) continue;   /* (the player's own overlaps) */
@@ -325,10 +377,7 @@ int main(void)
             if (!p) top_check(c);
             if (!p) for (int j = 0; j <= TC_FKEY; j++) for (int k = 0; k < j; k++) {   /* (the default layout) */
                 if (g_touch.size > 100 && !k && j == TC_L1) continue;   /* (130%: L1 touches the top of the stick's ring by 8 units; there is no room) */
-                float x0, y0, x1, y1, a0, b0, a1, b1;
-                box(&c[j], &x0, &y0, &x1, &y1); box(&c[k], &a0, &b0, &a1, &b1);
-                CHECK(!(x1 > a0 + 0.1f && x0 < a1 - 0.1f && y1 > b0 + 0.1f && y0 < b1 - 0.1f) ||
-                      (!c[j].h && !c[k].h && hypotf(c[j].x - c[k].x, c[j].y - c[k].y) >= c[j].w + c[k].w), "play: controls %d and %d overlap", k, j);
+                CHECK(!crosses(&c[j], &c[k]), "play: controls %d and %d overlap", k, j);
             }
             DOWN(1, c[TC_STICK].x, c[TC_STICK].y); slide(1, c[TC_STICK].x, c[TC_STICK].y, c[TC_STICK].x, c[TC_STICK].y - 60);
             CHECK(held[TC_STICK] == 1 && stick_dy < -0.5f, "play: the stick does not walk (held %d, %.2f, gest %d)", held[TC_STICK], stick_dy, gest.st);

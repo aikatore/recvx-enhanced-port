@@ -11,11 +11,18 @@
  * its kind of rounds for the grenade launcher and the bow gun); that kind of rounds also colours both counts.
  *
  * The weapon's picture is its inventory icon (ITEM AFS file 145, textures 3 and 4, as the trade screen draws them,
- * trade_glue.c), read once and turned into RGBA for the overlay's own texture: the game's texture memory is not used. */
+ * trade_glue.c), read once and turned into RGBA for the overlay's own texture: the game's texture memory is not used.
+ *
+ * The deck of the upright layout (touch.h) shows the whole bag and the status screen's health meter in place of this HUD
+ * (deck_frame): the same copy per game frame, so what is drawn never reads the game's own state. */
 #include "../../decomp/include/ps2/veronica/prog/types.h"
 #include "../../decomp/include/ps2/veronica/prog/main.h"
 #include "../../decomp/include/ps2/veronica/prog/item.h"
 #include "../src/host/tps.h"
+#include "../src/host/touch.h"
+#include "../src/host/lang.h"
+#include "../src/host/hub.h"
+#include "../src/host/coop.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -34,20 +41,22 @@ TpsHud g_hud;
 
 /* ---------------------------------------------------------------- the icons */
 #define ICON_W 512
-#define ICON_H 1024                    /* the two 512x512 textures, one above the other */
-static unsigned int* icon_px;
-static int icon_state;                 /* 0 not read, 1 ready, -1 failed */
+#define PULSE_TOP 296                  /* the status screen's own texture (2) from this row: five heartbeat lines (216x72) and words (68x20) */
+#define ICON_H (1024 + 512 - PULSE_TOP)   /* the two 512x512 textures, one above the other, then those rows */
+static unsigned int *icon_px, *icon_old;
+static int icon_state;                 /* 0 not read, 1 and more ready (it counts the readings), -1 failed */
 
-const unsigned int* hud_icons(int* w, int* h)
+const unsigned int* hud_icons(int* w, int* h, int* gen)
 {
-    if (__atomic_load_n(&icon_state, __ATOMIC_ACQUIRE) != 1) return NULL;
+    if ((*gen = __atomic_load_n(&icon_state, __ATOMIC_ACQUIRE)) < 1) return NULL;
     *w = ICON_W; *h = ICON_H;
     return icon_px;
 }
 
 /* a TIM2 of 8-bit indices with a 256-colour CLUT (32-bit, the GS's CSM1 order) at t, into out (ICON_W wide). The icons
-   are drawn on the inventory's dark blue (no red to speak of, no green): those colours are left out. */
-static int tim2_rgba(const TIM2_PICTUREHEADER_EX* t, unsigned int* out)
+   are drawn on the inventory's dark blue (no red to speak of, no green): those colours are left out. top > 0: only the rows
+   from there, white, as solid as they are bright (the heartbeat lines and words, drawn in the condition's colour) */
+static int tim2_rgba(const TIM2_PICTUREHEADER_EX* t, unsigned int* out, int top)
 {
     const unsigned char* img = (const unsigned char*)t + 256;
     const unsigned int* clut = (const unsigned int*)(img + t->ImageSize);
@@ -59,9 +68,15 @@ static int tim2_rgba(const TIM2_PICTUREHEADER_EX* t, unsigned int* out)
         unsigned int r = c & 0xFF, g = c >> 8 & 0xFF, b = c >> 16 & 0xFF;
         if (r <= 24 && g <= 8 && b >= 32 && b <= 112) a = 0;
         pal[i] = (a >= 0x80 ? 255u : a * 2) << 24 | (c & 0xFFFFFF);   /* the GS's alpha: 0x80 opaque */
+        if (top) {
+            unsigned int l = r > g ? r : g;
+            l = l > b ? l : b;
+            l = !a || l < 24 ? 0 : (l - 24) * 2;   /* (the words' ground is nearly black, the colours half bright) */
+            pal[i] = (l < 255 ? l : 255) << 24 | 0xFFFFFF;
+        }
     }
-    for (y = 0; y < t->ImageHeight; y++)
-        for (x = 0; x < ICON_W; x++) out[y * ICON_W + x] = pal[img[y * ICON_W + x]];
+    for (y = top; y < t->ImageHeight; y++)
+        for (x = 0; x < ICON_W; x++) out[(y - top) * ICON_W + x] = pal[img[y * ICON_W + x]];
     return 1;
 }
 
@@ -70,14 +85,29 @@ static void icons_read(void)
     enum { CAP = 1100 * 1024 };
     unsigned char *buf = malloc(CAP), *chunk[5];
     int ok = 0;
-    icon_px = calloc((size_t)ICON_W * ICON_H, 4);
-    if (buf && icon_px && pc_item_icon_file(buf, CAP, chunk))   /* chunk 3: texture 0 (items 64..), chunk 4: texture 1 */
-        ok = tim2_rgba((const TIM2_PICTUREHEADER_EX*)(chunk[3] + 32), icon_px) &&
-             tim2_rgba((const TIM2_PICTUREHEADER_EX*)(chunk[4] + 32), icon_px + ICON_W * ICON_H / 2);
+    unsigned int* px = calloc((size_t)ICON_W * ICON_H, 4);
+    static int reads;
+    if (buf && px && pc_item_icon_file(buf, CAP, chunk))   /* chunk 3: texture 0 (items 64..), chunk 4: texture 1 */
+        ok = tim2_rgba((const TIM2_PICTUREHEADER_EX*)(chunk[3] + 32), px, 0) &&
+             tim2_rgba((const TIM2_PICTUREHEADER_EX*)(chunk[4] + 32), px + ICON_W * 512, 0);
+    if (ok) tim2_rgba((const TIM2_PICTUREHEADER_EX*)(chunk[2] + 32), px + ICON_W * 1024, PULSE_TOP);
     free(buf);
-    if (!ok) { free(icon_px); icon_px = NULL; }
+    if (!ok) { free(px); px = NULL; }
     host_log("hud: item icons %s\n", ok ? "read" : "not read (no weapon pictures)");
-    __atomic_store_n(&icon_state, ok ? 1 : -1, __ATOMIC_RELEASE);
+    free(icon_old);   /* (the one before stays until the next: the render thread may be reading it) */
+    icon_old = icon_px;
+    icon_px = px;
+    __atomic_store_n(&icon_state, ok ? ++reads : -1, __ATOMIC_RELEASE);
+}
+
+/* the pictures are there: read the first time, again with another language's inventory (its words for the condition) */
+static int icons(void)
+{
+    static int of = -1;
+    int now = g_lang << 1 | !!g_lang_pictures;
+    if (!icon_state || (now != of && icon_state > 0)) icons_read();
+    of = now;
+    return icon_state > 0;
 }
 
 /* ---------------------------------------------------------------- the counts */
@@ -101,6 +131,17 @@ static int reloads(int y, int w)
     for (z = combidata[itemdata[y].cmb], it = itemdata[y].cmb + 1; z > 0; z--, it += 3)
         if (combidata[it] == w && ((combidata[it + 2] & 0xF) == 1 || (combidata[it + 2] & 0xF) == 5)) return 1;
     return 0;
+}
+
+/* the condition as the status screen has it */
+static int condition(void) { return (plp->stflg & 0x280000) ? HUD_POISON : plp->hp >= 120 ? HUD_FINE : plp->hp >= 60 ? HUD_CAUTION : plp->hp >= 30 ? HUD_CAUTION2 : HUD_DANGER; }
+
+/* the rounds in item word w, by their icon (wpn: that ammo item, else the weapon's own number) */
+static int round_kind(unsigned int w, int* wpn)
+{
+    int id = (w >> 16) & 0xFF, r = (w >> 16) & 0x7000;   /* one bit per round type (sub1.c): 0x1000 acid 152, 0x2000 flame 153, 0x4000 gas 154 */
+    *wpn = id == 6 ? (r == 0x1000 ? 152 : r == 0x2000 ? 153 : r == 0x4000 ? 154 : id) : id == 7 && r == 0x2000 ? 155 : id;
+    return *wpn >= 152 && *wpn <= 155 ? *wpn - 151 : 0;
 }
 
 static int in_play(void)
@@ -128,19 +169,56 @@ static void hud_ease(void)
     g_hud.crosshair = !g_tps.cam_active ? 0 : g_tps.aiming ? 2 : g_tps.fp_view ? 1 : 0;
 }
 
+/* the upright deck's bag and health meter (tps.h), from the character's own item words (kept from room to room) */
+static void deck_frame(int fpv)
+{
+    const unsigned int* iv;
+    signed char at[10];
+    int i, wpn;
+    g_hud.deck = 0;
+    if (touch_upright_now() && pc_in_game() && plp == &ply && plp->hp >= 0 && !(sys->ss_flg & 0x400000) && !pc_hub_on())
+        g_hud.deck = in_play() ? 2 : 1;
+    touch_set_bag(g_hud.deck < 2 ? 0 : (sys->gm_flg & 0x8000000) ? 10 : 8);
+    if (!g_hud.deck) return;
+    iv = &sys->itm[(sys->ply_id & 3) * 16];
+    g_hud.meter = !(fpv ? g_tps.fp_hud == 1 : g_tps.hud == 2);
+    g_hud.hp = plp->hp;
+    g_hud.cond = condition();
+    g_hud.bag_n = (sys->gm_flg & 0x8000000) ? 10 : 8;   /* the side pack */
+    g_hud.bag_eq = -1;
+    coop_trade_layout(&iv[2], g_hud.bag_n, at);
+    memset(g_hud.bag, 0, sizeof(g_hud.bag));
+    for (i = 0; i <= g_hud.bag_n; i++) {
+        int slot = !i ? 1 : at[i - 1] >= 0 ? at[i - 1] + 2 : 0, id = slot ? (iv[slot] >> 16) & 0xFF : 0, tex, u, v;
+        if (!id || id >= 156) continue;
+        g_hud.bag[i].id = (unsigned char)id;
+        if (i && (itemdata[id].type & 0x100)) g_hud.bag[i].two = i > 1 && at[i - 2] == at[i - 1] ? 2 : 1;
+        if (slot == (int)iv[0] && g_hud.bag[i].two != 2) g_hud.bag_eq = i;
+        if (icons()) {
+            pc_item_icon_cell(id, &tex, &u, &v);
+            g_hud.bag[i].x = (short)(u * 2); g_hud.bag[i].y = (short)(v * 2 + tex * 512);
+        }
+        g_hud.bag[i].n = !(itemdata[id].type & 0x3800) ? HUD_NONE : (iv[slot] >> 16) & 0x800 ? HUD_INF : shown(id, (int)(iv[slot] & 0xFFFF));
+        g_hud.bag[i].pct = (itemdata[id].type & 0x1000) != 0;
+        g_hud.bag[i].round = (unsigned char)round_kind(iv[slot], &wpn);
+    }
+}
+
 void hud_frame(void)
 {
     const unsigned int* iv;
     unsigned int w;
-    int id, kind, r, wpn, i, tex, u, v, cells, any = 0, spare = 0, inf;
+    int id, kind, wpn, i, tex, u, v, cells, any = 0, spare = 0, inf;
     int fpv = g_tps.fp_view && tps_cam_active;   /* first person: its own HUD setting ("First Person HUD") */
     int on = (fpv ? g_tps.fp_hud != 1 : g_tps.hud != 2 && (g_tps.hud == 1 || (g_tps.on && tps_cam_active))) && pc_in_game() && plp && in_play();
     static int trace = -1, was;
+    deck_frame(fpv);
+    if (touch_upright_now()) on = 0;   /* (held upright the deck has it all) */
     if (trace < 0) trace = getenv("RECVX_HUD_TRACE") != NULL;   /* test aid: when it shows or hides, and what it shows */
     if (trace && !on && was) printf("hud: hidden at frame %u\n", (unsigned)gs_frame_count());
     was = on;
     if (!on) { g_hud.on = 0; hud_ease(); return; }
-    if (!icon_state) icons_read();
+    icons();
     iv = &sys->itm[(sys->ply_id & 3) * 16];
     w = iv[0] && iv[0] < 12 ? iv[iv[0]] : 0;
     id = (w >> 16) & 0xFF;
@@ -150,19 +228,17 @@ void hud_frame(void)
     g_hud.fade = sys->fade_an <= 0 ? 0.0f : sys->fade_an >= 255 ? 1.0f : sys->fade_an / 255.0f;
     g_hud.hp = plp->hp;
     g_hud.hp_max = sys->gm_mode == 2 ? 320 : 160;   /* a full heal (sub1.c, system.c) */
-    g_hud.cond = (plp->stflg & 0x280000) ? HUD_POISON : plp->hp >= 120 ? HUD_FINE : plp->hp >= 60 ? HUD_CAUTION : plp->hp >= 30 ? HUD_CAUTION2 : HUD_DANGER;
-    if (id && icon_state == 1) {
+    g_hud.cond = condition();
+    if (id && icon_state > 0) {
         pc_item_icon_cell(id, &tex, &u, &v);
-        g_hud.icon_x = u * 2; g_hud.icon_y = v * 2 + tex * ICON_H / 2;   /* (the 0..255 units of a 512x512 texture) */
+        g_hud.icon_x = u * 2; g_hud.icon_y = v * 2 + tex * 512;   /* (the 0..255 units of a 512x512 texture) */
         g_hud.icon_h = 48;
     }
-    g_hud.icon_w = id && icon_state == 1 ? (itemdata[id].type & 0x100 ? 136 : 68) : 0;
+    g_hud.icon_w = id && icon_state > 0 ? (itemdata[id].type & 0x100 ? 136 : 68) : 0;
     inf = (kind & 0x800) || (plp->at_flg & 0x40000000) || pc_inf_ammo();   /* bhCheckBullet's unlimited */
     g_hud.rounds = !id || !counts(id) ? HUD_NONE : inf ? HUD_INF : shown(id, (int)(w & 0xFFFF));
     g_hud.rounds_pct = (itemdata[id].type & 0x1000) != 0;
-    r = kind & 0x7000;   /* one bit per round type (sub1.c): 0x1000 acid 152, 0x2000 flame 153, 0x4000 gas 154 */
-    wpn = id == 6 ? (r == 0x1000 ? 152 : r == 0x2000 ? 153 : r == 0x4000 ? 154 : id) : id == 7 && r == 0x2000 ? 155 : id;
-    g_hud.round_kind = wpn >= 152 && wpn <= 155 ? wpn - 151 : 0;
+    g_hud.round_kind = round_kind(w, &wpn);
     cells = (sys->gm_flg & 0x8000000) ? 10 : 8;   /* the side pack */
     for (i = 2; i < 2 + cells && g_hud.rounds >= 0; i++) {
         int y = (iv[i] >> 16) & 0xFF;

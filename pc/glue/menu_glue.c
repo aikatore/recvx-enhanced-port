@@ -92,6 +92,8 @@ static void grid_select(S_WORK* st, int n)
     st->listcsr_2 = n;
 }
 
+void menu_grid_select(int n) { grid_select(&swork, n); }   /* weapon_glue.c bag_tap */
+
 /* hover: a new target under the cursor is applied once the screen takes input (ok) */
 static int hover(int hit, int ok)
 {

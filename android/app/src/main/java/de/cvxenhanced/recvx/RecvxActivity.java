@@ -11,6 +11,9 @@ import android.media.AudioAttributes;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
 import android.net.Uri;
+import android.view.DisplayCutout;
+import android.view.View;
+import android.view.WindowInsets;
 
 import org.libsdl.app.SDLActivity;
 import org.libsdl.app.SDLSurface;
@@ -30,7 +33,25 @@ public class RecvxActivity extends SDLActivity {
         return new SDLSurface(context) {
             @Override
             protected void enableSensor(int type, boolean enabled) { }
+
+            /** The unsafe edges are the camera's cut-out alone (touch.c, upright): SDL adds the strips of the system's
+             *  gestures, which are there with the bars hidden too and would only make the picture smaller. */
+            @Override
+            public WindowInsets onApplyWindowInsets(View v, WindowInsets insets) {
+                WindowInsets r = super.onApplyWindowInsets(v, insets);
+                DisplayCutout c = insets.getDisplayCutout();
+                if (c == null) onNativeInsetsChanged(0, 0, 0, 0);
+                else onNativeInsetsChanged(c.getSafeInsetLeft(), c.getSafeInsetRight(), c.getSafeInsetTop(), c.getSafeInsetBottom());
+                return r;
+            }
         };
+    }
+
+    /** SDL forgets the insets when it makes the window fullscreen (Android 11 to 14): asked for once more. */
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus && mSurface != null) mSurface.requestApplyInsets();
     }
 
     /** Test aid, debug builds only: environment variables for the game from the start intent, as on the desktop

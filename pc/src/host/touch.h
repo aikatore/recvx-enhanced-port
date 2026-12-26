@@ -24,7 +24,7 @@ extern TouchConfig g_touch;
 /* controls, game 2D space (640x480, hor+ margins outside 0..640); the layout editor moves, resizes and hides the first
    TC_EDIT_N (the F list follows the F key) */
 enum { TC_STICK, TC_CROSS, TC_CIRCLE, TC_SQUARE, TC_TRIANGLE, TC_L1, TC_R1, TC_L2, TC_R2, TC_R3, TC_START, TC_SELECT,
-       TC_FKEY, TC_CLOSE, TC_EDIT_N, TC_F1 = TC_EDIT_N, TC_F2, TC_F3, TC_FEDIT, TC_LOOK, TC_N };
+       TC_FKEY, TC_CLOSE, TC_EDIT_N, TC_F1 = TC_EDIT_N, TC_F2, TC_F3, TC_FEDIT, TC_BAG, TC_LOOK, TC_N };
 typedef struct TouchCtl { float x, y, w, h; } TouchCtl;   /* centre; a circle when h == 0 (w: its radius), else a w x h pill */
 /* the game's state as the pad sees it (touch_glue.c, each frame hand-off) */
 enum { TM_HIDDEN, TM_MENU, TM_PLAY, TM_LOOK, TM_CUT, TM_GMENU, TM_DPAD };   /* TM_MENU: a screen with mouse support; TM_LOOK:
@@ -55,12 +55,17 @@ void touch_set_mode(int mode, unsigned confirm, unsigned skip, unsigned cancel, 
    device) with Touch Controls not Off. The picture, 4:3 at the full width, stands at the top inside the safe area; below it, to
    the safe area's end, lies the deck, one rectangle that holds every control. The game's 2D space goes on below y 480, so
    layout and hits work as everywhere. The deck is drawn by overlay.cpp deck_draw (the game's own picture ends above it).
-   A new part of the deck: its place in touch.c deck_layout, its look in deck_draw. */
+   A new part of the deck: its place in touch.c deck_layout, its look in deck_draw. TC_BAG, the panel with the health meter and
+   the bag, is one: a tap on an item goes to the weapon shortcuts or opens the inventory on it (weapon_glue.c bag_tap). */
 #define UPRIGHT_MIN_DECK 240.0f                 /* a window with less room than this (2D units) below the picture is not upright */
 int  touch_upright(int ww, int wh, float* x, float* y, float* k);   /* a window of ww x wh pixels: the picture's top left corner and
                                                               pixels per 2D unit; 0 not upright. Main thread */
 int  touch_deck(TouchCtl* d);                   /* main thread: the deck's rectangle (2D space); 0 none, 1 empty (a gamepad plays), 2 with
                                                               the controls (touch_layout) */
+void touch_bag(int n, TouchCtl* meter, TouchCtl* cell);   /* main thread: the panel's parts for a bag of n cells (8 or 10): the health
+                                                              meter's row, cell[0] the lighter's slot, [1..n] the bag's (two-slot items: two side by side) */
+void touch_set_bag(int n);                      /* game thread, each frame: that many cells take taps now (0: none) */
+int  touch_take_bag(void);                      /* game thread: the cell tapped since the last call, -1 none */
 int  touch_upright_now(void);                   /* any thread, as of the last touch_pump */
 int  touch_visible(int* mode);                  /* the pad is drawn (its mode); with an overlay window open only its F key */
 float touch_top_mid(void);                     /* 0..1 of the width: the middle of the frame rate at the top, clear of the controls */

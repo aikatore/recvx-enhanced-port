@@ -1063,7 +1063,7 @@ static TpsHud hud;               /* the shown frame's (overlay_hud) */
 static float hud_t = 1.0f;       /* the image's t between its frame and the one before */
 void overlay_hud(const TpsHud* h, float t) { hud = *h; hud_t = t < 1.0f ? t : 1.0f; }
 static GLuint hud_tex;           /* the item icons */
-static int hud_tw, hud_th;
+static int hud_tw, hud_th, hud_gen;
 
 /* gs_gl_context_lost / _restored (a lost GL context): ImGui's renderer made again (its font atlas is uploaded again
    at the next frame), the icons when next drawn */
@@ -1102,26 +1102,35 @@ static void hud_count(ImDrawList* dl, float size, float x, float y, int n, int p
     hud_text(dl, size, x - ImGui::GetFont()->CalcTextSizeA(size, FLT_MAX, 0, b).x * 0.5f, y, col, b);
 }
 
+static void hud_texture(void)   /* once the game thread read the icons, again when it read them anew */
+{
+    int gen;
+    const unsigned int* px = hud_icons(&hud_tw, &hud_th, &gen);
+    if (px && (!hud_tex || gen != hud_gen)) {
+        hud_gen = gen;
+        if (!hud_tex) glGenTextures(1, &hud_tex);
+        glBindTexture(GL_TEXTURE_2D, hud_tex);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, hud_tw, hud_th, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
+        glBindTexture(GL_TEXTURE_2D, 0);
+    }
+}
+
+static const ImU32 cond_col[] = { IM_COL32(70, 225, 95, 255), IM_COL32(230, 215, 40, 255), IM_COL32(240, 120, 25, 255),
+                                  IM_COL32(230, 35, 30, 255), IM_COL32(190, 60, 200, 255) };   /* the status screen's ECG (sub1.c), brighter */
+/* the counts in the colour of the rounds loaded (hud.round_kind), as their inventory icons: plain grenade rounds
+   and arrows white (a grey icon), acid rounds gold, flame rounds orange (their icon is red, but red is the empty count's), gas rounds green, gunpowder arrows orange */
+static const ImU32 round_col[] = { IM_COL32(255, 255, 255, 240), IM_COL32(255, 210, 60, 240), IM_COL32(255, 140, 30, 240),
+                                   IM_COL32(70, 230, 150, 240), IM_COL32(255, 150, 40, 240) };
 static void hud_draw(void)
 {
-    static const ImU32 cond_col[] = { IM_COL32(70, 225, 95, 255), IM_COL32(230, 215, 40, 255), IM_COL32(240, 120, 25, 255),
-                                      IM_COL32(230, 35, 30, 255), IM_COL32(190, 60, 200, 255) };   /* the status screen's ECG (sub1.c), brighter */
     float hud_a = hud.a0 + (hud.a - hud.a0) * hud_t;   /* (eased per game frame: hud_glue.c hud_ease) */
     int hud_left = hud.side;
     if (hud_a <= 0.0f) return;
-    if (!hud_tex) {   /* once the game thread read them */
-        const unsigned int* px = hud_icons(&hud_tw, &hud_th);
-        if (px) {
-            glGenTextures(1, &hud_tex);
-            glBindTexture(GL_TEXTURE_2D, hud_tex);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, hud_tw, hud_th, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
-            glBindTexture(GL_TEXTURE_2D, 0);
-        }
-    }
+    hud_texture();
     float x0, y0, vw, vh;
     picture(&x0, &y0, &vw, &vh);
     ImDrawList* dl = ImGui::GetBackgroundDrawList();
@@ -1138,10 +1147,6 @@ static void hud_draw(void)
         dl->AddImage((ImTextureID)(intptr_t)hud_tex, ImVec2(x, y), ImVec2(x + iw * k, y + ih * k), ImVec2(u0, v0), ImVec2(u1, v1), A(IM_COL32(255, 255, 255, 255)));
     };
     const ImU32 red = A(IM_COL32(240, 90, 80, 255));
-    /* the counts in the colour of the rounds loaded (hud.round_kind), as their inventory icons: plain grenade rounds
-       and arrows white (a grey icon), acid rounds gold, flame rounds orange (their icon is red, but red is the empty count's), gas rounds green, gunpowder arrows orange */
-    static const ImU32 round_col[] = { IM_COL32(255, 255, 255, 240), IM_COL32(255, 210, 60, 240), IM_COL32(255, 140, 30, 240),
-                                       IM_COL32(70, 230, 150, 240), IM_COL32(255, 150, 40, 240) };
     int rk = hud.round_kind >= 0 && hud.round_kind <= 4 ? hud.round_kind : 0;
     const ImU32 tint = A(round_col[rk]);
     if (hud.style == 1) {
@@ -1211,6 +1216,76 @@ static bool deck_has(const char* s)
 }
 static const char* deck_word(const char* s) { const char* t = tr(s); return deck_has(t) ? t : s; }
 
+/* The deck's panel (touch.h TC_BAG): the status screen's health meter, the co-op partner, the bag; from the shown frame's copy (hud).
+   Faint while a menu, a scene or a door has the game (nothing takes a tap then); nothing where there is no bag */
+static void deck_panel(ImDrawList* dl, float x0, float y0, float k, bool play)
+{
+    static float lit = 1;
+    TouchCtl m, c[11];
+    if (!hud.deck) return;
+    hud_texture();
+    lit += ((play ? 1.0f : 0.4f) - lit) * 0.25f;
+    touch_bag(hud.bag_n, &m, c);
+    auto P = [&](float x, float y) { return ImVec2(x0 + x * k, y0 + y * k); };
+    auto A = [](ImU32 col, float a = 1) { return (col & 0xFFFFFF) | (ImU32)((col >> 24) * lit * a) << 24; };
+    auto box = [&](const TouchCtl& t, float w, ImU32 fill, ImU32 rim, float line) {   /* w wide from t's left edge */
+        dl->AddRectFilled(P(t.x - t.w / 2, t.y - t.h / 2), P(t.x - t.w / 2 + w, t.y + t.h / 2), fill, 4 * k);
+        dl->AddRect(P(t.x - t.w / 2, t.y - t.h / 2), P(t.x - t.w / 2 + w, t.y + t.h / 2), rim, 4 * k, line * k);
+    };
+    auto pic = [&](ImVec2 p, ImVec2 q, float u, float v, float w, float h, ImU32 col) {
+        dl->AddImage((ImTextureID)(intptr_t)hud_tex, p, q, ImVec2((u + 0.5f) / hud_tw, (v + 0.5f) / hud_th), ImVec2((u + w - 0.5f) / hud_tw, (v + h - 0.5f) / hud_th), col);
+    };
+    float x = m.x - m.w / 2, top = m.y - m.h / 2, fs = m.h * 0.34f * k;
+    if (hud.meter && hud_tex) {
+        /* the heartbeat line as the status screen runs it (sub1.c PulseAnim): it is drawn from the left, 4 of its 216 units a game
+           frame, and fades out behind (gone 32 frames on), then the next beat; a trace of the whole line stays under it here */
+        int cond = hud.cond < 0 || hud.cond > HUD_POISON ? 0 : hud.cond;
+        const ImU32 col = cond_col[cond];
+        const float w = m.h * 3, u = cond < 3 ? 0 : 216, v = HUD_ECG_Y + (cond < 3 ? cond : cond - 2) * 72;
+        float head = (hud.frame % 86 + hud_t) * 4, a = head - 128 > 0 ? head - 128 : 0, b = head < 216 ? head : 216;
+        box(m, w, A(IM_COL32(6, 9, 12, 255)), A(IM_COL32(85, 91, 104, 255)), 1.5f);
+        pic(P(x, top), P(x + w, top + m.h), u, v, 216, 72, A(col, 0.16f));
+        if (b > a) {
+            int first = dl->VtxBuffer.Size;
+            pic(P(x + w * a / 216, top), P(x + w * b / 216, top + m.h), u + a, v, b - a, 72, A(col));
+            for (int i = first; i < dl->VtxBuffer.Size; i++) {   /* (its left end fainter) */
+                float at = (dl->VtxBuffer[i].pos.x - P(x, 0).x) / (w * k) * 216;
+                dl->VtxBuffer[i].col = A(col, SDL_clamp(1 - (head - at) / 128, 0.0f, 1.0f));
+            }
+        }
+        x += w + 10;
+        const float wh = m.h * (coop_on ? 0.5f : 0.62f), wy = coop_on ? top : m.y - wh / 2;
+        pic(P(x, wy), P(x + wh * 3.4f, wy + wh), 216 + cond % 2 * 68 + (cond == HUD_POISON) * 136, HUD_WORD_Y + (cond >= 2) * 20, 68, 20, A(col));
+        top += m.h * 0.56f;
+    }
+    if (coop_on) {   /* the partner: name, then what keeps it busy or the connection */
+        static const char* const what[] = { "", "cutscene", "menu", "item box", "trading" };
+        char b[COOP_NAME_MAX + 48], ms[24] = "...";   /* (no answer) */
+        const char* busy = cs.busy_kind > 0 && cs.busy_kind < 5 ? deck_word(what[cs.busy_kind]) : ms;
+        if (cs.state == COOP_CONNECTED) snprintf(ms, sizeof ms, "%d ms", cs.ping_ms);
+        snprintf(b, sizeof b, "%s   %s", cs.peer_name[0] ? cs.peer_name : deck_word("Partner"), cs.state == COOP_CONNECTED ? busy : ms);
+        float w = ImGui::GetFont()->CalcTextSizeA(fs, FLT_MAX, 0, b).x, max = (m.x + m.w / 2 - x) * k;
+        dl->AddText(ImGui::GetFont(), w > max ? fs * max / w : fs, P(x, top), A(cs.state == COOP_CONNECTED ? IM_COL32(212, 215, 222, 255) : IM_COL32(240, 90, 80, 255)), b);
+    }
+    for (int i = 0; i <= hud.bag_n; i++) {
+        const auto& t = hud.bag[i];
+        if (t.two == 2) continue;
+        const float w = t.two && i < hud.bag_n ? c[i + 1].x - c[i].x + c[i].w : c[i].w, h = c[i].h, l = c[i].x - c[i].w / 2, y = c[i].y - h / 2, iw = t.two ? 136 : 68, z = SDL_min(w / iw, h / 48);
+        const bool eq = i == hud.bag_eq;
+        box(c[i], w, A(IM_COL32(12, 22, 44, 255), t.id ? 1 : 0.35f), A(eq ? IM_COL32(240, 208, 64, 255) : IM_COL32(64, 88, 120, 255), t.id ? 1 : 0.4f), eq ? 2.5f : 1.2f);
+        if (!t.id) continue;
+        if (hud_tex) pic(P(l + (w - iw * z) / 2, y + (h - 48 * z) / 2), P(l + (w + iw * z) / 2, y + (h + 48 * z) / 2), t.x, t.y, iw, 48, A(IM_COL32_WHITE));
+        if (t.n == HUD_NONE) continue;
+        char b[16];
+        const float ns = h * 0.36f * k;
+        const ImU32 col = A(!t.n ? IM_COL32(240, 90, 80, 255) : round_col[t.round < 5 ? t.round : 0]);
+        snprintf(b, sizeof b, t.pct ? "%d%%" : "%d", t.n);
+        float bw = t.n == HUD_INF ? ns * 0.7f : ImGui::GetFont()->CalcTextSizeA(ns, FLT_MAX, 0, b).x;
+        ImVec2 at = P(l + 4, y + h - 2);
+        hud_count(dl, ns, at.x + bw / 2, at.y - ns, t.n, t.pct, col);
+    }
+}
+
 /* The deck of the upright layout (touch.h): a calm dark field with the controls, drawn whole at the screen's own resolution. Nothing of the
    game lies under it, so Style and Opacity (how much of the picture a button covers) do not apply */
 extern "C" const char* pc_touch_action(int ctl, char* buf, int n);   /* touch_glue.c */
@@ -1234,11 +1309,14 @@ static void deck_draw(void)
         dl->AddText(font, size * k * f, ImVec2(p.x - t.x * f * 0.5f, p.y - t.y * f * 0.5f), col, s);
     };
     dl->AddRectFilled(ImVec2(0, P(0, 480).y), ds, IM_COL32(13, 14, 17, 255));
-    if (on < 2) return;
     touch_visible(&mode);
+    tr_overlay(0);   /* (the pad's words are the game's, in its language) */
+    deck_panel(dl, x0, y0, k, hud.deck == 2 && !edit && (mode == TM_PLAY || mode == TM_LOOK));
+    tr_overlay(1);
+    if (on < 2) return;
     touch_layout(c, 0, 640);
     tr_overlay(0);   /* (the pad's words are the game's, in its language) */
-    for (int i = 0; i < TC_LOOK; i++) {
+    for (int i = 0; i < TC_BAG; i++) {
         const TouchCtl* t = &c[i];
         int live = touch_live(i), down = touch_state(i, &dx, &dy);
         float r = t->h ? t->h / 2 : t->w;

@@ -7,7 +7,8 @@
  * ammo display; the co-op partner sees it through the player state it gets each frame. Only at rest (the
  * quick knife's rule: in play, weapon down, standing, walking, running or idle; not aiming, reloading,
  * climbing, grabbed, in an event, door or menu); a press up to half a second before that waits for it.
- * Missing from the bag or already in the hand: nothing.
+ * Missing from the bag or already in the hand: nothing. A tap on a weapon in the upright layout's bag (touch.h) is the
+ * same; one on another item opens the inventory with its cursor there (bag_tap).
  *
  * Assigning: in the inventory, a shortcut key on the weapon under the cursor assigns it (again: clears
  * it); the Weapon Shortcuts button opens their screen, drawn as the co-op trade screen (trade_glue.c): the
@@ -31,6 +32,8 @@
 #include "../src/host/coop.h"
 #include "../src/host/lang.h"
 #include "../src/host/menu_mouse.h"
+#include "../src/host/touch.h"
+#include "../src/host/tps.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -126,7 +129,7 @@ static const char* key_name(int row, char* b, int n)
 }
 
 /* ---------------------------------------------------------------- swapping */
-static int page, pending = -1, pending_t, wheel;   /* wheel: up this frame (for wpn_draw) */
+static int page, pending, pending_t, wheel;   /* pending: the weapon to equip (0 none); wheel: up this frame (for wpn_draw) */
 static unsigned int was_dirs, was_keys, was_hold;
 
 /* pad.c, each pad report: the wheel may come up (our player in play with the weapon down; not while the
@@ -141,25 +144,25 @@ int wpn_hold_ok(void)
     return wheel && plp == &ply && plp->mode0 == 1 && plp->mode1 == 0 && (*(int*)&sys->mn_mode0 == 3 || sys->mn_md0 == 3);
 }
 
-static void request(int slot, const char* how)
+static void request(int slot, int id, const char* how)   /* slot: the shortcut, -1 none (a tap on the weapon) */
 {
-    int id = g_wpn_slots[chr()][slot], at;
+    int at;
     unsigned int* iv = inv();
     at = wpn_bag_find(iv, bag_n(), id);
     if (!id || !at || (iv[0] && ID(iv[iv[0]]) == id)) {
         host_log("weapons: shortcut %d (%s): %s\n", slot + 1, how, !id ? "empty" : !at ? "not in the bag" : "already in the hand");
         return;
     }
-    pending = slot;
+    pending = id;
     pending_t = 15;   /* game frames: a press just before the weapon is down counts */
 }
 
-static void equip(int slot)
+static void equip(int id)
 {
     unsigned int* iv = inv();
-    int id = g_wpn_slots[chr()][slot], at = wpn_bag_find(iv, bag_n(), id);
+    int at = wpn_bag_find(iv, bag_n(), id);
     if (!at || (iv[0] && ID(iv[iv[0]]) == id)) return;   /* gone or in the hand meanwhile */
-    host_log("weapons: shortcut %d: %s (item %d, bag slot %d, count %u) for item %d\n", slot + 1, name(id), id, at, iv[at] & 0xFFFF,
+    host_log("weapons: %s (item %d, bag slot %d, count %u) for item %d\n", name(id), id, at, iv[at] & 0xFFFF,
              iv[0] ? ID(iv[iv[0]]) : 0);
     /* the sniper rifle's scope state (ev_flg 74) goes through the command list's sprite (WeaponSet reads
        parts_06b[17].anim, ItemCommand sets it from the flag): kept as it is */
@@ -176,23 +179,23 @@ static void play_frame(unsigned int key_press)
     wheel = g_wpn_overlay;
     if (wheel) {
         if (press & 0x10) { page ^= 1; CallSystemSe(0, 2); }
-        for (n = 0; n < 4; n++) if (press & 1u << n) request(page * 4 + n, "d-pad");
+        for (n = 0; n < 4; n++) if (press & 1u << n) request(page * 4 + n, g_wpn_slots[chr()][page * 4 + n], "d-pad");
     } else page = 0;
     if (pc_weapon_shortcuts_on() && pc_in_play(plp, 0))
-        for (n = 0; n < WPN_SLOTS; n++) if (key_press & 1u << n) request(n, "key");
+        for (n = 0; n < WPN_SLOTS; n++) if (key_press & 1u << n) request(n, g_wpn_slots[chr()][n], "key");
     if (key_press && pc_weapon_shortcuts_on() && !pc_in_play(plp, 0) && !(sys->ts_flg & 0x80))
         host_log("weapons: shortcut key ignored (not in play: event, door, menu or first person)\n");
-    if (pending < 0) return;
+    if (!pending) return;
     if (!pc_weapon_shortcuts_on() || !pc_in_play(plp, 0) || --pending_t < 0) {
-        host_log("weapons: shortcut %d dropped (%s)\n", pending + 1, pending_t < 0 ? "not at rest in time" : "no longer in play");
-        pending = -1;
+        host_log("weapons: item %d dropped (%s)\n", pending, pending_t < 0 ? "not at rest in time" : "no longer in play");
+        pending = 0;
     } else if (pc_weapon_at_rest() && !knife_busy()) {
         equip(pending);
-        pending = -1;
+        pending = 0;
     }
 }
 
-void wpn_game_exit(void) { pending = -1; page = 0; wheel = 0; }
+void wpn_game_exit(void) { pending = 0; page = 0; wheel = 0; }
 
 /* ---------------------------------------------------------------- the inventory */
 static int inventory(void)   /* the item list (CursorMove), taking input */
@@ -200,6 +203,32 @@ static int inventory(void)   /* the item list (CursorMove), taking input */
     S_WORK* st = &swork;
     return sys && !(sys->ss_flg & 0x400000) && (sys->ts_flg & 0x80) && !(sys->ts_flg & 0x200) && st->subscreenmode == 2 && st->mode == 1 &&
            st->testmode == 1 && !(st->statusflg & 0x60) && st->pip;
+}
+
+/* A tap on cell c of the upright layout's bag (touch.h; 0 the lighter's slot, 1.. the grid): a weapon as its shortcut, anything
+   else (a weapon too with Weapon Shortcuts off) the inventory's own button for this pad report, so it opens where that opens it;
+   there its cursor goes to the cell once the list takes input. Returns the pad */
+static int open_cell, open_t;   /* the inventory's number of the cell (1 the lighter's slot, 2.. the grid), 0 none */
+void menu_grid_select(int n);   /* menu_glue.c */
+static unsigned int bag_tap(unsigned int pad)
+{
+    int c = touch_take_bag();
+    if (open_cell && inventory()) { menu_grid_select(open_cell); open_cell = 0; }
+    else if (open_cell && !(sys->st_flg & 0x8) && --open_t < 0) open_cell = 0;   /* (it did not open) */
+    if (c >= 0 && c <= cells() && g_hud.deck == 2) {
+        signed char w[10];
+        int id;
+        coop_trade_layout(&inv()[2], cells(), w);
+        id = ID(!c ? inv()[1] : w[c - 1] >= 0 ? inv()[2 + w[c - 1]] : 0);
+        if (weapon(id) && pc_weapon_shortcuts_on()) request(-1, id, "tap");
+        else if (id) {
+            if (c > 1 && w[c - 2] == w[c - 1]) c--;   /* (a two-slot item: its left half) */
+            open_cell = c + 1; open_t = 2;
+            host_log("bag: a tap on %s (item %d) opens the inventory\n", name(id), id);
+            pad |= 0x4000;
+        }
+    }
+    return pad;
 }
 
 static char note[96];
@@ -404,6 +433,7 @@ static unsigned int wpn_keys(unsigned int pad)
     key_press = keys & ~was_keys;
     was_keys = keys;
     if (note_t > 0) note_t--;
+    pad = bag_tap(pad);
     if (ms.open || ms.mask) return screen_pad(pad, hold_press, key_press);
     if (plp) play_frame(key_press);
     else wheel = 0;

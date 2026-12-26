@@ -67,13 +67,15 @@ static SDL_AtomicU32 bits_until;      /* a tap's DS2 bits are held until then (S
 static volatile int finger_plays = -1;   /* touch_pointer: the last input was a finger's (-1: none yet) */
 static int look_x, look_y;            /* the look area's drag, 1/64 mouse pixel (atomic) */
 
-typedef struct { SDL_FingerID id; int ctl; float x, y; } Finger;   /* ctl: TC_*, -1 none (a menu's: gest), -2 a tap, -4 spent (it
+typedef struct { SDL_FingerID id; int ctl, cell; float x, y; } Finger;   /* ctl: TC_*, -1 none (a menu's: gest), -2 a tap, -4 spent (it
     held a control as another kind of screen came up) */
 static Finger fingers[10];
 static int held[TC_N];
 static Uint64 hold_until[TC_N];       /* a quick tap stays down this long (ms), so a game frame sees it */
 static float stick_bx, stick_by, stick_dx, stick_dy;   /* the stick's base (2D) and its knob (-1..1) */
 static unsigned dpad_dir;             /* TM_DPAD: the stick's 8-way direction (touch_dpad bits), kept past a quick tap's lift */
+static volatile int bag_n;            /* the panel's cells that take taps (touch_set_bag, game thread) */
+static int bag_tapped = -1;           /* the cell tapped (atomic) */
 static int stick_floating, fmenu;
 static int twin_pad, twin_seen, twin_held;   /* the mouse twin: swallowed; the pointer a finger on a menu left there, held */
 static float twin_x, twin_y;
@@ -170,7 +172,8 @@ static float edge_l(void) { return 320.0f - 320.0f * gs_hor_scale(); }
 static float edge_r(void) { return 320.0f + 320.0f * gs_hor_scale(); }
 
 /* the screen's rounded corners, camera and home bar, 2D units from each edge (left, top, right, bottom): the controls stay
-   clear of them. iOS only (touch_pump; a test's RECVX_TOUCH_SAFE), else 0: Android's app has the whole screen and the player's editor */
+   clear of them (touch_pump; a test's RECVX_TOUCH_SAFE). Android: the camera's cut-out, only upright: sideways its app has the whole
+   screen and the player's editor */
 static float safe_in[4], safe_px[4];   /* (safe_px: the same edges in window pixels) */
 static void keep_in(TouchCtl* c, float l, float r, float top, float bot)   /* a control the player placed (on another screen) */
 {
@@ -196,6 +199,12 @@ int touch_deck(TouchCtl* d)
     return !up ? 0 : editing || shown() ? 2 : 1;
 }
 
+static int inside(const TouchCtl* c, float x, float y, float pad)
+{
+    float dx = x - c->x, dy = y - c->y;
+    return c->h ? fabsf(dx) <= c->w / 2 + pad && fabsf(dy) <= c->h / 2 + pad : dx * dx + dy * dy <= (c->w + pad) * (c->w + pad);
+}
+
 /* the area the player's places are parts of: the screen, or the deck */
 static TouchCtl area(float l, float r) { return up ? deck : (TouchCtl){ (l + r) / 2, 240, r - l, 480 }; }
 
@@ -212,27 +221,65 @@ static void own_places(TouchCtl* c, float l, float r, float top, float bot)
 }
 
 /* The controls on the deck, one line each: x from its left or right edge or its middle, y up from its bottom, of a DECK_H high
-   layout that is made as large as the deck allows ("Size" 100%; more than fits is not given). What a taller deck leaves is free
-   at its top, away from the thumbs. */
+   layout that is made as large as the deck allows ("Size" 100%; more than fits is not given). At its top the panel with the
+   health meter and the bag: on a tall deck (a phone) above the controls, else between the shoulder buttons, SELECT and START
+   moved down out of its way. */
 #define DECK_H 366.0f
+#define PANEL_H 170.0f                  /* the panel above the controls: at least this high */
 static void deck_layout(TouchCtl* c, int own)
 {
     float l = deck.x - deck.w / 2, r = deck.x + deck.w / 2, m = deck.x, bot = deck.y + deck.h / 2, top = deck.y - deck.h / 2;
-    float fit = deck.h / DECK_H < 1.25f ? deck.h / DECK_H : 1.25f, s = fit * g_touch.size / 100.0f;
+    int tall = deck.h >= DECK_H * 1.1f + PANEL_H;
+    float fit = fminf((deck.h - (tall ? PANEL_H : 0)) / DECK_H, tall ? 1.25f : 1.1f), s = fit * g_touch.size / 100.0f, u, w;
     if (s > fit) s = fit;
 #define AT(i, X, Y, W, H) c[i] = (TouchCtl){ X, bot - (Y) * s, (W) * s, (H) * s }
-    AT(TC_L2, l + 66 * s, 338, 96, 38);        AT(TC_SELECT, m - 56 * s, 338, 88, 34);
-    AT(TC_R2, r - 66 * s, 338, 96, 38);        AT(TC_START, m + 56 * s, 338, 88, 34);
+    AT(TC_L2, l + 66 * s, 338, 96, 38);        AT(TC_R2, r - 66 * s, 338, 96, 38);
     AT(TC_L1, l + 66 * s, 282, 96, 38);        AT(TC_R1, r - 66 * s, 282, 96, 38);
-    AT(TC_STICK, l + 130 * s, 126, 84, 0);     AT(TC_CLOSE, m, 232, 104, 38);
+    if (tall) { AT(TC_SELECT, m - 56 * s, 338, 88, 34); AT(TC_START, m + 56 * s, 338, 88, 34); AT(TC_CLOSE, m, 232, 104, 38); }
+    else      { AT(TC_SELECT, m - 45 * s, 200, 82, 32); AT(TC_START, m + 45 * s, 200, 82, 32); AT(TC_CLOSE, m - 4 * s, 126, 64, 34); }
+    AT(TC_STICK, l + 130 * s, 126, 84, 0);
     AT(TC_TRIANGLE, r - 126 * s, 188, 34, 0);  AT(TC_CROSS, r - 126 * s, 64, 34, 0);
     AT(TC_SQUARE, r - 188 * s, 126, 34, 0);    AT(TC_CIRCLE, r - 64 * s, 126, 34, 0);
     AT(TC_FKEY, m - 38 * s, 46, 25, 0);        AT(TC_R3, m + 38 * s, 46, 25, 0);
     if (own) own_places(c, l, r, top, bot);
-    for (int i = 0; i < 4; i++) AT(TC_F1 + i, m, 226 - 46 * i, 250, 38);
+    for (int i = 0; i < 4; i++) AT(TC_F1 + i, m, 208 - 36 * i, 250, 34);
 #undef AT
+    u = bot - (tall ? 364 : 228) * s;   /* the panel's lower edge */
+    w = tall ? deck.w - 20 : deck.w - 2 * 126 * s;
+    c[TC_BAG] = (TouchCtl){ m, (top + 8 + u) / 2, w, u - top - 8 };
     c[TC_LOOK] = deck;   /* (hit_as: the picture too, and the deck's half without the stick) */
 }
+
+void touch_bag(int n, TouchCtl* meter, TouchCtl* cell)
+{
+    TouchCtl c[TC_N], p;
+    const float gap = 4;
+    int cols = n / 4 * 2, k;   /* two rows; 8 cells: 4 and 4, 10: 6 and 4, so the halves of a two-slot item always lie side by side */
+    float hm, ch, cw, x0, y0;
+    if (n != 8) cols = 6;
+    deck_layout(c, 0);
+    p = c[TC_BAG];
+    hm = fminf(p.h * 0.32f, 84);
+    cw = fminf((p.w - 5 * gap) / (n == 8 ? 5 : 6), (p.h - hm - 2 * gap) / 2 * 68 / 48);   /* (an icon's shape) */
+    ch = cw * 48 / 68;
+    y0 = p.y - p.h / 2;
+    x0 = p.x - ((n == 8 ? 5 : 6) * (cw + gap) - gap) / 2;
+    *meter = (TouchCtl){ p.x, y0 + hm / 2, 2 * (p.x - x0), hm };
+    y0 += hm + gap;
+    for (k = 0; k < n; k++) cell[k + 1] = (TouchCtl){ x0 + k % cols * (cw + gap) + cw / 2, y0 + k / cols * (ch + gap) + ch / 2, cw, ch };
+    cell[0] = (TouchCtl){ x0 + (n == 8 ? 4 : 5) * (cw + gap) + cw / 2, y0 + (ch + gap) + ch / 2, cw, ch };
+}
+static int bag_hit(float x, float y)
+{
+    TouchCtl meter, c[11];
+    int n = bag_n;
+    if (!n) return -1;
+    touch_bag(n, &meter, c);
+    for (int i = 0; i <= n; i++) if (inside(&c[i], x, y, 2)) return i;   /* (the gap's halves too) */
+    return -1;
+}
+void touch_set_bag(int n) { bag_n = n; }
+int touch_take_bag(void) { return __atomic_exchange_n(&bag_tapped, -1, __ATOMIC_RELAXED); }
 
 static void layout(TouchCtl* c, float l, float r, int own)   /* own: the player's places */
 {
@@ -267,6 +314,7 @@ static void layout(TouchCtl* c, float l, float r, int own)   /* own: the player'
         for (int i = 0; i < 4; i++) PILL(TC_F1 + i, x, c[TC_FKEY].y + d * (46 + 40 * i) * s, 220 * s, 34 * s);
     }
     /* the look area: the half without the stick */
+    c[TC_BAG] = (TouchCtl){ 0 };
     c[TC_LOOK] = c[TC_STICK].x < (l0 + r0) / 2 ? (TouchCtl){ (l0 + 3 * r0) / 4, 240, (r0 - l0) / 2, 480 } : (TouchCtl){ (3 * l0 + r0) / 4, 240, (r0 - l0) / 2, 480 };
 #undef CIRC
 #undef PILL
@@ -334,11 +382,12 @@ static int live_as(int i, int m, int full)
     room = tap && strip(edge_l(), edge_r()) > 0;
     if (i == TC_CLOSE && !up && pad_game_input_enabled() && (tap || m == TM_DPAD))   /* (hidden by the player: only where CIRCLE goes back) */
         return has_back && (full || g) && !(pos[i].set && pos[i].hide && room);
+    if (i == TC_BAG && (!up || !bag_n || (m != TM_PLAY && m != TM_LOOK))) return 0;
     if (i < TC_EDIT_N && pos[i].set && pos[i].hide) return 0;
     if (fmenu && !list && i != TC_FKEY && i != TC_STICK && shown()) return 0;   /* (the F list lies there) */
     if (!full) return g && !up && room && pad_game_input_enabled() && (i == TC_CROSS || i == TC_CIRCLE);
     if (!pad_game_input_enabled()) return i == TC_FKEY || list;
-    if (up) return i == TC_CLOSE ? has_back && (tap || m == TM_DPAD) : i == TC_LOOK ? m == TM_LOOK : i < TC_EDIT_N || list;
+    if (up) return i == TC_CLOSE ? has_back && (tap || m == TM_DPAD) : i == TC_LOOK ? m == TM_LOOK : i < TC_EDIT_N || i == TC_BAG || list;
     if (m == TM_DPAD) return i == TC_STICK || (i >= TC_CROSS && i <= TC_TRIANGLE) || i == TC_FKEY || list;
     if (m != TM_MENU && m != TM_PLAY && m != TM_LOOK && !g) return 0;
     if (i >= TC_F1 && i <= TC_FEDIT) return fmenu;
@@ -348,20 +397,15 @@ static int live_as(int i, int m, int full)
 }
 static int live(int i, int m) { return live_as(i, m, shown()); }
 
-static int inside(const TouchCtl* c, float x, float y, float pad)
-{
-    float dx = x - c->x, dy = y - c->y;
-    return c->h ? fabsf(dx) <= c->w / 2 + pad && fabsf(dy) <= c->h / 2 + pad : dx * dx + dy * dy <= (c->w + pad) * (c->w + pad);
-}
-
 static int hit_as(float x, float y, int full)
 {
     TouchCtl c[TC_N];
     int m = cur_mode(), left, tap = tap_menu(m);
     touch_layout_for(c, edge_l(), edge_r(), m);
     for (int i = TC_N - 1; i >= 0; i--)   /* (the F list, the F key and the buttons before the stick and the look area) */
-        if (live_as(i, m, full) && i != TC_STICK && i != TC_LOOK && inside(&c[i], x, y, 6 * g_touch.size / 100.0f) &&
+        if (live_as(i, m, full) && i != TC_STICK && i != TC_LOOK && i != TC_BAG && inside(&c[i], x, y, 6 * g_touch.size / 100.0f) &&
             !(up ? y < 480 : tap && !(i >= TC_F1 && i <= TC_FEDIT) && x > 0 && x < 640 && y > TOUCH_MENU_TOP)) return i;   /* (never over a row, however near) */
+    if (live_as(TC_BAG, m, full) && inside(&c[TC_BAG], x, y, 0)) return TC_BAG;   /* (a control the player put over it comes first) */
     if (live_as(TC_STICK, m, full)) {
         float dx = x - c[TC_STICK].x, dy = y - c[TC_STICK].y, r = c[TC_STICK].w * 1.4f;
         if (dx * dx + dy * dy <= r * r && !(up && y < 480)) return tap && !up && x > 0 && x < 640 ? -1 : TC_STICK;
@@ -534,6 +578,7 @@ static void finger_down(SDL_FingerID id, float x, float y, float wx, float wy)
         return;
     }
     if (c < 0) return;
+    f->cell = c == TC_BAG ? bag_hit(x, y) : -1;
     held[c]++;
     hold_until[c] = SDL_GetTicks() + 70;
     if (c == TC_STICK) {
@@ -543,7 +588,7 @@ static void finger_down(SDL_FingerID id, float x, float y, float wx, float wy)
         stick_bx = stick_floating ? x : l[TC_STICK].x;
         stick_by = stick_floating ? y : l[TC_STICK].y;
         stick_to(x, y);
-    } else if (c != TC_LOOK && g_touch.vibrate) vibrate(0.5f, 18);
+    } else if (c != TC_LOOK && c != TC_BAG && g_touch.vibrate) vibrate(0.5f, 18);
     if (c == TC_FKEY) { if (overlay_windows_open()) { overlay_windows_close(); fmenu = 0; } else fmenu = !fmenu; }   /* (its list may lie under the window) */
     if (c >= TC_F1 && c <= TC_F3) { push_hotkey(B_SETTINGS + c - TC_F1); fmenu = 0; }
     if (c == TC_FEDIT) {   /* the editor; in play over the PAUSE menu, so the game waits (its press read before the editor
@@ -602,6 +647,14 @@ static void finger_up(SDL_FingerID id, int cancelled)
     if (!f) return;
     if (f->ctl == -1 && gest.st && gest.id == id) gest_up(cancelled);
     if (f->ctl >= 0 && held[f->ctl]) held[f->ctl]--;
+    if (f->ctl == TC_BAG && !cancelled && live(TC_BAG, cur_mode())) {   /* an item: lifted where it landed (a brush over it does nothing) */
+        int cell = bag_hit(f->x, f->y);
+        if (cell >= 0 && cell == f->cell) {
+            __atomic_store_n(&bag_tapped, cell, __ATOMIC_RELAXED);
+            if (g_touch.vibrate) vibrate(0.5f, 18);
+            if (sim) host_log("touch: frame %llu a tap on the bag's cell %d\n", (unsigned long long)gs_frame_count(), cell);
+        }
+    }
     if (f->ctl == TC_STICK && !held[TC_STICK]) stick_dx = stick_dy = 0;
     f->id = 0;
     apply();
@@ -1057,7 +1110,7 @@ static void safe_set(float wx0, float wy0, float wx1, float wy1)   /* the safe p
     safe_in[0] = fmaxf(0, x0 - edge_l()); safe_in[1] = fmaxf(0, y0);
     safe_in[2] = fmaxf(0, edge_r() - x1); safe_in[3] = fmaxf(0, 480 - y1);
 }
-#ifdef RECVX_IOS
+#ifdef RECVX_MOBILE
 static void safe_area(void)   /* each turn: a rotation, another screen or window size changes it */
 {
     SDL_Rect a;
@@ -1065,6 +1118,9 @@ static void safe_area(void)   /* each turn: a rotation, another screen or window
     float k = SDL_GetWindowPixelDensity(g_window);
     static int was[6];
     if (!SDL_GetWindowSafeArea(g_window, &a) || !SDL_GetWindowSize(g_window, &w, &h) || a.w <= 0 || a.h <= 0) return;
+#ifdef __ANDROID__
+    if (w >= h) a = (SDL_Rect){ 0, 0, w, h };
+#endif
     if (memcmp(was, (int[6]){ a.x, a.y, a.w, a.h, w, h }, sizeof(was))) {
         memcpy(was, (int[6]){ a.x, a.y, a.w, a.h, w, h }, sizeof(was));
         host_log("touch: window %.0fx%.0f, unsafe edges left %.0f top %.0f right %.0f bottom %.0f\n", w * k, h * k, a.x * k, a.y * k, (w - a.x - a.w) * k, (h - a.y - a.h) * k);
@@ -1081,7 +1137,7 @@ void touch_pump(void)
     static float fx[16], fy[16], safe_test[4];   /* (RECVX_TOUCH_SAFE) */
     uint64_t now;
     if (!touch_available()) return;
-#ifdef RECVX_IOS
+#ifdef RECVX_MOBILE
     safe_area();
 #endif
     if (!safe_read++ && (e = SDL_getenv("RECVX_TOUCH_SAFE"))) sscanf(e, "%f,%f,%f,%f", &safe_test[0], &safe_test[1], &safe_test[2], &safe_test[3]);

@@ -35,7 +35,7 @@ icon 180 AppIcon60x60@3x
 icon 152 AppIcon76x76@2x~ipad
 icon 167 AppIcon83.5x83.5@2x~ipad
 
-# landscape both ways; Documents in the Files app and on a computer (UIFileSharingEnabled, LSSupportsOpeningDocumentsInPlace);
+# all ways up (an iPhone never upside down); Documents in the Files app and on a computer (UIFileSharingEnabled, LSSupportsOpeningDocumentsInPlace);
 # UILaunchScreen: the whole screen, not a letterboxed old-size one
 cat > "$app/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -57,7 +57,8 @@ cat > "$app/Info.plist" <<EOF
 <key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
 <key>UIRequiredDeviceCapabilities</key><array><string>arm64</string></array>
 <key>UILaunchScreen</key><dict/>
-<key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationLandscapeRight</string><string>UIInterfaceOrientationLandscapeLeft</string></array>
+<key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationLandscapeRight</string><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationPortrait</string></array>
+<key>UISupportedInterfaceOrientations~ipad</key><array><string>UIInterfaceOrientationLandscapeRight</string><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationPortraitUpsideDown</string></array>
 <key>UIApplicationSupportsIndirectInputEvents</key><true/>
 <key>UIStatusBarHidden</key><true/>
 <key>UIFileSharingEnabled</key><true/>
