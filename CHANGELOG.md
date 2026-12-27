@@ -49,6 +49,7 @@
   - With Follow Host, the game could crash when the host changed rooms just as you opened the map or the inventory.
   - It could also crash when the host left the room while a Hunter was jumping, and crash or stay black when the host
     left during a cutscene you had asked to skip.
+  - With Game Over set to Both, the game could crash when one player died just as the other walked through a door.
   - Enemies added with the F2 window no longer stand frozen or stay invisible for the partner after the host has left
     the room and come back.
   - In some rooms the enemies nearly stood still for the partner while the host was at the game over screen.
