@@ -1115,7 +1115,11 @@ partner's weapon's arms sound bank is loaded beside ours (programs `0x40 + n`).
   enemy it runs (EV_ENEOWN 3, see "The hand-in" below for what is claimed) and says when it is done (5 `COOP_ROOM_DONE`); the
   host answers each (4: its copy is the same enemy, the guest runs it; 2: not, the host's runs) and runs every one not
   claimed (a boss of a fight, one an event drives, one hidden). Not answered within 150 frames: the host runs them all and
-  tells the guest (`COOP_ROOM_HOST`).
+  tells the guest (`COOP_ROOM_HOST`). Both come in at the same moment (each found the room empty): the guest claims unasked, the host
+  refuses each and says `COOP_ROOM_HOST` too, so what comes up later (added enemies, at the room's first frame) is the host's as well;
+  before, both games ran those, each its own. The host's Continue or loaded save with the guest in the room: the guest answers with its
+  claims, then loads the room again with the host's state; sending that state takes everything back (`own_state_sent`); before,
+  neither game ran what the guest had claimed, and the guest did not see it, for 10 s.
 * **Hand-overs** (protocol 56): EV_ESTATE chunks with the enemy's state (`ene_pack`, packed: `coop_zpack`, "Events") and
   EV_ENEOWN 1 (`stflg_b`: the giver's frame F of the state; `pset` 1: the giver leaves the room; `tid` 0: without its state).
   The receiver takes it only as the same enemy (type and look, the same upper half; not one an event of its own drives, not
@@ -2585,7 +2589,7 @@ and hands them to the joiner, that one without its state. It fails unless the jo
 joiner put it back to standing and ran the zombie AI on the room's motion set, whose walk motions (40, 41) are empty: with a
 walk type of 2 or 4 the next `bhEne01_MV00` divided by their frame count (integer division by zero), in that game and, once
 it was gone, in the partner's (issue 5, 0.8.3). Its case `dead`: the host dies there and stays at its game over screen; the zombies its scripts
-act on must go to the joiner's game and stay (before: thousands of hand-overs a minute, there and back, and they hardly moved).
+act on must go to the joiner's game and stay (before: thousands of hand-overs a minute, there and back, and they hardly moved). Its case `retry`: the host dies there and continues; no enemy may wait 10 s for a snapshot.
 
 `pc/tools/coop_passage_check.sh OUT [PORT] [host|guest]` (the same needs, about two minutes): in the palace's passage
 to the residence (1/10) the watcher (default the host) examines the trigger at the foot of the stairs, whose scene

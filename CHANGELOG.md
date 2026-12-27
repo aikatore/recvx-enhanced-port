@@ -52,6 +52,10 @@
   - Enemies added with the F2 window no longer stand frozen or stay invisible for the partner after the host has left
     the room and come back.
   - In some rooms the enemies nearly stood still for the partner while the host was at the game over screen.
+  - After the host continued from a game over with the partner in the same room, some enemies stood still and were invisible to
+    the partner for 10 seconds.
+  - When both players entered a room at the same moment, enemies added by "Extra Enemies" could live twice: killed for one
+    player, still alive for the other.
 - **Teleport cheat**: teleporting out of a cutscene could crash the game or leave the screen black, and teleporting with
   the map or the inventory open left you stuck in that screen.
 - **Quick Knife**: if you died with the knife out, it stayed your equipped weapon. You now get your previous weapon back.

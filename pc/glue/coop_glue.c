@@ -663,6 +663,7 @@ static void send_blob(void)
     blob_end = ring.next - 1;
     last_sync();
     blob_due = 0;
+    own_state_sent();
     host_log("coop: sent the game state (stage %d room %d)\n", sys->stg_no, sys->rom_no);
 }
 

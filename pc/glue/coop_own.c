@@ -806,6 +806,18 @@ void own_takeover(const char* why)
     host_log("coop: own: the partner is not in the room (%s): %d of its enemies run here from what we showed\n", why, n);
 }
 
+/* host: our game state goes out, the guest loads our room afresh with it: what it ran or claimed there (it answered our load of the
+   room it was in: our Continue) is ours. Before, the guest's new load waited for our state and we for its: those enemies stood
+   still, not shown to the guest, until the 10 s of OWN_LOST. (A claim still on its way is refused: hin_answer) */
+void own_state_sent(void)
+{
+    int i;
+    if (!is_host || !sys || run_room < 0) return;
+    memset(hin_qt, 0, sizeof(hin_qt));
+    for (i = 0; i < PC_ENE_SLOTS && we_run(i); i++) ;
+    if (i < PC_ENE_SLOTS) own_takeover("it loads our game state");
+}
+
 /* drop the ownership of the room load (the session ends, a new room loads): `put` the hidden ones back as they were */
 void own_reset(int put)
 {
@@ -1400,14 +1412,18 @@ void own_room_msg(const Event* e)
     }
     if (!is_host && kind == ROOM_HOST) {   /* both came at once: the host's room */
         for (i = 0; i < PC_ENE_SLOTS; i++)
-            if (we_run(i) && !own_grab[i]) { own_set(i, 0); giving[i] = 0; take_at[i] = 0; }
+            if (we_run(i) && !own_grab[i] && !hin[i]) { own_set(i, 0); giving[i] = 0; take_at[i] = 0; }   /* (a claim has its own answer) */
         dflt = 0; claimed = 1;
         host_log("coop: own: the host runs this room's enemies (it came in with us)\n");
         return;
     }
     if (is_host && kind == ROOM_DONE) {   /* every claim of the guest came: the rest is ours */
         int n = 0;
-        if (!claim_wait) return;   /* (each claim had its answer: ours run here) */
+        if (!claim_wait) {   /* (each claim had its answer: ours run here.) Both came at once: what comes up after the guest's claims
+                                (added enemies, at the room's first frame) is ours too. Before, both games ran them, each its own */
+            if (!dflt) own_msg(0, ROOM_HOST, 5, frame_no);
+            return;
+        }
         for (i = 0; i < PC_ENE_SLOTS; i++)
             if (prov[i] && !hin_qt[i]) {   /* (a claim still waiting for our copy to be set up keeps it: hin_answer) */
                 if (i < (int)sys->ewk_n && (ene[i].flg & 0x81) == 0x1) { own_set(i, 1); own_ours(i, -1); n++; }

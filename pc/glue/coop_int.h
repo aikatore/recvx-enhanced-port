@@ -242,6 +242,7 @@ extern int defer_n;
 void defer_hit(const Event* e);
 void own_ours(int i, int c);
 void own_takeover(const char* why);
+void own_state_sent(void);
 void own_reset(int put);
 void owned_drop(void);
 void grab_out(int i, BH_PWORK* ep);

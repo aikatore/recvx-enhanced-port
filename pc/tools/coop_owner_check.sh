@@ -17,7 +17,9 @@
 #       the host goes out and comes back twice (hand-overs both ways under fire): every hit lands (each slot's HP falls by
 #       its hits, as the guest shows it)
 #   S   as H with Shared Enemy Control (RECVX_COOP_OWNERSHIP=1 on the host)
-# About 4 minutes (14 instances at once).
+#   B   0/5: both come in at the same moment (the guest follows), each game finds the room empty: the added enemies, which come up
+#       after the guest's claims, run in one game only (before: in both, each its own; one killed here lived on there)
+# About 4 minutes (16 instances at once).
 #   pc/tools/coop_owner_check.sh OUT [PORT]
 # Environment: RECVX_ISO (disc image), RECVX_BIN (host, default build/pc/recvx), RECVX_BIN2 (guest, default RECVX_BIN), RECVX_TIMEOUT (s, 600), NETSIM ("delay,jitter,loss" or "" none).
 out=$1; port=${2:-48581}
@@ -39,7 +41,7 @@ run() {   # run DIR INI exitframe args... (the caller exports the test aids)
     echo $? > "$d/exit"
 }
 pos=$(seq -s, 900 5 3800)
-pair() {   # pair NAME PORT HOST_TP GUEST_TP [FLAGS [GUEST_KILL [HOST_ENV]]]
+pair() {   # pair NAME PORT HOST_TP GUEST_TP [FLAGS [GUEST_KILL [SHARED [GUEST_FOLLOWS]]]]
     local o=$out/$1 p=$2
     (export RECVX_COOP_CODE=TEST-KEYS RECVX_INPUT="$newgame" RECVX_TELEPORT="$3" RECVX_COOP_ENEPOS="$pos" RECVX_FLAGS="$5" RECVX_COOP_OWNERSHIP=${7:-0}
      run "$o/host" "enemy_extra = 5\nenemy_random = 1\nenemy_seed = 88119\nbreak_free = 0\n" 3850 --coop-host "$p") &   # (break_free:
@@ -47,7 +49,7 @@ pair() {   # pair NAME PORT HOST_TP GUEST_TP [FLAGS [GUEST_KILL [HOST_ENV]]]
        # a "jump" for the position samples below, whoever runs it)
     sleep 2
     (export RECVX_TELEPORT="$4" RECVX_COOP_KILL="$6" RECVX_COOP_ENEPOS="$pos" RECVX_FLAGS="$5"
-     run "$o/guest" "coop_follow = 0\n" 3910 --coop-join "127.0.0.1:$p#TEST-KEYS") &
+     run "$o/guest" "coop_follow = ${8:-0}\n" 3910 --coop-join "127.0.0.1:$p#TEST-KEYS") &
     wait
 }
 # per side: the largest step of a shown, living enemy between two samples (5 frames apart) in a room visit, and the first
@@ -133,14 +135,15 @@ pair L2 "$((port + 3))" "1:0:1:0,2100:0:6:0" "1000:0:6:0,1940:0:1:0" &
 pair R "$((port + 4))" "1:0:1:0,2600:0:2:0" "1:0:1:0,2574:0:2:0" 1:104 &
 pair H "$((port + 5))" "1:0:2:0,1000:0:1:0,250:0:2:0,250:0:1:0,250:0:2:0" "" 1:104 "$hits" &
 pair S "$((port + 6))" "1:0:2:0,1000:0:1:0,250:0:2:0,250:0:1:0,250:0:2:0" "" 1:104 "$hits" 1 &
+pair B "$((port + 7))" "1:0:1:0,2600:0:5:0" "" "" "" 0 1 &
 wait
-for r in E1 E2 L1 L2 R H S; do
+for r in E1 E2 L1 L2 R H S B; do
     check "$r: neither side crashed" "[ \$(cat $out/$r/host/exit) = 0 ] && [ \$(cat $out/$r/guest/exit) = 0 ] && ! grep -q 'fatal signal' $out/$r/*/log.txt"
     ana $r > "$out/$r/ana.txt"
     check "$r: no enemy jumps on the host ($(sed -n 1p $out/$r/ana.txt))" "sed -n 1p $out/$r/ana.txt | awk '{ exit !(\$3 == 0) }'"
     check "$r: no enemy jumps on the guest ($(sed -n 2p $out/$r/ana.txt))" "sed -n 2p $out/$r/ana.txt | awk '{ exit !(\$3 == 0) }'"
 done
-for r in E1 E2 R H S; do check "$r: both have the same enemies, HP and dead ones ($(sed -n 3p $out/$r/ana.txt))" "sed -n 3p $out/$r/ana.txt | grep -q '^alike'"; done
+for r in E1 E2 R H S B; do check "$r: both have the same enemies, HP and dead ones ($(sed -n 3p $out/$r/ana.txt))" "sed -n 3p $out/$r/ana.txt | grep -q '^alike'"; done
 check "E1: the guest's copies waited for the host's state" "grep -q 'own: room 0/6 loaded, the host in it already' $out/E1/guest/log.txt"
 check "E2: the guest runs its enemies on (only script records go to the host)" "grep -q 'own: the host comes into the room we ran alone' $out/E2/guest/log.txt && ! grep 'own: enemy .* handed to the partner' $out/E2/guest/log.txt | grep -vq 'scripts act on'"
 check "L1: the guest takes every Black Widow (with its state, or let go where it is when mid-attack)" "[ \$(grep -c 'own: enemy [0-9]* (id 3) comes from the partner.s game (it leaves)' $out/L1/guest/log.txt) = \$(grep -c 'own: enemy [0-9]* (id 3) handed to the partner.s game (we leave' $out/L1/host/log.txt) ] && grep -q 'own: enemy [0-9]* (id 3) comes from the partner.s game (it leaves)' $out/L1/guest/log.txt"
