@@ -1527,8 +1527,10 @@ void own_frame(void)
         /* (not while we leave: the event ends in our door, the partner runs it on; before, our door gave it and took it back every
            other frame, the partner's game refusing the gives as it ran it) */
         if (is_host && !door && !we_run(i) && !own_grab[i] && !take_at[i] && (seen[i] || frame_no - rdy_t > 30) && (ep->flg & 0x1) && event_driven(ep)) {
+            BH_PWORK* r = pc_root_in(ep, ene, PC_ENE_SLOTS);
             seen[i] = 1; hide_off(i);
-            own_takeback(i, 0, "an event of ours drives it");
+            if (r == ep || !(r->flg & 0x1)) own_takeback(i, 0, "an event of ours drives it");   /* (a linked part stays its body's:
+                                                    owners_sync. Before, taken back every frame of the scene, an event each) */
             continue;
         }
         if (!we_run(i)) { shared_want[i] = own_leave[i] = 0; continue; }
