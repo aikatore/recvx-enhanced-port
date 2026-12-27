@@ -1529,8 +1529,9 @@ void own_frame(void)
         if (is_host && !door && !we_run(i) && !own_grab[i] && !take_at[i] && (seen[i] || frame_no - rdy_t > 30) && (ep->flg & 0x1) && event_driven(ep)) {
             BH_PWORK* r = pc_root_in(ep, ene, PC_ENE_SLOTS);
             seen[i] = 1; hide_off(i);
-            if (r == ep || !(r->flg & 0x1)) own_takeback(i, 0, "an event of ours drives it");   /* (a linked part stays its body's:
-                                                    owners_sync. Before, taken back every frame of the scene, an event each) */
+            if (!(ep->flg & 0x80) || r == ep || !(r->flg & 0x1)) own_takeback(i, 0, "an event of ours drives it");   /* (a linked part stays
+                                                    its body's: owners_sync. Before, taken back every frame of the scene, an event each.
+                                                    One a script let go, flg 0x80 off, keeps its lkwkp: 3/0's record 2, on its own) */
             continue;
         }
         if (!we_run(i)) { shared_want[i] = own_leave[i] = 0; continue; }
