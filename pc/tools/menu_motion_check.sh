@@ -30,9 +30,12 @@ LISTS = {   # y0, y1, the columns
     "models": (88, 370, {"names": (225, 470), "groups": (530, 620)}),
 }
 bad = 0
-def box(d, kind, f, y0, y1):
+def box(d, kind, f, y0, y1, gold=False):
     p = f"{d}/frames/{kind}_{f:05d}.bmp"
-    return np.asarray(Image.open(p).convert("L")).astype(int)[y0:y1] if os.path.exists(p) else None
+    if not os.path.exists(p): return None
+    if not gold: return np.asarray(Image.open(p).convert("L")).astype(int)[y0:y1]
+    c = np.asarray(Image.open(p).convert("RGB")).astype(int)[y0:y1]
+    return (c[..., 0] - c[..., 2]) * 3
 def off(a, b, s):   # which part of the bright pixels differs if a is b with the list s px lower
     a, b = (a, b) if s >= 0 else (b, a)
     a, b = a[abs(s):], b[:len(b) - abs(s)]
@@ -50,6 +53,8 @@ for name, (y0, y1, cols) in LISTS.items():
         if s: scrolls += 1
         else: moves += 1
         for c, (a, b) in cols.items():
+            if c == "groups":   # small and dim: by their gold (the lines between them too), as the grey light bar over the background is as bright
+                new, mid = (box(d, k, f, y0, y1, True) for k in ("frame", "interp"))
             e = off(mid[:, a:b], new[:, a:b], s // 2)
             if e > 0.2:
                 wrong += 1
