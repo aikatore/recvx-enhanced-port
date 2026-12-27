@@ -48,6 +48,7 @@ unsigned touch_pad_id(int* wanted);             /* the virtual gamepad's SDL id 
                                                    and no real gamepad played since the last touch: bind_pick_pad, pad.c), else it is
                                                    never picked */
 unsigned touch_pad_bits(void);                  /* game thread (pad.c): the DS2 bits of a tap without the pad, or of CLOSE */
+void touch_pad_read(void);                      /* game thread (pad.c), after each read of the pad: a tap stays down until the game saw it */
 void touch_set_mode(int mode, unsigned confirm, unsigned skip, unsigned cancel, int pause_start, int back);   /* game thread, each frame:
                                                    TM_*, the key type's DS2 bits; START opens the PAUSE menu (the modern
                                                    third-person rows play), else Select does; back: the menu has

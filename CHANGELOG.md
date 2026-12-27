@@ -72,6 +72,7 @@
 - **Windows**: the game no longer hangs at startup with some wired Xbox 360 controllers.
 - **Linux**: fixed missing sound on some systems. If no sound output is found, the game now says so and names the package
   to install.
+- **Touch controls**: a quick tap on a button (START, for example) is no longer lost when the game runs slowly.
 
 ## 0.9.1 (2026-12-18)
 

@@ -1261,7 +1261,7 @@ village, collision. The render thread (GS emulation, replays: `r_exec`, `r_inter
   effects `bhEff133` dial, `134` crane, `137` monitor camera, `138` tanks, the Battle Game's select in
   RM_5500 while `sp_flg` 0x4000000, the game over's Retry? question) are `TM_DPAD`: the stick, fixed, is a
   d-pad (its 8-way direction past a third of the travel goes out as the virtual gamepad's d-pad buttons, no
-  axes, a quick tap held 70 ms as a button's: the game's own repeat), ✕ ○ □ △ and F; a tap elsewhere does
+  axes, a quick tap held as a button's: the game's own repeat), ✕ ○ □ △ and F; a tap elsewhere does
   nothing. Before, they were play (the dial: a floating stick, only a drag turned it), a cutscene (the
   monitor camera, the Battle Game's select; the crane's and the tanks' scripts set the cinema too: a tap
   confirmed and skipped) or hidden (the keyboard: a tap only confirmed, typing the letter under the
@@ -1281,7 +1281,8 @@ village, collision. The render thread (GS emulation, replays: `r_exec`, `r_inter
   in from the edge, clear of the HUD's corner (`overlay.cpp hud_draw`); the editor (`touch_edit_*`,
   drawn by `touch_glue.c draw_editor`, the game's input off meanwhile; from the F list in play it first
   opens the PAUSE menu) keeps per control a position as parts of the screen, a size and hidden
-  (`touch_pos_<control>` in `recvx.ini`, written only when changed). A button tap is held at least 70 ms,
+  (`touch_pos_<control>` in `recvx.ini`, written only when changed). A button tap is held at least 70 ms
+  and until the game has read the pad twice (`touch_pad_read`; at most a second more: with slow pictures the time alone was over first),
   so a game frame sees it. The look area's drag goes into the mouse look (`tps_take_mouse`), but does not
   switch the third-person camera to the keyboard/mouse style (`tps_glue.c pad_cam`). SDL turns the
   first finger into mouse events (`SDL_TOUCH_MOUSEID`) before the finger event: `touch_event`, first in
