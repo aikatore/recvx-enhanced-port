@@ -153,11 +153,20 @@ static const char* action(int code, char* buf, int n)
     return buf;
 }
 
-/* overlay.cpp deck_draw (main thread; it only reads): the word under a control of the deck, "" none */
+/* the word at a control, "" none (also overlay.cpp deck_draw, main thread; it only reads). The one that opens the inventory always says so, a
+   face button too: over the shoulder that is TRIANGLE, and START opens the PAUSE menu (its row is "Options"). The other face buttons have
+   no word */
+int pc_new_menu_on(void);    /* pause_glue.c */
 const char* pc_touch_action(int ctl, char* buf, int n)
 {
+    int code = act_code[ctl];
     buf[0] = 0;
-    return act_code[ctl] ? action(act_code[ctl], buf, n) : buf;
+    if (!code) return buf;
+    if (pc_in_game() && bind_pad_inventory(code) && !(pc_weapon_shortcuts_on() && (bind_get(B_WPN_HOLD, BIND_PAD, 0) == code || bind_get(B_WPN_HOLD, BIND_PAD, 1) == code)))
+        snprintf(buf, n, "%s", tr("Inventory"));
+    else if (ctl < TC_CROSS || ctl > TC_TRIANGLE) action(code, buf, n);
+    if (ctl == TC_START && pc_new_menu_on() && !strcmp(buf, tr("Options"))) snprintf(buf, n, "%s", tr("PAUSE"));
+    return buf;
 }
 
 /* ---- "Aim" Toggle (touch.h): the aim button a tap left on is a held one to the game. Where the player cannot go on aiming it is let go
@@ -340,7 +349,7 @@ static void draw_ctl(int i, const TouchCtl* c, int down, float dx, float dy, int
     case TC_R3:
         body(c, down, 1);
         text_c(c->x, c->y - 8 * ts, "R3", 0.5f * ts, down == 2 ? AIM_INK : col(1, 0xFFFFFF));
-        if (acts) text_c(c->x, c->y - c->w - 15 * s, action(act_code[i], buf, sizeof(buf)), 0.4f * s, col(1, 0xFFFFFF));
+        if (acts) text_c(c->x, c->y - c->w - 15 * s, pc_touch_action(i, buf, sizeof(buf)), 0.4f * s, col(1, 0xFFFFFF));
         break;
     case TC_FKEY:
         body(c, down || touch_fmenu(), 1);
@@ -360,7 +369,7 @@ static void draw_ctl(int i, const TouchCtl* c, int down, float dx, float dy, int
         pill(c, tr("BACK"), NULL, 0, down, ts, 0);
         break;
     default:
-        pill(c, names[i], acts ? action(act_code[i], buf, sizeof(buf)) : NULL, i == TC_L2 || i == TC_R2, down, ts, 0);
+        pill(c, names[i], acts ? pc_touch_action(i, buf, sizeof(buf)) : NULL, i == TC_L2 || i == TC_R2, down, ts, 0);
     }
 }
 
@@ -409,11 +418,27 @@ void pc_touch_sample(float x, float y)
     face(TC_CIRCLE, &(TouchCtl){ x + 10, y, 8, 0 }, 0);
 }
 
+/* the desktop's touch simulation: the words in play as they change (touch_aim_check.sh) */
+static void log_words(int mode)
+{
+    static int sim = -1;
+    static char last[256];
+    char t[256] = "", w[96];
+    if (sim < 0) sim = getenv("RECVX_TOUCH_SIM") && atoi(getenv("RECVX_TOUCH_SIM"));
+    if (!sim || (mode != TM_PLAY && mode != TM_LOOK)) return;
+    snprintf(t, sizeof(t), "start=%s", pc_touch_action(TC_START, w, sizeof(w)));
+    snprintf(t + strlen(t), sizeof(t) - strlen(t), " select=%s", pc_touch_action(TC_SELECT, w, sizeof(w)));
+    snprintf(t + strlen(t), sizeof(t) - strlen(t), " triangle=%s", pc_touch_action(TC_TRIANGLE, w, sizeof(w)));
+    if (strcmp(t, last)) printf("touch: words %s\n", t);
+    strcpy(last, t);
+}
+
 void pc_frame_2d(void)
 {
     TouchCtl c[TC_N];
     int mode, back, ok = pc_keytype_mask(11), skip = pc_keytype_mask(16), cancel = pc_keytype_mask(12);
     float l, r, s = g_touch.size / 100.0f, dx, dy;
+    char word[96];
     if (!touch_available()) return;
     if (!pad_check_hooked++ && bhScenarioJmpT[0x5d] == bhPadCheck) pad_check_orig = bhScenarioJmpT[0x5d], bhScenarioJmpT[0x5d] = pad_check;
     mode = game_mode();
@@ -426,6 +451,7 @@ void pc_frame_2d(void)
                    pc_in_game() && g_tps.pad_play, back);
     wheel_state(mode);
     aim_state(mode);
+    log_words(mode);
     if (!touch_visible(&mode) || (touch_upright_now() && !touch_editing())) return;   /* (upright: overlay.cpp deck_draw) */
     tex_list = Ps2_current_texlist; tex_no = Ps2_current_texno; tex_mem = Ps2_current_texmemlist; tex_now = Ps2_now_tex; tex_g = Ps2_current_gindex;
     l = 320.0f - 320.0f * pc_hor_scale();
@@ -439,7 +465,14 @@ void pc_frame_2d(void)
             float least = i >= TC_F1 && i <= TC_FEDIT ? 0.7f : touch_tap_menu(mode) ? 0.5f : 0;
             alpha = g_touch.opacity / 100.0f;
             if (alpha < least) alpha = least;
-            if (touch_live(i)) draw_ctl(i, &c[i], down, dx, dy, mode, s, 1);
+            if (!touch_live(i)) continue;
+            draw_ctl(i, &c[i], down, dx, dy, mode, s, 1);
+            if (i >= TC_CROSS && i <= TC_TRIANGLE && !touch_tap_menu(mode) && *pc_touch_action(i, word, sizeof(word))) {
+                TouchCtl b = touch_word(c, i);
+                float sc = 0.4f * s, tw = pc_ui_text_w(word, sc);
+                if (tw > b.w) sc *= b.w / tw;
+                text_c(b.x, b.y - 18 * sc, word, sc, col(1, 0xFFFFFF));
+            }
         }
     tex_restore();
 }

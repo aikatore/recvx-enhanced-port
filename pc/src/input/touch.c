@@ -254,6 +254,25 @@ static void own_places(TouchCtl* c, float l, float r, float top, float bot)
         }
 }
 
+TouchCtl touch_word(const TouchCtl* c, int ctl)
+{
+    const TouchCtl* t = &c[ctl];
+    float u = t->w / (up ? 34 : 24), l = up ? 0 : edge_l() + safe_in[0], r = up ? 640 : edge_r() - safe_in[2];
+    TouchCtl b[2] = { { 0 } };
+    /* CIRCLE and SQUARE: in the middle of the four; else at the right, or the left where something is in the way */
+    float w = (ctl == TC_CIRCLE || ctl == TC_SQUARE ? 48 : up ? 84 : 60) * u;
+    for (int k = 0; k < 2; k++) {
+        int clear = 1, right = (ctl == TC_CIRCLE) == k;
+        b[k] = (TouchCtl){ t->x + (right ? 1 : -1) * (t->w + 4 * u + w / 2), t->y, w, 14 * u };
+        for (int i = TC_STICK; i < TC_CLOSE && clear; i++) {
+            float hw = c[i].h ? c[i].w / 2 : c[i].w, hh = c[i].h ? c[i].h / 2 + 16 * u : c[i].w;   /* (a pill's word above or below it) */
+            if (i != ctl && !touch_hidden(i) && fabsf(c[i].x - b[k].x) < hw + w / 2 && fabsf(c[i].y - b[k].y) < hh + b[k].h / 2) clear = 0;
+        }
+        if (clear && b[k].x - w / 2 >= l && b[k].x + w / 2 <= r) return b[k];
+    }
+    return b[0];
+}
+
 /* The controls on the deck, one line each: x from its left or right edge or its middle, y up from its bottom, of a DECK_H high
    layout that is made as large as the deck allows ("Size" 100%; more than fits is not given). At its top the panel with the
    health meter and the bag: on a tall deck (a phone) above the controls, else between the shoulder buttons, SELECT and START

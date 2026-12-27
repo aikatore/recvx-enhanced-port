@@ -751,6 +751,12 @@ int bind_pad_aims(int code)
     for (int r = 0; r < B_COUNT; r++) if (aim_row(r, BIND_PAD) && pad_plays(r, code)) return 1;
     return 0;
 }
+int bind_pad_inventory(int code)
+{
+    int m = pc_keytype_mask(14);
+    for (int r = 0; r < 16 && m > 0; r++) if ((m >> r & 1) && pad_plays(r, code)) return 1;
+    return pad_plays(B_TPS_STATUS, code);
+}
 int bind_pad_knife(int code) { return pad_plays(B_QUICKKNIFE, code) || pad_plays(B_TPS_KNIFE, code); }
 
 int bind_combo(int row, int dev, int slot)

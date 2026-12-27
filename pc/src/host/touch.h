@@ -109,6 +109,8 @@ static inline unsigned touch_dpad_dir(float dx, float dy)
     return len < 0.35f ? 0 : (dy < -0.383f * len) | (dx > 0.383f * len) << 1 | (dy > 0.383f * len) << 2 | (dx < -0.383f * len) << 3;
 }
 int  touch_stick_base(float* x, float* y);      /* the floating stick's base while held */
+TouchCtl touch_word(const TouchCtl* c, int ctl);   /* the box for the word beside a face button (the one that opens the inventory), c the layout: clear
+                                                   of the other controls and their words */
 int  touch_fmenu(void);                         /* the F key's list is open */
 
 /* the layout editor (SETTINGS > CONTROLS > TOUCH "Edit Touch Layout", the F list): drag a control to move it, pinch or

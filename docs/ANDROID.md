@@ -74,7 +74,8 @@ PlayStation controller does (with the game's KEY CONFIG type A and the default b
 
 - Small words under the shoulder buttons, R3, SELECT and START say what they do now: in Over Shoulder
   and First Person the [third-person controller layout](USER_GUIDE.md#third-person-with-a-gamepad) takes
-  over (L2 aim, R2 fire, L1 quick knife, R1 reload, SELECT map, START options).
+  over (L2 aim, R2 fire, L1 quick knife, R1 reload, SELECT map, START the PAUSE menu, △ the inventory). A face button has a
+  word only where it opens the inventory; with bindings of your own the word is at the button you chose.
 - **Look** (Over Shoulder, First Person): drag on the right half of the screen (not on a button). Look
   Sensitivity sets how fast.
 - Each finger keeps the control it landed on until it is lifted, so the stick, a shoulder button and a

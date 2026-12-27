@@ -363,6 +363,23 @@ static void aim_checks(void)
     touch_aim_set(0, 0);
 }
 
+/* the word beside a face button: on the screen's or deck's safe part, over no control and no word of the shoulder buttons, START, SELECT */
+static void word_checks(int w, int h)
+{
+    TouchCtl c[TC_N];
+    touch_layout_for(c, edge_l(), edge_r(), TM_LOOK);
+    for (int b = TC_CROSS; b <= TC_TRIANGLE; b++) {
+        TouchCtl t = touch_word(c, b);
+        float l = up ? 0 : edge_l() + safe_in[0], r = up ? 640 : edge_r() - safe_in[2], ts = c[b].w / (up ? 34 : 24);
+        CHECK(t.x - t.w / 2 >= l && t.x + t.w / 2 <= r, "%dx%d: the word at %d leaves the screen", w, h, b);
+        CHECK(t.w >= 47 * ts, "%dx%d: no room for the word at %d", w, h, b);
+        for (int i = TC_STICK; i < TC_CLOSE; i++) {
+            float hw = c[i].h ? c[i].w / 2 : c[i].w, hh = c[i].h ? c[i].h / 2 + 15 * ts : c[i].w;
+            CHECK(!(fabsf(c[i].x - t.x) < hw + t.w / 2 && fabsf(c[i].y - t.y) < hh + t.h / 2), "%dx%d, size %d: the word at %d lies on control %d", w, h, g_touch.size, b, i);
+        }
+    }
+}
+
 /* a quick tap while the pictures are slow: its button stays down until the game read the pad twice, however long that takes (up to a
    second), and then comes up; the same for the stick as a d-pad and for a tap that confirms where no pad shows */
 static void slow_checks(void)
@@ -559,6 +576,7 @@ int main(void)
             touch_ini_line(deck_key, saved[p][1]);
         }
         shape(dev[i].w, dev[i].h, dev[i].safe);
+        if (!m && !saved[p][0]) word_checks(dev[i].w, dev[i].h);
         snprintf(t, sizeof(t), "%s, size %d, layout %d, %s", dev[i].name, sizes[s], (int)p, m ? "the game's menu" : "our menu");
         what = t;
         rtl = p == 1;   /* (BACK at the other end) */

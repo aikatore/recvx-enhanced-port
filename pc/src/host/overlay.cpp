@@ -1389,6 +1389,12 @@ static void deck_draw(void)
             if (!deck_has(buf)) { tr_overlay(1); pc_touch_action(i, buf, sizeof(buf)); tr_overlay(0); }
             if (buf[0] && !edit) text(t->x, t->y + r * 1.42f, buf, r * 0.72f, t->h ? t->w * 1.2f : r * 4, C(0x8C92A0));
         }
+        if (i >= TC_CROSS && i <= TC_TRIANGLE && !edit) {   /* a face button's word: the inventory's */
+            pc_touch_action(i, buf, sizeof(buf));
+            if (!deck_has(buf)) { tr_overlay(1); pc_touch_action(i, buf, sizeof(buf)); tr_overlay(0); }
+            const TouchCtl b = touch_word(c, i);
+            if (buf[0]) text(b.x, b.y, buf, b.h, b.w, C(0x8C92A0));
+        }
     }
     tr_overlay(1);
 }

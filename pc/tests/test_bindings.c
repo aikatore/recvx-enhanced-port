@@ -16,7 +16,7 @@ SDL_Window* g_window;
 uint64_t gs_frame_count(void) { return 0; }
 void host_log(const char* fmt, ...) { (void)fmt; }
 const char* tr(const char* en) { return en; }   /* (host/tr.c) */
-int pc_keytype_mask(int v) { return v == 4 ? 1 << B_R1 : -1; }   /* aim on R1, as in every key type */
+int pc_keytype_mask(int v) { return v == 4 ? 1 << B_R1 : v == 14 ? 1 << B_START : -1; }   /* aim on R1, as in every key type; the inventory on Start, as in type A */
 static int playing = 1;
 int reload_combo_ok(void) { return playing; }
 int pc_keytype(void) { return 0; }
@@ -358,6 +358,14 @@ int main(void)
         SDL_UpdateGamepads();
         CHECK(bind_held(B_TPS_FIRE, BIND_PAD, keys, 0) && !bind_held(B_QUICKKNIFE, BIND_PAD, keys, 0));
         CHECK(bind_held(B_TPS_RUN, BIND_PAD, keys, 0) && !bind_held(B_SQUARE, BIND_PAD, keys, 0));
+        /* the inventory's button: Y there and no more Start, which has the options; with own bindings the one chosen */
+        CHECK(bind_pad_inventory(1 + SDL_GAMEPAD_BUTTON_NORTH) && !bind_pad_inventory(1 + SDL_GAMEPAD_BUTTON_START) && !bind_pad_inventory(1 + SDL_GAMEPAD_BUTTON_BACK));
+        bind_set(B_TPS_STATUS, BIND_PAD, 1, 1 + SDL_GAMEPAD_BUTTON_LEFT_STICK);
+        CHECK(bind_pad_inventory(1 + SDL_GAMEPAD_BUTTON_LEFT_STICK) && bind_pad_inventory(1 + SDL_GAMEPAD_BUTTON_NORTH));
+        bind_set(B_TPS_STATUS, BIND_PAD, 1, 0);
+        g_tps.pad_play = 0;
+        CHECK(bind_pad_inventory(1 + SDL_GAMEPAD_BUTTON_START) && !bind_pad_inventory(1 + SDL_GAMEPAD_BUTTON_NORTH));
+        g_tps.pad_play = 1;
         /* Start opens the options there (Select is the map, L2 of type D the aim) */
         SDL_SetJoystickVirtualButton(j, SDL_GAMEPAD_BUTTON_START, true);
         SDL_UpdateGamepads();

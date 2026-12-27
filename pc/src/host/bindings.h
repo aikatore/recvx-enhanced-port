@@ -73,6 +73,7 @@ int  bind_event(const void* sdl_event); /* main thread, first: 1 = consumed by a
 
 /* state, game thread */
 int  bind_held(int row, int dev, const bool* keys, int mouse);  /* any slot of the row is down (a reload combination's press counts only for the reload) */
+int  bind_pad_inventory(int code);                             /* ... opens the inventory now, fixed cameras or third person (the touch controls' words) */
 int  bind_pad_knife(int code);                                 /* ... draws the quick knife now */
 int  bind_pad_aims(int code);                                  /* game thread: the gamepad input aims now (aim, free aim, the third-person aim) */
 int  bind_combo(int row, int dev, int slot);                    /* a reload slot another row of its group shares: it reloads as Aim + that button */
