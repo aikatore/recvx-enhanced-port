@@ -1931,10 +1931,10 @@ static void overlay_frame(void)
     }
     int tm;
     bool pad = touch_visible(&tm), mid = pad && !touch_upright_now();   /* the touch controls have the top corners (START, SELECT, a menu's BACK), upright none */
-    bool left = pad && !mid && tm == TM_MENU && !touch_live(TC_CLOSE);   /* upright on the title: WHAT'S NEW has the right corner */
+    bool left = touch_corner_camera() || (pad && !mid && tm == TM_MENU && !touch_live(TC_CLOSE));   /* upright on the title: WHAT'S NEW has the right corner */
     if (g_config.show_fps || ping) {
         float w = ImGui::GetIO().DisplaySize.x;
-        ImGui::SetNextWindowPos(ImVec2(mid ? w * touch_top_mid() : left ? 10 : w * (1 - touch_side_bar()) - 10, top + (mid || left ? 2.0f : 10.0f)), ImGuiCond_Always, ImVec2(mid ? 0.5f : left ? 0 : 1, 0));
+        ImGui::SetNextWindowPos(ImVec2(mid ? w * touch_top_mid() : left ? 10 : w - 10, top + (mid || left ? 2.0f : 10.0f)), ImGuiCond_Always, ImVec2(mid ? 0.5f : left ? 0 : 1, 0));
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8, mid || left ? 1.0f : 8.0f));   /* (flat: a menu's title lies close below) */
         ImGui::SetNextWindowBgAlpha(0.4f);
         ImGui::Begin(tr("##fps"), nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoInputs |

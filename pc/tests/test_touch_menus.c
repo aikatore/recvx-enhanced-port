@@ -212,9 +212,9 @@ static void bag_checks(int whole)
 
 static void safe_checks(void)   /* which unsafe edges are kept free: the iPhone Duo's outer screen uses its side bar, no other device's camera is covered */
 {
-    static const struct { const char* name; int android, w, h; float safe[4], free[4]; float bar; } s[] = {
+    static const struct { const char* name; int android, w, h; float safe[4], free[4]; int corner; } s[] = {
         { "Duo folded, camera left", 0, 2034, 1398, { 252, 0, 0, 102 }, { 0, 0, 0, 102 }, 0 }, { "Duo folded, camera right", 0, 2034, 1398, { 0, 0, 252, 102 }, { 0, 0, 0, 102 }, 0 },
-        { "Duo folded, upright", 0, 1398, 2034, { 0, 0, 252, 102 }, { 0, 0, 0, 102 }, 252 / 1398.0f },
+        { "Duo folded, upright", 0, 1398, 2034, { 0, 0, 252, 102 }, { 0, 0, 0, 102 }, 1 },
         { "iPhone 13", 0, 2532, 1170, { 141, 0, 141, 63 }, { 141, 0, 141, 63 }, 0 }, { "iPhone 13, upright", 0, 1170, 2532, { 0, 141, 0, 102 }, { 0, 141, 0, 102 }, 0 },
         { "Android, a camera at the side", 1, 2400, 1080, { 120, 0, 0, 0 }, { 0 }, 0 },   /* (the whole screen, as ever) */
         { "Android, a notch at the top, upright", 1, 1080, 2400, { 0, 120, 0, 0 }, { 0, 120, 0, 0 }, 0 },
@@ -224,7 +224,7 @@ static void safe_checks(void)   /* which unsafe edges are kept free: the iPhone 
         what = s[i].name; android = s[i].android;
         shape(s[i].w, s[i].h, s[i].safe);
         CHECK(!memcmp(safe_px, s[i].free, sizeof(safe_px)), "kept free: left %.0f top %.0f right %.0f bottom %.0f", safe_px[0], safe_px[1], safe_px[2], safe_px[3]);
-        CHECK(fabsf(touch_side_bar() - s[i].bar) < 0.001f, "the bar beside the frame rate: %.3f", touch_side_bar());
+        CHECK(touch_corner_camera() == s[i].corner, "a camera in the corner: %d", touch_corner_camera());
     }
     android = 0;
 }

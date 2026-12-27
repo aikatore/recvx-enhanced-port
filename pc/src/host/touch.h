@@ -68,8 +68,7 @@ void touch_bag(int n, TouchCtl* meter, TouchCtl* cell);   /* main thread: the pa
 void touch_set_bag(int n);                      /* game thread, each frame: that many cells take taps now (0: none) */
 int  touch_take_bag(void);                      /* game thread: the cell tapped since the last call, -1 none */
 int  touch_upright_now(void);                   /* any thread, as of the last touch_pump */
-float touch_side_bar(void);                     /* main thread, upright: 0..1 of the width at the right that the picture and the deck use although a
-                                                              camera lies in its top corner (iPhone Duo folded); 0 none */
+int  touch_corner_camera(void);                 /* main thread: upright, and a camera lies on the picture's top right corner (iPhone Duo folded) */
 int  touch_visible(int* mode);                  /* the pad is drawn (its mode); with an overlay window open only its F key */
 float touch_top_mid(void);                     /* 0..1 of the width: the middle of the frame rate at the top, clear of the controls */
 #define TOUCH_TOP_W 182.0f                      /* ... the room it needs with the ping (13 point font, iPhone Duo folded), 2D units */

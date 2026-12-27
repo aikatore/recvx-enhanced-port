@@ -204,7 +204,7 @@ static float edge_r(void) { return 320.0f + 320.0f * gs_hor_scale(); }
    clear of them (touch_pump; a test's RECVX_TOUCH_SAFE). Android: the camera's cut-out, only upright: sideways its app has the whole
    screen and the player's editor */
 static float safe_in[4], safe_px[4];   /* (safe_px: the same edges in window pixels) */
-static float side_bar;                  /* ... 0..1 of the width: a bar at the right that is not kept free (safe_use) */
+static int side_cam;                    /* ... a camera at the right is not kept free (safe_use) */
 static void keep_in(TouchCtl* c, float l, float r, float top, float bot)   /* a control the player placed (on another screen) */
 {
     float hw = c->h ? c->w / 2 : c->w, hh = c->h ? c->h / 2 : c->w;
@@ -223,7 +223,7 @@ int touch_upright(int ww, int wh, float* x, float* y, float* k)
     return *k > 0 && (wh - safe_px[1] - safe_px[3]) / *k >= 480 + UPRIGHT_MIN_DECK;
 }
 int touch_upright_now(void) { return up; }
-float touch_side_bar(void) { return up ? side_bar : 0; }
+int touch_corner_camera(void) { return up && side_cam; }
 int touch_deck(TouchCtl* d)
 {
     *d = deck;
@@ -1256,10 +1256,10 @@ static void safe_set(float wx0, float wy0, float wx1, float wy1)   /* the safe p
 static SDL_Rect safe_use(SDL_Rect a, int w, int h, int android)
 {
     int r = w - a.x - a.w;
-    side_bar = 0;
+    side_cam = 0;
     if (android) return w >= h ? (SDL_Rect){ 0, 0, w, h } : a;
     if ((a.x > 0) == (r > 0)) return a;
-    side_bar = (float)r / w;
+    side_cam = r > 0;
     return (SDL_Rect){ 0, a.y, w, a.h };
 }
 #ifdef RECVX_MOBILE
