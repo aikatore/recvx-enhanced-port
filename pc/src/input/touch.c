@@ -77,7 +77,10 @@ typedef struct { SDL_FingerID id; int ctl, cell; float x, y; } Finger;   /* ctl:
     held a control as another kind of screen came up) */
 static Finger fingers[10];
 static int held[TC_N];
-static Uint64 hold_until[TC_N];       /* a quick tap stays down this long (ms), so a game frame sees it */
+static Uint64 hold_until[TC_N];       /* a quick tap stays down this long (ms) at least, and until the game saw it: quick() */
+#define SEEN 2                          /* the game's pad reads that must have seen a tap (the second one ends the first one's game frame) */
+#define SEEN_MS 1000                    /* ... but no longer than this: nothing reads the pad (a door loads, a movie) */
+static int tap_reads[TC_N], bits_reads;   /* those reads since the finger came down (touch_pad_read, game thread; atomic) */
 static volatile unsigned aim_ctls;    /* the controls that aim now, a bit each (touch_aim_set, game thread) */
 static volatile unsigned aim_knives;  /* ... those that draw the quick knife */
 static int aim_was;                   /* the aim button that was on as the knife's was tapped, 0 none (atomic) */
@@ -249,6 +252,25 @@ static void own_places(TouchCtl* c, float l, float r, float top, float bot)
             c[i].w *= k; c[i].h *= k;
             keep_in(&c[i], l, r, top, bot);
         }
+}
+
+TouchCtl touch_word(const TouchCtl* c, int ctl)
+{
+    const TouchCtl* t = &c[ctl];
+    float u = t->w / (up ? 34 : 24), l = up ? 0 : edge_l() + safe_in[0], r = up ? 640 : edge_r() - safe_in[2];
+    TouchCtl b[2] = { { 0 } };
+    /* CIRCLE and SQUARE: in the middle of the four; else at the right, or the left where something is in the way */
+    float w = (ctl == TC_CIRCLE || ctl == TC_SQUARE ? 48 : up ? 84 : 60) * u;
+    for (int k = 0; k < 2; k++) {
+        int clear = 1, right = (ctl == TC_CIRCLE) == k;
+        b[k] = (TouchCtl){ t->x + (right ? 1 : -1) * (t->w + 4 * u + w / 2), t->y, w, 14 * u };
+        for (int i = TC_STICK; i < TC_CLOSE && clear; i++) {
+            float hw = c[i].h ? c[i].w / 2 : c[i].w, hh = c[i].h ? c[i].h / 2 + 16 * u : c[i].w;   /* (a pill's word above or below it) */
+            if (i != ctl && !touch_hidden(i) && fabsf(c[i].x - b[k].x) < hw + w / 2 && fabsf(c[i].y - b[k].y) < hh + b[k].h / 2) clear = 0;
+        }
+        if (clear && b[k].x - w / 2 >= l && b[k].x + w / 2 <= r) return b[k];
+    }
+    return b[0];
 }
 
 /* The controls on the deck, one line each: x from its left or right edge or its middle, y up from its bottom, of a DECK_H high
@@ -520,22 +542,35 @@ float touch_wheel(TouchCtl* c)
     return k;
 }
 
+static const int btn[TC_N] = { [TC_CROSS] = 1 + SDL_GAMEPAD_BUTTON_SOUTH, [TC_CIRCLE] = 1 + SDL_GAMEPAD_BUTTON_EAST, [TC_SQUARE] = 1 + SDL_GAMEPAD_BUTTON_WEST,
+                               [TC_TRIANGLE] = 1 + SDL_GAMEPAD_BUTTON_NORTH, [TC_L1] = 1 + SDL_GAMEPAD_BUTTON_LEFT_SHOULDER,
+                               [TC_R1] = 1 + SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, [TC_R3] = 1 + SDL_GAMEPAD_BUTTON_RIGHT_STICK,
+                               [TC_START] = 1 + SDL_GAMEPAD_BUTTON_START, [TC_SELECT] = 1 + SDL_GAMEPAD_BUTTON_BACK };
+
+/* a lifted finger's tap still counts as held: 70 ms, and until the game read it (with slow frames the time alone was over before
+   the next read: START did nothing) */
+static int quick(int i)
+{
+    Uint64 now = SDL_GetTicks();
+    return now < hold_until[i] || (now < hold_until[i] + SEEN_MS && hold_until[i] && __atomic_load_n(&tap_reads[i], __ATOMIC_RELAXED) < SEEN);
+}
+static void hold_tap(int i, int ms)
+{
+    __atomic_store_n(&tap_reads[i], 0, __ATOMIC_RELAXED);
+    hold_until[i] = SDL_GetTicks() + ms;
+}
+
 /* the gamepad's state from the controls held (a quick tap held a little longer) */
 static void apply(void)
 {
-    static const int btn[TC_N] = { [TC_CROSS] = 1 + SDL_GAMEPAD_BUTTON_SOUTH, [TC_CIRCLE] = 1 + SDL_GAMEPAD_BUTTON_EAST, [TC_SQUARE] = 1 + SDL_GAMEPAD_BUTTON_WEST,
-                                   [TC_TRIANGLE] = 1 + SDL_GAMEPAD_BUTTON_NORTH, [TC_L1] = 1 + SDL_GAMEPAD_BUTTON_LEFT_SHOULDER,
-                                   [TC_R1] = 1 + SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, [TC_R3] = 1 + SDL_GAMEPAD_BUTTON_RIGHT_STICK,
-                                   [TC_START] = 1 + SDL_GAMEPAD_BUTTON_START, [TC_SELECT] = 1 + SDL_GAMEPAD_BUTTON_BACK };
     static int was[TC_N];
     static Sint16 was_x, was_y;
     static unsigned was_dir;
-    Uint64 now = SDL_GetTicks();
     int dpad, wheel = 0;   /* (the stick is the d-pad: digital directions, as the screen reads them, no axes) */
     Sint16 sx, sy;
     unsigned dir;
     if (!vjoy) return;
-    for (int i = TC_CROSS; i <= TC_SELECT && wheel_up; i++) wheel |= (wheel_ctls >> i & 1) && (held[i] > 0 || now < hold_until[i] || i == touch_wheel_open());
+    for (int i = TC_CROSS; i <= TC_SELECT && wheel_up; i++) wheel |= (wheel_ctls >> i & 1) && (held[i] > 0 || quick(i) || i == touch_wheel_open());
     if (wheel != wheel_stick) {
         wheel_stick = wheel;
         stick_stale = wheel && held[TC_STICK] > 0;
@@ -557,7 +592,7 @@ static void apply(void)
         if (sim) host_log("touch: frame %llu d-pad %x\n", (unsigned long long)gs_frame_count(), dir);
     }
     for (int i = TC_CROSS; i <= TC_SELECT; i++) {
-        int down = held[i] > 0 || now < hold_until[i] || (i == touch_aim_on() && !aim_pause) || i == touch_wheel_open();
+        int down = held[i] > 0 || quick(i) || (i == touch_aim_on() && !aim_pause) || i == touch_wheel_open();
         if (down == was[i]) continue;
         was[i] = down;
         if (btn[i]) SDL_SetJoystickVirtualButton(vjoy, btn[i] - 1, down);
@@ -592,6 +627,7 @@ static void push_hotkey(int row)   /* the F1/F2/F3 window: its hotkey, as a key 
 static void press_bits(unsigned bits)   /* the DS2 bits for a moment (touch_pad_bits) */
 {
     tap_bits = bits;
+    __atomic_store_n(&bits_reads, 0, __ATOMIC_RELAXED);
     SDL_SetAtomicU32(&bits_until, (Uint32)SDL_GetTicks() + 100);
 }
 
@@ -698,7 +734,7 @@ static void finger_down(SDL_FingerID id, float x, float y, float wx, float wy)
             __atomic_store_n(&aim_was, (aim_knives >> c & 1) && !touch_knife_on() ? cur : 0, __ATOMIC_RELAXED);
             __atomic_store_n(&aim_ctl, on ? c : 0, __ATOMIC_RELAXED);
         }
-        hold_until[c] = on ? SDL_GetTicks() + 70 : 0;
+        if (on) hold_tap(c, 70); else hold_until[c] = 0;
         if (sim) host_log("touch: frame %llu aim %s (control %d)\n", (unsigned long long)gs_frame_count(), on ? "on" : "off", c);
         if (g_touch.vibrate) vibrate(0.5f, 18);
         apply();
@@ -707,7 +743,7 @@ static void finger_down(SDL_FingerID id, float x, float y, float wx, float wy)
     f->cell = c == TC_BAG ? bag_hit(x, y) : c == TC_STICK && wheel_stick ? 0 : -1;   /* (the stick: 1 once it pointed anywhere) */
     if (wheel_ctls >> c & 1) __atomic_store_n(&wheel_at, SDL_GetTicks(), __ATOMIC_RELAXED);
     held[c]++;
-    hold_until[c] = SDL_GetTicks() + 70;
+    hold_tap(c, 70);
     if (c == TC_STICK) {
         TouchCtl l[TC_N];
         touch_layout_for(l, edge_l(), edge_r(), m);
@@ -724,7 +760,7 @@ static void finger_down(SDL_FingerID id, float x, float y, float wx, float wy)
         fmenu = 0;
         edit_req = 1;
         edit_at = gs_frame_count() + (m == TM_PLAY || m == TM_LOOK ? 15 : 0);
-        if ((m == TM_PLAY || m == TM_LOOK) && pause_start) hold_until[TC_START] = SDL_GetTicks() + 120;
+        if ((m == TM_PLAY || m == TM_LOOK) && pause_start) hold_tap(TC_START, 120);
         else if (m == TM_PLAY || m == TM_LOOK) press_bits(0x1);   /* (Select, as the back button) */
     }
     if (c == TC_CLOSE) {   /* a menu: a right click (one step back, the item grid closes); without the mouse cancel */
@@ -1132,8 +1168,24 @@ void touch_set_mode(int mode, unsigned confirm, unsigned skip, unsigned cancel, 
 
 unsigned touch_pad_bits(void)
 {
-    if (avail <= 0) return 0;
-    return (Sint32)((Uint32)SDL_GetTicks() - SDL_GetAtomicU32(&bits_until)) < 0 ? tap_bits : 0;
+    Sint32 over = (Sint32)((Uint32)SDL_GetTicks() - SDL_GetAtomicU32(&bits_until));
+    if (avail <= 0 || !tap_bits) return 0;
+    return over < 0 || (over < SEEN_MS && __atomic_load_n(&bits_reads, __ATOMIC_RELAXED) < SEEN) ? tap_bits : 0;
+}
+
+/* the game read the pad: the taps it saw (quick). The virtual gamepad as SDL has it now, not what apply set: SDL takes that over
+   when it polls */
+void touch_pad_read(void)
+{
+    if (avail <= 0 || !vjoy) return;
+    __atomic_add_fetch(&bits_reads, 1, __ATOMIC_RELAXED);
+    for (int i = TC_CROSS; i <= TC_SELECT; i++)
+        if (btn[i] ? SDL_GetJoystickButton(vjoy, btn[i] - 1) : SDL_GetJoystickAxis(vjoy, i == TC_L2 ? SDL_GAMEPAD_AXIS_LEFT_TRIGGER : SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 0)
+            __atomic_add_fetch(&tap_reads[i], 1, __ATOMIC_RELAXED);
+    /* the stick: a tap is only the d-pad's */
+    if (!touch_stick_dpad() || !dpad_dir || SDL_GetJoystickButton(vjoy, SDL_GAMEPAD_BUTTON_DPAD_UP) || SDL_GetJoystickButton(vjoy, SDL_GAMEPAD_BUTTON_DPAD_RIGHT) ||
+        SDL_GetJoystickButton(vjoy, SDL_GAMEPAD_BUTTON_DPAD_DOWN) || SDL_GetJoystickButton(vjoy, SDL_GAMEPAD_BUTTON_DPAD_LEFT))
+        __atomic_add_fetch(&tap_reads[TC_STICK], 1, __ATOMIC_RELAXED);
 }
 
 int touch_take_look(float* dx, float* dy)
@@ -1189,7 +1241,7 @@ int touch_state(int ctl, float* dx, float* dy)
 }
 
 int touch_stick_dpad(void) { return wheel_stick || cur_mode() == TM_DPAD; }
-unsigned touch_dpad(void) { return touch_stick_dpad() && !(wheel_stick && stick_stale) && (held[TC_STICK] > 0 || SDL_GetTicks() < hold_until[TC_STICK]) ? dpad_dir : 0; }
+unsigned touch_dpad(void) { return touch_stick_dpad() && !(wheel_stick && stick_stale) && (held[TC_STICK] > 0 || quick(TC_STICK)) ? dpad_dir : 0; }
 
 int touch_stick_base(float* x, float* y)
 {

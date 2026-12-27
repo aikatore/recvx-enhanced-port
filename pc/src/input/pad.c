@@ -215,6 +215,7 @@ static void build_report(unsigned char* r)
         }
     }
     b |= touch_pad_bits();   /* a tap where the on-screen pad is hidden: confirm, skip (touch.c) */
+    touch_pad_read();
 #ifdef RECVX_MOBILE
     { extern uint32_t mobile_pad_bits(void); b |= mobile_pad_bits(); }   /* the back button, the corner tap: Select (mobile.c) */
 #endif

@@ -22,6 +22,8 @@
 #            with the aim on: straight to the knife, back to the aimed gun
 #   kbag     START with the knife out: the gun is back before the inventory opens
 #   kwheel   a weapon from the wheel with the knife out: that one comes, not the gun before
+#   words    fixed cameras: START says Inventory and opens it, SELECT the PAUSE menu; owords: Over Shoulder START says PAUSE and opens it, TRIANGLE
+#            says Inventory and opens it, SELECT the map
 #   kroom    a room change, kdeath: death, with the knife out: the gun is the weapon in the bag again
 # About a minute; the ctest touch_aim_check (label disc).
 #   pc/tools/touch_aim_check.sh [OUT]
@@ -41,7 +43,7 @@ fi
 out=$(realpath "$out"); iso=$(realpath "$iso")
 ng="90:down,93:-,100:cross,103:-,110:cross,113:-,160:cross,163:-,200:cross,203:-,240:cross,243:-,280:cross,283:-"
 # the default layout at 640x480 (window fractions)
-R1=0.8875:0.383 L2=0.1125:0.2917 R2=0.8875:0.2917 X=0.8188:0.704 O=0.90:0.596 T=0.8188:0.4875 Q=0.7375:0.596 START=0.903:0.0625
+R1=0.8875:0.383 L2=0.1125:0.2917 R2=0.8875:0.2917 X=0.8188:0.704 O=0.90:0.596 T=0.8188:0.4875 Q=0.7375:0.596 START=0.903:0.0625 SELECT=0.194:0.0625
 R3=0.6875:0.9125 WU=0.4875:0.3958 WR=0.628:0.5 WC=0.4875:0.5 FREE=0.55:0.75   # the wheel: up, right, the page, beside it
 export RECVX_INF_HEALTH=1
 run() { # NAME EXIT INI TOUCH [env...]
@@ -86,6 +88,9 @@ run kwheel 1100 "$slots" "$(tap 620 $R2),$(tap 720 $R3),$(tap 800 $WR)" "$bag" $
 run kroom 1000 "" "$(tap 620 $R2)" "$bag" $k RECVX_TELEPORT=30:1:9:0,420:3:7:0 &
 (unset RECVX_INF_HEALTH; run kdeath 1000 "" "$(tap 620 $R2)" "$bag" $k RECVX_HP=460:-5) &
 wait
+run words 1000 "" "$(tap 620 $START),$(tap 720 0.94:0.045),$(tap 820 $SELECT)" &
+run owords 1100 "tps = 1\n" "$(tap 620 $T),$(tap 720 0.94:0.045),$(tap 820 $START)" &
+wait
 fail=0
 check() { if eval "$2"; then echo "ok:   $1"; else echo "FAIL: $1"; fail=1; fi; }
 seq_in() { # CASE PATTERN... : the patterns appear in this order
@@ -123,5 +128,7 @@ check "kbag: the gun is back, then the inventory" "seq_in kbag 'knife: drawn' 'k
 check "kwheel: the weapon chosen comes" "seq_in kwheel 'knife: drawn' 'wheel closed (picked)' 'Shotgun' && ! grep -aq 'weapons: Combat Knife' $out/kwheel/log.txt"
 check "kroom: the gun is back, the knife stays away" "seq_in kroom 'knife: drawn' 'aim off' 'knife: back to the weapon before (slot 2' && none_after kroom 'aim off' 'mode 1/64'"
 check "kdeath: the gun is the weapon again" "seq_in kdeath 'knife: drawn' 'knife: out as the player died or changed: slot 2'"
-check "no crash" "[ -z \"\$(find $out -name recvx-crash.log)\" ] && [ \$(grep -al 'test: exit at frame' $out/*/log.txt | wc -l) = 22 ]"
+check "words: fixed cameras: START the inventory, SELECT the PAUSE menu" "seq_in words 'words start=Inventory .*triangle=\$' 'control 10 down' 'mode 5' 'mode 2' 'control 11 down' 'mode 1'"
+check "words: Over Shoulder: TRIANGLE the inventory, START the PAUSE menu" "seq_in owords 'words start=PAUSE select=Map triangle=Inventory' 'control 4 down' 'mode 5' 'mode 3' 'control 10 down' 'mode 1'"
+check "no crash" "[ -z \"\$(find $out -name recvx-crash.log)\" ] && [ \$(grep -al 'test: exit at frame' $out/*/log.txt | wc -l) = 24 ]"
 exit $fail

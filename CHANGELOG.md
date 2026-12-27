@@ -27,6 +27,7 @@
   - **Menus**: the controls no longer cover the rows or press what is behind them. Drag a list to scroll it.
   - **Look**: only borders and symbols, so you see more of the picture. SETTINGS > CONTROLS > TOUCH has the Style, an
     Opacity down to 5%, and Aim: Hold for the old way of aiming.
+  - **Inventory**: the button that opens it always says so, also over the shoulder and in first person (△).
 - **Performance**: less work for the graphics card and the processor, most noticeable on weak devices. On Android the
   picture also stutters less.
 - **Dynamic Resolution** also uses 1.5x, so it no longer has to drop straight from 2x to 1x.
@@ -73,6 +74,7 @@
 - **Windows**: the game no longer hangs at startup with some wired Xbox 360 controllers.
 - **Linux**: fixed missing sound on some systems. If no sound output is found, the game now says so and names the package
   to install.
+- **Touch controls**: a quick tap on a button (START, for example) is no longer lost when the game runs slowly.
 
 ## 0.9.1 (2026-12-18)
 
