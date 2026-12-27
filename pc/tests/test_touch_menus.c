@@ -210,7 +210,7 @@ static void bag_checks(int whole)
 
 static void turn_checks(void)   /* the Duo turned, folded, unfolded with fingers down */
 {
-    static const struct { int w, h; float safe[4]; } s[] = { { 2853, 2007, { 0, 0, 0, 102 } }, { 2007, 2853, { 0, 0, 0, 102 } }, { 2034, 1398, { 252, 0, 0, 102 } }, { 1398, 2034, { 0, 252, 0, 102 } } };
+    static const struct { int w, h; float safe[4]; } s[] = { { 2853, 2007, { 0, 0, 0, 102 } }, { 2007, 2853, { 0, 0, 0, 102 } }, { 2034, 1398, { 252, 0, 0, 102 } }, { 1398, 2034, { 0, 0, 252, 102 } } };
     TouchCtl c[TC_N];
     memset(pos_of, 0, sizeof(pos_of)); g_touch.size = 100;
     for (int a = 0; a < 4; a++) for (int b = 0; b < 4; b++) if (a != b) {
@@ -484,7 +484,7 @@ int main(void)
         { "Duo folded, camera left", 2034, 1398, { 252, 0, 0, 102 } }, { "Duo folded, camera right", 2034, 1398, { 0, 0, 252, 102 } }, { "iPhone 13", 2532, 1170, { 141, 0, 141, 63 } },
         { "20:9 phone", 2400, 1080, { 0 } }, { "16:9 small phone", 1136, 640, { 0 } }, { "square foldable", 2176, 1812, { 0 } }, { "taller than wide", 1080, 1300, { 0 } },
         { "iPad", 2732, 2048, { 0, 0, 0, 40 } }, { "16:10 tablet", 2560, 1600, { 0 } }, { "4:3", 640, 480, { 0 } },
-        { "Duo folded, upright", 1398, 2034, { 0, 252, 0, 102 } }, { "iPad, upright", 2048, 2732, { 0, 0, 0, 40 } }, { "16:10 tablet, upright", 1600, 2560, { 0 } }, { "16:9 small phone, upright", 640, 1136, { 0 } },
+        { "Duo folded, upright", 1398, 2034, { 0, 0, 252, 102 } }, { "iPad, upright", 2048, 2732, { 0, 0, 0, 40 } }, { "16:10 tablet, upright", 1600, 2560, { 0 } }, { "16:9 small phone, upright", 640, 1136, { 0 } },
         { "20:9 phone, upright", 1080, 2400, { 0 } }, { "iPhone 13, upright", 1170, 2532, { 0, 141, 0, 102 } } };
     static const char* const saved[][2] = { { NULL }, { "touch_pos_stick", "0.35 0.55 100 1" }, { "touch_pos_close", "0.50 0.50 200 1" }, { "touch_pos_cross", "0.60 0.95 200 1" } };
     static const int sizes[] = { 50, 80, 100, 130 };
@@ -506,6 +506,11 @@ int main(void)
         snprintf(t, sizeof(t), "%s, size %d, layout %d, %s", dev[i].name, sizes[s], (int)p, m ? "the game's menu" : "our menu");
         what = t;
         rtl = p == 1;   /* (BACK at the other end) */
+        {   /* the Duo's outer screen: the whole width; a notch (both sides) stays free */
+            int one = (dev[i].safe[0] > 0) != (dev[i].safe[2] > 0);
+            CHECK(safe_px[0] == (one ? 0 : dev[i].safe[0]) && safe_px[2] == (one ? 0 : dev[i].safe[2]), "the sides kept free: %.0f and %.0f", safe_px[0], safe_px[2]);
+            CHECK((touch_side_bar() > 0) == (up && one), "the frame rate's place beside the camera: %.2f", touch_side_bar());
+        }
         mode(md);
         if (up) { deck_checks(!p); bag_checks(!p); mode(md); did(); }
         layout_checks(md);

@@ -204,6 +204,7 @@ static float edge_r(void) { return 320.0f + 320.0f * gs_hor_scale(); }
    clear of them (touch_pump; a test's RECVX_TOUCH_SAFE). Android: the camera's cut-out, only upright: sideways its app has the whole
    screen and the player's editor */
 static float safe_in[4], safe_px[4];   /* (safe_px: the same edges in window pixels) */
+static float side_px;                   /* ... a bar at the right side alone, not kept free (safe_set) */
 static void keep_in(TouchCtl* c, float l, float r, float top, float bot)   /* a control the player placed (on another screen) */
 {
     float hw = c->h ? c->w / 2 : c->w, hh = c->h ? c->h / 2 : c->w;
@@ -222,6 +223,12 @@ int touch_upright(int ww, int wh, float* x, float* y, float* k)
     return *k > 0 && (wh - safe_px[1] - safe_px[3]) / *k >= 480 + UPRIGHT_MIN_DECK;
 }
 int touch_upright_now(void) { return up; }
+float touch_side_bar(void)
+{
+    int w = 0, h = 0;
+    SDL_GetWindowSizeInPixels(g_window, &w, &h);
+    return up && w > 0 ? side_px / w : 0;
+}
 int touch_deck(TouchCtl* d)
 {
     *d = deck;
@@ -1241,6 +1248,10 @@ static void safe_set(float wx0, float wy0, float wx1, float wy1)   /* the safe p
     float x0, y0, x1, y1;
     int w = 0, h = 0;
     SDL_GetWindowSizeInPixels(g_window, &w, &h);
+    /* an unsafe edge at the left or right alone is no notch (iOS gives a notch the same width on both sides): the iPhone Duo's outer
+       screen has the system's bar there, 252 of 1398 pixels for a small camera in its corner. Picture and controls use it */
+    side_px = 0;
+    if ((wx0 > 1) != (w - wx1 > 1)) { side_px = fmaxf(0, w - wx1); wx0 = 0; wx1 = w; }
     safe_px[0] = wx0; safe_px[1] = wy0; safe_px[2] = w - wx1; safe_px[3] = h - wy1;   /* (first: upright they place the picture) */
     gs_window_to_screen(wx0, wy0, &x0, &y0);
     gs_window_to_screen(wx1, wy1, &x1, &y1);
