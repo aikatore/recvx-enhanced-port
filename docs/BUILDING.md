@@ -380,7 +380,8 @@ pc/tools/package_macos.sh dist build    # dist/recvx-enhanced-port-VER-macos-arm
 
 ## iOS
 
-Experimental: the iPhone and iPad app (arm64), built on a Mac with Xcode (the iOS SDK; no Apple account), CMake and Ninja.
+Experimental: the iPhone and iPad app (arm64), built on a Mac with Xcode (iOS SDK 27.1 or later, else the
+open iPhone Duo shows the game in a small window; no Apple account), CMake and Ninja.
 
 ```sh
 cmake -B build-ios -G Ninja -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphoneos -DCMAKE_OSX_ARCHITECTURES=arm64 \
@@ -562,7 +563,7 @@ signed with it.
 
 `macos-arm64_experimental` builds and tests on GitHub's arm64 Mac runner and packs the `.dmg` (`package_macos.sh`). The release job
 does not wait for it or publish it yet: add it to `release`'s `needs` once the build is to be released. The same goes for
-`ios-arm64_experimental`, which builds the `.ipa` (no tests: they would need a simulator); it has never run yet.
+`ios-arm64_experimental`, which builds the `.ipa` (no tests: they would need a simulator).
 
 ### Archive names and the updater
 

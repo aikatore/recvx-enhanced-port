@@ -247,13 +247,17 @@ jobs:
           if-no-files-found: error
 
   ios-arm64_experimental:   # the iPhone and iPad app, unsigned (docs/BUILDING.md "iOS"); not part of a release yet
-    runs-on: macos-26
+    runs-on: xcode-27   # built with an iOS SDK before 27.1 the game gets only a small window on the open iPhone Duo
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           submodules: recursive
       - name: Configure
         run: cmake -B build -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphoneos -DCMAKE_OSX_ARCHITECTURES=arm64 -DRECVX_64BIT=ON -DCMAKE_BUILD_TYPE=RelWithDebInfo -DRECVX_TEST_OVERRIDES=OFF
+      - name: iOS SDK 27.1 or later
+        run: |
+          v=$(xcrun --sdk iphoneos --show-sdk-version); echo "iOS SDK $v"
+          [ "$(printf '%s\n' 27.1 "$v" | sort -V | head -1)" = 27.1 ]
       - name: Build
         run: cmake --build build -j4 --target recvx
       - name: Package
