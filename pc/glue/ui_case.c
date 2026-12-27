@@ -35,6 +35,9 @@ void pc_ui_bar(float x0, float y0, float x1, float y1, float w, unsigned int col
 void pc_ui_dialog_place(const char* l1, const char* l2, float sc2, int lines, float extra, float* y0, float* y1);
 void pc_ui_dialog(float y0, float y1, float z, const char* l1, const char* l2, float sc2, unsigned int col2, int lines,
                   const char* b0, const char* b1, int sel, int glyphs);
+int  pc_ui_dialog_btns_hit(float y1, const char* const* b, int n, float x, float y);
+void pc_ui_dialog_btns(float y0, float y1, float z, const char* l1, const char* l2, float sc2, unsigned int col2, int lines,
+                       const char* const* b, int n, int sel);
 int  pc_ui_dialog_hit(float y1, const char* b0, const char* b1, int glyphs, float x, float y);
 void pc_item_icon(unsigned int w, float x, float y, float sc, unsigned int argb, float z);
 int  pad_last_pad(void);
@@ -203,6 +206,10 @@ void case_ask(CaseUi* c, int id, const char* q1, const char* q2, const char* b0,
     tr_snprintf(c->b1, sizeof(c->b1), "%s", b1);
 }
 
+/* the question's answers: at pc_ui_dialog's places (its room beside the middle: 136), longer ones (DON'T SHOW AGAIN) spread as the
+   three-answer dialogs' */
+static int long_answers(const CaseUi* c) { return pc_ui_text_w(c->b0, 0.95f) > 136 || pc_ui_text_w(c->b1, 0.95f) > 136; }
+
 /* ---------------------------------------------------------------- input */
 static int key_edge(CaseUi* c, int sc)
 {
@@ -287,12 +294,13 @@ int case_input(CaseUi* c, int port, CaseEvent* e)
         c->drag = 0;
         pc_ui_raw(1);
         pc_ui_dialog_place(c->q1, c->q2, 0.5f, 6, 0, &y0, &y1);
-        hit = pc_ui_dialog_hit(y1, c->b0, c->b1, 0, m->x, m->y);
+        hit = long_answers(c) ? pc_ui_dialog_btns_hit(y1, (const char*[]){ c->b0, c->b1 }, 2, m->x, m->y)
+                              : pc_ui_dialog_hit(y1, c->b0, c->b1, 0, m->x, m->y);
         pc_ui_raw(0);
         if (hit >= 0 && (m->moved || m->left) && (!hit) != c->yes) { c->yes = !hit; CallSystemSe(0, 2); }
         if (press & (P_LEFT | P_RIGHT)) { c->yes ^= 1; CallSystemSe(0, 2); }
         else if ((m->left && hit >= 0) || (press & ok)) { e->what = CE_ANSWER; e->yes = c->yes; CallSystemSe(0, c->yes ? 3 : 0); }
-        else if (m->right || esc || (press & cancel)) { e->what = CE_ANSWER; CallSystemSe(0, 0); }
+        else if (m->right || esc || (press & cancel)) { e->what = CE_ANSWER; e->out = 1; CallSystemSe(0, 0); }
         return e->what;
     }
     r = case_at(c);
@@ -609,7 +617,8 @@ void case_draw(CaseUi* c, const CasePanel* p)
     if (c->ask) {
         float y0, y1;
         pc_ui_dialog_place(c->q1, c->q2, 0.5f, 6, 0, &y0, &y1);
-        pc_ui_dialog(y0, y1, 0.4f, c->q1, c->q2, 0.5f, C_HELP, 6, c->b0, c->b1, !c->yes, 0);
+        if (long_answers(c)) pc_ui_dialog_btns(y0, y1, 0.4f, c->q1, c->q2, 0.5f, C_HELP, 6, (const char*[]){ c->b0, c->b1 }, 2, !c->yes);
+        else pc_ui_dialog(y0, y1, 0.4f, c->q1, c->q2, 0.5f, C_HELP, 6, c->b0, c->b1, !c->yes, 0);
     } else if (p) {
         rect(444, Y0, 445, GO_Y1, C_LINE, Z_HI);
         draw_list(c, smooth);

@@ -15,6 +15,9 @@
  * <save_dir>/biorand-native.json, {"seed":n,"config":{...}}, with "everything":true for the full view, written after each
  * change; a file that does not read keeps the defaults. Profiles: <save_dir>/biorand/profiles/<name>.json, the options
  * alone. Nothing here touches the legacy BioRand (BIORAND LEGACY, biorand_menu.c, recvx.ini biorand_seed).
+ * Every time the screen opens, a notice says that it is experimental and where the classic BioRand is (ASK_NOTICE): OK (or
+ * back), or DON'T SHOW AGAIN (recvx.ini biorand_notice_off). Test aid: RECVX_BIORAND_NOTICE=0 never, 1 also in a scripted run
+ * (RECVX_INPUT, which otherwise skips it, as the title's question about older imports).
  * The definition, the values and the widget live on the heap while the screen is open (or GAME SETUP's dialog runs). Game
  * thread. */
 #include "../../decomp/include/ps2/veronica/prog/types.h"
@@ -53,6 +56,7 @@ _Bool SDL_CreateDirectory(const char* path);
 int  pc_ui_text_wrap(float x, float y, float w, const char* s, float sc, unsigned int argb, int max_lines);
 int  pc_item_icons(int user, int on);      /* trade_glue.c */
 void rec_open_folder(const char* path);   /* gs/gpu_probe.c: a file or folder in the system's program for it */
+void settings_save_later(void);
 int  pc_newgame_difficulty(int set);   /* host.c: GAME SETUP's difficulty (-1: read) */
 void pc_ui_dialog(float y0, float y1, float z, const char* l1, const char* l2, float sc2, unsigned int col2, int lines,
                   const char* b0, const char* b1, int sel, int glyphs);   /* options_glue.c */
@@ -328,7 +332,7 @@ int pc_brn_code_locks(const char* code)   /* (the lobby's guest, lobby_glue.c) *
 /* ---------------------------------------------------------------- the screen */
 enum { VW_TAB, VW_PROF /* one profile */, VW_LOAD /* what loading it changes */ };
 enum { TY_NONE, TY_SEED, TY_SAVE, TY_RENAME };
-enum { ASK_NEED = 1, ASK_RESET, ASK_SAVE /* over a profile of that name */, ASK_DELETE };
+enum { ASK_NEED = 1, ASK_RESET, ASK_SAVE /* over a profile of that name */, ASK_DELETE, ASK_NOTICE };
 enum { ID_SEED = 1, ID_NEWSEED, ID_DIFF, ID_GO, ID_SHOWN, ID_RESET, ID_SAVE, ID_FOLDER, ID_COPY, ID_PASTE, ID_HINTS,
        ID_MORE, ID_LOAD, ID_OVER, ID_RENAME, ID_DELETE, ID_USE, ID_ALLCAST, ID_ALLFOES, ID_PROF = 100 /* + the profile */,
        ID_PRESET = 200 /* + the ready-made one */, ID_OPT = 1000 /* + the option */ };
@@ -829,6 +833,21 @@ static void answer(int ask, int yes)
     }
 }
 
+static void notice(void)   /* (the head of this file) */
+{
+    const char* e = getenv("RECVX_BIORAND_NOTICE");
+    if (g_brn_notice_off || (e && *e == '0') || (!e && getenv("RECVX_INPUT"))) return;
+    case_ask(&b->ui, ASK_NOTICE, tr("EXPERIMENTAL"),
+             tr("The built-in BioRand is still experimental and will change in future versions. The classic BioRand is available under EXTRA > BIORAND LEGACY."),
+             tr("OK"), tr("DON'T SHOW AGAIN"), 1);
+    host_log("biorand: notice shown\n");
+}
+static void notice_end(int ok)
+{
+    host_log("biorand: notice: %s\n", ok ? "OK" : "DON'T SHOW AGAIN");
+    if (!ok) { g_brn_notice_off = 1; settings_save_later(); }
+}
+
 static void set_all(int on) { b->all = on; save(); }
 
 static void run_code(int id)   /* COPY RUN CODE, EXPORT HINT SHEET */
@@ -1109,7 +1128,11 @@ static int frame(void)
     build();
     ask = c->ask;
     switch (case_input(c, AdvWork.PortId, &e)) {
-    case CE_ANSWER: c->ask = 0; answer(ask, e.yes); break;
+    case CE_ANSWER:
+        c->ask = 0;
+        if (ask == ASK_NOTICE) notice_end(e.yes || e.out);
+        else answer(ask, e.yes);
+        break;
     case CE_CHANGE: case CE_SET: change(&e); break;
     case CE_OK: r = chosen() ? 2 : 0; break;
     case CE_DEFAULT: to_default(); break;
@@ -1140,6 +1163,7 @@ void pc_brn_menu_open(void)
     for (int i = 0; i < b->def.n; i++) used[bu_tab_of(&b->def, i)] = 1;
     for (int t = 0; t < BT_COUNT; t++) if (used[t]) b->tab[b->ui.tabs++] = t;
     icons = pc_item_icons(ICON_USER, 1);
+    notice();
     if (cfg && brn_cfg_write(&b->def, b->v, cfg, BRN_CFG_MAX) >= 0)   /* (its start: a list of models can be long) */
         host_log("biorand: native screen open: %d pages, %d options; seed %d, config %.4000s\n", b->def.npages, b->def.n, b->seed, cfg);
     free(cfg);

@@ -15,6 +15,7 @@
 #include "../net/hub_client.h"
 #include "biorand_opts.h"
 #include "biorand.h"
+#include "brn.h"
 #include "../import/import.h"
 #include "../import/chd.h"
 #include "lang.h"
@@ -293,6 +294,8 @@ static void unreadable(const char* p, int err)
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "Code: Veronica X", msg, NULL);   /* (before SDL_Init is allowed) */
 }
 
+int g_brn_notice_off;   /* (brn.h) */
+
 void config_load(void)
 {
     char p[1100], line[1100], k[64], val[128];
@@ -342,6 +345,7 @@ void config_load(void)
         else if (sscanf(line, " language = %7s", k) == 1) { for (int l = 0; l < LANG_COUNT; l++) if (!strcmp(k, lang_codes[l])) g_lang = l; continue; }   /* (lang.h) */
         else if (sscanf(line, " biorand_cli_digest = %71s", g_biorand_cli_digest) == 1) continue;   /* the installed BioRand CLI (biorand_dl.h) */
         else if (sscanf(line, " biorand_skip = %71s", g_biorand_skip) == 1) continue;   /* the automatic BioRand check's SKIP THIS VERSION (biorand_dl.h) */
+        else if (sscanf(line, " biorand_notice_off = %d", &g_brn_notice_off) == 1) continue;   /* EXTRA > BIORAND's notice: DON'T SHOW AGAIN (brn.h) */
         else if (sscanf(line, " biorand_check_time = %lld", &ll[0]) == 1) { g_biorand_check_time = ll[0]; continue; }   /* ... its last answer (Unix seconds) */
         else if (sscanf(line, " update_skip = %31s", g_update_skip) == 1) continue;   /* SKIP THIS VERSION (update.h) */
         else if (sscanf(line, " whatsnew_seen = %31s", g_whatsnew_seen) == 1) continue;   /* WHAT'S NEW opened in this version (changelog.h) */
@@ -527,6 +531,7 @@ static int write_ini(FILE* f, void* ud)
     if (g_lang) fprintf(f, "language = %s\n", lang_codes[g_lang]);
     if (g_biorand_cli_digest[0]) fprintf(f, "biorand_cli_digest = %s\n", g_biorand_cli_digest);
     if (g_biorand_skip[0]) fprintf(f, "biorand_skip = %s\n", g_biorand_skip);
+    if (g_brn_notice_off) fprintf(f, "biorand_notice_off = 1\n");
     if (g_biorand_check_time) fprintf(f, "biorand_check_time = %lld\n", (long long)g_biorand_check_time);
     if (g_update_skip[0]) fprintf(f, "update_skip = %s\n", g_update_skip);
     if (g_whatsnew_seen[0]) fprintf(f, "whatsnew_seen = %s\n", g_whatsnew_seen);

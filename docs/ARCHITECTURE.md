@@ -1517,6 +1517,7 @@ options: [ENEMIES.md](ENEMIES.md#enemy-options); bindings: [Binding ini format](
 | Weapon Shortcuts; (no row) their slots | `weapon_shortcuts`; `weapon_slots_claire`, `_chris`, `_steve`, `_wesker` (eight item ids, 0 none; assigned in the inventory) |
 | Music And Voice, Sound Effects | `music_volume`, `sfx_volume` |
 | APPEARANCE | `coop_char`, `appear_gender_anim`, `appear_in_cutscenes`, `appear_cutscene_face` |
+| (no row) EXTRA > BIORAND's "experimental" notice | `biorand_notice_off` (1: DON'T SHOW AGAIN) |
 | (no row) the title's question about older imports | `import_noask` (DON'T ASK AGAIN at that sum of the import versions; [Import versions](#import-versions)) |
 
 ### Option details
@@ -2108,6 +2109,7 @@ and game frames for game-state aids, as noted. Co-op test aids (`RECVX_COOP_*`,
 | `RECVX_TPS_MOUSE="frame:dx:dy,..."` | scripted third-person mouse motion |
 | `RECVX_TPS_STICKS="frame:lx:ly:rx:ry,..."` | the gamepad's sticks in third person (-1..1, y up) from that presented frame, read on the game thread (reproducible, unlike `RECVX_VPAD`'s axes); needs a gamepad (`RECVX_VPAD="1:leftx=0"`) |
 | `RECVX_IMPORT_ASK=0\|1` | the title's question about older imports ([Import versions](#import-versions)): 0 never, 1 also in a scripted run (`RECVX_INPUT` skips it otherwise) |
+| `RECVX_BIORAND_NOTICE=0\|1` | EXTRA > BIORAND's "experimental" notice ([MENUS.md](MENUS.md)): 0 never, 1 also in a scripted run (`RECVX_INPUT` skips it otherwise) |
 | `RECVX_CHD_ASK=0\|1` | the title's question about converting a CHD disc image to an ISO ([Disc images](#disc-images)): 0 never, 1 also in a scripted run (`RECVX_INPUT` skips it otherwise) |
 | `RECVX_UNFOCUS="f:1,f:0"` | hide the window at frame f (focus loss), `0` shows it again |
 | `RECVX_TOUCH_SIM=1`, `RECVX_TOUCH_SCRIPT="f:down:id:x:y,f:move:id:x:y,f:up:id,..."` | the Android touch controls on the desktop (and their settings rows); the script sends finger events at presented frames (x, y 0..1 of the window), with SDL's mouse twin for the first finger; `f:size:0:w:h` in it sets the window's size (turn, fold); `RECVX_TOUCH_SAFE="l,t,r,b"` the window's unsafe edges in pixels, as iOS gives them; `touch:` log lines say what the pad did (controls, stick, twins, taps, vibration) |

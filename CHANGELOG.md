@@ -6,6 +6,7 @@
 
 - **BioRand is now built into the game** (EXTRA > BIORAND): pick your options, press GENERATE and play. No website or
   extra files needed. The previous version stays available as **BIORAND LEGACY**.
+  - It is still experimental and will change in future versions.
   - Randomizes items, key items, doors, enemies, starting weapons, character and enemy models, and voices. Every game
     can be finished.
   - Choose who you play as, and pick any model from a list with a 3D preview.

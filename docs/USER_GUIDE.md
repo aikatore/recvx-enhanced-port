@@ -787,6 +787,9 @@ inventory. It is based on [BioRand](https://github.com/biorand) by IntelOrca. EX
 | Needs | nothing extra, no internet; about 400 MB for each game kept | a 7 MB download once; about 4 GB free while generating |
 | Share a game with | a run code | a seed string |
 
+BIORAND is still experimental and will change in future versions; a notice says so when you open it (DON'T SHOW AGAIN
+turns it off).
+
 Start with BIORAND. The rest of this section is about it; BIORAND LEGACY is described in modding/README.md,
 "Randomizer (BioRand)".
 

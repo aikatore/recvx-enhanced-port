@@ -15,6 +15,8 @@ extern "C" {
                              seed, but only with the generator version that made it, and the next update may bring another. The
                              rest is deleted after a GENERATE succeeds, so a failed one keeps the old run. */
 
+extern int g_brn_notice_off;   /* ini biorand_notice_off: EXTRA > BIORAND's "experimental" notice answered DON'T SHOW AGAIN (config.c) */
+
 enum { BRN_IDLE, BRN_BUSY, BRN_DONE, BRN_FAILED, BRN_STOPPED };
 /* starts generating seed + config (JSON: the screen's canonical configuration): 1 started, 0 not (why: brn_gen_poll's
    msg; the module missing or of another version) */

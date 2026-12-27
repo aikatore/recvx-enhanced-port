@@ -168,7 +168,10 @@ Triangle, Esc or a right click go back. The changelog is shown in English as wri
 bullets drawn in the game's font; links and `code` as plain text); the screen's labels are translated.
 
 **EXTRA > BIORAND** (the native randomizer; [USER_GUIDE.md](USER_GUIDE.md#biorand), [BIORAND_NATIVE.md](BIORAND_NATIVE.md))
-opens a tabbed screen of its own ("Case File", the same in both menu styles) under the BIORAND plate:
+opens a tabbed screen of its own ("Case File", the same in both menu styles) under the BIORAND plate. Each time it opens, a
+notice says that it is experimental and that the classic one is BIORAND LEGACY: OK (Back too), or DON'T SHOW AGAIN
+(`recvx.ini` `biorand_notice_off = 1`). Scripted runs (`RECVX_INPUT`) skip it, `RECVX_BIORAND_NOTICE=1` shows it there too;
+`pc/tools/text_enter_check.sh` checks it.
 
 - **Tabs** on top: RUN, one per page of the option definition `pc/biorand/data/cvx_options.json` (DOORS, ITEMS, STARTING
   GEAR, ENEMIES, CHARACTERS) and CHANGES (n). L1 / R1 (Q / W), a click or a tap.

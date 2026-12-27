@@ -44,8 +44,8 @@ typedef struct CasePanel {
     int icon;
 } CasePanel;
 
-enum { CE_NONE, CE_CHANGE /* dir */, CE_SET /* end, frac */, CE_OK, CE_DEFAULT, CE_TAB /* tab */, CE_BACK, CE_GO, CE_MODE, CE_ANSWER /* yes */ };
-typedef struct CaseEvent { int what, dir, end, yes, tab; float frac; } CaseEvent;   /* dir: -n..n, n > 1 after a while of holding */
+enum { CE_NONE, CE_CHANGE /* dir */, CE_SET /* end, frac */, CE_OK, CE_DEFAULT, CE_TAB /* tab */, CE_BACK, CE_GO, CE_MODE, CE_ANSWER /* yes; out: backed out of */ };
+typedef struct CaseEvent { int what, dir, end, yes, tab; float frac; int out; } CaseEvent;   /* dir: -n..n, n > 1 after a while of holding */
 
 #define CASE_TABS 10
 #define CASE_ROWS 192
