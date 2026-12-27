@@ -204,7 +204,7 @@ static float edge_r(void) { return 320.0f + 320.0f * gs_hor_scale(); }
    clear of them (touch_pump; a test's RECVX_TOUCH_SAFE). Android: the camera's cut-out, only upright: sideways its app has the whole
    screen and the player's editor */
 static float safe_in[4], safe_px[4];   /* (safe_px: the same edges in window pixels) */
-static float side_px;                   /* ... a bar at the right side alone, not kept free (safe_set) */
+static float side_bar;                  /* ... 0..1 of the width: a bar at the right that is not kept free (safe_use) */
 static void keep_in(TouchCtl* c, float l, float r, float top, float bot)   /* a control the player placed (on another screen) */
 {
     float hw = c->h ? c->w / 2 : c->w, hh = c->h ? c->h / 2 : c->w;
@@ -223,12 +223,7 @@ int touch_upright(int ww, int wh, float* x, float* y, float* k)
     return *k > 0 && (wh - safe_px[1] - safe_px[3]) / *k >= 480 + UPRIGHT_MIN_DECK;
 }
 int touch_upright_now(void) { return up; }
-float touch_side_bar(void)
-{
-    int w = 0, h = 0;
-    SDL_GetWindowSizeInPixels(g_window, &w, &h);
-    return up && w > 0 ? side_px / w : 0;
-}
+float touch_side_bar(void) { return up ? side_bar : 0; }
 int touch_deck(TouchCtl* d)
 {
     *d = deck;
@@ -1248,15 +1243,24 @@ static void safe_set(float wx0, float wy0, float wx1, float wy1)   /* the safe p
     float x0, y0, x1, y1;
     int w = 0, h = 0;
     SDL_GetWindowSizeInPixels(g_window, &w, &h);
-    /* an unsafe edge at the left or right alone is no notch (iOS gives a notch the same width on both sides): the iPhone Duo's outer
-       screen has the system's bar there, 252 of 1398 pixels for a small camera in its corner. Picture and controls use it */
-    side_px = 0;
-    if ((wx0 > 1) != (w - wx1 > 1)) { side_px = fmaxf(0, w - wx1); wx0 = 0; wx1 = w; }
     safe_px[0] = wx0; safe_px[1] = wy0; safe_px[2] = w - wx1; safe_px[3] = h - wy1;   /* (first: upright they place the picture) */
     gs_window_to_screen(wx0, wy0, &x0, &y0);
     gs_window_to_screen(wx1, wy1, &x1, &y1);
     safe_in[0] = fmaxf(0, x0 - edge_l()); safe_in[1] = fmaxf(0, y0);
     safe_in[2] = fmaxf(0, edge_r() - x1); safe_in[3] = fmaxf(0, 480 - y1);
+}
+/* what of the system's safe area a in a window of w x h the controls keep to. iOS: an unsafe edge at the left or right alone is no
+   notch (that has the same width on both sides): the iPhone Duo's outer screen has the system's bar there, 84 of 466 points for a
+   small camera in its corner; picture and controls use it. Android gives the cut-out's own side, so one side alone can be a real
+   notch (a tablet's on its long edge, held upright) and stays free; sideways its app has the whole screen */
+static SDL_Rect safe_use(SDL_Rect a, int w, int h, int android)
+{
+    int r = w - a.x - a.w;
+    side_bar = 0;
+    if (android) return w >= h ? (SDL_Rect){ 0, 0, w, h } : a;
+    if ((a.x > 0) == (r > 0)) return a;
+    side_bar = (float)r / w;
+    return (SDL_Rect){ 0, a.y, w, a.h };
 }
 #ifdef RECVX_MOBILE
 static void safe_area(void)   /* each turn: a rotation, another screen or window size changes it */
@@ -1266,13 +1270,15 @@ static void safe_area(void)   /* each turn: a rotation, another screen or window
     float k = SDL_GetWindowPixelDensity(g_window);
     static int was[6];
     if (!SDL_GetWindowSafeArea(g_window, &a) || !SDL_GetWindowSize(g_window, &w, &h) || a.w <= 0 || a.h <= 0) return;
-#ifdef __ANDROID__
-    if (w >= h) a = (SDL_Rect){ 0, 0, w, h };
-#endif
     if (memcmp(was, (int[6]){ a.x, a.y, a.w, a.h, w, h }, sizeof(was))) {
         memcpy(was, (int[6]){ a.x, a.y, a.w, a.h, w, h }, sizeof(was));
         host_log("touch: window %.0fx%.0f, unsafe edges left %.0f top %.0f right %.0f bottom %.0f\n", w * k, h * k, a.x * k, a.y * k, (w - a.x - a.w) * k, (h - a.y - a.h) * k);
     }
+#ifdef __ANDROID__
+    a = safe_use(a, w, h, 1);
+#else
+    a = safe_use(a, w, h, 0);
+#endif
     safe_set(a.x * k, a.y * k, (a.x + a.w) * k, (a.y + a.h) * k);
 }
 #endif
@@ -1291,8 +1297,10 @@ void touch_pump(void)
     if (!safe_read++ && (e = SDL_getenv("RECVX_TOUCH_SAFE"))) sscanf(e, "%f,%f,%f,%f", &safe_test[0], &safe_test[1], &safe_test[2], &safe_test[3]);
     if (safe_read > 0 && safe_test[0] + safe_test[1] + safe_test[2] + safe_test[3] > 0) {
         int w, h;
+        SDL_Rect a;
         SDL_GetWindowSizeInPixels(g_window, &w, &h);
-        safe_set(safe_test[0], safe_test[1], w - safe_test[2], h - safe_test[3]);
+        a = safe_use((SDL_Rect){ (int)safe_test[0], (int)safe_test[1], w - (int)(safe_test[0] + safe_test[2]), h - (int)(safe_test[1] + safe_test[3]) }, w, h, 0);   /* (as iOS) */
+        safe_set(a.x, a.y, a.x + a.w, a.y + a.h);
     }
     if (SDL_SetAtomicInt(&gone_back, 0)) release_all();
     shape_change();

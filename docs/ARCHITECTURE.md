@@ -1334,7 +1334,7 @@ village, collision. The render thread (GS emulation, replays: `r_exec`, `r_inter
   tapped cell (`touch_take_bag`) goes to `weapon_glue.c bag_tap` on the game thread: a weapon is a shortcut's request, anything else
   presses the inventory's button on the virtual pad, so the game's own rules decide, and sets the cursor once the list is up.
   Safe area: iOS always, Android only upright (`RecvxActivity`: the camera's cut-out alone, not the system's gesture strips).
-  An unsafe edge at the left or right alone is not kept free (`safe_set`): the iPhone Duo's outer screen, a small camera in a corner.
+  iOS: an unsafe edge at the left or right alone is not kept free (`safe_use`): the iPhone Duo's outer screen, a small camera in a corner.
 - **Idle dimming**: the game's screen saver (`bhSysCallScreenSaver`, 50% black after 10800
   frames without pad input) only reads the PS2 pad. `pc_input_active` (`tps_glue.c`) also counts
   third-person mouse motion and PC-only input, so it no longer dims during mouse/keyboard play.

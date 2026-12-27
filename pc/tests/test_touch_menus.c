@@ -115,10 +115,12 @@ static int crosses(const TouchCtl* a, const TouchCtl* b)   /* a circle's real ed
     return hypotf(dx, dy) < b->w - 0.1f;
 }
 
+static int android;
 static void shape(int w, int h, const float* safe)
 {
+    SDL_Rect a = safe_use((SDL_Rect){ (int)safe[0], (int)safe[1], w - (int)(safe[0] + safe[2]), h - (int)(safe[1] + safe[3]) }, w, h, android);
     win_w = w; win_h = h;
-    safe_set(safe[0], safe[1], w - safe[2], h - safe[3]);
+    safe_set(a.x, a.y, a.x + a.w, a.y + a.h);
     shape_change();
 }
 
@@ -206,6 +208,25 @@ static void bag_checks(int whole)
     touch_set_bag(0); mode(TM_PLAY);
     DOWN(1, k[1].x, k[1].y); UP(1, k[1].x, k[1].y);
     CHECK(touch_take_bag() == -1, "no bag: a tap on it");
+}
+
+static void safe_checks(void)   /* which unsafe edges are kept free: the iPhone Duo's outer screen uses its side bar, no other device's camera is covered */
+{
+    static const struct { const char* name; int android, w, h; float safe[4], free[4]; float bar; } s[] = {
+        { "Duo folded, camera left", 0, 2034, 1398, { 252, 0, 0, 102 }, { 0, 0, 0, 102 }, 0 }, { "Duo folded, camera right", 0, 2034, 1398, { 0, 0, 252, 102 }, { 0, 0, 0, 102 }, 0 },
+        { "Duo folded, upright", 0, 1398, 2034, { 0, 0, 252, 102 }, { 0, 0, 0, 102 }, 252 / 1398.0f },
+        { "iPhone 13", 0, 2532, 1170, { 141, 0, 141, 63 }, { 141, 0, 141, 63 }, 0 }, { "iPhone 13, upright", 0, 1170, 2532, { 0, 141, 0, 102 }, { 0, 141, 0, 102 }, 0 },
+        { "Android, a camera at the side", 1, 2400, 1080, { 120, 0, 0, 0 }, { 0 }, 0 },   /* (the whole screen, as ever) */
+        { "Android, a notch at the top, upright", 1, 1080, 2400, { 0, 120, 0, 0 }, { 0, 120, 0, 0 }, 0 },
+        { "Android tablet, a notch at the long edge, upright", 1, 1848, 2960, { 0, 0, 90, 0 }, { 0, 0, 90, 0 }, 0 } };
+    memset(pos_of, 0, sizeof(pos_of)); g_touch.size = 100;
+    for (size_t i = 0; i < SDL_arraysize(s); i++) {
+        what = s[i].name; android = s[i].android;
+        shape(s[i].w, s[i].h, s[i].safe);
+        CHECK(!memcmp(safe_px, s[i].free, sizeof(safe_px)), "kept free: left %.0f top %.0f right %.0f bottom %.0f", safe_px[0], safe_px[1], safe_px[2], safe_px[3]);
+        CHECK(fabsf(touch_side_bar() - s[i].bar) < 0.001f, "the bar beside the frame rate: %.3f", touch_side_bar());
+    }
+    android = 0;
 }
 
 static void turn_checks(void)   /* the Duo turned, folded, unfolded with fingers down */
@@ -506,11 +527,6 @@ int main(void)
         snprintf(t, sizeof(t), "%s, size %d, layout %d, %s", dev[i].name, sizes[s], (int)p, m ? "the game's menu" : "our menu");
         what = t;
         rtl = p == 1;   /* (BACK at the other end) */
-        {   /* the Duo's outer screen: the whole width; a notch (both sides) stays free */
-            int one = (dev[i].safe[0] > 0) != (dev[i].safe[2] > 0);
-            CHECK(safe_px[0] == (one ? 0 : dev[i].safe[0]) && safe_px[2] == (one ? 0 : dev[i].safe[2]), "the sides kept free: %.0f and %.0f", safe_px[0], safe_px[2]);
-            CHECK((touch_side_bar() > 0) == (up && one), "the frame rate's place beside the camera: %.2f", touch_side_bar());
-        }
         mode(md);
         if (up) { deck_checks(!p); bag_checks(!p); mode(md); did(); }
         layout_checks(md);
@@ -552,6 +568,7 @@ int main(void)
         CHECK(!any_held(), "held after it");
     }
     /* a gamepad plays (Auto), or the controls are off: nothing of ours over our menus (the game's keep BACK), and a tap still clicks */
+    safe_checks();
     turn_checks();
     aim_checks();
     wheel_checks();
