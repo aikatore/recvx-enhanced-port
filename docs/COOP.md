@@ -1090,7 +1090,8 @@ partner's weapon's arms sound bank is loaded beside ours (programs `0x40 + n`).
   room - Alexia 2's babies - is the host's game's, which runs the fight); a linked part (a zombie's upper half and limbs, a Black Widow's legs) always
   goes with its body. The records the room's scripts act on (`enemyopt_glue.c enemy_rec_scripted`) are the host's whenever it
   plays in the room: a guest that runs one hands it to the host when the host comes (its state rules: `hin_ok`, the table
-  of "The guest's room"), and gets it back when the host leaves. Shared Enemy Control moves the common enemies between the
+  of "The guest's room"), and gets it back when the host leaves, stops its enemies, or is at its game over screen (the guest then
+  keeps it until the host is in sight again: `BUSY_EVENT`). Shared Enemy Control moves the common enemies between the
   two by engagement on top of this ("Engaged-player ownership"). Logged "coop: own: ...".
 * **Waiting for the runner's state** (protocol 56): our copy of an enemy the partner runs is not shown (`mdflg` 1, its shadow
   and effects with it), cannot be hit and is not in the way (`flg` 0x60 off) and does not step, from its Init until the runner's
@@ -2583,7 +2584,8 @@ event pose changes hands. In 3/5 (RM_3050) enemy record 0 is a zombie the room's
 and hands them to the joiner, that one without its state. It fails unless the joiner keeps it in mode 5. Main before: the
 joiner put it back to standing and ran the zombie AI on the room's motion set, whose walk motions (40, 41) are empty: with a
 walk type of 2 or 4 the next `bhEne01_MV00` divided by their frame count (integer division by zero), in that game and, once
-it was gone, in the partner's (issue 5, 0.8.3).
+it was gone, in the partner's (issue 5, 0.8.3). Its case `dead`: the host dies there and stays at its game over screen; the zombies its scripts
+act on must go to the joiner's game and stay (before: thousands of hand-overs a minute, there and back, and they hardly moved).
 
 `pc/tools/coop_passage_check.sh OUT [PORT] [host|guest]` (the same needs, about two minutes): in the palace's passage
 to the residence (1/10) the watcher (default the host) examines the trigger at the foot of the stairs, whose scene

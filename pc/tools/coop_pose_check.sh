@@ -7,6 +7,9 @@
 # put it back to standing (mode 1) - the zombie AI on the room's set, whose walk motions 40 and 41 are empty: a walk type of
 # 2 or 4 (rand) crashed bhEne01_MV00 (integer division by zero) at its next stop, in the game running it and, when that one
 # was gone, in the other.
+# dead: in the same room the host dies at SCENE and stays at its game over screen; the joiner plays on. It fails unless the zombies the
+# room's scripts act on (1 to 4) go to the joiner's game and stay there. Main before: the joiner gave them back at once (the host's), the
+# host's game, standing still, gave them away again, thousands of hand-overs a minute, and the zombies hardly moved.
 #   pc/tools/coop_pose_check.sh OUT [PORT] [SCENE]
 # Environment: RECVX_ISO (disc image), RECVX_BIN (host, default build/pc/recvx), RECVX_BIN2 (joiner, default RECVX_BIN), RECVX_TIMEOUT (s, 600).
 # Needs a network namespace of its own: unshare -rn sh -c 'ip link set lo up; pc/tools/coop_pose_check.sh OUT'
@@ -17,18 +20,22 @@ bin=${RECVX_BIN:-$root/build/pc/recvx}
 [ -n "$out" ] || { echo "usage: $0 OUT [PORT] [SCENE]"; exit 2; }
 [ -e "$out" ] && { echo "$out exists"; exit 2; }
 newgame="100:down,103:-,110:cross,113:-,160:cross,163:-,200:cross,203:-,240:cross,243:-,280:cross,283:-"
-mkdir -p "$out/host/save" "$out/guest/save" "$out/mods"
+mkdir -p "$out/host/save" "$out/guest/save" "$out/dead/host/save" "$out/dead/guest/save" "$out/mods"
 run() {   # run DIR BIN exitframe args...
     local d=$1 b=$2 x=$3; shift 3
     printf "show_fps = 0\ncoop_follow = 0\n" > "$d/save/recvx.ini"
     SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy RECVX_SKIP_MOVIES=1 RECVX_UPDATE_CHECK=0 RECVX_MODS="$out/mods" \
-    RECVX_EXIT_FRAME=$x RECVX_INF_HEALTH=1 RECVX_COOP_ENEPOS="$(seq -s, $((scene + 200)) 50 $((scene + 1000)))" \
-    timeout -s KILL ${RECVX_TIMEOUT:-600} "$b" "$iso" --skip-intro --legacy-menu --size 320x240 --vanilla --save-dir "$d/save" --coop-conn direct "$@" > "$d/log.txt" 2>&1
+    RECVX_EXIT_FRAME=$x RECVX_COOP_ENEPOS="$(seq -s, $((scene + 200)) 50 $((scene + 1000)))" \
+    env ${INF-RECVX_INF_HEALTH=1} timeout -s KILL ${RECVX_TIMEOUT:-600} "$b" "$iso" --skip-intro --legacy-menu --size 320x240 --vanilla --save-dir "$d/save" --coop-conn direct "$@" > "$d/log.txt" 2>&1
     echo $? > "$d/exit"
 }
 RECVX_COOP_CODE=TEST-KEYS RECVX_INPUT="$newgame" RECVX_TELEPORT=1:3:5:0 RECVX_COOP_SCENE="$scene:200:300" run "$out/host" "$bin" $((scene + 1100)) --coop-host "$port" &
 sleep 2
 run "$out/guest" "${RECVX_BIN2:-$bin}" $((scene + 1200)) --coop-join "127.0.0.1:$port#TEST-KEYS" &
+d=$out/dead
+INF= RECVX_COOP_CODE=TEST-KEYS RECVX_INPUT="$newgame" RECVX_TELEPORT=1:3:5:0 RECVX_HP="$scene:-1" run "$d/host" "$bin" $((scene + 1100)) --coop-host "$((port + 1))" &
+sleep 2
+run "$d/guest" "${RECVX_BIN2:-$bin}" $((scene + 1200)) --coop-join "127.0.0.1:$((port + 1))#TEST-KEYS" &
 wait
 h=$out/host/log.txt; g=$out/guest/log.txt; fail=0
 check() { if eval "$2"; then echo "ok:   $1"; else echo "FAIL: $1"; fail=1; fi; }
@@ -38,4 +45,7 @@ check "the joiner took it" "grep -q 'own: enemy 0 is ours now' $g"
 # the joiner's samples of slot 0 (slot:type.look@x,z,hp,mode0[,flags]) from 200 frames after the scene on: all mode0 5
 m=$(grep -o 'coop: test: enemies in 3/5 at host frame [0-9]*:.* 0:[^ ]*' $g | sed 's/.* 0:[^@]*@[^,]*,[^,]*,[^,]*,\([0-9]*\).*/\1/')
 check "the joiner keeps it in its event pose (mode0 of its samples: $(echo $m))" "[ -n \"\$m\" ] && ! echo \"\$m\" | grep -qv '^5\$'"
+h=$d/host/log.txt; g=$d/guest/log.txt; n=$(grep -c 'handed to the partner' $h); k=$(grep -c "scripts act on: the host's" $g)
+check "dead: neither side crashed" "[ \$(cat $d/host/exit) = 0 ] && [ \$(cat $d/guest/exit) = 0 ] && ! grep -q 'fatal signal' $h $g"
+check "dead: the host's zombies go to the joiner's game and stay there ($n handed over, $k given back)" "[ $n -ge 2 ] && [ $n -le 12 ] && [ $k -le 4 ]"
 exit $fail

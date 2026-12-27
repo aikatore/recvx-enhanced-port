@@ -1542,8 +1542,10 @@ void own_frame(void)
         }
         own_leave[i] = 0;
         if (!runs || door) { shared_want[i] = 0; continue; }
-        /* a record the room's scripts act on runs in the host's game while it plays in the room (the scripts run there) */
-        if (!is_host && enemy_rec_scripted(i)) {
+        /* a record the room's scripts act on runs in the host's game while it plays in the room (the scripts run there). Not while
+           the host is out of sight (BUSY_EVENT: its game over screen, a scene without it): its enemies stand still then too, and it
+           gave the record back at once, there and back every round trip: here the zombies hardly moved */
+        if (!is_host && enemy_rec_scripted(i) && rx.busy != BUSY_EVENT) {
             int any = ++hin_t[i] >= HIN_WAIT, need;
             if (!own_work(ep) || !hin_ok(i, any) || (own_ref_t[i] && frame_no + 1 - own_ref_t[i] < (unsigned int)SHARED_HOLD)) continue;
             need = estate_events(ene_len(ep, own_child(ep)));
