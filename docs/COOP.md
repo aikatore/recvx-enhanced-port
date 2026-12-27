@@ -2514,6 +2514,11 @@ joiner's room is set up and is then handled in 6/10, and neither side crashes. W
 folder with a BioRand pack with random doors in `biorand/`) also the reported case: the host kills Nosferatu in 6/10
 with its read held, and the joiner's entry block of 7/24 waits for the host's room.
 
+`pc/tools/coop_gameover_door_check.sh OUT [PORT]` (the same needs, about four minutes): "Game over: Both", one player dies again and
+again while the other, alive, walks through doors. The survivor's own game over starts while it still walks; no door may start
+then (`pc_door_gameover`, both the player's doors and a script's): the next room was read over the memory of the game over
+screen, which went on writing into it. It fails if a side crashes or no shared game over came.
+
 `pc/tools/coop_join_check.sh OUT [PORT]` (the same needs, about two minutes): a joiner of a new game while the host is in
 0/0's opening and never presses a button: N in the session before the title's NEW GAME, L joining with F3 while the
 host's "If I were equipped with a lighter..." is open; with `RECVX_BIORAND_MODS` also B and BL, the same from the lobby's
