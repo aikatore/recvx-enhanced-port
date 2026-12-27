@@ -10,6 +10,7 @@
 # dead: in the same room the host dies at SCENE and stays at its game over screen; the joiner plays on. It fails unless the zombies the
 # room's scripts act on (1 to 4) go to the joiner's game and stay there. Main before: the joiner gave them back at once (the host's), the
 # host's game, standing still, gave them away again, thousands of hand-overs a minute, and the zombies hardly moved.
+# 300 frames later the joiner dies too: both games stand still, and neither gives them to the other then (before: thousands as well).
 # retry: the host dies there and continues, the joiner still in the room. It fails if an enemy waits out the 10 s without a snapshot.
 # Before: the joiner claimed what it ran, then loaded the room again with the host's state; nobody ran them.
 #   pc/tools/coop_pose_check.sh OUT [PORT] [SCENE]
@@ -37,7 +38,7 @@ run "$out/guest" "${RECVX_BIN2:-$bin}" $((scene + 1200)) --coop-join "127.0.0.1:
 d=$out/dead
 INF= RECVX_COOP_CODE=TEST-KEYS RECVX_INPUT="$newgame" RECVX_TELEPORT=1:3:5:0 RECVX_HP="$scene:-1" run "$d/host" "$bin" $((scene + 1100)) --coop-host "$((port + 1))" &
 sleep 2
-run "$d/guest" "${RECVX_BIN2:-$bin}" $((scene + 1200)) --coop-join "127.0.0.1:$((port + 1))#TEST-KEYS" &
+INF= RECVX_HP="$(seq -s, -f '%.0f:160' 300 20 $((scene + 280))),$((scene + 300)):-1" run "$d/guest" "${RECVX_BIN2:-$bin}" $((scene + 1200)) --coop-join "127.0.0.1:$((port + 1))#TEST-KEYS" &
 r=$out/retry
 INF= RECVX_COOP_CODE=TEST-KEYS RECVX_INPUT="$newgame$(for f in $(seq $scene 40 $((scene + 1000))); do printf ',%d:cross,%d:-' $f $((f + 3)); done)" \
     RECVX_TELEPORT=1:3:5:0 RECVX_RETRY=700 RECVX_HP="$scene:-1" run "$r/host" "$bin" $((scene + 1100)) --coop-host "$((port + 2))" &

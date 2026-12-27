@@ -98,6 +98,7 @@ static unsigned int rdy_t;                       /* host: our last frame before 
 #define TAKE_STALE 15                   /* frames (own_frame) */
 #define PAUSE_LEAVE 8                            /* frames our game stops its enemies (a scene, a message) before we hand them over */
 #define AWAY_GRACE 45                            /* frames the partner may be away (a door's hand-over on its way) before we run all */
+static unsigned char got_left[PC_ENE_SLOTS];     /* the partner gave it to us as its game stopped (or it left), and does not play yet */
 static unsigned char hin_qt[PC_ENE_SLOTS];       /* (the guest's room, below) */
 static unsigned short hin_t[PC_ENE_SLOTS];
 /* Protocol 47: a slot that changed hands, by any path (a grab, a hand-over, a take-back, a time-out,
@@ -829,7 +830,7 @@ void own_reset(int put)
     memset(giving, 0, sizeof(giving)); memset(take_at, 0, sizeof(take_at)); memset(take_how, 0, sizeof(take_how));
     memset(keep_from, 0, sizeof(keep_from)); memset(seen, 0, sizeof(seen)); memset(hid, 0, sizeof(hid)); memset(evd, 0, sizeof(evd));
     memset(act_was, 0, sizeof(act_was)); memset(prov, 0, sizeof(prov)); memset(own_leave, 0, sizeof(own_leave)); memset(shared_want, 0, sizeof(shared_want));
-    memset(hin_t, 0, sizeof(hin_t)); memset(hin_qt, 0, sizeof(hin_qt)); memset(own_ref_t, 0, sizeof(own_ref_t));
+    memset(hin_t, 0, sizeof(hin_t)); memset(hin_qt, 0, sizeof(hin_qt)); memset(got_left, 0, sizeof(got_left)); memset(own_ref_t, 0, sizeof(own_ref_t));
     defer_n = 0;
     memset(hist_applied, 0, sizeof(hist_applied)); memset(shown_seq, 0, sizeof(shown_seq)); memset(own_win, 0, sizeof(own_win)); memset(own_seed, 0, sizeof(own_seed));
     claim_wait = claimed = host_verdict = 0;
@@ -1338,6 +1339,7 @@ static void own_took(int i)
     BH_PWORK* ep = &ene[i];
     int c = own_child(ep), how = take_how[i];
     own_set(i, 1); own_set(c, 1);
+    got_left[i] = how & 1;
     if (how & 1) dflt = !is_host;   /* (the giver left: what comes up is ours) */
     if ((how & 2) && (ep->flg & 0x1) && seen[i]) pc_enemy_unhold(ep);   /* (without its state: let go from the puppet) */
     own_ours(i, c < PC_ENE_SLOTS ? c : -1);
@@ -1537,6 +1539,9 @@ void own_frame(void)
         }
         if (giving[i] || own_grab[i] || (ep->flg & 0x81) != 0x1 || (event_driven(ep) && !door)) continue;   /* (an event of ours drives it: it runs
                                                     here, until we leave the room: then our event ends) */
+        if (rx.busy == BUSY_NONE) got_left[i] = 0;
+        if (leave && !door && got_left[i]) continue;   /* (both games stand still, both players at their game over screens: before, there and
+                                                    back every round trip, thousands a minute) */
         if (leave) {
             int st, need;
             hin_any_event = door; hin_leave = 1;

@@ -1091,7 +1091,8 @@ partner's weapon's arms sound bank is loaded beside ours (programs `0x40 + n`).
   goes with its body. The records the room's scripts act on (`enemyopt_glue.c enemy_rec_scripted`) are the host's whenever it
   plays in the room: a guest that runs one hands it to the host when the host comes (its state rules: `hin_ok`, the table
   of "The guest's room"), and gets it back when the host leaves, stops its enemies, or is at its game over screen (the guest then
-  keeps it until the host is in sight again: `BUSY_EVENT`). Shared Enemy Control moves the common enemies between the
+  keeps it until the host is in sight again: `BUSY_EVENT`). What the partner gave because its game stopped does not go back as ours stops too (both at
+  their game over screens: `got_left`), until it plays again. Shared Enemy Control moves the common enemies between the
   two by engagement on top of this ("Engaged-player ownership"). Logged "coop: own: ...".
 * **Waiting for the runner's state** (protocol 56): our copy of an enemy the partner runs is not shown (`mdflg` 1, its shadow
   and effects with it), cannot be hit and is not in the way (`flg` 0x60 off) and does not step, from its Init until the runner's
@@ -2589,7 +2590,7 @@ and hands them to the joiner, that one without its state. It fails unless the jo
 joiner put it back to standing and ran the zombie AI on the room's motion set, whose walk motions (40, 41) are empty: with a
 walk type of 2 or 4 the next `bhEne01_MV00` divided by their frame count (integer division by zero), in that game and, once
 it was gone, in the partner's (issue 5, 0.8.3). Its case `dead`: the host dies there and stays at its game over screen; the zombies its scripts
-act on must go to the joiner's game and stay (before: thousands of hand-overs a minute, there and back, and they hardly moved). Its case `retry`: the host dies there and continues; no enemy may wait 10 s for a snapshot.
+act on must go to the joiner's game and stay, also when the joiner dies too (before: thousands of hand-overs a minute, there and back, and they hardly moved). Its case `retry`: the host dies there and continues; no enemy may wait 10 s for a snapshot.
 
 `pc/tools/coop_passage_check.sh OUT [PORT] [host|guest]` (the same needs, about two minutes): in the palace's passage
 to the residence (1/10) the watcher (default the host) examines the trigger at the foot of the stairs, whose scene
