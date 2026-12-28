@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.10.0 (2026-12-28)
 
 > [!NOTE]
 > Hey, sorry for the long pause between the updates, due to Christmas I was not able to properly react to issues.
