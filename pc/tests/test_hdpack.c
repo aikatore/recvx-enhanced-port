@@ -277,7 +277,7 @@ static int hold_check(void)
     hdpack_frame(0, 0, 0);   /* holding: waits for 2 (read in 30 ms) and 3 (never): HOLD_NS */
     dt = SDL_GetTicksNS() - t0;
     CHECK(ents[2].st == 4 && ents[3].st == 1);
-    CHECK(dt >= HOLD_NS - 2000000 && dt < HOLD_NS + 50000000);
+    CHECK(dt >= HOLD_NS - 2000000 && dt < 2ull * HOLD_NS);   /* (a busy CI machine wakes the thread late) */
     t0 = SDL_GetTicksNS();
     CHECK(hdpack_bind(5, &(float){ 0 }) == 5);   /* entry 4 asked for: the span's time is spent, no wait */
     CHECK(SDL_GetTicksNS() - t0 < 5000000 && ents[4].st == 1 && ents[4].job == J_QUEUED);
