@@ -9,7 +9,9 @@ to /dev/null) with -Wreturn-type -Wreturn-mismatch -Wmaybe-uninitialized instead
 lists the warnings by file and function (no line numbers, so the lists only change when the
 code does). The build does not change: the decomp keeps compiling with -w (pc/CMakeLists.txt).
 --declarations (the ctest decomp_declarations) lists calls to undeclared functions instead and
-fails on any: GCC 14 and later stop the build on them, GCC 13 only warns and -w hides it.
+fails on any: GCC 14 and later stop the build on them, GCC 13 only warns and -w hides it. It also
+fails on a function without a return value that missing-returns.txt does not have: look at what its
+callers do with the value (whatever the register holds, another thing in every build) before adding it.
 """
 import os
 import re
@@ -28,7 +30,8 @@ HEADERS = {
         '# -Wreturn-mismatch), by file and function; pc/tools/decomp_warnings.py writes this file.\n'
         '# MWCC returned whatever was in v0. Fixed against retail (TARGET_PC, no longer listed): en01.c\n'
         '# bhEne01_SetLinkEnemy, adxwrap.c GetAdxStatus, en03.c bhEne03_GetWallDir, en17.c\n'
-        '# bhEne17_PlayerDGCheck, en22.c bhEne22_GetDengekiColorAddr (returns NULL; its two stores check it).\n'
+        '# bhEne17_PlayerDGCheck, en22.c bhEne22_GetDengekiColorAddr (returns NULL; its two stores check it),\n'
+        '# ps2_sfd_mw.c mwPlyCalcWorkSofdec (the size of a movie\'s work: Windows x64 crashed), ps2_sg_gd.c gdFsOpen.\n'
         '# The rest: value unused by callers, or only reached for invalid inputs (retail returns a stale register).\n'),
     'uninitialized-locals.txt': (
         '# Possible uses of uninitialized locals in game code (GCC -Wmaybe-uninitialized), by file and\n'
@@ -80,18 +83,23 @@ if __name__ == '__main__':
     args = [a for a in sys.argv[1:] if a != '--declarations']
     BUILD = os.path.abspath(args[0] if args else os.path.join(ROOT, 'build'))
     if decl:
-        FLAGS = ['-fsyntax-only', '-Wimplicit-function-declaration']
+        FLAGS = ['-O0', '-Wimplicit-function-declaration', '-Wreturn-type']   # (the missing returns need more than -fsyntax-only)
     jobs = list(commands(BUILD))
     if not jobs:
         sys.exit('no decomp compile commands in %s (configure it first)' % BUILD)
     with ThreadPoolExecutor(os.cpu_count()) as ex:
         found = sorted(set(w for ws in ex.map(warnings, jobs) for w in ws))
     if decl:
+        with open(os.path.join(ROOT, 'docs', 'dev', 'missing-returns.txt')) as f:
+            known = set(l.split(':')[0] for l in f if l[0] != '#')
+        returns = [w for w in found if w[2] == '-Wreturn-type' and '%s %s' % w[:2] not in known]
         found = [w for w in found if w[2] == '-Wimplicit-function-declaration']
+        for src, func, _, msg in returns:
+            print('%s %s: %s, not in docs/dev/missing-returns.txt' % (src, func, msg))
         for src, func, _, msg in found:
             print('%s %s: %s' % (src, func, msg))
         print('%d calls to undeclared functions in the decomp' % len(found))
-        sys.exit(1 if found else 0)
+        sys.exit(1 if found or returns else 0)
     lists = {'missing-returns.txt': [w for w in found if w[2] in ('-Wreturn-type', '-Wreturn-mismatch')],
              'uninitialized-locals.txt': [w for w in found if 'uninitialized' in w[2]]}
     for name, ws in lists.items():
