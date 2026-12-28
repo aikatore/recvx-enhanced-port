@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+> [!NOTE]
+> Hey, sorry for the long pause between the updates, due to Christmas I was not able to properly react to issues.
+>
+> This update optimizes the rendering for Android, to hopefully get better performance for lower-end devices.
+>
+> The build now also includes macOS (Apple silicon) + iOS for sideloading as target platforms, so if there are people to
+> test, I'd happily receive feedback.
+>
+> It also features a new vertical layout for iPhone Duo + vertical phones/tablets.
+>
+> One of the bigger changes now is the beginning of the native implementation of BioRand, which will give us a bit more
+> control over it, as the current Classic BioRand was mostly built with the PS2 restrictions in mind.
+> This will get some bigger changes soonish, so stay tuned for that!
+>
+> Happy new year!
+
 ### Changes
 
 - **BioRand is now built into the game** (EXTRA > BIORAND): pick your options, press GENERATE and play. No website or
