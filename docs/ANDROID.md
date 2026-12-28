@@ -187,7 +187,7 @@ play, 4 cutscene, 5 the game's menus, 6 d-pad).
 | "You've filed ..." after a pickup, any message | menus' set / hidden: a tap goes on | ok |
 | A question's choices (the typewriter's ink ribbon, a switch panel's) | the game's menus | ok; now also during an event's cinema (there a tap could only confirm the highlighted choice) |
 | The typewriter's save screen, LOAD GAME | menu: taps are clicks, a drag scrolls | ok (a save written) |
-| Close-ups whose script waits for ○ (1/05's switch panel, 1/09's office, 3/13, 9/18) or a direction (0/15, 1/00 case 1, 2/04 after the music box, 8/00 case 1, 9/11) | d-pad, ✕ ○ □ △, while the script waits | **fixed**: was a cutscene or hidden, a tap only confirmed: no way out (1/09 reproduced and checked; the others by the same rule) |
+| Close-ups whose script waits for ○ (1/05's switch panel, 1/09's office, 3/13, 9/18) or a direction (0/15, 1/00 case 1, 2/04 after the music box, 8/00 case 1, 9/11) | d-pad, ✕ ○ □ △, while the script waits | **fixed**: was a cutscene or hidden, a tap only confirmed: no way out (1/09 and 8/00 case 1, the solved oil pressure puzzle (issue 221), reproduced and checked; the others by the same rule) |
 | Scripts that wait for any button (2/05, 3/09 case 1, 7/22, 6/08's confirm) | hidden / cutscene: a tap | ok |
 | Terminals' keyboards, the temperature dial, the crane, the monitor camera, the tanks, the Battle Game's select, the game over's Retry? | d-pad | ok (since 0.9.0) |
 | Piano, portraits, music boxes, Gold Luger, turntable, valve and the other puzzles | no input screen of their own: examine, use an item, a question, then the close-ups above | ok |

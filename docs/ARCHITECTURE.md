@@ -1273,7 +1273,7 @@ village, collision. The render thread (GS emulation, replays: `r_exec`, `r_inter
   bits its modes 0-2 ask for this game frame and the last; any but the key type's confirm 0xB00: the
   close-ups that wait for cancel or a direction to go back, e.g. 1/09's event 13, before a cutscene where a
   tap only confirmed: no way out). The game's own menus come before the cutscene mode (a question in an
-  event's cinema). `pc/tools/touch_doc_check.sh` checks the reader and 1/09's close-up in the simulation
+  event's cinema). `pc/tools/touch_doc_check.sh` checks the reader, 1/09's close-up and 8/00's solved oil puzzle in the simulation
   (`touch:` lines `mode N` with every mode change, `document page N`); the screens checked are listed in
   [ANDROID.md](ANDROID.md#screens-that-take-input). BACK (`TC_CLOSE`) is a right click (the item grid closes,
   other states step back; without the menu mouse the key type's cancel bits). The layout: the default
