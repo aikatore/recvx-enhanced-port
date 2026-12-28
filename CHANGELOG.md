@@ -83,6 +83,8 @@
 - **Subtitles**: French, German, Spanish, Italian, Turkish and Arabic subtitles no longer run ahead of the speech in
   the pre-rendered movies. Thanks @GonzaCass for this fix.
 - **Graphics**: no more single black images when Dynamic Resolution changes the resolution.
+- **64-bit versions**: a Bandersnatch's arm was missing in some cutscenes, and a rifle's scope could stop firing until you
+  lowered the weapon.
 - **Model lists**: with Smooth Menus, markers and lines no longer slide apart from their names while scrolling.
 - **Android**: documents can be read page by page and closed with the touch controls (the d-pad's arrows turn the
   pages, ○ closes); close-up views that wait for ○ or a direction (such as the Palace office's) can be left again, and
