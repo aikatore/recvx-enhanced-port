@@ -2,7 +2,8 @@
 # The crashes of the playtests with a random player (pc/tools/playtest.py), each as a short scripted game that must reach its
 # last frame. About a minute in all.
 #   map      the map of 3/21's floor once that room was visited (mp_flg 118): the map's data names an object it does not
-#            have; 64-bit builds read behind their converted objects (map.c MapCodeProcess)
+#            have; 64-bit builds read behind their converted objects (map.c MapCodeProcess). Then every page of every building
+#            in two games: all rooms visited (mp_flg), the arrows' way through the pages of areas 0-6 and 7-9
 #   weapon   the options, map and inventory buttons pressed in the frames after a weapon change in play (weapon wheel, quick knife): the
 #            screen's file request failed and the weapon's file was taken for the screen's (system.c bhCheckSubTask)
 #   spawn    an enemy added right after a weapon change: its model was written over the weapon's file on its way
@@ -44,7 +45,14 @@ run() { # NAME INPUT EXIT [VAR=value ...]
 }
 for c in ${2:-map weapon spawn axe widow held screen exit shot}; do
   case $c in
-  map) run map "$ng,900:triangle,905:-" 1100 RECVX_FLAGS=8:118 RECVX_TELEPORT=30:3:21:0 ;;
+  map) run map "$ng,900:triangle,905:-" 1100 RECVX_FLAGS=8:118 RECVX_TELEPORT=30:3:21:0
+    all=$(printf '8:%d,' {0..255})
+    for t in "3:21 up up left up left left left down right right right down down right right right up up up right up right right up down down" \
+             "7:3 right up right down down down down down left left down down down down"; do
+      set -- $t; r=$1; shift; in="$ng,900:triangle,905:-"; f=960
+      for k; do in+=",$f:$k,$((f + 4)):-"; f=$((f + 40)); done
+      run "map-pages-${r/:/-}" "$in" $f RECVX_FLAGS="$all" RECVX_TELEPORT=30:$r:0
+    done ;;
   weapon) for b in select triangle start; do for k in 9 10 11 14; do run "weapon-$b-$k" "$ng,$((632 + k)):$b,$((637 + k)):-" 900 RECVX_TELEPORT=30:3:7:0 RECVX_EQUIP="300:9:15"; done; done ;;
   spawn) for k in 1 2; do run "spawn-$k" "$ng" 1300 RECVX_TELEPORT=30:3:7:0 RECVX_EQUIP="300:9:15" RECVX_SPAWN="$((300 + k)):1"; done ;;
   exit) for k in 1 2 3 4 5 6 7 8; do want=1 run "exit-$k" "$ng" 3000 RECVX_TELEPORT=30:3:7:0 RECVX_GLES=$((k % 2)) RECVX_TEST_CRASH=exit:$((400 + k * 25)); done ;;
