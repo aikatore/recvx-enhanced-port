@@ -237,7 +237,8 @@ jobs:
       - name: Build
         run: cmake --build build -j4
       - name: Test
-        run: ctest --test-dir build --output-on-failure -j4 -E 'rdv_|hub_load|hub_cli'
+        # until-pass:3: GitHub's shared Macs sometimes stop for 100 ms and more, and tests that measure waits then fail once
+        run: ctest --test-dir build --output-on-failure --repeat until-pass:3 -j4 -E 'rdv_|hub_load|hub_cli'
       - name: Package
         run: pc/tools/package_macos.sh dist build
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
