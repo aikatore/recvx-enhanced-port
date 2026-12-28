@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Fixes
+
+- **Windows (64-bit)**: the game no longer crashes or stays black when a movie starts, for example after pressing the
+  button below the ant jewel in the palace.
+
 ## 0.10.0 (2026-12-28)
 
 ### Changes
