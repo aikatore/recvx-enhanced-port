@@ -5,6 +5,8 @@
 #            page 1, its left arrow back to page 0, right again, CIRCLE leaves ("You've filed ..."), a tap closes: play
 #   closeup: 1/09's close-up (its event 13, "While PadCheck cancel"): the d-pad mode while the script waits, CIRCLE
 #            goes back to play
+#   oil:     8/00 case 1 with the oil pressure puzzle solved (ev_flg 64): its events 23-28 wait for a direction before the
+#            zombies get up (issue 221: no controls, no way on); the d-pad mode, an arrow plays the scene, back to play
 #   title:   Load Game and back: the title is a menu again (mode 1), not the inventory with a BACK that leads nowhere
 # Before the fix the reader was the menus' compact set (a tap on the stick a click, no page turned) and the close-up a
 # cutscene (a tap only confirmed: no way out). About a minute; the ctest touch_doc_check (label disc).
@@ -39,6 +41,7 @@ tap() { echo "$1:down:1:$2,$(($1 + 4)):up:1"; }
 run doc 900 "500:cross,503:-" "$(tap 620 $R),$(tap 660 $L),$(tap 690 $R),$(tap 740 $O),$(tap 820 $X)" \
     RECVX_TELEPORT=1:2:4:0 RECVX_WARP=2:4:30:37:3:49152 &
 run closeup 800 "" "$(tap 700 $O)" RECVX_TELEPORT=1:1:9:0 RECVX_TEST_EVENT=120:12:13 &
+run oil 1200 "" "$(tap 850 0.17:0.54)" RECVX_PLAYER=1 RECVX_FLAGS=1:64 RECVX_TELEPORT=400:8:0:0:1 &
 ng=90:down,93:- run title 700 "400:circle,403:-" "$(tap 200 0.50:0.52)" &
 wait
 fail=0
@@ -53,6 +56,9 @@ check "doc: right, left, right turn the pages" "seq_in $d 'd-pad 2' 'document pa
 check "doc: CIRCLE leaves the reader, a tap closes" "seq_in $d 'document page 1' 'control 2 down' 'mode 5' 'a tap on the menu' 'mode 2'"
 check "closeup: the waiting script takes the d-pad" "seq_in $c 'test: event 13' 'touch: frame .* mode 6'"
 check "closeup: CIRCLE goes back to play" "seq_in $c 'mode 6' 'control 2 down' 'mode 2'"
+o=$out/oil/log.txt
+check "oil: the solved puzzle's script takes the d-pad and waits" "seq_in $o 'room: RM_8001 ready' 'touch: frame .* mode 6' 'd-pad 1' && ! sed -n '/mode 6/,/d-pad 1/p' $o | grep -aq 'mode 2'"
+check "oil: an arrow plays the scene, then back to play" "seq_in $o 'mode 6' 'd-pad 1' 'mode 2'"
 check "title: a menu again after Load Game" "seq_in $out/title/log.txt 'a tap on the menu' 'mode 0' 'mode 1' && [ \"\$(grep -a 'touch: frame .* mode' $out/title/log.txt | tail -1 | grep -c 'mode 1\$')\" = 1 ]"
-check "no crash" "[ ! -e $out/doc/recvx-crash.log ] && [ ! -e $out/closeup/recvx-crash.log ] && grep -aq 'test: exit at frame' $d && grep -aq 'test: exit at frame' $c"
+check "no crash" "[ ! -e $out/doc/recvx-crash.log ] && [ ! -e $out/closeup/recvx-crash.log ] && [ ! -e $out/oil/recvx-crash.log ] && grep -aq 'test: exit at frame' $d && grep -aq 'test: exit at frame' $c && grep -aq 'test: exit at frame' $o"
 exit $fail
