@@ -451,6 +451,7 @@ jobs:
           gh release create "$GITHUB_REF_NAME" $pre --verify-tag --title "recvx-enhanced-port ${GITHUB_REF_NAME#v}" \
             --notes-file dist/RELEASE_NOTES.md dist/*.tar.gz dist/*.zip dist/*.apk dist/SHA256SUMS
       - name: Post the changelog to Discord (secret DISCORD_WEBHOOK; skipped without it)
+        continue-on-error: true   # only informative: a failed post must not fail the release or keep the Apple packages off it
         env:
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
         run: |
