@@ -226,7 +226,7 @@ jobs:
             dist/*.tar.gz
           if-no-files-found: error
 
-  macos-arm64_experimental:   # Macs with an Apple chip (docs/BUILDING.md "macOS"); not part of a release yet
+  macos-arm64_experimental:   # Macs with an Apple chip (docs/BUILDING.md "macOS"); a release does not wait for it: attach-macos
     runs-on: macos-15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -246,7 +246,7 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
-  ios-arm64_experimental:   # the iPhone and iPad app, unsigned (docs/BUILDING.md "iOS"); not part of a release yet
+  ios-arm64_experimental:   # the iPhone and iPad app, unsigned (docs/BUILDING.md "iOS"); a release does not wait for it: attach-ios
     runs-on: xcode-27   # built with an iOS SDK before 27.1 the game gets only a small window on the open iPhone Duo
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -459,3 +459,40 @@ jobs:
           awk -v v="$ver" '/^## /{p = $2 == v; next} p' CHANGELOG.md > dist/discord_notes.md
           python3 .github/scripts/discord_release.py dist/discord_notes.md "recvx-enhanced-port ${GITHUB_REF_NAME#v}" \
             "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$GITHUB_REF_NAME"
+
+  # GitHub does not always have a free Mac: the release above comes out without the Apple packages, and each is added to it
+  # once its own job has succeeded, also by a later "Re-run failed jobs" (docs/BUILDING.md "The macOS and iOS jobs").
+  # Nothing else of the release changes; no --clobber: a package that is already there is never replaced
+  attach-macos:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [release, macos-arm64_experimental]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: macos-arm64_experimental
+          path: dist
+      - name: Add the .dmg to the release (the -debug archive stays with the job's artifacts)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release upload "$GITHUB_REF_NAME" dist/recvx-enhanced-port-*-macos-arm64.dmg
+
+  attach-ios:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [release, ios-arm64_experimental]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: ios-arm64_experimental
+          path: dist
+      - name: Add the .ipa to the release (the -debug archive stays with the job's artifacts)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release upload "$GITHUB_REF_NAME" dist/recvx-enhanced-port-*-ios-arm64.ipa
