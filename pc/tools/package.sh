@@ -162,6 +162,13 @@ EOF
   or a gamepad; BIORAND generates its games on the device, BIORAND LEGACY plays packs generated on a PC. See \`docs/ANDROID.md\`.
 EOF
     fi
+    # (always: these two are added to the finished release by jobs of their own, build.yml attach-macos and attach-ios)
+    cat <<EOF
+- **Experimental macOS build** (\`...-macos-arm64.dmg\`): macOS 11 or later on a Mac with an Apple chip.
+- **Experimental iPhone and iPad build** (\`...-ios-arm64.ipa\`): iOS 15 or later, installed with your own Apple ID.
+  How to install and first start both: \`docs/USER_GUIDE.md\`. These two are built separately and can appear here later
+  than the other downloads.
+EOF
     cat <<EOF
 - Co-op server (\`recvx-server-$ver-linux-x86_64.tar.gz\`): static Linux binary, see \`docs/SERVER.md\`.
 EOF
@@ -171,7 +178,7 @@ EOF
 EOF
     fi
     cat <<EOF
-- Check downloads with \`sha256sum -c SHA256SUMS\`.
+- Check downloads with \`sha256sum -c SHA256SUMS\` (not the macOS and iOS ones: GitHub shows their SHA-256 beside them).
 
 EOF
     awk '/^> /{print; q = 1; next} q {exit}' "$root/README.md"

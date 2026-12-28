@@ -438,6 +438,7 @@ top-level `CMakeLists.txt` (`project(recvx_pc VERSION ...)`):
 | `recvx-server-VER-linux-x86_64.tar.gz` | `recvx-server` (static), `recvx-client`, example config, systemd unit, `docs/SERVER.md`, `licenses/` |
 | `recvx-hub-VER-linux-x86_64.tar.gz` | `recvx-hub` (static), `recvx-hub-client`, example config, systemd unit, `docs/HUB.md`, `docs/SERVER.md`, `licenses/` |
 | `...-linux-i686-debug.tar.gz`, `...-windows-x86-debug.zip` (and the 64-bit ones) | the unstripped binaries, for `addr2line` on crash-log addresses (Android's `...-android-arm64_experimental-debug.tar.gz`, the unstripped `libmain.so`, comes from the [Android job](#the-android-job)); in CI they stay in each build job's artifacts and are not published on the release page |
+| `recvx-enhanced-port-VER-macos-arm64.dmg`, `recvx-enhanced-port-VER-ios-arm64.ipa` | not from `package.sh`: `package_macos.sh` and `package_ios.sh`, on a Mac; added to a release [by jobs of their own](#the-macos-and-ios-jobs) |
 
 It also writes `RELEASE_NOTES.md` (this version's CHANGELOG section, requirements and first start,
 a note on the 64-bit and the arm64 builds when their archives are in `OUT_DIR`, the README's AI note) and `SHA256SUMS`. No disc image or game data goes into any archive.
@@ -508,7 +509,7 @@ package), `windows-x86` (cross build with Ubuntu's `mingw-w64` POSIX-thread GCC;
 both packages), plus the experimental
 [64-bit jobs](#the-64-bit-jobs) and the [Android job](#the-android-job). A `v*` tag whose version matches
 `CMakeLists.txt` (`v0.1.0`, or `v0.1.0-rc1`) also creates a GitHub release with the archives,
-`SHA256SUMS` and the generated notes; `-rc` tags and 0.x versions are marked as pre-releases. The release fails
+`SHA256SUMS` and the generated notes (the macOS and iOS packages [follow](#the-macos-and-ios-jobs)); `-rc` tags and 0.x versions are marked as pre-releases. The release fails
 when `CHANGELOG.md` has no text under `## VER` (see [Release packages](#release-packages)).
 
 The Linux jobs run every test that needs no disc, the Python ones too (`python3-numpy`, `python3-pil` for
@@ -559,11 +560,27 @@ but every build has a different key, so an update needs the old app uninstalled 
 release): a release never carries a debug-signed APK. Keep the release keystore safe: every later update must be
 signed with it.
 
-### The macOS job
+### The macOS and iOS jobs
 
-`macos-arm64_experimental` builds and tests on GitHub's arm64 Mac runner and packs the `.dmg` (`package_macos.sh`). The release job
-does not wait for it or publish it yet: add it to `release`'s `needs` once the build is to be released. The same goes for
-`ios-arm64_experimental`, which builds the `.ipa` (no tests: they would need a simulator).
+`macos-arm64_experimental` builds and tests on GitHub's arm64 Mac runner and packs the `.dmg` (`package_macos.sh`);
+`ios-arm64_experimental` builds the `.ipa` (`package_ios.sh`; no tests: they would need a simulator).
+
+GitHub does not always have a free Mac (after 15 minutes: "The job was not acquired by Runner of type hosted", the job
+counts as cancelled), so `release` needs neither job. On a `v*` tag `attach-macos` and `attach-ios` each wait for
+`release` and their own Apple job and add that one package to the finished release; its notes, `SHA256SUMS` and other
+files stay as they are (GitHub shows each file's SHA-256 on the release page), and the `-debug` archives stay with the
+job's artifacts. When an Apple job fails or gets no Mac, its `attach-` job is skipped and the run is red, but the
+release is out and complete for the other platforms. To add the package later:
+
+- On the tag's run, **Re-run failed jobs** (up to 30 days after the run started), or the re-run button beside the one
+  Apple job: GitHub runs that job again and the `attach-` job that depends on it, not `release` (no second release or
+  Discord post). Never **Re-run all jobs**.
+- Without a Mac at GitHub: build it on a Mac from the tag's commit as under [macOS](#macos) or [iOS](#ios), with
+  `-DRECVX_TEST_OVERRIDES=OFF`, then
+  `gh release upload vVER dist/recvx-enhanced-port-VER-macos-arm64.dmg -R aikatore/recvx-enhanced-port` (or the `.ipa`).
+
+A package already on the release is never replaced: the upload fails. After an upload that broke off, delete the
+partial file from the release first. The repository setting "immutable releases" must stay off, it forbids adding files.
 
 ### Archive names and the updater
 
