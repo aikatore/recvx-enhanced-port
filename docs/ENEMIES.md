@@ -139,7 +139,8 @@ Added for mixed rooms (none of it occurs in retail rooms):
   bhCPM0_damage`).
 * **One enemy takes a player at a time** (`eneset.c pc_call_enemy`): the enemy whose code set the
   player's busy flag (`flg & 4`) owns the player until it clears; other enemies' changes to that
-  player work meanwhile are undone (parts count as their parent; the co-op partner too). A zombie
+  player work meanwhile are undone (parts count as their parent, also a zombie's worm while it sits
+  on the player, `pc_holder_in`; the co-op partner too). A zombie
   refused this way lets go (`coop_glue.c pc_enemy_unhold`). The moth's and the Black Widow's
   leader counts as the holding body's family (`pc_family`): the body starts the grab, the type's
   one leader (an unlinked enemy of the same id that the first body's Init makes) plays it and
