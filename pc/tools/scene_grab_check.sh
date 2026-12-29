@@ -20,7 +20,10 @@
 #   6 below 0 in the hold: as 5 with the press after the bite but before the kill sequence. Before, the zombie's
 #     refused step set mode0 6 on the player the scene drives (mode2 8) and en01's PlayerControl called through
 #     PlyDmgMode[8]: the game thread looped for good (the run never ended). Passes as 5.
-#   pc/tools/scene_grab_check.sh OUT [CASES]   (CASES: default "1 2 3 4 5 6")
+#   7 no scene, a zombie's worm: Chris in the Antarctic passage (9/6, its zombies awake: flag 395) with Extra Enemies. The
+#     worm that jumps on him must let him move again (issue 218). Before, eneset.c pc_call_enemy undid its hand-back (it
+#     was not taken for its zombie's family) and he stood in the hold (mode0 4) for good. Passes when no hold lasts 600 frames.
+#   pc/tools/scene_grab_check.sh OUT [CASES]   (CASES: default "1 2 3 4 5 6 7")
 # Environment: RECVX_ISO (disc image), RECVX_BIN (binary, default build/pc/recvx).
 out=$1
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -38,7 +41,7 @@ run() { # CASE INPUT EXIT [VAR=value ...]
   l=$d/log.txt
 }
 check() { if eval "$2"; then echo "ok:   $1"; else echo "FAIL: $1"; fail=1; fi; }
-for c in ${2:-1 2 3 4 5 6}; do
+for c in ${2:-1 2 3 4 5 6 7}; do
   echo "case $c"
   case $c in
   1) run 1 "$ng,990:up,993:-" 1150 RECVX_INF_HEALTH=1 RECVX_SPAWN=600:1.2@8 RECVX_CHEAT_BOX=768   # (presented frames) the zombie holds her from about 978
@@ -64,6 +67,11 @@ for c in ${2:-1 2 3 4 5 6}; do
      check "she dies after the scene" "grep -aq 'shove frame [0-9]* dying (from mode 1' $l"
      check "the run got to its end" "grep -aq 'test: exit at frame' $l"
      check "no crash" "[ ! -e $out/$c/recvx-crash.log ]" ;;
+  7) run 7 "$ng" 3000 RECVX_FLAGS=1:395 RECVX_TELEPORT=30:9:6:0 RECVX_WARP=9:6:60:82:80:16384:28:1 RECVX_PLAYER=1 RECVX_INF_HEALTH=1 \
+         RECVX_ENEMY_EXTRA=8 RECVX_ENEMY_SEED=3 RECVX_POSE_TRACE=pose.txt
+     check "the worm climbs on him" "awk '\$7 == 445 { f = 1 } END { exit !f }' $out/7/pose.txt"
+     check "he can move again after every hold" "awk '{ n = \$2 == 4 ? n + 1 : 0; if (n > m) m = n } END { exit !(NR > 2000 && m < 600) }' $out/7/pose.txt"
+     check "no crash" "[ ! -e $out/7/recvx-crash.log ]" ;;
   esac
   [ $fail = 0 ] || grep -a 'cheat: item box\|grabbed\|hp<0\|dying' "$l" | head -5
 done

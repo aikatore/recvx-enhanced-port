@@ -6,6 +6,7 @@
 
 - **Windows (64-bit)**: the game no longer crashes or stays black when a movie starts, for example after pressing the
   button below the ant jewel in the palace.
+- **Extra Enemies**: Chris no longer stays frozen in place when a worm from a zombie in the Antarctic base jumps on him.
 
 ## 0.10.0 (2026-12-28)
 

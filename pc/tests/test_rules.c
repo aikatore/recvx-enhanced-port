@@ -43,6 +43,18 @@ static void enemies(void)
     ene[6].id = 6;
     ene[6].lkwkp = (unsigned char*)&ene[7];
     CHECK(!pc_family_in(&ene[6], &ene[3], ene, 8, owner));   /* linked: a part of something else */
+    {   /* a zombie's worm (part 35, exp1 its zombie) on the player: the launching zombie's family, no other's (issue 218) */
+        static BH_PWORK z[4], player;
+        z[0].id = z[2].id = 1;
+        z[1].id = 35;
+        z[1].exp1 = (unsigned char*)&z[0];
+        z[1].lkwkp = (unsigned char*)&player;
+        CHECK(pc_family_in(&z[1], &z[0], z, 4, owner));
+        CHECK(pc_family_in(&z[1], &z[1], z, 4, owner));      /* (its bites: it holds him itself) */
+        CHECK(!pc_family_in(&z[1], &z[2], z, 4, owner));
+        CHECK(!pc_family_in(&z[2], &z[1], z, 4, owner));
+        CHECK(pc_root_in(&z[1], z, 4) == &z[1]);             /* (who runs it in co-op: as linked) */
+    }
     /* the function a step runs */
     snap[2] = p_b; helper[2] = p_c;
     CHECK(pc_enemy_proc(p_a, 10, 5, 1, snap, helper) == p_a);    /* not a part or child */

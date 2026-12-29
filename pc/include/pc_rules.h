@@ -16,12 +16,22 @@ static inline BH_PWORK* pc_root_in(BH_PWORK* ep, BH_PWORK* ene0, int n)
     return ep;
 }
 
+/* the enemy a hold on the player counts for: the parent, also of a zombie's worm (part 35) that sits on the player. It is
+   linked to him then, not to the enemy array; its zombie is in its exp1 (en01.c) */
+static inline BH_PWORK* pc_holder_in(BH_PWORK* ep, BH_PWORK* ene0, int n)
+{
+    BH_PWORK* r = pc_root_in(ep, ene0, n);
+    BH_PWORK* z = (BH_PWORK*)r->exp1;
+    return r->id == 35 && r->lkwkp && z >= ene0 && z < ene0 + n ? pc_root_in(z, ene0, n) : r;
+}
+
 /* ep is the holder `by`'s family: its part or child, or the leader of by's type (an unlinked enemy of
-   the same id the type made itself, owner: slot -> creator type + 1) */
+   the same id the type made itself, owner: slot -> creator type + 1). The zombie that launches its worm sets the player's
+   busy flag, the worm on him clears it: not family, its hand-back was undone and he stood locked for good (issue 218) */
 static inline int pc_family_in(BH_PWORK* ep, BH_PWORK* by, BH_PWORK* ene0, int n, const unsigned char* owner)
 {
-    BH_PWORK* r = pc_root_in(by, ene0, n);
-    return pc_root_in(ep, ene0, n) == r || (!ep->lkwkp && ep >= ene0 && ep < ene0 + n && ep->id == r->id && owner[ep - ene0] == r->id + 1);
+    BH_PWORK* r = pc_holder_in(by, ene0, n);
+    return pc_holder_in(ep, ene0, n) == r || (!ep->lkwkp && ep >= ene0 && ep < ene0 + n && ep->id == r->id && owner[ep - ene0] == r->id + 1);
 }
 
 /* the function a step of enemy id runs in a room with added enemies: a part or child (ids 31..38; o:
