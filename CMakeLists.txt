@@ -7,7 +7,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")   # (docs/BUILDING.md "iOS")
     set(CMAKE_MACOSX_BUNDLE OFF)   # plain executables: pc/tools/package_ios.sh makes the app (and libnatpmp's install rules know no bundle)
 endif()
 set(CMAKE_OSX_DEPLOYMENT_TARGET 11.0 CACHE STRING "macOS: the oldest version it runs on (11.0: the first on Apple silicon)")   # (before project(); unused elsewhere)
-project(recvx_pc VERSION 0.10.0 LANGUAGES C CXX)   # the release version (pc/server reads it from here too)
+project(recvx_pc VERSION 0.10.1 LANGUAGES C CXX)   # the release version (pc/server reads it from here too)
 include(cmake/version.cmake)
 
 # The decomp's data files and code assume the EE's 32-bit pointers: the release game is 32-bit.
