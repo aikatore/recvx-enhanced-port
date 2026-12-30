@@ -17,17 +17,15 @@ labels: bug
      https://github.com/aikatore/recvx-enhanced-port/releases -->
 
 **Version:** <!-- e.g. 0.10.1, in the name of the file you downloaded or at the top of the F1 menu -->
-**Platform:** <!-- Windows / Linux / Android / macOS / iOS -->
-**Architecture:** <!-- also in the file name: x64, x86, x86_64, i686 or arm64 -->
-**Device / graphics card:** <!-- e.g. Intel UHD Graphics, Steam Deck, Galaxy S23 -->
+**Platform (Windows, Android, iOS, etc.):
+**Architecture (64bit/32bit/arm64:
+**Device / graphics card:** 
 
 ### What happens?
 
-<!-- What goes wrong, and what did you expect instead? -->
+
 
 ### Steps to reproduce
-
-<!-- Which character and room (a screenshot of the map helps), and what do you do right before it? -->
 
 1.
 2.
@@ -37,7 +35,7 @@ Does it happen every time? <!-- yes / sometimes / only once -->
 
 ### Settings and extras in use
 
-<!-- For example: camera mode, Extra Enemies, BioRand, imported models, HD pack, co-op. "None" is fine too. -->
+
 
 ### Logs and screenshots
 
