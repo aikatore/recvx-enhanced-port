@@ -7,37 +7,18 @@ assignees: ''
 
 ---
 
----
-name: Bug report
-about: Something crashes, gets stuck, or looks or sounds wrong
-labels: bug
----
+Please fill in the following before reporting the issue!
 
-<!-- Please try the newest version first, your bug may already be fixed:
-     https://github.com/aikatore/recvx-enhanced-port/releases -->
+Game Version (i.e. 0.10.1): 
+Platform (Windows, Android, etc.):
+Architecture (32bit/64bit):
 
-**Version:** <!-- e.g. 0.10.1, in the name of the file you downloaded or at the top of the F1 menu -->
-**Platform (Windows, Android, iOS, etc.):
-**Architecture (64bit/32bit/arm64:
-**Device / graphics card:** 
-
-### What happens?
+Problem:
 
 
 
-### Steps to reproduce
-
-1.
-2.
-3.
-
-Does it happen every time? <!-- yes / sometimes / only once -->
-
-### Settings and extras in use
+How to reproduce:
 
 
 
-### Logs and screenshots
-
-<!-- Drag the files in here. After a crash, please add recvx-crash.log from the game's folder
-     (Android: Android/data/de.cvxenhanced.recvx/files). -->
+Additional Information/Screenshots:
